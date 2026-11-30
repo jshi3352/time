@@ -967,11 +967,12 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const STORAGE_KEY = 'gongsu_diary_v1';
-    const PREFS_KEY = 'gongsu_diary_prefs_v1';
-    let currentYear = 2026;
-    let currentMonth = 10; // 0-indexed: 10 = November
-    let reportYear = 2026;
+    const STORAGE_KEY = 'gongsu_diary_prod_v1';
+    const PREFS_KEY = 'gongsu_diary_prefs_prod_v1';
+    const _now = new Date();
+    let currentYear = _now.getFullYear();
+    let currentMonth = _now.getMonth();
+    let reportYear = _now.getFullYear();
     let activeTab = 'calendar';
     let taxRate = 0;
     let selectedDate = null;
@@ -990,26 +991,10 @@
       localStorage.setItem(PREFS_KEY, JSON.stringify(next));
     }
 
-    const sampleData = {
-      "2026-11-02": { gongsu: 1.0, rate: 210000, site: "평택 P4", expense: 15000, paid: true, memo: "배관 트레이 설치" },
-      "2026-11-03": { gongsu: 1.5, rate: 210000, site: "평택 P4", expense: 15000, paid: true, memo: "야간 연장 작업" },
-      "2026-11-04": { gongsu: 1.0, rate: 210000, site: "평택 P4", expense: 0, paid: true, memo: "정상 근무" },
-      "2026-11-09": { gongsu: 1.0, rate: 200000, site: "수원 영통", expense: 10000, paid: true, memo: "분전반 결선" },
-      "2026-11-10": { gongsu: 1.0, rate: 200000, site: "수원 영통", expense: 10000, paid: true, memo: "시운전 점검" },
-      "2026-11-16": { gongsu: 1.0, rate: 220000, site: "화성 동탄", expense: 15000, paid: false, memo: "케이블 포설" },
-      "2026-11-17": { gongsu: 1.5, rate: 220000, site: "화성 동탄", expense: 15000, paid: false, memo: "잔업 포함" },
-      "2026-11-23": { gongsu: 1.0, rate: 220000, site: "화성 동탄", expense: 0, paid: false, memo: "마감 체크" },
-      "2026-11-24": { gongsu: 2.0, rate: 220000, site: "화성 동탄", expense: 20000, paid: false, memo: "긴급 철야" },
-      "2026-11-27": { gongsu: 1.0, rate: 210000, site: "평택 P4", expense: 15000, paid: false, memo: "추가 보수" }
-    };
-
     function loadData() {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(sampleData));
-        return { ...sampleData };
-      }
-      try { return JSON.parse(raw); } catch { return { ...sampleData }; }
+      if (!raw) return {};
+      try { return JSON.parse(raw) || {}; } catch { return {}; }
     }
 
     function saveData(data) {
@@ -1021,7 +1006,8 @@
     }
 
     function todayStr() {
-      return '2026-11-30';
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
     function showToast(msg) {
@@ -1388,8 +1374,8 @@
       } else {
         const prefs = loadPrefs();
         selectGongsu(prefs.lastGongsu ?? 1);
-        document.getElementById('inpSite').value = prefs.lastSite ?? '평택 P4';
-        document.getElementById('inpRate').value = prefs.lastRate ?? 210000;
+        document.getElementById('inpSite').value = prefs.lastSite ?? '';
+        document.getElementById('inpRate').value = prefs.lastRate ?? '';
         document.getElementById('inpExpense').value = prefs.lastExpense ?? 0;
         document.getElementById('inpPaid').value = 'false';
         document.getElementById('inpDueDate').value = prefs.lastDueDate ?? '';
@@ -1436,8 +1422,8 @@
       const ym = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
       document.getElementById('batchStart').value = `${ym}-01`;
       document.getElementById('batchEnd').value = `${ym}-05`;
-      document.getElementById('batchSite').value = prefs.lastSite ?? '평택 P4';
-      document.getElementById('batchRate').value = prefs.lastRate ?? 210000;
+      document.getElementById('batchSite').value = prefs.lastSite ?? '';
+      document.getElementById('batchRate').value = prefs.lastRate ?? '';
       document.getElementById('batchSheet').classList.add('open');
     }
 
