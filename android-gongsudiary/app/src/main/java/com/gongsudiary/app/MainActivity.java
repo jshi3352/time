@@ -32,6 +32,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
@@ -69,118 +70,172 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Android 15(API 35)+ 는 엣지-투-엣지가 기본이다. 상태바/내비바 높이만큼 웹뷰를 안쪽으로 들인다.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            getWindow().setDecorFitsSystemWindows(false);
-            WindowInsetsController controller = getWindow().getInsetsController();
-            if (controller != null) {
-                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                controller.setSystemBarsAppearance(mask, mask);
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        }
-
+        // 화면 루트를 먼저 붙여 둔다. 아래 초기화가 어떤 이유로 실패해도 앱이 곧바로 종료되는 대신
+        // 원인을 화면에 보여줄 수 있다.
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
-
-        webView = new WebView(this);
-        webView.setBackgroundColor(Color.WHITE);
-        root.addView(webView, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            root.setOnApplyWindowInsetsListener((v, insets) -> {
-                android.graphics.Insets bars = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
-                int bottom = Math.max(bars.bottom, ime.bottom);
-                webView.setPadding(0, bars.top, 0, bottom);
-                return insets;
-            });
-        }
-
         setContentView(root);
 
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        settings.setSupportMultipleWindows(false);
-        settings.setLoadWithOverviewMode(false);
-        settings.setUseWideViewPort(true);
-        settings.setSupportZoom(false);
-        settings.setBuiltInZoomControls(false);
-        settings.setDisplayZoomControls(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-        settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setUserAgentString(
-                settings.getUserAgentString() + " GongsuDiaryAndroid/1.0.0");
+        // 상태바/내비바 스타일은 setContentView 이후, 화면이 그려진 뒤에 적용한다.
+        applySystemBars(root);
 
-        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        WebView.setWebContentsDebuggingEnabled(debuggable);
+        try {
+            webView = new WebView(this);
+            webView.setBackgroundColor(Color.WHITE);
+            root.addView(webView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        webView.addJavascriptInterface(new NativeBridge(), "AndroidBridge");
-
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                Uri url = request.getUrl();
-                if (url != null && APP_HOST.equals(url.getHost())) {
-                    return serveAsset(url.getPath());
-                }
-                return null;
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri url = request.getUrl();
-                if (url != null && APP_HOST.equals(url.getHost())) {
-                    return false;
-                }
+            // Android 15(API 35)+ 는 엣지-투-엣지가 기본이다. 상태바/내비바 높이만큼 웹뷰를 안쪽으로 들인다.
+            boolean insetListenerReady = false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, url));
-                } catch (Exception e) {
-                    Log.w(TAG, "외부 링크를 열 수 없음: " + url, e);
+                    root.setOnApplyWindowInsetsListener((v, insets) -> {
+                        try {
+                            android.graphics.Insets bars = insets.getInsets(
+                                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                            android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                            int bottom = Math.max(bars.bottom, ime.bottom);
+                            if (webView != null) webView.setPadding(0, bars.top, 0, bottom);
+                        } catch (Throwable ignored) {
+                        }
+                        return insets;
+                    });
+                    insetListenerReady = true;
+                } catch (Throwable t) {
+                    Log.w(TAG, "윈도우 인셋 리스너를 붙이지 못했습니다", t);
                 }
-                return true;
             }
-
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                view.evaluateJavascript(BRIDGE_JS, null);
-            }
-        });
-
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
-                Log.d(TAG, "console: " + consoleMessage.message()
-                        + " @" + consoleMessage.sourceId() + ":" + consoleMessage.lineNumber());
-                return true;
-            }
-
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
-                                             FileChooserParams params) {
-                if (fileChooserCallback != null) {
-                    fileChooserCallback.onReceiveValue(null);
+            if (insetListenerReady) {
+                try {
+                    getWindow().setDecorFitsSystemWindows(false);
+                } catch (Throwable ignored) {
                 }
-                fileChooserCallback = callback;
-                return launchImagePicker();
             }
-        });
 
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
-        } else {
-            webView.loadUrl(APP_URL);
+            WebSettings settings = webView.getSettings();
+            settings.setJavaScriptEnabled(true);
+            settings.setDomStorageEnabled(true);
+            settings.setDatabaseEnabled(true);
+            settings.setAllowFileAccess(false);
+            settings.setAllowContentAccess(true);
+            settings.setJavaScriptCanOpenWindowsAutomatically(true);
+            settings.setSupportMultipleWindows(false);
+            settings.setLoadWithOverviewMode(false);
+            settings.setUseWideViewPort(true);
+            settings.setSupportZoom(false);
+            settings.setBuiltInZoomControls(false);
+            settings.setDisplayZoomControls(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+            settings.setMediaPlaybackRequiresUserGesture(false);
+            settings.setUserAgentString(
+                    settings.getUserAgentString() + " GongsuDiaryAndroid/1.0.1");
+
+            boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            WebView.setWebContentsDebuggingEnabled(debuggable);
+
+            webView.addJavascriptInterface(new NativeBridge(), "AndroidBridge");
+
+            webView.setWebViewClient(new WebViewClient() {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    Uri url = request.getUrl();
+                    if (url != null && APP_HOST.equals(url.getHost())) {
+                        return serveAsset(url.getPath());
+                    }
+                    return null;
+                }
+
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    Uri url = request.getUrl();
+                    if (url != null && APP_HOST.equals(url.getHost())) {
+                        return false;
+                    }
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, url));
+                    } catch (Exception e) {
+                        Log.w(TAG, "외부 링크를 열 수 없음: " + url, e);
+                    }
+                    return true;
+                }
+
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    view.evaluateJavascript(BRIDGE_JS, null);
+                }
+            });
+
+            webView.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
+                    Log.d(TAG, "console: " + consoleMessage.message()
+                            + " @" + consoleMessage.sourceId() + ":" + consoleMessage.lineNumber());
+                    return true;
+                }
+
+                @Override
+                public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                 FileChooserParams params) {
+                    if (fileChooserCallback != null) {
+                        fileChooserCallback.onReceiveValue(null);
+                    }
+                    fileChooserCallback = callback;
+                    return launchImagePicker();
+                }
+            });
+
+            if (savedInstanceState != null) {
+                webView.restoreState(savedInstanceState);
+            } else {
+                webView.loadUrl(APP_URL);
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "앱 초기화에 실패했습니다", t);
+            showStartupError(root, t);
+        }
+    }
+
+    /** 상태바/내비바 아이콘 색상을 밝은 배경에 맞춘다. 실패해도 앱 동작에는 영향이 없어야 한다. */
+    private void applySystemBars(final FrameLayout root) {
+        try {
+            root.post(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowInsetsController controller = getWindow().getInsetsController();
+                        if (controller != null) {
+                            int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                            controller.setSystemBarsAppearance(mask, mask);
+                        }
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        getWindow().getDecorView().setSystemUiVisibility(
+                                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                    }
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 초기화가 실패했을 때 앱이 종료되지 않고 원인을 화면에 보여준다. */
+    private void showStartupError(FrameLayout root, Throwable t) {
+        try {
+            webView = null;
+            root.removeAllViews();
+            TextView view = new TextView(this);
+            view.setText("앱을 시작하지 못했어요.\n\n"
+                    + t.getClass().getSimpleName()
+                    + (t.getMessage() != null ? ": " + t.getMessage() : ""));
+            view.setTextSize(14f);
+            view.setTextColor(Color.rgb(180, 0, 0));
+            view.setTextIsSelectable(true);
+            view.setPadding(48, 120, 48, 48);
+            root.addView(view, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } catch (Throwable ignored) {
         }
     }
 
@@ -197,7 +252,7 @@ public class MainActivity extends Activity {
 
             InputStream stream;
             try {
-                stream = getAssets().open(assetPath, AssetManagerAccess.MODE_STREAM);
+                stream = getAssets().open(assetPath);
             } catch (Exception notFound) {
                 Map<String, String> headers = new HashMap<>();
                 headers.put("Access-Control-Allow-Origin", "*");
@@ -238,11 +293,6 @@ public class MainActivity extends Activity {
         String ext = MimeTypeMap.getFileExtensionFromUrl(path);
         String mime = ext == null ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
         return mime == null ? "application/octet-stream" : mime;
-    }
-
-    /** getAssets() 의 접근 상수(컴파일 의존성 없이 사용). */
-    private static final class AssetManagerAccess {
-        static final int MODE_STREAM = 2;
     }
 
     // ────────────────────────────── 사진 선택/촬영 ──────────────────────────────
@@ -403,7 +453,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String appVersion() {
-            return "1.0.0";
+            return "1.0.1";
         }
     }
 
@@ -481,14 +531,23 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        webView.evaluateJavascript(
-                "(function(){var s=document.querySelector('.sheet-backdrop.open');" +
-                        "if(s){ if(typeof closeSheet==='function'){closeSheet(s.id);} else {s.classList.remove('open');} return 'handled';}" +
-                        "return 'exit';})()",
-                value -> {
-                    if (value != null && value.contains("handled")) return;
-                    finish();
-                });
+        if (webView == null) {
+            finish();
+            return;
+        }
+        try {
+            webView.evaluateJavascript(
+                    "(function(){var s=document.querySelector('.sheet-backdrop.open');" +
+                            "if(s){ if(typeof closeSheet==='function'){closeSheet(s.id);} else {s.classList.remove('open');} return 'handled';}" +
+                            "return 'exit';})()",
+                    value -> {
+                        if (value != null && value.contains("handled")) return;
+                        finish();
+                    });
+        } catch (Throwable t) {
+            Log.w(TAG, "뒤로가기 처리 실패", t);
+            finish();
+        }
     }
 
     @Override

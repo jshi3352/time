@@ -8,7 +8,7 @@
 | --- | --- |
 | 앱 이름 | 공수달력 |
 | 패키지 | `com.gongsudiary.app` |
-| versionCode / versionName | 1 / 1.0.0 |
+| versionCode / versionName | 2 / 1.0.1 |
 | minSdk / targetSdk / compileSdk | 24 / 36 / 36 |
 | 서명 | 업로드 키 `gongsudiary-upload.jks` (alias `upload`) |
 
@@ -29,6 +29,7 @@
 - 사진 선택/촬영(`<input type="file">`) → 갤러리 선택 + 카메라 촬영(Android 10+)
 - 클립보드 복사 브리지(`copyText`), 뒤로가기 시 열린 시트 먼저 닫기
 - Android 15+ 엣지-투-엣지 대응(상태바/내비바/키보드 인셋 패딩)
+- 실행 초기화는 `try/catch`로 감싸, 예기치 않은 오류에도 앱이 바로 종료되지 않고 원인을 화면에 표시
 - 권한은 `INTERNET`, `ACCESS_NETWORK_STATE` 만 사용 (저장소 권한 불필요)
 
 ## 빌드 방법
