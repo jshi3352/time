@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gongsu_blue">#3182F6</color>
+    <color name="gongsu_bg">#F2F4F6</color>
+    <color name="gongsu_surface">#FFFFFF</color>
+    <color name="ic_launcher_background">#13254B</color>
+</resources>

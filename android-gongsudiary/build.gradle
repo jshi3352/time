@@ -1,0 +1,4 @@
+// 공수달력 Android (Google Play) — 토스 미니앱 빌드와 완전히 분리된 프로젝트입니다.
+plugins {
+    id 'com.android.application' version '8.11.1' apply false
+}

@@ -1,0 +1,556 @@
+package com.gongsudiary.app;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * 공수달력 — Tos_gongsudiary/index.html 을 그대로 담는 안드로이드 WebView 래퍼.
+ *
+ * - 자산은 https://appassets.androidplatform.net (가상 오리진) 으로 서빙해
+ *   localStorage 가 영구 저장되도록 한다.
+ * - 페이지의 <a download> (CSV/이미지) 는 저장소/갤러리에 저장되도록 JS 브리지로 처리한다.
+ * - 사진 선택/촬영, 클립보드 복사, 뒤로가기(시트 닫기) 를 네이티브에서 지원한다.
+ */
+public class MainActivity extends Activity {
+
+    private static final String TAG = "GongsuDiary";
+    private static final String APP_HOST = "appassets.androidplatform.net";
+    private static final String APP_URL = "https://" + APP_HOST + "/index.html";
+    private static final int REQUEST_PICK_IMAGE = 4111;
+
+    private WebView webView;
+    private ValueCallback<Uri[]> fileChooserCallback;
+    private Uri cameraOutputUri;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        // Android 15(API 35)+ 는 엣지-투-엣지가 기본이다. 상태바/내비바 높이만큼 웹뷰를 안쪽으로 들인다.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(mask, mask);
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.WHITE);
+
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.WHITE);
+        root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                int bottom = Math.max(bars.bottom, ime.bottom);
+                webView.setPadding(0, bars.top, 0, bottom);
+                return insets;
+            });
+        }
+
+        setContentView(root);
+
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        settings.setSupportMultipleWindows(false);
+        settings.setLoadWithOverviewMode(false);
+        settings.setUseWideViewPort(true);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setUserAgentString(
+                settings.getUserAgentString() + " GongsuDiaryAndroid/1.0.0");
+
+        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        WebView.setWebContentsDebuggingEnabled(debuggable);
+
+        webView.addJavascriptInterface(new NativeBridge(), "AndroidBridge");
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri url = request.getUrl();
+                if (url != null && APP_HOST.equals(url.getHost())) {
+                    return serveAsset(url.getPath());
+                }
+                return null;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri url = request.getUrl();
+                if (url != null && APP_HOST.equals(url.getHost())) {
+                    return false;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, url));
+                } catch (Exception e) {
+                    Log.w(TAG, "외부 링크를 열 수 없음: " + url, e);
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                view.evaluateJavascript(BRIDGE_JS, null);
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
+                Log.d(TAG, "console: " + consoleMessage.message()
+                        + " @" + consoleMessage.sourceId() + ":" + consoleMessage.lineNumber());
+                return true;
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (fileChooserCallback != null) {
+                    fileChooserCallback.onReceiveValue(null);
+                }
+                fileChooserCallback = callback;
+                return launchImagePicker();
+            }
+        });
+
+        if (savedInstanceState != null) {
+            webView.restoreState(savedInstanceState);
+        } else {
+            webView.loadUrl(APP_URL);
+        }
+    }
+
+    // ────────────────────────────── 자산 서빙 ──────────────────────────────
+
+    private WebResourceResponse serveAsset(String path) {
+        try {
+            if (path == null || path.equals("/") || path.isEmpty()) {
+                path = "/index.html";
+            }
+            int q = path.indexOf('?');
+            if (q >= 0) path = path.substring(0, q);
+            String assetPath = "www" + path;
+
+            InputStream stream;
+            try {
+                stream = getAssets().open(assetPath, AssetManagerAccess.MODE_STREAM);
+            } catch (Exception notFound) {
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Access-Control-Allow-Origin", "*");
+                return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                        headers, new ByteArrayInputStream(new byte[0]));
+            }
+
+            String mime = guessMime(path);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Access-Control-Allow-Origin", "*");
+            headers.put("Cache-Control", "no-cache");
+            String charset = null;
+            if (mime.startsWith("text/") || mime.equals("application/javascript")
+                    || mime.equals("application/json") || mime.equals("image/svg+xml")) {
+                charset = "utf-8";
+            }
+            return new WebResourceResponse(mime, charset, 200, "OK", headers, stream);
+        } catch (Exception e) {
+            Log.e(TAG, "자산 서빙 실패: " + path, e);
+            return null;
+        }
+    }
+
+    private static String guessMime(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (lower.endsWith(".js")) return "application/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        if (lower.endsWith(".wasm")) return "application/wasm";
+        if (lower.endsWith(".gz")) return "application/gzip";
+        if (lower.endsWith(".traineddata")) return "application/octet-stream";
+        String ext = MimeTypeMap.getFileExtensionFromUrl(path);
+        String mime = ext == null ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        return mime == null ? "application/octet-stream" : mime;
+    }
+
+    /** getAssets() 의 접근 상수(컴파일 의존성 없이 사용). */
+    private static final class AssetManagerAccess {
+        static final int MODE_STREAM = 2;
+    }
+
+    // ────────────────────────────── 사진 선택/촬영 ──────────────────────────────
+
+    private boolean launchImagePicker() {
+        try {
+            Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            pick.setType("image/*");
+
+            Intent chooser = Intent.createChooser(pick, "사진 선택");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                cameraOutputUri = createCameraOutputUri();
+                if (cameraOutputUri != null) {
+                    Intent capture = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    capture.putExtra(MediaStore.EXTRA_OUTPUT, cameraOutputUri);
+                    capture.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{capture});
+                }
+            }
+            startActivityForResult(chooser, REQUEST_PICK_IMAGE);
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "사진 선택기를 열 수 없음", e);
+            fileChooserCallback = null;
+            Toast.makeText(this, "사진을 열 수 없어요", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    private Uri createCameraOutputUri() {
+        try {
+            String name = "GONGSU_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(new Date()) + ".jpg";
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+            values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/공수달력");
+            return getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        } catch (Exception e) {
+            Log.w(TAG, "카메라 출력 URI 생성 실패", e);
+            return null;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_PICK_IMAGE) return;
+
+        Uri[] result = null;
+        if (resultCode == RESULT_OK) {
+            if (data != null && data.getClipData() != null) {
+                ClipData clip = data.getClipData();
+                result = new Uri[clip.getItemCount()];
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    result[i] = clip.getItemAt(i).getUri();
+                }
+            } else if (data != null && data.getData() != null) {
+                result = new Uri[]{data.getData()};
+            } else if (cameraOutputUri != null) {
+                result = new Uri[]{cameraOutputUri};
+            }
+        }
+
+        if (fileChooserCallback != null) {
+            fileChooserCallback.onReceiveValue(result);
+            fileChooserCallback = null;
+        }
+        cameraOutputUri = null;
+    }
+
+    // ────────────────────────────── JS 브리지 ──────────────────────────────
+
+    private class NativeBridge {
+        /** 페이지의 <a download>(blob:, data:) 저장 요청을 받아 저장소/갤러리에 쓴다. */
+        @JavascriptInterface
+        public void saveFile(final String fileName, final String dataUrl) {
+            if (dataUrl == null || dataUrl.isEmpty()) return;
+            try {
+                final String mime;
+                final String base64;
+                if (dataUrl.startsWith("data:")) {
+                    int comma = dataUrl.indexOf(',');
+                    String header = comma > 5 ? dataUrl.substring(5, comma) : "application/octet-stream";
+                    int semi = header.indexOf(';');
+                    mime = (semi >= 0 ? header.substring(0, semi) : header).trim();
+                    base64 = comma > 0 ? dataUrl.substring(comma + 1) : "";
+                } else {
+                    mime = "application/octet-stream";
+                    base64 = dataUrl;
+                }
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                String safeName = sanitizeFileName(fileName);
+                if (!safeName.contains(".")) {
+                    String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
+                    safeName = safeName + (ext != null ? "." + ext : "");
+                }
+
+                final String finalName = safeName;
+                final Uri savedUri;
+                final String locationLabel;
+                if (mime.startsWith("image/")) {
+                    savedUri = writeToGallery(finalName, mime, bytes);
+                    locationLabel = "갤러리 > Pictures/공수달력";
+                } else {
+                    savedUri = writeToDownloads(finalName, mime, bytes);
+                    locationLabel = "다운로드 폴더";
+                }
+
+                runOnUiThread(() -> {
+                    if (mime.startsWith("image/") && savedUri != null) {
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle("이미지 저장 완료")
+                                .setMessage(locationLabel + "에 저장했어요.\n카카오톡 등으로 바로 공유할까요?")
+                                .setPositiveButton("공유하기", (d, w) -> shareUri(savedUri, mime))
+                                .setNegativeButton("닫기", null)
+                                .show();
+                    } else {
+                        Toast.makeText(MainActivity.this,
+                                locationLabel + "에 저장했어요 (" + finalName + ")",
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "파일 저장 실패", e);
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        "파일을 저장하지 못했어요", Toast.LENGTH_SHORT).show());
+            }
+        }
+
+        @JavascriptInterface
+        public void copyText(final String text) {
+            if (text == null) return;
+            runOnUiThread(() -> {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("공수달력", text));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void shareText(final String text) {
+            if (text == null) return;
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(send, "공유"));
+            });
+        }
+
+        @JavascriptInterface
+        public void toast(final String message) {
+            if (message == null) return;
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
+        }
+
+        @JavascriptInterface
+        public String appVersion() {
+            return "1.0.0";
+        }
+    }
+
+    private static String sanitizeFileName(String name) {
+        if (name == null || name.trim().isEmpty()) return "gongsu_file";
+        String cleaned = name.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_").trim();
+        if (cleaned.length() > 120) {
+            int dot = cleaned.lastIndexOf('.');
+            String ext = dot > 0 ? cleaned.substring(dot) : "";
+            cleaned = cleaned.substring(0, 120 - ext.length()) + ext;
+        }
+        return cleaned;
+    }
+
+    private Uri writeToGallery(String name, String mime, byte[] bytes) throws Exception {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+            values.put(MediaStore.Images.Media.MIME_TYPE, mime);
+            values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/공수달력");
+            Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) throw new IllegalStateException("MediaStore insert 실패");
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                if (out == null) throw new IllegalStateException("출력 스트림 없음");
+                out.write(bytes);
+            }
+            return uri;
+        }
+        File dir = new File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "");
+        if (!dir.exists()) dir.mkdirs();
+        File file = new File(dir, name);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(bytes);
+        }
+        return Uri.fromFile(file);
+    }
+
+    private Uri writeToDownloads(String name, String mime, byte[] bytes) throws Exception {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            values.put(MediaStore.Downloads.MIME_TYPE, mime);
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) throw new IllegalStateException("MediaStore insert 실패");
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                if (out == null) throw new IllegalStateException("출력 스트림 없음");
+                out.write(bytes);
+            }
+            return uri;
+        }
+        File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (dir != null && !dir.exists()) dir.mkdirs();
+        File file = new File(dir != null ? dir : getFilesDir(), name);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(bytes);
+        }
+        return Uri.fromFile(file);
+    }
+
+    private void shareUri(Uri uri, String mime) {
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType(mime);
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, "공유"));
+        } catch (Exception e) {
+            Log.w(TAG, "공유 실패", e);
+            Toast.makeText(this, "공유할 앱을 찾지 못했어요", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ────────────────────────────── 뒤로가기 / 생명주기 ──────────────────────────────
+
+    @Override
+    public void onBackPressed() {
+        webView.evaluateJavascript(
+                "(function(){var s=document.querySelector('.sheet-backdrop.open');" +
+                        "if(s){ if(typeof closeSheet==='function'){closeSheet(s.id);} else {s.classList.remove('open');} return 'handled';}" +
+                        "return 'exit';})()",
+                value -> {
+                    if (value != null && value.contains("handled")) return;
+                    finish();
+                });
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (webView != null) webView.saveState(outState);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (webView != null) webView.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.onResume();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) {
+            webView.setWebChromeClient(null);
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    // ────────────────────────────── 주입 스크립트 ──────────────────────────────
+
+    private static final String BRIDGE_JS =
+            "(function(){" +
+            "  if (window.__gongsuNative) return;" +
+            "  window.__gongsuNative = true;" +
+            "  var B = window.AndroidBridge;" +
+            "  if (!B) return;" +
+            "  var origClick = HTMLAnchorElement.prototype.click;" +
+            "  HTMLAnchorElement.prototype.click = function() {" +
+            "    try {" +
+            "      var href = this.href || '';" +
+            "      if (B.saveFile && (href.indexOf('blob:') === 0 || href.indexOf('data:') === 0)) {" +
+            "        var name = this.download || 'gongsu_file';" +
+            "        fetch(href).then(function(r){ return r.blob(); }).then(function(b){" +
+            "          var fr = new FileReader();" +
+            "          fr.onload = function(){ B.saveFile(name, fr.result); };" +
+            "          fr.readAsDataURL(b);" +
+            "        }).catch(function(e){ if (B.toast) B.toast('저장 오류: ' + e); });" +
+            "        return;" +
+            "      }" +
+            "    } catch (e) {}" +
+            "    return origClick.apply(this, arguments);" +
+            "  };" +
+            "  if (B.copyText) {" +
+            "    var copyViaNative = function(t){ B.copyText(String(t == null ? '' : t)); return Promise.resolve(); };" +
+            "    try {" +
+            "      if (!navigator.clipboard || !navigator.clipboard.writeText) {" +
+            "        Object.defineProperty(navigator, 'clipboard', { value: { writeText: copyViaNative }, configurable: true });" +
+            "      }" +
+            "    } catch (e) {}" +
+            "  }" +
+            "  document.addEventListener('contextmenu', function(e){ e.preventDefault(); }, false);" +
+            "})();";
+}

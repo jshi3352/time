@@ -1,0 +1,90 @@
+plugins {
+    id 'com.android.application'
+}
+
+// 서명 정보는 저장소에 커밋하지 않습니다.
+// 경로: 환경변수 GONGSU_KEYSTORE_PROPERTIES 또는 이 프로젝트 폴더의 keystore.properties
+def keystorePropsFile = file(System.getenv('GONGSU_KEYSTORE_PROPERTIES') ?: "${rootDir}/keystore.properties")
+def keystoreProps = new Properties()
+def hasKeystore = keystorePropsFile.exists()
+if (hasKeystore) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+android {
+    namespace 'com.gongsudiary.app'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'com.gongsudiary.app'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        resConfigs 'ko', 'en'
+    }
+
+    signingConfigs {
+        release {
+            if (hasKeystore) {
+                storeFile file(keystoreProps.getProperty('storeFile'))
+                storePassword keystoreProps.getProperty('storePassword')
+                keyAlias keystoreProps.getProperty('keyAlias')
+                keyPassword keystoreProps.getProperty('keyPassword')
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (hasKeystore) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            applicationIdSuffix ''
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// 토스 미니앱 소스(Tos_gongsudiary/index.html)를 단일 원본으로 삼아 WebView 자산으로 복사합니다.
+def webSource = file("${rootDir}/../Tos_gongsudiary/index.html")
+def webAssetsDir = file("${projectDir}/src/main/assets/www")
+
+tasks.register('syncWebAssets', Copy) {
+    description 'Tos_gongsudiary/index.html 을 앱 자산으로 복사'
+    onlyIf { webSource.exists() }
+    doFirst {
+        webAssetsDir.mkdirs()
+    }
+    from(webSource) {
+        filter { line ->
+            line.replace('공수 다이어리 · 토스 미니앱 프로토타입', '공수달력')
+        }
+    }
+    into webAssetsDir
+}
+
+tasks.named('preBuild').configure {
+    dependsOn 'syncWebAssets'
+}
