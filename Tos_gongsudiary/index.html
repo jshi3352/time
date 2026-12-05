@@ -987,8 +987,7 @@
       <div>
         <div class="field-label">현장명</div>
         <input class="input-box" id="inpSite" placeholder="예: 평택 P4" />
-        <div class="chip-row" id="recentSiteChips" style="display:none;"></div>
-      </div>
+        <div class="chip-row" id="recentSiteChips" style="display:none;"></div>      </div>
 
       <div>
         <div class="field-label">일당 (원)</div>
@@ -1799,6 +1798,49 @@
       input.click();
     }
 
+    // 휴대폰 원본 사진은 너무 커서 OCR이 오래 걸린다. 긴 변 1600px로 줄여서 읽는다.
+    function prepareImage(file, maxSide) {
+      return new Promise((resolve) => {
+        let url = null;
+        try {
+          url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+              if (scale >= 0.95 || !img.width || !img.height) {
+                URL.revokeObjectURL(url);
+                resolve(file);
+                return;
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              canvas.toBlob((blob) => {
+                URL.revokeObjectURL(url);
+                resolve(blob || file);
+              }, 'image/jpeg', 0.92);
+            } catch (e) {
+              if (url) URL.revokeObjectURL(url);
+              resolve(file);
+            }
+          };
+          img.onerror = () => {
+            if (url) URL.revokeObjectURL(url);
+            resolve(file);
+          };
+          img.src = url;
+        } catch (e) {
+          if (url) URL.revokeObjectURL(url);
+          resolve(file);
+        }
+      });
+    }
+
     async function handlePhotoFill(event) {
       const input = event.target;
       const file = input.files && input.files[0];
@@ -1823,8 +1865,11 @@
 
       try {
         const T = await loadOcrEngine();
+        setPhotoStatus('사진을 준비하고 있어요...');
+        const ocrInput = await prepareImage(file, 1600);
+        setPhotoStatus('사진에서 현장명·금액을 읽고 있어요...');
         const result = await Promise.race([
-          T.recognize(file, 'kor+eng', {
+          T.recognize(ocrInput, 'kor+eng', {
             logger: (m) => {
               if (m && m.status === 'recognizing text') {
                 setPhotoStatus(`사진에서 글자를 읽는 중... ${Math.round((m.progress || 0) * 100)}%`);
