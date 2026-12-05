@@ -761,6 +761,342 @@
       cursor: pointer;
     }
 
+    /* ── 내 공수 / 팀 관리 모드 전환 ── */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      margin: 12px 16px 0;
+      background: #e9edf1;
+      padding: 5px;
+      border-radius: 14px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 10px 8px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .mode-btn.active {
+      background: var(--surface);
+      color: var(--text-primary);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    /* ── 토스 홈 화면 추가 안내 (토스 미니앱에서만) ── */
+    .toss-tip {
+      display: none;
+      position: relative;
+      margin: 10px 16px 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 34px 12px 14px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .toss-tip.show { display: block; }
+
+    .toss-tip strong { color: var(--text-primary); }
+
+    .toss-tip-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 6px;
+    }
+
+    .tip-link {
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      padding: 2px 0;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    .tip-close {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 14px;
+      line-height: 1;
+      width: 26px;
+      height: 26px;
+      cursor: pointer;
+    }
+
+    /* ── 팀 관리 ── */
+    .team-member-card {
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 10px;
+      background: var(--surface);
+    }
+
+    .team-member-card:last-child { margin-bottom: 0; }
+
+    .team-member-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .member-name {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .member-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--blue-soft);
+      color: var(--blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .member-rate {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 500;
+      margin-top: 2px;
+      padding-left: 38px;
+    }
+
+    .gongsu-pick {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .gpick {
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      font-family: inherit;
+      border-radius: 10px;
+      padding: 9px 1px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .gpick.active {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .custom-gongsu {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      background: var(--surface-alt);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .custom-gongsu input {
+      width: 74px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 8px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      text-align: right;
+      outline: none;
+      background: #fff;
+    }
+
+    .team-field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .mini-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .team-input {
+      width: 100%;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      background: #fff;
+    }
+
+    .team-input:focus { border-color: var(--blue); }
+
+    .member-total {
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      background: var(--surface-alt);
+      padding: 8px 10px;
+      border-radius: 10px;
+    }
+
+    .member-total strong { color: var(--text-primary); font-size: 13.5px; }
+
+    .empty-state {
+      text-align: center;
+      padding: 26px 14px 20px;
+    }
+
+    .empty-state-emoji { font-size: 34px; margin-bottom: 8px; }
+
+    .empty-state-title { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+
+    .empty-state-desc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+
+    .settle-row {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .settle-row:last-child { border-bottom: none; padding-bottom: 0; }
+
+    .settle-main { flex: 1; min-width: 0; }
+
+    .settle-name { font-size: 14px; font-weight: 700; }
+
+    .settle-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.5; }
+
+    .settle-net {
+      font-size: 15px;
+      font-weight: 800;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .settle-actions { display: flex; gap: 6px; margin-top: 7px; }
+
+    .mini-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .settle-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--surface-alt);
+      border-radius: 14px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+
+    .date-picker-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .date-picker-row .input-box { flex: 1; padding: 10px 12px; font-size: 14px; }
+
+    .quick-date-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .manage-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .manage-row:last-child { border-bottom: none; }
+
+    .manage-info { flex: 1; min-width: 0; }
+
+    .manage-name { font-size: 14px; font-weight: 700; }
+
+    .manage-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .btn-secondary.compact { font-size: 13px; padding: 12px 8px; }
+
+    .detail-day-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+
+    .detail-day-row:last-child { border-bottom: none; }
+
     .toast {
       position: fixed;
       bottom: 88px;
@@ -786,15 +1122,28 @@
         <span>공수 다이어리</span>
       </div>
       <div class="topbar-actions">
-        <button class="icon-btn" title="기간 일괄 입력" onclick="openBatchSheet()">📆</button>
-        <button class="icon-btn" title="메모 검색" onclick="openSearchSheet()">🔍</button>
+        <button class="icon-btn" id="btnBatchTop" title="기간 일괄 입력" onclick="openBatchSheet()">📆</button>
+        <button class="icon-btn" id="btnSearchTop" title="메모 검색" onclick="openSearchSheet()">🔍</button>
         <button class="icon-btn" title="백업/복원" onclick="openBackupSheet()">💾</button>
       </div>
     </header>
 
-    <div class="nav-tabs">
+    <div class="mode-switch" role="tablist" aria-label="화면 전환">
+      <button class="mode-btn active" id="modePersonal" onclick="switchMode('personal')">📅 내 공수</button>
+      <button class="mode-btn" id="modeTeam" onclick="switchMode('team')">👥 팀 관리</button>
+    </div>
+
+    <div class="nav-tabs" id="personalTabs">
       <button class="nav-tab active" id="tabCalendar" onclick="switchTab('calendar')">📅 공수 달력</button>
       <button class="nav-tab" id="tabReport" onclick="switchTab('report')">🧾 신고·정산 리포트</button>
+    </div>
+
+    <div class="toss-tip" id="tossHomeTip">
+      <button class="tip-close" onclick="closeTossTipNow()" aria-label="안내 닫기">✕</button>
+      📌 <strong>매일 열기 편하게</strong> 우측 상단 <strong>⋯</strong> → <strong>‘홈 화면에 추가하기’</strong>를 눌러 두세요.
+      <div class="toss-tip-actions">
+        <button class="tip-link" onclick="dismissTossTip(true)">다시 보지 않기</button>
+      </div>
     </div>
 
     <main class="content" id="viewCalendar">
@@ -951,9 +1300,92 @@
       </section>
     </main>
 
-    <div class="bottom-bar">
+    <!-- 팀 관리 뷰 -->
+    <main class="content" id="viewTeam" style="display:none;">
+      <section class="card">
+        <div class="month-nav">
+          <div class="month-label" id="teamMonthLabel">2026년 12월</div>
+          <div class="month-arrows">
+            <button class="arrow-btn" onclick="changeTeamMonth(-1)">‹</button>
+            <button class="arrow-btn" onclick="changeTeamMonth(1)">›</button>
+          </div>
+        </div>
+
+        <div class="summary-hero">
+          <div>
+            <div class="summary-label">팀 실지급액 합계</div>
+            <div class="summary-amount" id="teamNetTotal">0원</div>
+          </div>
+          <div class="summary-gongsu">
+            <span class="gongsu-pill" id="teamGongsuPill">0.0 공수 · 0명</span>
+          </div>
+        </div>
+
+        <div class="settle-grid">
+          <div>
+            <div class="substat-label">총 노임</div>
+            <div class="substat-val" id="teamWageTotal">0원</div>
+          </div>
+          <div>
+            <div class="substat-label">식대 합계</div>
+            <div class="substat-val text-blue" id="teamMealTotal">0원</div>
+          </div>
+          <div>
+            <div class="substat-label">가불 차감</div>
+            <div class="substat-val text-orange" id="teamAdvanceTotal">0원</div>
+          </div>
+        </div>
+
+        <div class="notice-box" style="margin-top:10px;">
+          💡 실지급액 = <strong>노임(공수 × 기본 일당) + 식대 − 가불</strong>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <span>출역 입력</span>
+          <span style="font-size:11.5px;color:var(--text-muted);font-weight:500;">입력하면 자동 저장</span>
+        </div>
+
+        <div class="date-picker-row">
+          <button class="arrow-btn" onclick="shiftTeamDate(-1)" aria-label="전날">‹</button>
+          <input class="input-box" type="date" id="teamDateInput" onchange="setTeamDate(this.value)" />
+          <button class="arrow-btn" onclick="shiftTeamDate(1)" aria-label="다음날">›</button>
+        </div>
+        <div id="teamDateLabel" style="font-size:12px;color:var(--text-muted);margin-top:6px;text-align:center;"></div>
+
+        <div class="quick-date-chips">
+          <button class="chip-btn" id="teamTodayChip" onclick="setTeamDate(todayStr())">오늘</button>
+          <button class="chip-btn" onclick="setTeamDate(shiftDateStr(todayStr(), -1))">어제</button>
+          <button class="chip-btn" id="btnCopyYesterday" onclick="copyYesterdayTeam()">📋 어제 출역 그대로 불러오기</button>
+        </div>
+
+        <div id="teamDayCards" style="margin-top:14px;"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-title">
+          <span>월말 정산서</span>
+          <span style="font-size:11.5px;color:var(--text-muted);font-weight:500;" id="teamSettleCaption"></span>
+        </div>
+
+        <div class="row-2">
+          <button class="btn-secondary compact" onclick="copyTeamSettlement('all')">📋 전체 텍스트 복사</button>
+          <button class="btn-secondary compact" onclick="downloadTeamSettlementImage(null)">🖼️ 전체 이미지 저장</button>
+        </div>
+
+        <div id="teamSettleList" style="margin-top:12px;"></div>
+      </section>
+    </main>
+
+    <div class="bottom-bar" id="bottomPersonal">
       <button class="btn-secondary" onclick="copyLastToToday()">어제 기록 복붙</button>
       <button class="btn-primary" onclick="openDaySheet(todayStr())">+ 오늘 공수 입력</button>
+    </div>
+
+    <div class="bottom-bar" id="bottomTeam" style="display:none;">
+      <button class="btn-secondary" onclick="openTeamManageSheet()">👥 팀원 관리</button>
+      <button class="btn-primary" onclick="openMemberSheet(null)">+ 팀원 추가</button>
     </div>
   </div>
 
@@ -1115,10 +1547,77 @@
       <p style="font-size:13px;color:var(--text-secondary);margin-top:0;">
         사업자/로그인 연동 전에도 백업 코드를 복사해 두면 기기를 바꿔도 기록을 그대로 복원할 수 있어요.
       </p>
+      <div id="backupInfo" class="notice-box" style="margin-bottom:10px;"></div>
       <textarea class="input-box" id="backupText" rows="5" style="font-size:12px;"></textarea>
+      <div style="text-align:right;margin-top:8px;">
+        <button class="tip-link" onclick="resetTossTip()">토스 홈 화면 추가 안내 다시 보기</button>
+      </div>
       <div class="sheet-actions">
         <button class="btn-secondary" onclick="copyBackup()">코드 복사</button>
         <button class="btn-primary" onclick="restoreBackup()">코드로 복원</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 팀원 추가/수정 시트 -->
+  <div class="sheet-backdrop" id="memberSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title" id="memberSheetTitle">팀원 추가</div>
+        <button class="icon-btn" onclick="closeSheet('memberSheet')">✕</button>
+      </div>
+
+      <div class="field-label" style="margin-top:0;">이름</div>
+      <input class="input-box" id="memberName" placeholder="예: 김철수" maxlength="20" />
+
+      <div class="field-label">기본 일당 (원)</div>
+      <input class="input-box" id="memberRate" type="number" step="5000" placeholder="200000" />
+      <div class="chip-row">
+        <button class="chip-btn" data-value="150000" onclick="pickMemberRate(150000)">15만</button>
+        <button class="chip-btn" data-value="180000" onclick="pickMemberRate(180000)">18만</button>
+        <button class="chip-btn" data-value="200000" onclick="pickMemberRate(200000)">20만</button>
+        <button class="chip-btn" data-value="220000" onclick="pickMemberRate(220000)">22만</button>
+        <button class="chip-btn" data-value="250000" onclick="pickMemberRate(250000)">25만</button>
+      </div>
+
+      <div class="field-label">메모 (선택)</div>
+      <input class="input-box" id="memberMemo" placeholder="예: 철근공 · 010-0000-0000" maxlength="60" />
+
+      <div class="sheet-actions">
+        <button class="btn-danger" id="btnMemberDelete" onclick="deleteMember()" style="display:none;">삭제</button>
+        <button class="btn-primary" onclick="saveMember()">저장하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 팀원 관리 시트 -->
+  <div class="sheet-backdrop" id="teamManageSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">팀원 관리</div>
+        <button class="icon-btn" onclick="closeSheet('teamManageSheet')">✕</button>
+      </div>
+      <p style="font-size:12.5px;color:var(--text-muted);margin-top:0;">
+        이름을 누르면 일당·메모를 고칠 수 있고, 오른쪽 <strong>수정</strong> 버튼으로 팀원을 바꿀 수 있어요.
+      </p>
+      <div id="teamManageList"></div>
+      <div class="sheet-actions">
+        <button class="btn-primary" onclick="closeSheet('teamManageSheet');openMemberSheet(null)">+ 팀원 추가</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 팀원별 정산 상세 시트 -->
+  <div class="sheet-backdrop" id="teamDetailSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title" id="teamDetailTitle">정산 상세</div>
+        <button class="icon-btn" onclick="closeSheet('teamDetailSheet')">✕</button>
+      </div>
+      <div id="teamDetailBody"></div>
+      <div class="sheet-actions">
+        <button class="btn-secondary" onclick="copyTeamSettlement('one')">📋 텍스트 복사</button>
+        <button class="btn-primary" onclick="downloadTeamSettlementImage(detailMemberId)">🖼️ 이미지 저장</button>
       </div>
     </div>
   </div>
@@ -1128,14 +1627,24 @@
   <script>
     const STORAGE_KEY = 'gongsu_diary_prod_v1';
     const PREFS_KEY = 'gongsu_diary_prefs_prod_v1';
+    const TEAM_KEY = 'gongsu_team_prod_v1';
     const _now = new Date();
     let currentYear = _now.getFullYear();
     let currentMonth = _now.getMonth();
     let reportYear = _now.getFullYear();
     let activeTab = 'calendar';
+    let activeMode = 'personal';
     let taxRate = 0;
     let selectedDate = null;
     let selectedGongsu = 1;
+
+    // 팀 관리 상태
+    const _tnow = new Date();
+    let teamYear = _tnow.getFullYear();
+    let teamMonth = _tnow.getMonth();
+    let teamDate = `${_tnow.getFullYear()}-${String(_tnow.getMonth() + 1).padStart(2, '0')}-${String(_tnow.getDate()).padStart(2, '0')}`;
+    let editingMemberId = null;
+    let detailMemberId = null;
 
     function loadPrefs() {
       try {
@@ -1191,9 +1700,29 @@
       activeTab = tab;
       document.getElementById('tabCalendar').classList.toggle('active', tab === 'calendar');
       document.getElementById('tabReport').classList.toggle('active', tab === 'report');
-      document.getElementById('viewCalendar').style.display = tab === 'calendar' ? 'flex' : 'none';
-      document.getElementById('viewReport').style.display = tab === 'report' ? 'flex' : 'none';
+      if (activeMode === 'personal') {
+        document.getElementById('viewCalendar').style.display = tab === 'calendar' ? 'flex' : 'none';
+        document.getElementById('viewReport').style.display = tab === 'report' ? 'flex' : 'none';
+      }
       if (tab === 'report') renderReport();
+    }
+
+    function switchMode(mode) {
+      activeMode = mode;
+      document.getElementById('modePersonal').classList.toggle('active', mode === 'personal');
+      document.getElementById('modeTeam').classList.toggle('active', mode === 'team');
+      document.getElementById('personalTabs').style.display = mode === 'personal' ? '' : 'none';
+      document.getElementById('viewCalendar').style.display =
+        mode === 'personal' && activeTab === 'calendar' ? 'flex' : 'none';
+      document.getElementById('viewReport').style.display =
+        mode === 'personal' && activeTab === 'report' ? 'flex' : 'none';
+      document.getElementById('viewTeam').style.display = mode === 'team' ? 'flex' : 'none';
+      document.getElementById('bottomPersonal').style.display = mode === 'personal' ? 'flex' : 'none';
+      document.getElementById('bottomTeam').style.display = mode === 'team' ? 'flex' : 'none';
+      document.getElementById('btnBatchTop').style.display = mode === 'personal' ? 'flex' : 'none';
+      document.getElementById('btnSearchTop').style.display = mode === 'personal' ? 'flex' : 'none';
+      if (mode === 'team') renderTeam();
+      window.scrollTo({ top: 0 });
     }
 
     function changeReportYear(delta) {
@@ -2178,29 +2707,926 @@
       `).join('');
     }
 
+    // ─────────────────────────────────────────────
+    // 팀 관리 (반장님 모드)
+    // ─────────────────────────────────────────────
+    const PRESET_GONGSU = [0, 0.5, 1, 1.5];
+
+    function uid() {
+      return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+
+    function escHtml(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function emptyTeam() {
+      return { version: 1, members: [], entries: {} };
+    }
+
+    function normalizeTeam(raw) {
+      const team = emptyTeam();
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return team;
+
+      if (Array.isArray(raw.members)) {
+        raw.members.forEach(m => {
+          if (!m || typeof m !== 'object') return;
+          const name = String(m.name == null ? '' : m.name).trim().slice(0, 20);
+          if (!name) return;
+          const id = String(m.id || uid());
+          if (team.members.some(x => x.id === id)) return;
+          team.members.push({
+            id,
+            name,
+            rate: Math.max(0, Math.round(Number(m.rate) || 0)),
+            memo: String(m.memo == null ? '' : m.memo).trim().slice(0, 60)
+          });
+        });
+      }
+
+      if (raw.entries && typeof raw.entries === 'object' && !Array.isArray(raw.entries)) {
+        Object.entries(raw.entries).forEach(([date, day]) => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+          if (!day || typeof day !== 'object' || Array.isArray(day)) return;
+          Object.entries(day).forEach(([memberId, e]) => {
+            if (!e || typeof e !== 'object') return;
+            const gongsu = Math.max(0, Math.round((Number(e.gongsu) || 0) * 10) / 10);
+            const meal = Math.max(0, Math.round(Number(e.meal) || 0));
+            const advance = Math.max(0, Math.round(Number(e.advance) || 0));
+            const memo = String(e.memo == null ? '' : e.memo).trim().slice(0, 40);
+            if (!gongsu && !meal && !advance && !memo) return;
+            if (!team.entries[date]) team.entries[date] = {};
+            team.entries[date][memberId] = { gongsu, meal, advance, memo };
+          });
+          if (team.entries[date] && Object.keys(team.entries[date]).length === 0) {
+            delete team.entries[date];
+          }
+        });
+      }
+      return team;
+    }
+
+    function loadTeam() {
+      const raw = localStorage.getItem(TEAM_KEY);
+      if (!raw) return emptyTeam();
+      try {
+        return normalizeTeam(JSON.parse(raw));
+      } catch {
+        return emptyTeam();
+      }
+    }
+
+    function saveTeam(team) {
+      localStorage.setItem(TEAM_KEY, JSON.stringify(team));
+    }
+
+    function shiftDateStr(dateStr, delta) {
+      const d = new Date(`${dateStr}T00:00:00`);
+      d.setDate(d.getDate() + delta);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function teamMonthPrefix(year, month) {
+      return `${year}-${String(month + 1).padStart(2, '0')}`;
+    }
+
+    function getTeamEntry(team, date, memberId) {
+      const day = team.entries[date];
+      if (!day || !day[memberId]) return { gongsu: 0, meal: 0, advance: 0, memo: '' };
+      return day[memberId];
+    }
+
+    // 카드에서 한 항목만 바꿔도 즉시 저장한다. 빈 기록은 남기지 않는다.
+    function setTeamEntry(memberId, patch) {
+      const team = loadTeam();
+      const day = team.entries[teamDate] || {};
+      const current = day[memberId] || { gongsu: 0, meal: 0, advance: 0, memo: '' };
+      const next = { ...current, ...patch };
+      const isEmpty = !next.gongsu && !next.meal && !next.advance && !String(next.memo || '').trim();
+      if (isEmpty) {
+        delete day[memberId];
+      } else {
+        day[memberId] = next;
+      }
+      if (Object.keys(day).length) team.entries[teamDate] = day;
+      else delete team.entries[teamDate];
+      saveTeam(team);
+    }
+
+    function getTeamMonthData(year, month) {
+      const team = loadTeam();
+      const prefix = teamMonthPrefix(year, month);
+      const rows = team.members.map(m => ({
+        id: m.id,
+        name: m.name,
+        rate: m.rate,
+        memo: m.memo,
+        gongsu: 0,
+        days: 0,
+        wage: 0,
+        meal: 0,
+        advance: 0,
+        net: 0,
+        entries: []
+      }));
+      const byId = {};
+      rows.forEach(r => { byId[r.id] = r; });
+
+      Object.keys(team.entries).sort().forEach(date => {
+        if (!date.startsWith(prefix)) return;
+        const day = team.entries[date] || {};
+        Object.entries(day).forEach(([memberId, e]) => {
+          const row = byId[memberId];
+          if (!row) return;
+          const gongsu = Number(e.gongsu) || 0;
+          const meal = Number(e.meal) || 0;
+          const advance = Number(e.advance) || 0;
+          row.gongsu += gongsu;
+          if (gongsu > 0) row.days += 1;
+          row.wage += gongsu * row.rate;
+          row.meal += meal;
+          row.advance += advance;
+          row.entries.push({ date, gongsu, meal, advance, memo: String(e.memo || '') });
+        });
+      });
+
+      rows.forEach(r => { r.net = r.wage + r.meal - r.advance; });
+
+      const totals = rows.reduce((acc, r) => ({
+        gongsu: acc.gongsu + r.gongsu,
+        wage: acc.wage + r.wage,
+        meal: acc.meal + r.meal,
+        advance: acc.advance + r.advance,
+        net: acc.net + r.net,
+        active: acc.active + (r.entries.length ? 1 : 0)
+      }), { gongsu: 0, wage: 0, meal: 0, advance: 0, net: 0, active: 0 });
+
+      return { rows, totals };
+    }
+
+    function changeTeamMonth(delta) {
+      teamMonth += delta;
+      if (teamMonth < 0) { teamMonth = 11; teamYear -= 1; }
+      if (teamMonth > 11) { teamMonth = 0; teamYear += 1; }
+      // 정산 월과 출역 날짜가 어긋나지 않게 맞춘다.
+      const prefix = teamMonthPrefix(teamYear, teamMonth);
+      if (!teamDate.startsWith(prefix)) {
+        teamDate = todayStr().startsWith(prefix) ? todayStr() : `${prefix}-01`;
+      }
+      renderTeam();
+    }
+
+    function setTeamDate(value) {
+      if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+      teamDate = value;
+      teamYear = Number(value.slice(0, 4));
+      teamMonth = Number(value.slice(5, 7)) - 1;
+      renderTeam();
+    }
+
+    function shiftTeamDate(delta) {
+      teamDate = shiftDateStr(teamDate, delta);
+      teamYear = Number(teamDate.slice(0, 4));
+      teamMonth = Number(teamDate.slice(5, 7)) - 1;
+      renderTeam();
+    }
+
+    function renderTeam() {
+      const team = loadTeam();
+      const data = getTeamMonthData(teamYear, teamMonth);
+
+      document.getElementById('teamMonthLabel').textContent = `${teamYear}년 ${teamMonth + 1}월`;
+      document.getElementById('teamDateInput').value = teamDate;
+      document.getElementById('teamTodayChip').classList.toggle('active', teamDate === todayStr());
+
+      const weekday = ['일', '월', '화', '수', '목', '금', '토'][new Date(`${teamDate}T00:00:00`).getDay()];
+      document.getElementById('teamDateLabel').textContent =
+        `${Number(teamDate.slice(0, 4))}년 ${Number(teamDate.slice(5, 7))}월 ${Number(teamDate.slice(8, 10))}일 (${weekday})`;
+
+      const prev = shiftDateStr(teamDate, -1);
+      const prevLabel = `${Number(prev.slice(5, 7))}월 ${Number(prev.slice(8, 10))}일`;
+      document.getElementById('btnCopyYesterday').textContent =
+        teamDate === todayStr()
+          ? `📋 어제(${prevLabel}) 출역 그대로 불러오기`
+          : `📋 ${prevLabel} 출역 그대로 불러오기`;
+
+      document.getElementById('teamNetTotal').textContent = fmt(data.totals.net);
+      document.getElementById('teamWageTotal').textContent = fmt(data.totals.wage);
+      document.getElementById('teamMealTotal').textContent = fmt(data.totals.meal);
+      document.getElementById('teamAdvanceTotal').textContent = fmt(data.totals.advance);
+      document.getElementById('teamGongsuPill').textContent =
+        `${data.totals.gongsu.toFixed(1)} 공수 · ${data.totals.active}명`;
+      document.getElementById('teamSettleCaption').textContent =
+        team.members.length ? `팀원 ${team.members.length}명` : '팀원을 먼저 등록해 주세요';
+
+      renderTeamDayCards(team);
+      renderTeamSettlement(data);
+    }
+
+    function renderTeamDayCards(team) {
+      const box = document.getElementById('teamDayCards');
+      if (!team.members.length) {
+        box.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-state-emoji">👷</div>
+            <div class="empty-state-title">아직 팀원이 없어요</div>
+            <div class="empty-state-desc">팀원을 추가하면 오늘 출역과 월말 정산을<br />한 번에 계산할 수 있어요.</div>
+            <button class="btn-primary" style="width:100%;" onclick="openMemberSheet(null)">+ 팀원 추가</button>
+          </div>`;
+        return;
+      }
+
+      box.innerHTML = team.members.map(m => {
+        const e = getTeamEntry(team, teamDate, m.id);
+        const isPreset = PRESET_GONGSU.indexOf(e.gongsu) !== -1;
+        const total = e.gongsu * m.rate + e.meal - e.advance;
+        const pickButtons = PRESET_GONGSU.map(v => {
+          const label = v === 0 ? '휴무' : v === 0.5 ? '반공수' : `${v}공수`;
+          return `<button type="button" class="gpick${e.gongsu === v ? ' active' : ''}" onclick="pickTeamGongsu('${m.id}', ${v})">${label}</button>`;
+        }).join('');
+
+        return `
+          <div class="team-member-card" id="tcard-${m.id}">
+            <div class="team-member-head">
+              <div style="min-width:0;">
+                <div class="member-name"><span class="member-avatar">${escHtml(m.name.slice(0, 1))}</span>${escHtml(m.name)}</div>
+                <div class="member-rate">기본 일당 ${m.rate ? fmt(m.rate) : '미입력'}</div>
+              </div>
+              <button type="button" class="mini-btn" onclick="openMemberSheet('${m.id}')">수정</button>
+            </div>
+
+            <div class="gongsu-pick">
+              ${pickButtons}
+              <button type="button" class="gpick${isPreset ? '' : ' active'}" onclick="openTeamCustom('${m.id}')">직접</button>
+            </div>
+
+            <div class="custom-gongsu" id="custom-${m.id}" style="${isPreset ? '' : 'display:flex;'}">
+              <span style="font-size:12px;color:var(--text-secondary);font-weight:600;">직접 입력</span>
+              <input type="number" inputmode="decimal" step="0.1" min="0" max="10" value="${isPreset ? '' : e.gongsu}" placeholder="1.0" onchange="setTeamCustomGongsu('${m.id}', this.value)" />
+              <span style="font-size:12px;color:var(--text-muted);">공수</span>
+            </div>
+
+            <div class="team-field-row">
+              <div>
+                <div class="mini-label">식대·간식비 (원)</div>
+                <input class="team-input" type="number" inputmode="numeric" step="1000" min="0" value="${e.meal || ''}" placeholder="0" onchange="updateTeamField('${m.id}', 'meal', this.value)" />
+              </div>
+              <div>
+                <div class="mini-label">가불 (미리 준 돈)</div>
+                <input class="team-input" type="number" inputmode="numeric" step="1000" min="0" value="${e.advance || ''}" placeholder="0" onchange="updateTeamField('${m.id}', 'advance', this.value)" />
+              </div>
+            </div>
+
+            <div style="margin-top:8px;">
+              <div class="mini-label">메모</div>
+              <input class="team-input" type="text" maxlength="40" value="${escHtml(e.memo)}" placeholder="예: 야간작업" onchange="updateTeamField('${m.id}', 'memo', this.value)" />
+            </div>
+
+            <div class="member-total">
+              <span>${e.gongsu.toFixed(1)}공수 · 오늘 실지급</span>
+              <strong>${fmt(total)}</strong>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderTeamSettlement(data) {
+      const list = document.getElementById('teamSettleList');
+      if (!data.rows.length) {
+        list.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);padding:4px 0 8px;">팀원을 등록하면 월말 정산서가 자동으로 만들어져요.</div>';
+        return;
+      }
+
+      list.innerHTML = data.rows.map(r => `
+        <div class="settle-row">
+          <div class="settle-main">
+            <div class="settle-name">${escHtml(r.name)}</div>
+            <div class="settle-meta">
+              ${r.gongsu.toFixed(1)}공수 · ${r.days}일 · 노임 ${fmt(r.wage)}<br />
+              식대 ${fmt(r.meal)} · 가불 ${fmt(r.advance)}
+            </div>
+            <div class="settle-actions">
+              <button type="button" class="mini-btn" onclick="openTeamDetail('${r.id}')">상세</button>
+              <button type="button" class="mini-btn" onclick="copyTeamSettlement('one', '${r.id}')">📋 복사</button>
+              <button type="button" class="mini-btn" onclick="downloadTeamSettlementImage('${r.id}')">🖼️ 이미지</button>
+            </div>
+          </div>
+          <div class="settle-net">${fmt(r.net)}</div>
+        </div>`).join('');
+    }
+
+    function pickTeamGongsu(memberId, value) {
+      setTeamEntry(memberId, { gongsu: value });
+      renderTeam();
+    }
+
+    function openTeamCustom(memberId) {
+      const box = document.getElementById(`custom-${memberId}`);
+      if (!box) return;
+      box.style.display = 'flex';
+      const input = box.querySelector('input');
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+
+    function setTeamCustomGongsu(memberId, value) {
+      let g = parseFloat(value);
+      if (isNaN(g) || g < 0) g = 0;
+      if (g > 10) g = 10;
+      g = Math.round(g * 10) / 10;
+      setTeamEntry(memberId, { gongsu: g });
+      renderTeam();
+    }
+
+    function updateTeamField(memberId, field, value) {
+      const patch = {};
+      if (field === 'meal' || field === 'advance') {
+        let n = Number(String(value).replace(/,/g, ''));
+        if (!isFinite(n) || n < 0) n = 0;
+        patch[field] = Math.round(n);
+      } else {
+        patch[field] = String(value == null ? '' : value).trim().slice(0, 60);
+      }
+      setTeamEntry(memberId, patch);
+      renderTeam();
+    }
+
+    // 어제(선택일 전날) 출역을 복사한다. 가불은 매일 새로 주는 돈이라 0으로 시작한다.
+    function copyYesterdayTeam() {
+      const team = loadTeam();
+      if (!team.members.length) {
+        showToast('먼저 팀원을 추가해 주세요');
+        return;
+      }
+      const prev = shiftDateStr(teamDate, -1);
+      const source = team.entries[prev];
+      if (!source || !Object.keys(source).length) {
+        showToast(`${Number(prev.slice(5, 7))}월 ${Number(prev.slice(8, 10))}일 출역 기록이 없어요`);
+        return;
+      }
+      const current = team.entries[teamDate] || {};
+      if (Object.keys(current).length &&
+          !confirm(`${teamDate} 기록이 있어요. ${prev} 출역으로 덮어쓸까요?`)) {
+        return;
+      }
+      const next = {};
+      Object.entries(source).forEach(([memberId, e]) => {
+        if (!team.members.some(m => m.id === memberId)) return;
+        next[memberId] = {
+          gongsu: Number(e.gongsu) || 0,
+          meal: Number(e.meal) || 0,
+          advance: 0,
+          memo: String(e.memo || '')
+        };
+      });
+      if (!Object.keys(next).length) {
+        showToast('불러올 출역 기록이 없어요');
+        return;
+      }
+      team.entries[teamDate] = next;
+      saveTeam(team);
+      renderTeam();
+      showToast(`${Object.keys(next).length}명 출역을 불러왔어요 · 가불은 0으로 시작해요`);
+    }
+
+    function openTeamManageSheet() {
+      const team = loadTeam();
+      const list = document.getElementById('teamManageList');
+      if (!team.members.length) {
+        list.innerHTML = '<div style="font-size:13px;color:var(--text-muted);padding:14px 0;">아직 등록된 팀원이 없어요. 아래 버튼으로 추가해 주세요.</div>';
+      } else {
+        list.innerHTML = team.members.map(m => `
+          <div class="manage-row">
+            <span class="member-avatar">${escHtml(m.name.slice(0, 1))}</span>
+            <div class="manage-info">
+              <div class="manage-name">${escHtml(m.name)}</div>
+              <div class="manage-meta">${m.rate ? fmt(m.rate) : '일당 미입력'}${m.memo ? ' · ' + escHtml(m.memo) : ''}</div>
+            </div>
+            <button type="button" class="mini-btn" onclick="closeSheet('teamManageSheet');openMemberSheet('${m.id}')">수정</button>
+          </div>`).join('');
+      }
+      document.getElementById('teamManageSheet').classList.add('open');
+    }
+
+    function syncMemberRateChips() {
+      const val = Number(document.getElementById('memberRate').value) || 0;
+      document.querySelectorAll('#memberSheet .chip-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.value) === val);
+      });
+    }
+
+    function pickMemberRate(value) {
+      document.getElementById('memberRate').value = value;
+      syncMemberRateChips();
+    }
+
+    function openMemberSheet(memberId) {
+      editingMemberId = memberId || null;
+      const team = loadTeam();
+      const m = editingMemberId ? team.members.find(x => x.id === editingMemberId) : null;
+      if (editingMemberId && !m) {
+        showToast('팀원을 찾지 못했어요');
+        return;
+      }
+
+      document.getElementById('memberSheetTitle').textContent = m ? '팀원 수정' : '팀원 추가';
+      document.getElementById('memberName').value = m ? m.name : '';
+      document.getElementById('memberRate').value = m ? (m.rate || '') : (loadPrefs().lastTeamRate || '');
+      document.getElementById('memberMemo').value = m ? m.memo : '';
+      document.getElementById('btnMemberDelete').style.display = m ? 'block' : 'none';
+      syncMemberRateChips();
+      document.getElementById('memberSheet').classList.add('open');
+      if (!m) setTimeout(() => document.getElementById('memberName').focus(), 120);
+    }
+
+    function saveMember() {
+      const name = document.getElementById('memberName').value.trim().slice(0, 20);
+      const rate = Math.max(0, Math.round(Number(document.getElementById('memberRate').value) || 0));
+      const memo = document.getElementById('memberMemo').value.trim().slice(0, 60);
+      if (!name) {
+        showToast('이름을 입력해 주세요');
+        document.getElementById('memberName').focus();
+        return;
+      }
+
+      const team = loadTeam();
+      if (editingMemberId) {
+        const m = team.members.find(x => x.id === editingMemberId);
+        if (!m) {
+          showToast('팀원을 찾지 못했어요');
+          return;
+        }
+        m.name = name;
+        m.rate = rate;
+        m.memo = memo;
+      } else {
+        if (team.members.some(x => x.name === name) &&
+            !confirm(`'${name}' 팀원이 이미 있어요. 그래도 추가할까요?`)) {
+          return;
+        }
+        team.members.push({ id: uid(), name, rate, memo });
+      }
+
+      saveTeam(team);
+      savePrefs({ lastTeamRate: rate });
+      closeSheet('memberSheet');
+      renderTeam();
+      if (document.getElementById('teamManageSheet').classList.contains('open')) openTeamManageSheet();
+      showToast(editingMemberId ? '팀원 정보를 저장했어요' : '팀원을 추가했어요');
+      editingMemberId = null;
+    }
+
+    function deleteMember() {
+      if (!editingMemberId) return;
+      const team = loadTeam();
+      const m = team.members.find(x => x.id === editingMemberId);
+      if (!m) return;
+      if (!confirm(`${m.name} 팀원을 삭제할까요?\n이 팀원의 출역 기록도 함께 삭제돼요.`)) return;
+
+      team.members = team.members.filter(x => x.id !== editingMemberId);
+      Object.keys(team.entries).forEach(date => {
+        delete team.entries[date][editingMemberId];
+        if (!Object.keys(team.entries[date]).length) delete team.entries[date];
+      });
+      saveTeam(team);
+      if (detailMemberId === editingMemberId) detailMemberId = null;
+      editingMemberId = null;
+      closeSheet('memberSheet');
+      renderTeam();
+      if (document.getElementById('teamManageSheet').classList.contains('open')) openTeamManageSheet();
+      showToast('팀원을 삭제했어요');
+    }
+
+    function openTeamDetail(memberId) {
+      const data = getTeamMonthData(teamYear, teamMonth);
+      const r = data.rows.find(x => x.id === memberId);
+      if (!r) {
+        showToast('팀원을 찾지 못했어요');
+        return;
+      }
+      detailMemberId = memberId;
+      document.getElementById('teamDetailTitle').textContent = `${r.name} 정산 상세`;
+
+      const days = r.entries.length
+        ? r.entries.map(e => `
+            <div class="detail-day-row">
+              <span style="font-weight:700;">${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8, 10))}</span>
+              <span style="flex:1;text-align:right;">${e.gongsu.toFixed(1)}공수</span>
+              <span style="flex:1;text-align:right;color:var(--text-secondary);">식대 ${e.meal ? e.meal.toLocaleString('ko-KR') : '-'}</span>
+              <span style="flex:1;text-align:right;color:var(--text-secondary);">가불 ${e.advance ? e.advance.toLocaleString('ko-KR') : '-'}</span>
+            </div>`).join('')
+        : '<div style="font-size:12.5px;color:var(--text-muted);padding:8px 0;">이번 달 출역 기록이 없어요.</div>';
+
+      document.getElementById('teamDetailBody').innerHTML = `
+        <div class="notice-box" style="font-size:13px;">
+          ${teamYear}년 ${teamMonth + 1}월 · 기본 일당 ${fmt(r.rate)}<br />
+          총 <strong>${r.gongsu.toFixed(1)}공수</strong> (${r.days}일) · 노임 ${fmt(r.wage)}<br />
+          식대 ${fmt(r.meal)} · 가불 ${fmt(r.advance)}
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 4px;">
+          <span style="font-size:13px;color:var(--text-secondary);font-weight:600;">실지급액</span>
+          <strong style="font-size:22px;">${fmt(r.net)}</strong>
+        </div>
+        <div class="field-label">출역 내역</div>
+        ${days}`;
+      document.getElementById('teamDetailSheet').classList.add('open');
+    }
+
+    function buildTeamSettlementText(memberId) {
+      const data = getTeamMonthData(teamYear, teamMonth);
+      const title = `[공수달력 팀 정산서] ${teamYear}년 ${teamMonth + 1}월`;
+
+      if (!memberId) {
+        const lines = [
+          title,
+          `팀원 ${data.rows.length}명 · 총 ${data.totals.gongsu.toFixed(1)}공수`,
+          `총 노임 ${fmt(data.totals.wage)}`,
+          `식대 ${fmt(data.totals.meal)}`,
+          `가불 -${fmt(data.totals.advance)}`,
+          `실지급 ${fmt(data.totals.net)}`,
+          ''
+        ];
+        data.rows.forEach(r => {
+          lines.push(`· ${r.name} ${r.gongsu.toFixed(1)}공수 / 노임 ${fmt(r.wage)} / 식대 ${fmt(r.meal)} / 가불 ${fmt(r.advance)} → ${fmt(r.net)}`);
+        });
+        lines.push('', '실지급 = 노임 + 식대 − 가불 · 공수달력');
+        return lines.join('\n');
+      }
+
+      const r = data.rows.find(x => x.id === memberId);
+      if (!r) return '';
+
+      const lines = [
+        `[공수달력 정산서 · ${r.name}]`,
+        `${teamYear}년 ${teamMonth + 1}월 · 기본 일당 ${fmt(r.rate)}`,
+        `총 ${r.gongsu.toFixed(1)}공수 (${r.days}일)`,
+        `노임 ${fmt(r.wage)}`,
+        `식대 ${fmt(r.meal)}`,
+        `가불 -${fmt(r.advance)}`,
+        `실지급 ${fmt(r.net)}`,
+        ''
+      ];
+      r.entries.forEach(e => {
+        lines.push(`${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8, 10))} ${e.gongsu.toFixed(1)}공수 · 식대 ${e.meal ? fmt(e.meal) : '-'} · 가불 ${e.advance ? fmt(e.advance) : '-'}${e.memo ? ' · ' + e.memo : ''}`);
+      });
+      lines.push('', '실지급 = 노임 + 식대 − 가불 · 공수달력');
+      return lines.join('\n');
+    }
+
+    function copyTextSmart(text, okMsg) {
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.copyText === 'function') {
+          window.AndroidBridge.copyText(text);
+          showToast(okMsg || '복사했어요');
+          return;
+        }
+      } catch (e) { /* 브리지 실패 시 웹 방식으로 넘어간다 */ }
+
+      const legacyCopy = () => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (e) {}
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast(okMsg || '복사했어요'))
+          .catch(() => { legacyCopy(); showToast(okMsg || '복사했어요'); });
+      } else {
+        legacyCopy();
+        showToast(okMsg || '복사했어요');
+      }
+    }
+
+    function copyTeamSettlement(scope, memberId) {
+      const targetId = memberId || (scope === 'one' ? detailMemberId : null);
+      if (scope === 'one' && !targetId) {
+        showToast('복사할 팀원을 선택해 주세요');
+        return;
+      }
+      const text = buildTeamSettlementText(targetId);
+      if (!text) {
+        showToast('정산서를 만들 기록이 없어요');
+        return;
+      }
+      copyTextSmart(text, scope === 'one' ? '정산서 텍스트를 복사했어요' : '전체 정산서를 복사했어요');
+    }
+
+    function drawRightText(ctx, text, x, y) {
+      ctx.fillText(text, x - ctx.measureText(text).width, y);
+    }
+
+    function savePngDataUrl(dataUrl, fileName) {
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function') {
+          window.AndroidBridge.saveFile(fileName, dataUrl);
+          showToast('이미지를 저장했어요');
+          return true;
+        }
+      } catch (e) { /* 웹 저장으로 넘어간다 */ }
+
+      try {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showToast('이미지를 저장했어요');
+        return true;
+      } catch (e) {
+        showToast('이미지를 저장하지 못했어요');
+        return false;
+      }
+    }
+
+    function downloadTeamSettlementImage(memberId) {
+      const data = getTeamMonthData(teamYear, teamMonth);
+      if (!data.rows.length) {
+        showToast('정산서로 만들 팀원이 없어요');
+        return;
+      }
+      const row = memberId ? data.rows.find(r => r.id === memberId) : null;
+      if (memberId && !row) {
+        showToast('팀원을 찾지 못했어요');
+        return;
+      }
+
+      try {
+        const width = 760;
+        const headerHeight = 128;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('canvas-unavailable');
+
+        let height;
+        if (row) height = headerHeight + 280 + Math.max(1, row.entries.length) * 40 + 70;
+        else height = headerHeight + 60 + data.rows.length * 58 + 150;
+        canvas.width = width;
+        canvas.height = height;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#3182f6';
+        ctx.fillRect(0, 0, width, headerHeight);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 30px sans-serif';
+        ctx.fillText(row ? `${row.name} 정산서` : `${teamYear}년 ${teamMonth + 1}월 팀 정산서`, 36, 54);
+        ctx.font = '18px sans-serif';
+        ctx.fillText(
+          row
+            ? `기본 일당 ${fmt(row.rate)} · ${teamYear}년 ${teamMonth + 1}월`
+            : `팀원 ${data.rows.length}명 · 총 ${data.totals.gongsu.toFixed(1)}공수`,
+          36, 90);
+
+        if (!row) {
+          const columns = [
+            ['이름', 36, 'left'],
+            ['공수', 280, 'right'],
+            ['노임(원)', 400, 'right'],
+            ['식대(원)', 515, 'right'],
+            ['가불(원)', 625, 'right'],
+            ['실지급(원)', 730, 'right']
+          ];
+          ctx.fillStyle = '#4e5968';
+          ctx.font = 'bold 16px sans-serif';
+          columns.forEach(([label, x, align]) => {
+            if (align === 'right') drawRightText(ctx, label, x, headerHeight + 40);
+            else ctx.fillText(label, x, headerHeight + 40);
+          });
+          ctx.strokeStyle = '#e5e8eb';
+          ctx.beginPath();
+          ctx.moveTo(24, headerHeight + 54);
+          ctx.lineTo(width - 24, headerHeight + 54);
+          ctx.stroke();
+
+          let y = headerHeight + 92;
+          data.rows.forEach(r => {
+            ctx.fillStyle = '#191f28';
+            ctx.font = 'bold 17px sans-serif';
+            ctx.fillText(r.name.slice(0, 10), 36, y);
+            ctx.font = '16px sans-serif';
+            drawRightText(ctx, r.gongsu.toFixed(1), 280, y);
+            drawRightText(ctx, Math.round(r.wage).toLocaleString('ko-KR'), 400, y);
+            drawRightText(ctx, Math.round(r.meal).toLocaleString('ko-KR'), 515, y);
+            drawRightText(ctx, Math.round(r.advance).toLocaleString('ko-KR'), 625, y);
+            ctx.fillStyle = '#3182f6';
+            ctx.font = 'bold 16px sans-serif';
+            drawRightText(ctx, Math.round(r.net).toLocaleString('ko-KR'), 730, y);
+            ctx.strokeStyle = '#f2f4f6';
+            ctx.beginPath();
+            ctx.moveTo(24, y + 18);
+            ctx.lineTo(width - 24, y + 18);
+            ctx.stroke();
+            y += 58;
+          });
+
+          const bandTop = y - 26;
+          ctx.fillStyle = '#f2f4f6';
+          ctx.fillRect(24, bandTop, width - 48, 66);
+          ctx.fillStyle = '#191f28';
+          ctx.font = 'bold 18px sans-serif';
+          ctx.fillText('합계', 40, bandTop + 42);
+          drawRightText(ctx, `${data.totals.gongsu.toFixed(1)}공수`, 280, bandTop + 42);
+          drawRightText(ctx, Math.round(data.totals.wage).toLocaleString('ko-KR'), 400, bandTop + 42);
+          drawRightText(ctx, Math.round(data.totals.meal).toLocaleString('ko-KR'), 515, bandTop + 42);
+          drawRightText(ctx, Math.round(data.totals.advance).toLocaleString('ko-KR'), 625, bandTop + 42);
+          ctx.fillStyle = '#3182f6';
+          ctx.font = 'bold 18px sans-serif';
+          drawRightText(ctx, Math.round(data.totals.net).toLocaleString('ko-KR'), 730, bandTop + 42);
+        } else {
+          ctx.fillStyle = '#191f28';
+          ctx.font = 'bold 22px sans-serif';
+          ctx.fillText(`총 ${row.gongsu.toFixed(1)}공수 · ${row.days}일`, 36, headerHeight + 44);
+          ctx.fillStyle = '#4e5968';
+          ctx.font = '17px sans-serif';
+          ctx.fillText(`노임 ${fmt(row.wage)} · 식대 ${fmt(row.meal)} · 가불 ${fmt(row.advance)}`, 36, headerHeight + 78);
+
+          ctx.fillStyle = '#e8f3ff';
+          ctx.fillRect(24, headerHeight + 96, width - 48, 62);
+          ctx.fillStyle = '#3182f6';
+          ctx.font = 'bold 18px sans-serif';
+          ctx.fillText('실지급', 40, headerHeight + 135);
+          ctx.font = 'bold 24px sans-serif';
+          drawRightText(ctx, fmt(row.net), width - 40, headerHeight + 136);
+
+          ctx.fillStyle = '#8b95a1';
+          ctx.font = 'bold 15px sans-serif';
+          ctx.fillText('날짜', 36, headerHeight + 196);
+          drawRightText(ctx, '공수', 190, headerHeight + 196);
+          drawRightText(ctx, '식대', 320, headerHeight + 196);
+          drawRightText(ctx, '가불', 450, headerHeight + 196);
+          ctx.fillText('메모', 520, headerHeight + 196);
+          ctx.strokeStyle = '#e5e8eb';
+          ctx.beginPath();
+          ctx.moveTo(24, headerHeight + 210);
+          ctx.lineTo(width - 24, headerHeight + 210);
+          ctx.stroke();
+
+          let y = headerHeight + 244;
+          if (!row.entries.length) {
+            ctx.fillStyle = '#8b95a1';
+            ctx.font = '17px sans-serif';
+            ctx.fillText('이번 달 출역 기록이 없어요.', 36, y);
+          }
+          row.entries.forEach(e => {
+            ctx.fillStyle = '#191f28';
+            ctx.font = '17px sans-serif';
+            ctx.fillText(`${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8, 10))}`, 36, y);
+            drawRightText(ctx, e.gongsu.toFixed(1), 190, y);
+            drawRightText(ctx, e.meal ? fmt(e.meal) : '-', 320, y);
+            drawRightText(ctx, e.advance ? fmt(e.advance) : '-', 450, y);
+            ctx.fillStyle = '#4e5968';
+            ctx.font = '15px sans-serif';
+            ctx.fillText((e.memo || '').slice(0, 16), 520, y);
+            ctx.strokeStyle = '#f2f4f6';
+            ctx.beginPath();
+            ctx.moveTo(24, y + 14);
+            ctx.lineTo(width - 24, y + 14);
+            ctx.stroke();
+            y += 40;
+          });
+        }
+
+        ctx.fillStyle = '#8b95a1';
+        ctx.font = '13px sans-serif';
+        ctx.fillText('실지급 = 노임 + 식대 − 가불 · 공수달력', 36, height - 26);
+
+        const safeName = (row ? row.name : '팀전체').replace(/[\\/:*?"<>|]/g, '_').slice(0, 20);
+        const fileName = `공수달력_${safeName}_정산_${teamYear}-${String(teamMonth + 1).padStart(2, '0')}.png`;
+        savePngDataUrl(canvas.toDataURL('image/png'), fileName);
+      } catch (err) {
+        showToast('이미지를 만들지 못했어요');
+      }
+    }
+
+    // ─────────────────────────────────────────────
+    // 백업: 개인 공수 + 팀 관리 데이터를 함께 저장
+    // ─────────────────────────────────────────────
+    function buildBackupPayload() {
+      return {
+        app: 'gongsu-diary',
+        type: 'gongsu-backup',
+        version: 2,
+        savedAt: new Date().toISOString(),
+        personal: loadData(),
+        team: loadTeam()
+      };
+    }
+
+    function encodeBackupPayload(payload) {
+      return btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    }
+
+    function decodeBackupText(text) {
+      return JSON.parse(decodeURIComponent(escape(atob(String(text).trim()))));
+    }
+
     function openBackupSheet() {
-      document.getElementById('backupText').value = btoa(unescape(encodeURIComponent(JSON.stringify(loadData()))));
+      const payload = buildBackupPayload();
+      document.getElementById('backupText').value = encodeBackupPayload(payload);
+      const personalDays = Object.keys(payload.personal).length;
+      const team = payload.team;
+      const entryDays = Object.keys(team.entries).length;
+      document.getElementById('backupInfo').textContent =
+        `개인 기록 ${personalDays}일 · 팀원 ${team.members.length}명 · 팀 출역 ${entryDays}일이 함께 들어 있어요.`;
       document.getElementById('backupSheet').classList.add('open');
     }
 
     function copyBackup() {
-      const el = document.getElementById('backupText');
-      el.select();
-      document.execCommand('copy');
-      showToast('백업 코드를 복사했어요');
+      const text = document.getElementById('backupText').value;
+      if (!text) {
+        showToast('백업 코드가 비어 있어요');
+        return;
+      }
+      copyTextSmart(text, '백업 코드를 복사했어요');
     }
 
     function restoreBackup() {
+      const text = document.getElementById('backupText').value.trim();
+      if (!text) {
+        showToast('백업 코드를 붙여넣어 주세요');
+        return;
+      }
+
+      let parsed;
       try {
-        const txt = document.getElementById('backupText').value.trim();
-        const parsed = JSON.parse(decodeURIComponent(escape(atob(txt))));
-        saveData(parsed);
-        closeSheet('backupSheet');
-        render();
-        showToast('기록을 복원했어요');
+        parsed = decodeBackupText(text);
       } catch {
         showToast('올바른 백업 코드가 아니에요');
+        return;
       }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        showToast('올바른 백업 코드가 아니에요');
+        return;
+      }
+
+      // 새 백업: 개인 + 팀을 함께 복원
+      if (parsed.type === 'gongsu-backup') {
+        const personal = (parsed.personal && typeof parsed.personal === 'object' && !Array.isArray(parsed.personal))
+          ? parsed.personal
+          : {};
+        saveData(personal);
+        let teamNote = '';
+        if (parsed.team) {
+          const team = normalizeTeam(parsed.team);
+          saveTeam(team);
+          teamNote = ` · 팀원 ${team.members.length}명`;
+        }
+        closeSheet('backupSheet');
+        render();
+        renderTeam();
+        showToast(`복원 완료 · 개인 ${Object.keys(personal).length}일${teamNote}`);
+        return;
+      }
+
+      // 구형 백업 코드: 개인 공수만 복원하고 팀 데이터는 건드리지 않는다.
+      saveData(parsed);
+      closeSheet('backupSheet');
+      render();
+      showToast(`기존 백업 복원 완료 · 개인 ${Object.keys(parsed).length}일`);
+    }
+
+    // ─────────────────────────────────────────────
+    // 토스 홈 화면 추가 안내 (토스 미니앱에서만)
+    // ─────────────────────────────────────────────
+    function isAndroidWrapper() {
+      return Boolean(window.AndroidBridge) || /GongsuDiaryAndroid/i.test(navigator.userAgent || '');
+    }
+
+    function initTossTip() {
+      const tip = document.getElementById('tossHomeTip');
+      if (!tip) return;
+      const prefs = loadPrefs();
+      tip.classList.toggle('show', !isAndroidWrapper() && !prefs.tossTipHidden);
+    }
+
+    function closeTossTipNow() {
+      document.getElementById('tossHomeTip').classList.remove('show');
+    }
+
+    function dismissTossTip(forever) {
+      if (forever) savePrefs({ tossTipHidden: true });
+      closeTossTipNow();
+      showToast(forever ? '안내를 다시 보지 않아요' : '안내를 닫았어요');
+    }
+
+    function resetTossTip() {
+      savePrefs({ tossTipHidden: false });
+      initTossTip();
+      showToast('토스 홈 화면 안내를 다시 표시할게요');
     }
 
     // 초기 실행 시 마지막 저장된 세율 복원
@@ -2210,6 +3636,8 @@
     }
     syncTaxUI();
     render();
+    renderTeam();
+    initTossTip();
   </script>
 </body>
 </html>

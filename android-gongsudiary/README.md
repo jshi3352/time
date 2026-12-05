@@ -8,7 +8,7 @@
 | --- | --- |
 | 앱 이름 | 공수달력 |
 | 패키지 | `com.gongsudiary.app` |
-| versionCode / versionName | 3 / 1.0.2 |
+| versionCode / versionName | 4 / 1.1.0 |
 | minSdk / targetSdk / compileSdk | 24 / 36 / 36 |
 | 서명 | 업로드 키 `gongsudiary-upload.jks` (alias `upload`) |
 
@@ -22,12 +22,13 @@
 ## 네이티브 처리 (`app/src/main/java/com/gongsudiary/app/MainActivity.java`)
 
 - 자산을 `https://appassets.androidplatform.net` 가상 오리진으로 서빙 → `localStorage` 영구 저장
-  (키: `gongsu_diary_prod_v1`, `gongsu_diary_prefs_prod_v1`)
+  (키: `gongsu_diary_prod_v1`, `gongsu_diary_prefs_prod_v1`, 팀 관리 `gongsu_team_prod_v1`)
 - 페이지의 `<a download>`(blob:, data:) 저장 요청을 JS 브리지(`AndroidBridge.saveFile`)로 받아
   - 이미지(PNG) → 갤러리 `Pictures/공수달력` + "공유하기" 안내
   - CSV → 다운로드 폴더
 - 사진 선택/촬영(`<input type="file">`) → 갤러리 선택 + 카메라 촬영(Android 10+)
 - 클립보드 복사 브리지(`copyText`), 뒤로가기 시 열린 시트 먼저 닫기
+- 팀 정산서 이미지(PNG)·텍스트도 같은 `saveFile` / `copyText` 브리지를 그대로 사용
 - Android 15+ 엣지-투-엣지 대응: 인셋(상태바/내비바/키보드)은 **부모 FrameLayout 의 padding** 으로 적용해
   WebView 의 실제 높이가 줄어들게 한다(1.0.1 의 WebView padding 방식은 `100vh`/`position:fixed;bottom:0`
   요소가 내비게이션 바 뒤로 숨는 원인이었다)
