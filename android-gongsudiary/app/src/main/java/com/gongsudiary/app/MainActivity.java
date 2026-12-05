@@ -85,7 +85,13 @@ public class MainActivity extends Activity {
             root.addView(webView, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-            // Android 15(API 35)+ 는 엣지-투-엣지가 기본이다. 상태바/내비바 높이만큼 웹뷰를 안쪽으로 들인다.
+            // Android 15(API 35)+ 는 엣지-투-엣지가 기본이다. 상태바/내비바/키보드에 가리지 않게 처리한다.
+            //
+            // 주의: WebView 자체에 padding 을 주면 화면만 안쪽으로 밀릴 뿐 WebView 의 뷰포트 높이
+            // (window.innerHeight, 100vh, position:fixed;bottom:0)는 줄지 않는다. 그래서 하단 탭바와
+            // 시트 하단 버튼이 안드로이드 내비게이션 바(뒤로/홈/최근앱) 뒤로 숨어 눌리지 않았다.
+            // → 부모(root)에 인셋만큼 padding 을 주어 WebView 의 실제 높이가 상태바 아래 ~
+            //   내비바(또는 키보드) 위로 정확히 줄어들게 한다. root 배경이 흰색이라 여백도 자연스럽다.
             boolean insetListenerReady = false;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 try {
@@ -95,8 +101,17 @@ public class MainActivity extends Activity {
                                     WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                             android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
                             int bottom = Math.max(bars.bottom, ime.bottom);
-                            if (webView != null) webView.setPadding(0, bars.top, 0, bottom);
-                        } catch (Throwable ignored) {
+                            if (v.getPaddingLeft() != bars.left || v.getPaddingTop() != bars.top
+                                    || v.getPaddingRight() != bars.right || v.getPaddingBottom() != bottom) {
+                                v.setPadding(bars.left, bars.top, bars.right, bottom);
+                            }
+                            if (webView != null && (webView.getPaddingTop() != 0
+                                    || webView.getPaddingBottom() != 0)) {
+                                // WebView 는 padding 없이 부모의 안쪽 영역을 그대로 채운다.
+                                webView.setPadding(0, 0, 0, 0);
+                            }
+                        } catch (Throwable t) {
+                            Log.w(TAG, "윈도우 인셋 적용 실패", t);
                         }
                         return insets;
                     });
@@ -129,7 +144,7 @@ public class MainActivity extends Activity {
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setUserAgentString(
-                    settings.getUserAgentString() + " GongsuDiaryAndroid/1.0.1");
+                    settings.getUserAgentString() + " GongsuDiaryAndroid/1.0.2");
 
             boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
             WebView.setWebContentsDebuggingEnabled(debuggable);
@@ -190,6 +205,12 @@ public class MainActivity extends Activity {
                 webView.restoreState(savedInstanceState);
             } else {
                 webView.loadUrl(APP_URL);
+            }
+
+            // 리스너를 붙이기 전에 이미 인셋이 배포됐을 수 있으므로 한 번 더 요청한다.
+            try {
+                root.requestApplyInsets();
+            } catch (Throwable ignored) {
             }
         } catch (Throwable t) {
             Log.e(TAG, "앱 초기화에 실패했습니다", t);
@@ -453,7 +474,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String appVersion() {
-            return "1.0.1";
+            return "1.0.2";
         }
     }
 
