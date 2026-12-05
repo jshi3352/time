@@ -587,6 +587,136 @@
       color: var(--blue);
     }
 
+    /* 자동 입력 (사진·문자·칩) */
+    .quick-fill {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .qf-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .qf-btn {
+      border: 1.5px solid var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 12px 8px;
+      border-radius: 12px;
+      cursor: pointer;
+      line-height: 1.2;
+    }
+
+    .qf-btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .qf-btn.alt {
+      border-color: var(--border);
+      background: var(--surface-alt);
+      color: var(--text-secondary);
+    }
+
+    .qf-preview {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      background: var(--surface-alt);
+      border-radius: 12px;
+    }
+
+    .qf-thumb {
+      width: 52px;
+      height: 52px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      flex-shrink: 0;
+    }
+
+    .qf-status {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .qf-banner {
+      display: none;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--green-soft);
+      color: #087f68;
+    }
+
+    .qf-banner.warn {
+      background: var(--orange-soft);
+      color: #8a5b00;
+    }
+
+    .qf-paste {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .qf-paste textarea {
+      resize: none;
+      line-height: 1.45;
+      font-size: 14px;
+    }
+
+    .qf-apply {
+      border: none;
+      background: var(--text-primary);
+      color: #fff;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 11px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 7px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .chip-btn.active {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
     .input-box {
       width: 100%;
       border: 1.5px solid var(--border);
@@ -829,6 +959,23 @@
         <button class="icon-btn" onclick="closeSheet('daySheet')">✕</button>
       </div>
 
+      <div class="quick-fill">
+        <div class="qf-row">
+          <button class="qf-btn" id="btnPhotoFill" onclick="triggerPhotoFill()">📷 사진으로 자동 채우기</button>
+          <button class="qf-btn alt" id="btnPasteFill" onclick="togglePasteBox()">📋 문자 붙여넣기</button>
+        </div>
+        <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="handlePhotoFill(event)" />
+        <div class="qf-preview" id="photoPreviewWrap">
+          <img class="qf-thumb" id="photoPreview" alt="공수 내역 사진 미리보기" />
+          <div class="qf-status" id="photoStatus">사진에서 현장명·금액을 읽고 있어요...</div>
+        </div>
+        <div class="qf-paste" id="pasteBox">
+          <textarea class="input-box" id="pasteInput" rows="3" placeholder="예: 평택 P4 1.5공수 20만원 식대 1만"></textarea>
+          <button class="qf-apply" onclick="applyPasteText()">이 내용으로 자동 채우기</button>
+        </div>
+        <div class="qf-banner" id="autoFillBanner"></div>
+      </div>
+
       <div class="field-label">공수 선택 (원터치)</div>
       <div class="gongsu-presets" id="gongsuPresets">
         <button class="preset-btn" data-val="0.5" onclick="selectGongsu(0.5)">0.5</button>
@@ -837,14 +984,21 @@
         <button class="preset-btn" data-val="2" onclick="selectGongsu(2)">2.0</button>
       </div>
 
-      <div class="row-2">
-        <div>
-          <div class="field-label">현장명</div>
-          <input class="input-box" id="inpSite" placeholder="예: 평택 P4" />
-        </div>
-        <div>
-          <div class="field-label">일당 (원)</div>
-          <input class="input-box" id="inpRate" type="number" step="5000" placeholder="200000" />
+      <div>
+        <div class="field-label">현장명</div>
+        <input class="input-box" id="inpSite" placeholder="예: 평택 P4" />
+        <div class="chip-row" id="recentSiteChips" style="display:none;"></div>
+      </div>
+
+      <div>
+        <div class="field-label">일당 (원)</div>
+        <input class="input-box" id="inpRate" type="number" step="5000" placeholder="200000" oninput="syncRateChips()" />
+        <div class="chip-row" id="quickRateChips">
+          <button class="chip-btn" data-value="150000" onclick="pickRate(150000)">15만</button>
+          <button class="chip-btn" data-value="180000" onclick="pickRate(180000)">18만</button>
+          <button class="chip-btn" data-value="200000" onclick="pickRate(200000)">20만</button>
+          <button class="chip-btn" data-value="220000" onclick="pickRate(220000)">22만</button>
+          <button class="chip-btn" data-value="250000" onclick="pickRate(250000)">25만</button>
         </div>
       </div>
 
@@ -1347,6 +1501,376 @@
       showToast(hasUnpaid ? `${siteName} 전체 입금 완료 처리됨` : `${siteName} 미수금으로 변경됨`);
     }
 
+    // ─────────────────────────────────────────────
+    // 사진·문자 자동 입력 (OCR + 스마트 파서)
+    // ─────────────────────────────────────────────
+    const OCR_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    const GONGSU_VALUES = [0.5, 1, 1.5, 2];
+    let _ocrLoader = null;
+    let _ocrRunning = false;
+    let _photoObjectUrl = null;
+
+    function clampGongsu(val) {
+      return GONGSU_VALUES.reduce((a, b) => (Math.abs(b - val) < Math.abs(a - val) ? b : a), 1);
+    }
+
+    // 작업 문자·카톡·정산표에서 현장명 / 일당 / 공수 / 경비 / 메모를 뽑아낸다.
+    function parseWorkText(raw, opts) {
+      const out = { site: '', rate: 0, gongsu: 0, expense: 0, memo: '' };
+      if (typeof raw !== 'string' || !raw.trim()) return out;
+      const options = opts || {};
+
+      const text = raw
+        .replace(/\r\n?/g, '\n')
+        .replace(/[\u00A0\u2000-\u200B]/g, ' ')
+        .replace(/[|ㅣ¦]/g, ' ');
+
+      const taken = [];
+      const take = (start, end) => taken.push([start, end]);
+
+      // 1) 공수 · "1.5공수" / "공수 1.5" / "1.5공"
+      const gongsuPatterns = [
+        /(\d+(?:\.\d+)?)\s*공수/g,
+        /공수\s*[:：]?\s*(\d+(?:\.\d+)?)/g,
+        /(\d+(?:\.\d+)?)\s*공(?!장|사|원|구|기|고|간)/g
+      ];
+      for (const re of gongsuPatterns) {
+        const m = re.exec(text);
+        if (m) {
+          const val = parseFloat(m[1]);
+          if (!isNaN(val) && val > 0) {
+            out.gongsu = clampGongsu(val);
+            take(m.index, m.index + m[0].length);
+            break;
+          }
+        }
+      }
+
+      // 2) 금액 · "20만원" / "1만" / "200,000원" / "200000"
+      const amounts = [];
+      const amtRe = /(\d[\d,]*(?:\.\d+)?)\s*(만\s*원?|천\s*원?|원)/g;
+      let am = null;
+      while ((am = amtRe.exec(text)) !== null) {
+        const num = parseFloat(am[1].replace(/,/g, ''));
+        if (isNaN(num)) continue;
+        const unit = am[2].replace(/\s/g, '');
+        const value = unit.startsWith('만') ? Math.round(num * 10000)
+          : unit.startsWith('천') ? Math.round(num * 1000)
+          : Math.round(num);
+        amounts.push({ value, start: am.index, end: am.index + am[0].length });
+      }
+      const plainRe = /(?<![\d,])(\d{1,3}(?:,\d{3})+|\d{5,})(?![\d,])\s*원?/g;
+      let pm = null;
+      while ((pm = plainRe.exec(text)) !== null) {
+        const start = pm.index;
+        const end = pm.index + pm[0].length;
+        if (amounts.some(a => start < a.end && end > a.start)) continue;
+        const value = parseInt(pm[1].replace(/,/g, ''), 10);
+        if (!isNaN(value)) amounts.push({ value, start, end });
+      }
+      amounts.sort((a, b) => a.start - b.start);
+
+      const expenseKeys = /(식대|식비|밥값|밥|교통비|차비|경비|주차|유류|기름|숙박|숙소|간식|추가\s*지급)/;
+      const totalKeys = /(총액|총\s*지급|합계|지급액|지급\s*액|받은\s*금액|지급\s*총액|수령|입금액|(?:^|\s)총(?:\s|$))/;
+      const rateKeys = /(일당|단가|일비|데이|시급)/;
+      let expenseTotal = 0;
+      let explicitRate = 0;
+      let totalAmount = 0;
+      const neutral = [];
+
+      amounts.forEach(a => {
+        const window = text.slice(Math.max(0, a.start - 20), a.start).replace(/\n/g, ' ');
+        if (expenseKeys.test(window)) {
+          expenseTotal += a.value;
+          take(a.start, a.end);
+        } else if (totalKeys.test(window)) {
+          totalAmount = a.value;
+          take(a.start, a.end);
+        } else if (rateKeys.test(window)) {
+          explicitRate = a.value;
+          take(a.start, a.end);
+        } else {
+          neutral.push(a);
+        }
+      });
+
+      let rate = 0;
+      if (explicitRate > 0) {
+        rate = explicitRate;
+      } else if (totalAmount > 0) {
+        rate = out.gongsu > 1
+          ? Math.round(totalAmount / out.gongsu / 1000) * 1000
+          : totalAmount;
+        neutral.forEach(a => take(a.start, a.end));
+      } else if (neutral.length) {
+        const plausible = neutral.filter(a => a.value >= 10000);
+        const pool = plausible.length ? plausible : neutral;
+        const best = pool.reduce((a, b) => (b.value > a.value ? b : a));
+        rate = best.value;
+        take(best.start, best.end);
+      }
+      out.rate = rate >= 1000 ? rate : 0;
+      out.expense = expenseTotal > 0 ? expenseTotal : 0;
+
+      // 3) 현장명 · "현장: 평택 P4" 같은 라벨 우선
+      const siteLabel = text.match(/(현장명|작업장|공사명|현장)\s*[:：]\s*([^\n,;·]{2,24})/);
+      if (siteLabel) {
+        out.site = siteLabel[2].replace(/\s{2,}/g, ' ').replace(/^[-–—\s]+|[-–—\s]+$/g, '').slice(0, 24);
+        const idx = text.indexOf(siteLabel[2], siteLabel.index);
+        if (idx >= 0) take(idx, idx + siteLabel[2].length);
+      }
+
+      // 4) 메모 · 라벨이 있으면 그대로 (남은 현장명 추정 전에 걸러낸다)
+      const memoMatch = text.match(/(?:메모|비고|특이사항|작업\s*내용)\s*[:：]?\s*([^\n]{1,40})/);
+      if (memoMatch) {
+        out.memo = memoMatch[1].replace(/\s{2,}/g, ' ').trim().slice(0, 40);
+        take(memoMatch.index, memoMatch.index + memoMatch[0].length);
+      }
+
+      // 5) 남은 글에서 현장명 추정 (날짜·금액·키워드 제거 후)
+      const mask = text.split('');
+      taken.forEach(([s, e]) => {
+        for (let i = s; i < e && i < mask.length; i++) mask[i] = ' ';
+      });
+      const STOP_WORDS = ['현장명', '작업장', '공사명', '현장', '일당', '단가', '일비', '데이', '공수',
+        '식대', '식비', '밥값', '교통비', '차비', '경비', '주차비', '주차', '유류비', '유류',
+        '합계', '총액', '지급액', '지급', '수령', '메모', '비고', '특이사항', '이름', '성명',
+        '반장님', '반장', '기사님', '기사', '날짜', '일자', '정산', '입금', '미수금', '완료', '확인'];
+      const stopRe = new RegExp('(?<![가-힣])(' + STOP_WORDS.join('|') + ')(?![가-힣])', 'g');
+      let rest = mask.join('')
+        .replace(/[\/,·ㆍ•・]/g, '\n')
+        .replace(/\d{4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2}\s*일?/g, ' ')
+        .replace(/\d{1,2}\s*월\s*\d{1,2}\s*일/g, ' ')
+        .replace(/\d{1,2}\s*\/\s*\d{1,2}/g, ' ')
+        .replace(/[(（\[{][^)\uFF09\]}]{0,14}[)\uFF09\]}]/g, ' ')
+        .replace(stopRe, ' ')
+        .replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?(?![A-Za-z0-9\uAC00-\uD7A3])/g, ' ')
+        .replace(/[^\uAC00-\uD7A3A-Za-z0-9 \n]/g, ' ')
+        .replace(/[ \t]+/g, ' ');
+
+      const hangul = /[\uAC00-\uD7A3]/;
+      const lines = rest.split('\n')
+        .map(l => l.trim())
+        .filter(l => l.length >= 2 && hangul.test(l));
+
+      if (!out.site && (amounts.length || out.gongsu > 0)) {
+        for (const line of lines.slice(0, 6)) {
+          if (line.length <= 24) {
+            out.site = line;
+            break;
+          }
+        }
+      }
+
+      // 6) 메모 · 라벨이 없으면 남은 줄 (문자·카톡 붙여넣기에서만)
+      if (!out.memo && options.memoFallback && (amounts.length || out.gongsu > 0)) {
+        const noise = /(습니다|합니다|했다|했음|네요|이에요|예요|감사|수고)/;
+        const leftover = lines.filter(l => l !== out.site && l.length <= 20 && !noise.test(l));
+        if (leftover.length) out.memo = leftover[0].slice(0, 30);
+      }
+
+      return out;
+    }
+
+    function loadOcrEngine() {
+      if (window.Tesseract) return Promise.resolve(window.Tesseract);
+      if (_ocrLoader) return _ocrLoader;
+      _ocrLoader = new Promise((resolve, reject) => {
+        let settled = false;
+        const fail = (err) => {
+          if (settled) return;
+          settled = true;
+          _ocrLoader = null;
+          reject(err);
+        };
+        const script = document.createElement('script');
+        script.src = OCR_CDN;
+        script.async = true;
+        script.onload = () => {
+          if (settled) return;
+          settled = true;
+          if (window.Tesseract) resolve(window.Tesseract);
+          else { _ocrLoader = null; reject(new Error('ocr-unavailable')); }
+        };
+        script.onerror = () => fail(new Error('ocr-load-failed'));
+        document.head.appendChild(script);
+        setTimeout(() => fail(new Error('ocr-load-timeout')), 20000);
+      });
+      return _ocrLoader;
+    }
+
+    function setPhotoStatus(msg) {
+      const box = document.getElementById('photoPreviewWrap');
+      const txt = document.getElementById('photoStatus');
+      if (!box || !txt) return;
+      if (!msg) { return; }
+      txt.textContent = msg;
+      box.style.display = 'flex';
+    }
+
+    function showFillBanner(msg, kind) {
+      const b = document.getElementById('autoFillBanner');
+      if (!b) return;
+      b.textContent = msg;
+      b.className = 'qf-banner' + (kind === 'warn' ? ' warn' : '');
+      b.style.display = msg ? 'block' : 'none';
+    }
+
+    function togglePasteBox(force) {
+      const box = document.getElementById('pasteBox');
+      const btn = document.getElementById('btnPasteFill');
+      if (!box) return;
+      const open = typeof force === 'boolean' ? force : box.style.display !== 'flex';
+      box.style.display = open ? 'flex' : 'none';
+      if (btn) btn.classList.toggle('alt', !open);
+      if (open) {
+        const ta = document.getElementById('pasteInput');
+        if (ta) ta.focus();
+      }
+    }
+
+    function syncRateChips() {
+      const val = Number(document.getElementById('inpRate').value) || 0;
+      document.querySelectorAll('#quickRateChips .chip-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.value) === val);
+      });
+    }
+
+    function pickRate(value) {
+      document.getElementById('inpRate').value = value;
+      syncRateChips();
+    }
+
+    function renderRecentSites() {
+      const wrap = document.getElementById('recentSiteChips');
+      if (!wrap) return;
+      const data = loadData();
+      const seen = new Set();
+      const recent = [];
+      const dates = Object.keys(data).sort((a, b) => b.localeCompare(a));
+      for (const date of dates) {
+        const item = data[date];
+        const site = item && item.site ? String(item.site).trim() : '';
+        if (!site || seen.has(site)) continue;
+        seen.add(site);
+        recent.push({ site, rate: Number(item.rate) || 0 });
+        if (recent.length >= 4) break;
+      }
+      wrap.innerHTML = '';
+      if (!recent.length) {
+        wrap.style.display = 'none';
+        return;
+      }
+      wrap.style.display = 'flex';
+      recent.forEach(({ site, rate }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip-btn';
+        btn.textContent = rate > 0 ? `${site} · ${Math.round(rate / 10000)}만` : site;
+        btn.onclick = () => {
+          document.getElementById('inpSite').value = site;
+          if (rate > 0) pickRate(rate);
+          showFillBanner(`최근 현장 ‘${site}’ 정보를 채웠어요.`);
+        };
+        wrap.appendChild(btn);
+      });
+    }
+
+    function applyRecognizedText(text, opts) {
+      const parsed = parseWorkText(text, opts || {});
+      const filled = [];
+      const siteEl = document.getElementById('inpSite');
+      const rateEl = document.getElementById('inpRate');
+      const expenseEl = document.getElementById('inpExpense');
+      const memoEl = document.getElementById('inpMemo');
+      if (parsed.site) { siteEl.value = parsed.site; filled.push('현장명'); }
+      if (parsed.rate > 0) { rateEl.value = parsed.rate; filled.push('일당'); }
+      if (parsed.gongsu > 0) { selectGongsu(parsed.gongsu); filled.push('공수'); }
+      if (parsed.expense > 0) { expenseEl.value = parsed.expense; filled.push('경비'); }
+      if (parsed.memo) { memoEl.value = parsed.memo; filled.push('메모'); }
+      syncRateChips();
+      return { parsed, filled };
+    }
+
+    function triggerPhotoFill() {
+      const input = document.getElementById('photoInput');
+      if (!input) return;
+      input.value = '';
+      input.click();
+    }
+
+    async function handlePhotoFill(event) {
+      const input = event.target;
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (_ocrRunning) {
+        showFillBanner('사진을 읽는 중이에요. 잠시만 기다려 주세요.', 'warn');
+        return;
+      }
+
+      const preview = document.getElementById('photoPreview');
+      if (preview) {
+        if (_photoObjectUrl) URL.revokeObjectURL(_photoObjectUrl);
+        _photoObjectUrl = URL.createObjectURL(file);
+        preview.src = _photoObjectUrl;
+      }
+
+      _ocrRunning = true;
+      const btn = document.getElementById('btnPhotoFill');
+      if (btn) btn.disabled = true;
+      showFillBanner('');
+      setPhotoStatus('사진에서 현장명·금액을 읽고 있어요...');
+
+      try {
+        const T = await loadOcrEngine();
+        const result = await Promise.race([
+          T.recognize(file, 'kor+eng', {
+            logger: (m) => {
+              if (m && m.status === 'recognizing text') {
+                setPhotoStatus(`사진에서 글자를 읽는 중... ${Math.round((m.progress || 0) * 100)}%`);
+              }
+            }
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('ocr-timeout')), 60000))
+        ]);
+        const text = (result && result.data && result.data.text) || '';
+        const res = applyRecognizedText(text, { memoFallback: false });
+        if (!res.filled.length) {
+          setPhotoStatus('');
+          document.getElementById('photoPreviewWrap').style.display = 'none';
+          showFillBanner('글자를 찾지 못했어요. 아래 문자 붙여넣기나 최근 현장 칩으로 빠르게 입력해 보세요.', 'warn');
+          togglePasteBox(true);
+        } else {
+          setPhotoStatus('사진 읽기 완료 · 틀린 값만 고쳐 저장하세요');
+          showFillBanner(`✅ 인식한 값을 채웠어요 (${res.filled.join(' · ')}). 틀린 부분만 확인 후 저장하세요.`);
+        }
+      } catch (err) {
+        document.getElementById('photoPreviewWrap').style.display = 'none';
+        showFillBanner('사진 인식 기능을 불러오지 못했어요. 아래 문자 붙여넣기나 최근 현장 칩으로 빠르게 입력해 보세요.', 'warn');
+        togglePasteBox(true);
+      } finally {
+        _ocrRunning = false;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function applyPasteText() {
+      const ta = document.getElementById('pasteInput');
+      const text = ta ? ta.value.trim() : '';
+      if (!text) {
+        showFillBanner('붙여넣은 내용이 없어요. 문자나 카톡 내용을 붙여넣어 주세요.', 'warn');
+        return;
+      }
+      const res = applyRecognizedText(text, { memoFallback: true });
+      if (!res.filled.length) {
+        showFillBanner('읽을 수 있는 값을 찾지 못했어요. 예: 평택 P4 1.5공수 20만원 식대 1만', 'warn');
+        return;
+      }
+      showFillBanner(`✅ 인식한 값을 채웠어요 (${res.filled.join(' · ')}). 틀린 부분만 확인 후 저장하세요.`);
+      ta.value = '';
+      togglePasteBox(false);
+    }
+
     function selectGongsu(val) {
       selectedGongsu = val;
       document.querySelectorAll('.preset-btn').forEach(b => {
@@ -1384,6 +1908,12 @@
         document.getElementById('btnDelete').style.display = 'none';
       }
       document.getElementById('daySheet').classList.add('open');
+      renderRecentSites();
+      syncRateChips();
+      showFillBanner('');
+      const previewWrap = document.getElementById('photoPreviewWrap');
+      if (previewWrap) previewWrap.style.display = 'none';
+      togglePasteBox(false);
     }
 
     function closeSheet(id) {
