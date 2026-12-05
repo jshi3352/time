@@ -1536,7 +1536,12 @@
       for (const re of gongsuPatterns) {
         const m = re.exec(text);
         if (m) {
-          const val = parseFloat(m[1]);
+          let val = parseFloat(m[1]);
+          // OCR이 소수점을 놓칠 때(1.5 → 15, 1.0 → 10)를 되살린다.
+          if (val > 2 && val <= 30) {
+            const tenth = val / 10;
+            if (tenth >= 0.5 && tenth <= 2) val = tenth;
+          }
           if (!isNaN(val) && val > 0) {
             out.gongsu = clampGongsu(val);
             take(m.index, m.index + m[0].length);
