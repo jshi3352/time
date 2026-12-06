@@ -768,7 +768,11 @@ img { max-width: 100%; display: block; }
 }
 .detect-panel .detect-body { min-width: 0; flex: 1; }
 .detect-panel strong { color: var(--ink); font-weight: 700; }
-.detect-panel .detect-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.detect-panel .detect-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.detect-status {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11.5px; font-weight: 700; color: #1C5C46; letter-spacing: -.01em;
+}
 .detect-panel[data-state="found"] { background: #F3F8F5; border-color: #CFE3D9; color: #1C5C46; }
 .detect-panel[data-state="found"] .detect-ico { background: #E2F0E9; border-color: #BEDCCD; color: #0F7A5A; }
 .detect-panel[data-state="none"] { background: #FBFAF6; }

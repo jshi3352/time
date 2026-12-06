@@ -206,7 +206,7 @@
     if (state.siteType !== 'pwa') {
       html += '<button class="btn btn-sm btn-soft" type="button" data-detect="set-pwa">이미 PWA 사이트로 설정</button>';
     } else {
-      html += '<span class="chip pwa">이미 PWA 사이트로 설정됨</span>';
+      html += '<span class="detect-status">✓ 이미 PWA 사이트로 설정됨</span>';
     }
     if (d.iconUrl) {
       html += '<button class="btn btn-sm btn-ghost" type="button" data-detect="use-icon">원본 사이트 아이콘 쓰기</button>';
