@@ -144,7 +144,7 @@ img { max-width: 100%; display: block; }
 .section-head {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 12px;
 }
-.section-title { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+.section-title { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
 .section-desc { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 .section-link { font-size: 13px; color: var(--brand); font-weight: 700; }
 

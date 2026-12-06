@@ -98,7 +98,7 @@ window.AppDetail = (function () {
       '<div class="detail-body">' +
         '<div class="detail-grid">' +
           '<div class="detail-block">' +
-            '<h3><span class="num">QR</span>QR코드로 바로 설치</h3>' +
+            '<h3>QR코드로 바로 설치</h3>' +
             '<div class="qr-panel">' +
               '<div class="qr-frame" id="' + id + '-qr" aria-label="설치 페이지 QR코드"></div>' +
               '<div class="qr-caption">휴대폰 카메라로 스캔하면 <strong>이 앱의 설치 페이지</strong>가 열립니다.</div>' +
@@ -110,12 +110,12 @@ window.AppDetail = (function () {
             '</div>' +
           '</div>' +
           '<div class="detail-block">' +
-            '<h3><span class="num">설치</span>설치 안내</h3>' +
+            '<h3>설치 안내</h3>' +
             stepsHtml() +
           '</div>' +
         '</div>' +
         '<div class="detail-block">' +
-          '<h3><span class="num">3</span>앱 실행 테스트</h3>' +
+          '<h3>앱 실행 테스트</h3>' +
           '<div class="run-panel">' +
             '<div class="run-bar"><span class="dot"></span><span class="host">' + PW.esc(host) + '</span>' +
               '<span class="grow"></span>' +
