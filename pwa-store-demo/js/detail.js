@@ -174,7 +174,7 @@ window.AppDetail = (function () {
               '<div class="qr-caption">휴대폰 카메라로 스캔하면 ' +
                 (isPwa ? '<strong>이 안내 페이지</strong>가 열리고, 원본 사이트 설치로 이어집니다.' : '<strong>이 앱의 설치 페이지</strong>가 열립니다.') +
               '</div>' +
-              '<div class="qr-url">' + PW.esc(url) + '</div>' +
+              '<div class="qr-url">' + urlHtml(url) + '</div>' +
               '<div class="qr-actions">' +
                 '<button class="btn btn-ghost btn-sm" type="button" id="' + id + '-qr-save">QR 이미지 저장</button>' +
                 '<button class="btn btn-ghost btn-sm" type="button" id="' + id + '-copy">링크 복사</button>' +
@@ -219,6 +219,10 @@ window.AppDetail = (function () {
       try { resolve(canvas.toDataURL('image/png')); }
       catch (e) { resolve(PW.absolute('icons/store-512.png')); }
     });
+  }
+
+  function urlHtml(url) {
+    return PW.esc(url).replace(/([\/\?&=._-])/g, '$1<wbr>');
   }
 
   function mountQr(container, text) {

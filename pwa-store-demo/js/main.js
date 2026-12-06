@@ -102,10 +102,11 @@
 
     var html = '';
     visible.forEach(function (app, i) {
-      if (i === 4) html += '<div style="grid-column:1/-1">' + PW.adsense() + '</div>';
+      /* 목록이 길 때만 중간 광고를 넣어 카드 줄이 어긋나지 않게 합니다. */
+      if (i > 0 && i % 6 === 0) html += '<div style="grid-column:1/-1">' + PW.adsense() + '</div>';
       html += cardHtml(app);
     });
-    if (visible.length <= 4) html += '<div style="grid-column:1/-1">' + PW.adsense() + '</div>';
+    html += '<div style="grid-column:1/-1">' + PW.adsense() + '</div>';
     gridEl.innerHTML = html;
 
     midAd.innerHTML = PW.adsense('tall');
