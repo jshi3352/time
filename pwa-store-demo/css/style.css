@@ -39,6 +39,8 @@
   --max: 1120px;
 }
 
+[hidden] { display: none !important; }
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 

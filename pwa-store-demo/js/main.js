@@ -10,7 +10,6 @@
   var slotGrid = document.getElementById('slotGrid');
   var countEl = document.getElementById('resultCount');
   var adTop = document.getElementById('adTop');
-  var midAd = document.getElementById('midAd');
   var adBottom = document.getElementById('adBottom');
   var modal = document.getElementById('detailModal');
   var detailInner = document.getElementById('detailInner');
@@ -132,7 +131,6 @@
           '<p>다른 검색어로 찾아보거나, 내 홈페이지를 직접 등록해 보세요.</p>' +
           '<a class="btn btn-primary" href="register.html">내 홈페이지 등록하기</a>' +
         '</div>';
-      setAd(midAd, '');
       return;
     }
 
@@ -145,11 +143,7 @@
       }
       html += cardHtml(app);
     });
-    var endAd = PW.adSlot('mid');
-    if (endAd) html += '<div style="grid-column:1/-1">' + endAd + '</div>';
     gridEl.innerHTML = html;
-
-    setAd(midAd, PW.adSlot('mid', 'tall'));
   }
 
   /* ── 검색 ── */
