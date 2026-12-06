@@ -1,5 +1,5 @@
 /* PWA 스토어 데모 서비스 워커 — 정적 파일 캐시 + 오프라인 대응 */
-var CACHE = 'pwa-store-demo-v6';
+var CACHE = 'pwa-store-demo-v7';
 var SCOPE_PATH = (function () {
   try { return new URL(self.registration.scope).pathname; } catch (e) { return '/'; }
 })();

@@ -195,7 +195,7 @@
   }
 
   function detectedNote() {
-    return '<div class="hint" style="margin-top:8px">manifest를 찾았지만 실제 설치 가능 여부는 그 사이트에서 직접 확인해 주세요. 브라우저가 알려 주는 설치 아이콘이 가장 정확합니다.</div>';
+    return '<div class="hint" style="margin-top:8px">manifest는 설치 조건 중 하나입니다. 서비스워커 등록 여부는 다른 사이트에서 확인할 수 없어, 브라우저가 알려 주는 <strong>설치 아이콘</strong>으로 최종 확인해 주세요.</div>';
   }
 
   function foundPanel() {
