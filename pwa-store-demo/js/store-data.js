@@ -111,6 +111,18 @@ window.PWStore = (function () {
       text: '12월 한 달, 상단 추천 슬롯 신청을 무료로 열어 두었습니다. 내 홈페이지 등록에서 신청해 보세요.',
       tone: 'gold'
     },
+    /* 스토어 운영 정책 — 무료/유료 운영과 게시 승인 방식 */
+    operation: {
+      mode: 'paid',      /* paid = 유료 운영, free = 무료 운영 */
+      approval: true     /* true = 관리자 승인 후 게시 */
+    },
+    /* 기간별 이용 요금제 — 등록 화면에 사용 ON인 것만 보입니다. */
+    plans: [
+      { id: 'plan-7', label: '7일', days: 7, price: 3900, desc: '한 주 동안 가볍게 써 보는 기간권', on: true, recommended: false },
+      { id: 'plan-30', label: '30일', days: 30, price: 9900, desc: '가장 많이 고르는 한 달 이용권', on: true, recommended: true },
+      { id: 'plan-90', label: '90일', days: 90, price: 24900, desc: '3개월 · 한 달 요금보다 5,000원 저렴', on: true, recommended: false },
+      { id: 'plan-365', label: '1년', days: 365, price: 79000, desc: '1년 내내 · 가장 저렴한 하루 요금', on: true, recommended: false }
+    ],
     account: { id: 'admin', password: 'admin', name: '스토어 관리자' },
     appOverrides: {}
   };
@@ -171,6 +183,13 @@ window.PWStore = (function () {
       base.notice.text = typeof saved.notice.text === 'string' ? saved.notice.text : base.notice.text;
       base.notice.tone = saved.notice.tone === 'navy' ? 'navy' : 'gold';
     }
+    if (saved.operation && typeof saved.operation === 'object') {
+      base.operation.mode = saved.operation.mode === 'free' ? 'free' : 'paid';
+      base.operation.approval = saved.operation.approval !== false;
+    }
+    if (Array.isArray(saved.plans)) {
+      base.plans = saved.plans.filter(function (p) { return p && typeof p === 'object'; }).map(normalizePlan);
+    }
     if (saved.account && typeof saved.account === 'object' && saved.account.id) {
       base.account = {
         id: String(saved.account.id).trim(),
@@ -206,6 +225,21 @@ window.PWStore = (function () {
       status: m.status === '정지' ? '정지' : '정상',
       memo: String(m.memo || ''),
       joinedAt: String(m.joinedAt || today())
+    };
+  }
+
+  function normalizePlan(p) {
+    var days = parseInt(String(p.days == null ? '' : p.days).replace(/[^0-9]/g, ''), 10);
+    if (!(days >= 1)) days = 30;
+    if (days > 3650) days = 3650;
+    return {
+      id: p.id || newId('plan'),
+      label: String(p.label || (days + '일')).trim().slice(0, 20),
+      days: days,
+      price: Math.max(0, parseInt(String(p.price == null ? '' : p.price).replace(/[^0-9]/g, ''), 10) || 0),
+      desc: String(p.desc == null ? '' : p.desc).slice(0, 80),
+      on: p.on !== false,
+      recommended: p.recommended === true
     };
   }
 
@@ -656,6 +690,109 @@ window.PWStore = (function () {
     }, 'notice');
   }
 
+  /* ── 운영 정책 (무료/유료 · 게시 승인) ── */
+  function operation() {
+    return clone(settings().operation);
+  }
+
+  function saveOperation(patch) {
+    patch = patch || {};
+    update(function (s) {
+      if (patch.mode) s.operation.mode = patch.mode === 'free' ? 'free' : 'paid';
+      if (typeof patch.approval === 'boolean') s.operation.approval = patch.approval;
+    }, 'operation');
+    return { ok: true, operation: operation() };
+  }
+
+  function isFreeMode() {
+    return settings().operation.mode === 'free';
+  }
+
+  function approvalRequired() {
+    return settings().operation.approval !== false;
+  }
+
+  /* ── 기간별 요금제 ── */
+  function plans() {
+    return clone(settings().plans);
+  }
+
+  function activePlans() {
+    return settings().plans.filter(function (p) { return p.on !== false; }).map(function (p) { return clone(p); });
+  }
+
+  function planById(id) {
+    var list = settings().plans;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return clone(list[i]);
+    return null;
+  }
+
+  function validatePlan(data) {
+    var label = String(data.label == null ? '' : data.label).trim();
+    var days = parseInt(String(data.days == null ? '' : data.days).replace(/[^0-9]/g, ''), 10);
+    var price = parseInt(String(data.price == null ? '' : data.price).replace(/[^0-9]/g, ''), 10);
+    if (!label) return { ok: false, reason: 'label' };
+    if (label.length > 20) return { ok: false, reason: 'label-long' };
+    if (!(days >= 1) || days > 3650) return { ok: false, reason: 'days' };
+    if (!(price >= 0) || price > 100000000) return { ok: false, reason: 'price' };
+    if (String(data.desc == null ? '' : data.desc).length > 80) return { ok: false, reason: 'desc' };
+    return { ok: true, label: label, days: days, price: price };
+  }
+
+  function addPlan(data) {
+    var v = validatePlan(data || {});
+    if (!v.ok) return v;
+    var plan = normalizePlan({
+      label: v.label,
+      days: v.days,
+      price: v.price,
+      desc: data.desc,
+      on: data.on !== false,
+      recommended: data.recommended === true
+    });
+    update(function (s) {
+      if (plan.recommended) s.plans.forEach(function (p) { p.recommended = false; });
+      s.plans.push(plan);
+      s.plans.sort(function (a, b) { return a.days - b.days; });
+    }, 'plans');
+    return { ok: true, plan: plan };
+  }
+
+  function updatePlan(id, patch) {
+    var target = planById(id);
+    if (!target) return { ok: false, reason: 'missing' };
+    var v = validatePlan({
+      label: patch && patch.label != null ? patch.label : target.label,
+      days: patch && patch.days != null ? patch.days : target.days,
+      price: patch && patch.price != null ? patch.price : target.price,
+      desc: patch && patch.desc != null ? patch.desc : target.desc
+    });
+    if (!v.ok) return v;
+    update(function (s) {
+      s.plans.forEach(function (p) {
+        if (p.id !== id) return;
+        p.label = v.label;
+        p.days = v.days;
+        p.price = v.price;
+        if (patch && patch.desc != null) p.desc = String(patch.desc).slice(0, 80);
+        if (patch && typeof patch.on === 'boolean') p.on = patch.on;
+        if (patch && typeof patch.recommended === 'boolean') {
+          if (patch.recommended) s.plans.forEach(function (x) { x.recommended = false; });
+          p.recommended = patch.recommended;
+        }
+      });
+      s.plans.sort(function (a, b) { return a.days - b.days; });
+    }, 'plans');
+    return { ok: true, plan: planById(id) };
+  }
+
+  function removePlan(id) {
+    var exists = settings().plans.some(function (p) { return p.id === id; });
+    if (!exists) return { ok: false, reason: 'missing' };
+    update(function (s) { s.plans = s.plans.filter(function (p) { return p.id !== id; }); }, 'plans');
+    return { ok: true };
+  }
+
   /* ── 관리자 계정 ── */
   function account() {
     return clone(settings().account);
@@ -829,6 +966,16 @@ window.PWStore = (function () {
     adsTxtLine: adsTxtLine,
     notice: notice,
     saveNotice: saveNotice,
+    operation: operation,
+    saveOperation: saveOperation,
+    isFreeMode: isFreeMode,
+    approvalRequired: approvalRequired,
+    plans: plans,
+    activePlans: activePlans,
+    planById: planById,
+    addPlan: addPlan,
+    updatePlan: updatePlan,
+    removePlan: removePlan,
     account: account,
     changeAccount: changeAccount,
     session: session,

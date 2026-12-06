@@ -829,6 +829,99 @@ img { max-width: 100%; display: block; }
   background: none; border: 0; padding: 0; color: var(--gold-deep); font-weight: 700;
   cursor: pointer; font-size: inherit; text-decoration: underline; text-underline-offset: 2px;
 }
+/* 이용 요금제 선택 */
+.plan-intro { margin: 0 0 14px; font-size: 12.5px; color: var(--body); }
+.plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.plan-card {
+  position: relative; display: flex; flex-direction: column; gap: 3px;
+  padding: 16px 17px; border: 1px solid var(--line); border-radius: 14px;
+  background: #fff; cursor: pointer; transition: border-color .18s, background .18s, box-shadow .18s;
+}
+.plan-card:hover { border-color: var(--line-strong); background: #FDFCF9; }
+.plan-card input { position: absolute; opacity: 0; pointer-events: none; }
+.plan-card.is-active { border-color: var(--ink); background: #FCFBF7; box-shadow: inset 0 0 0 1px var(--ink); }
+.plan-card.is-active .type-tick { background: var(--gold); border-color: var(--gold); color: #241A06; }
+.plan-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 26px; }
+.plan-name { font-size: 15px; font-weight: 800; color: var(--ink); letter-spacing: -.02em; }
+.plan-reco {
+  flex: none; font-size: 10px; font-weight: 800; color: #241A06;
+  background: var(--gold); border-radius: 999px; padding: 2px 8px; letter-spacing: .02em;
+}
+.plan-price { font-size: 22px; font-weight: 800; color: var(--ink); letter-spacing: -.04em; line-height: 1.3; }
+.plan-unit { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.plan-desc { margin-top: 5px; font-size: 11.5px; color: var(--body); line-height: 1.6; padding-right: 22px; }
+.plan-card .type-tick { position: absolute; right: 14px; bottom: 14px; }
+.plan-empty {
+  display: flex; flex-direction: column; gap: 4px; padding: 18px;
+  border: 1px dashed var(--line-strong); border-radius: 12px;
+  background: #FBFAF6; font-size: 12.5px; color: var(--body);
+}
+.plan-empty strong { color: var(--ink); }
+#planHint { margin-top: 12px; }
+
+/* 결제 단계 */
+.pay-card { margin-top: 16px; }
+.pay-plan-box {
+  display: flex; align-items: center; gap: 14px; padding: 16px 18px;
+  border: 1px solid var(--gold-soft); border-radius: 14px; background: var(--gold-tint); margin-bottom: 18px;
+}
+.pay-plan-badge {
+  flex: none; min-width: 54px; text-align: center; font-size: 12px; font-weight: 800;
+  color: #241A06; background: var(--gold); border-radius: 10px; padding: 8px 10px;
+}
+.pay-plan-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pay-plan-main strong { font-size: 14.5px; color: var(--ink); letter-spacing: -.02em; }
+.pay-plan-main span { font-size: 11.5px; color: #6B5A34; }
+.pay-plan-price { font-size: 20px; font-weight: 800; color: var(--ink); letter-spacing: -.04em; }
+.pay-rows { margin: 0 0 18px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.pay-rows > div {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 11px 15px; border-bottom: 1px solid var(--line-soft); background: #fff;
+}
+.pay-rows > div:last-child { border-bottom: 0; }
+.pay-rows dt { font-size: 12px; color: var(--muted); font-weight: 600; }
+.pay-rows dd { margin: 0; font-size: 12.5px; color: var(--ink); font-weight: 700; text-align: right; }
+.pay-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pay-method {
+  position: relative; display: flex; gap: 11px; align-items: center;
+  padding: 14px 15px; border: 1px solid var(--line); border-radius: 12px;
+  background: #fff; cursor: pointer; transition: border-color .18s, background .18s, box-shadow .18s;
+}
+.pay-method:hover { border-color: var(--line-strong); background: #FDFCF9; }
+.pay-method input { position: absolute; opacity: 0; pointer-events: none; }
+.pay-method.is-active { border-color: var(--ink); background: #FCFBF7; box-shadow: inset 0 0 0 1px var(--ink); }
+.pm-ico {
+  flex: none; width: 34px; height: 34px; border-radius: 9px; display: flex;
+  align-items: center; justify-content: center; font-size: 15px;
+  background: var(--surface-2); border: 1px solid var(--line);
+}
+.pm-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pm-body strong { font-size: 13px; color: var(--ink); font-weight: 800; }
+.pm-body span { font-size: 11px; color: var(--muted); }
+.pay-method .type-tick { flex: none; }
+.pay-method.is-active .type-tick { background: var(--gold); border-color: var(--gold); color: #241A06; }
+.pay-notice {
+  display: flex; gap: 9px; align-items: flex-start; padding: 12px 14px;
+  border-radius: 10px; background: #FBFAF6; border: 1px solid var(--line);
+  font-size: 11.5px; color: var(--body); line-height: 1.65;
+}
+.pay-notice strong { color: var(--ink); }
+
+/* 등록 완료 · 승인 대기 */
+.done-card { margin-top: 16px; text-align: center; }
+.done-badge {
+  display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px;
+  font-size: 11.5px; font-weight: 800; border-radius: 999px; padding: 5px 13px; letter-spacing: .02em;
+}
+.done-badge.is-wait { color: #6E5320; background: var(--gold-tint); border: 1px solid var(--gold-soft); }
+.done-badge.is-ok { color: #1C5C46; background: #F3F8F5; border: 1px solid #CFE3D9; }
+.done-card .form-title { margin-bottom: 8px; }
+.done-card .form-sub { margin-bottom: 20px; }
+.done-rows { text-align: left; }
+.done-card .form-actions { margin-top: 20px; justify-content: center; }
+.done-card .form-actions .btn { flex: 0 0 auto; min-width: 132px; }
+.done-card .form-note { margin-top: 14px; }
+
 .form-actions { display: flex; gap: 10px; margin-top: 26px; }
 .form-actions .btn { flex: 1; height: 48px; }
 .form-actions .btn-ghost { flex: 0 0 110px; }
@@ -982,6 +1075,10 @@ body.app-mode { background: var(--ink); }
   .form-title { font-size: 19px; }
   .row-2 { grid-template-columns: 1fr; gap: 0; }
   .type-option { padding: 14px; }
+  .plan-grid { grid-template-columns: 1fr; }
+  .pay-methods { grid-template-columns: 1fr; }
+  .pay-plan-box { flex-wrap: wrap; }
+  .pay-plan-price { width: 100%; text-align: right; }
   .icon-picker { flex-direction: column; align-items: stretch; gap: 14px; padding: 15px; }
   .icon-preview { width: 56px; height: 56px; }
   .form-actions { flex-direction: column-reverse; }

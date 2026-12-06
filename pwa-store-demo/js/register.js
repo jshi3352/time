@@ -22,6 +22,21 @@
   var detectPanel = document.getElementById('detectPanel');
   var detectIco = document.getElementById('detectIco');
   var detectBody = document.getElementById('detectBody');
+  var planSection = document.getElementById('planSection');
+  var planGrid = document.getElementById('planGrid');
+  var planEmpty = document.getElementById('planEmpty');
+  var optionSectionTitle = document.getElementById('optionSectionTitle');
+  var submitBtn = document.getElementById('submitBtn');
+  var payStep = document.getElementById('payStep');
+  var payBackBtn = document.getElementById('payBackBtn');
+  var payCompleteBtn = document.getElementById('payCompleteBtn');
+  var donePanel = document.getElementById('donePanel');
+  var doneBadge = document.getElementById('doneBadge');
+  var doneTitle = document.getElementById('doneTitle');
+  var doneText = document.getElementById('doneText');
+  var doneRows = document.getElementById('doneRows');
+  var doneInstall = document.getElementById('doneInstall');
+  var doneNote = document.getElementById('doneNote');
 
   var COLORS = ['#0B0F19', '#8A6A2C', '#4F46E5', '#0F7A5A', '#B03A48', '#1D4ED8', '#7C3AED', '#C2410C'];
   var EMOJIS = ['🏠', '🍜', '☕', '💇', '🏋️', '🧺', '🛍️', '🏥', '✂️', '📚', '🎨', '🧾'];
@@ -34,7 +49,10 @@
     detected: {},
     detectToken: 0,
     detectTimer: null,
-    lastDetectUrl: ''
+    lastDetectUrl: '',
+    planId: '',
+    payMethod: 'card',
+    draft: null
   };
 
   var TYPE_HINT = {
@@ -60,6 +78,100 @@
   }
   fillCategories();
   window.addEventListener('pwstore:change', fillCategories);
+
+  /* ── 기간별 요금제 (관리자 설정을 실시간으로 따라갑니다) ── */
+  function won(n) {
+    return (parseInt(n, 10) || 0).toLocaleString('ko-KR') + '원';
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function dateText(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function periodText(days) {
+    var start = new Date();
+    var end = new Date(start.getTime());
+    end.setDate(end.getDate() + Math.max(1, days) - 1);
+    return dateText(start) + ' ~ ' + dateText(end) + ' (' + days + '일)';
+  }
+
+  function selectedPlan() {
+    var plan = state.planId ? PWStore.planById(state.planId) : null;
+    return plan && plan.on !== false ? plan : null;
+  }
+
+  function planCardHtml(p) {
+    var on = p.id === state.planId;
+    var perDay = p.days ? Math.round(p.price / p.days) : p.price;
+    return '<label class="plan-card' + (on ? ' is-active' : '') + '" data-plan-card="' + PW.esc(p.id) + '">' +
+      '<input type="radio" name="plan" value="' + PW.esc(p.id) + '"' + (on ? ' checked' : '') + '>' +
+      '<span class="plan-top">' +
+        '<span class="plan-name">' + PW.esc(p.label) + '</span>' +
+        (p.recommended ? '<span class="plan-reco">추천</span>' : '') +
+      '</span>' +
+      '<span class="plan-price">' + won(p.price) + '</span>' +
+      '<span class="plan-unit">하루 ' + won(perDay) + ' · ' + p.days + '일</span>' +
+      (p.desc ? '<span class="plan-desc">' + PW.esc(p.desc) + '</span>' : '') +
+      '<span class="type-tick">✓</span>' +
+    '</label>';
+  }
+
+  function renderPlans() {
+    if (!planSection) return;
+    var free = PWStore.isFreeMode();
+    planSection.hidden = free;
+    if (optionSectionTitle) optionSectionTitle.textContent = free ? '04 · 노출 옵션과 동의' : '05 · 노출 옵션과 동의';
+    if (submitBtn) submitBtn.textContent = '등록 신청하기';
+
+    if (free) {
+      state.planId = '';
+      return;
+    }
+
+    var plans = PWStore.activePlans();
+    if (!state.planId || !plans.some(function (p) { return p.id === state.planId; })) {
+      var preferred = plans.filter(function (p) { return p.recommended; })[0] || plans[1] || plans[0];
+      state.planId = preferred ? preferred.id : '';
+    }
+    planGrid.innerHTML = plans.map(planCardHtml).join('');
+    planGrid.hidden = plans.length === 0;
+    if (planEmpty) planEmpty.hidden = plans.length > 0;
+    if (submitBtn) {
+      submitBtn.disabled = plans.length === 0;
+      if (!plans.length) submitBtn.textContent = '요금제 준비 중';
+    }
+  }
+
+  renderPlans();
+  window.addEventListener('pwstore:change', renderPlans);
+
+  if (planGrid) {
+    planGrid.addEventListener('change', function (e) {
+      var radio = e.target.closest('input[name="plan"]');
+      if (!radio) return;
+      state.planId = radio.value;
+      planGrid.querySelectorAll('[data-plan-card]').forEach(function (card) {
+        card.classList.toggle('is-active', card.getAttribute('data-plan-card') === state.planId);
+      });
+    });
+  }
+
+  /* 결제 수단 선택 */
+  var payMethods = document.getElementById('payMethods');
+  if (payMethods) {
+    payMethods.addEventListener('change', function (e) {
+      var radio = e.target.closest('input[name="payMethod"]');
+      if (!radio) return;
+      state.payMethod = radio.value === 'easy' ? 'easy' : 'card';
+      payMethods.querySelectorAll('[data-pay-method]').forEach(function (el) {
+        el.classList.toggle('is-active', el.getAttribute('data-pay-method') === state.payMethod);
+      });
+      var label = document.getElementById('payMethodLabel');
+      if (label) label.textContent = state.payMethod === 'easy' ? '간편결제 (데모)' : '신용/체크카드 (데모)';
+    });
+  }
 
   /* ── 아이콘 색상·이모지 ── */
   swatchesEl.innerHTML = COLORS.map(function (c) {
@@ -411,14 +523,118 @@
     }
 
     var app = buildApp(name, tagline, raw);
+    state.draft = app;
+
+    if (PWStore.isFreeMode()) {
+      finishRegistration();
+      return;
+    }
+    showPayStep(app);
+  });
+
+  /* ── 결제 단계 ── */
+  function showPayStep(app) {
+    var plan = selectedPlan();
+    if (!plan) { PW.toast('이용 요금제를 선택해 주세요'); return; }
+    document.getElementById('payPlanBadge').textContent = plan.label;
+    document.getElementById('payPlanName').textContent = plan.label + ' 이용권';
+    document.getElementById('payPlanDesc').textContent = plan.desc || (plan.days + '일 동안 스토어에 게시됩니다.');
+    document.getElementById('payPlanPrice').textContent = won(plan.price);
+    document.getElementById('payAppName').textContent = app.name;
+    document.getElementById('payPeriod').textContent = periodText(plan.days);
+    document.getElementById('payAmount').textContent = won(plan.price);
+    document.getElementById('payMethodLabel').textContent = state.payMethod === 'easy' ? '간편결제 (데모)' : '신용/체크카드 (데모)';
+    form.hidden = true;
+    donePanel.hidden = true;
+    payStep.hidden = false;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  if (payBackBtn) payBackBtn.addEventListener('click', function () {
+    payStep.hidden = true;
+    form.hidden = false;
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  if (payCompleteBtn) payCompleteBtn.addEventListener('click', function () { finishRegistration(); });
+
+  function row(label, value) {
+    return '<div><dt>' + PW.esc(label) + '</dt><dd>' + value + '</dd></div>';
+  }
+
+  /* 등록 확정 — 앱 저장, (유료면) 결제 내역 기록, 완료 화면 */
+  function finishRegistration() {
+    var app = state.draft;
+    if (!app) return;
+    var paid = !PWStore.isFreeMode();
+    var plan = paid ? selectedPlan() : null;
+    if (paid && !plan) { PW.toast('이용 요금제를 선택해 주세요'); return; }
+    if (payCompleteBtn) payCompleteBtn.disabled = true;
+
+    var approval = PWStore.approvalRequired();
+    app.status = approval ? PW.APP_STATUS.PENDING : PW.APP_STATUS.PUBLISHED;
+    app.planId = plan ? plan.id : '';
+    app.planLabel = plan ? plan.label : '';
+    app.planDays = plan ? plan.days : 0;
+    app.planPrice = plan ? plan.price : 0;
+    app.payMethod = plan ? (state.payMethod === 'easy' ? '간편결제' : '카드') : '';
+    app.paidAt = plan ? new Date().toISOString() : '';
+    app.expiresAt = plan ? dateText(new Date(Date.now() + (plan.days - 1) * 86400000)) : '';
+
     var list = PW.readCustom();
     list.push(app);
     if (!PW.writeCustom(list)) {
+      if (payCompleteBtn) payCompleteBtn.disabled = false;
       PW.toast('저장 공간이 부족해 등록하지 못했어요');
       return;
     }
-    location.href = PW.BASE + 'install.html?app=' + encodeURIComponent(app.id) + '&new=1';
-  });
+
+    if (plan) {
+      PWStore.addPayment({
+        appId: app.id,
+        product: plan.label + ' 이용권',
+        amount: plan.price,
+        status: '결제 완료',
+        method: app.payMethod,
+        buyer: app.name,
+        date: PWStore.today(),
+        memo: '등록 요금제 자동 결제 · ' + plan.label + ' · ' + app.payMethod
+      });
+    }
+
+    showDone(app, plan);
+  }
+
+  function showDone(app, plan) {
+    var pending = app.status === PW.APP_STATUS.PENDING;
+    form.hidden = true;
+    payStep.hidden = true;
+    donePanel.hidden = false;
+
+    doneBadge.textContent = pending ? '승인 대기' : '게시 중';
+    doneBadge.className = 'done-badge' + (pending ? ' is-wait' : ' is-ok');
+    doneTitle.textContent = pending ? '등록 신청이 완료되었습니다' : '등록이 완료되었습니다';
+    doneText.textContent = pending
+      ? '관리자 승인 후 스토어에 게시됩니다.'
+      : '스토어 홈에 바로 게시되었습니다.';
+
+    var html = row('앱 이름', PW.esc(app.name));
+    if (plan) {
+      html += row('이용 요금제', PW.esc(plan.label) + ' · ' + won(plan.price));
+      html += row('이용 기간', PW.esc(periodText(plan.days)));
+      html += row('결제 수단', app.payMethod === '간편결제' ? '간편결제 (데모)' : '신용/체크카드 (데모)');
+      html += row('결제일', PWStore.today());
+    }
+    html += row('게시 상태', pending ? '승인 대기' : '게시 중');
+    doneRows.innerHTML = html;
+
+    doneInstall.href = PW.BASE + 'install.html?app=' + encodeURIComponent(app.id) + '&new=1';
+    doneInstall.hidden = pending;
+    doneNote.textContent = pending
+      ? '승인이 완료되면 홈 화면에서 앱을 확인할 수 있습니다.'
+      : '아래 설치 페이지에서 QR코드와 설치 안내를 확인할 수 있습니다.';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   function buildApp(name, tagline, url) {
     var host;

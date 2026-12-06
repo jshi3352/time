@@ -27,6 +27,7 @@
 
   var VIEW_META = {
     dashboard: { title: '대시보드', desc: '스토어 운영 현황을 한눈에 확인하세요.' },
+    operation: { title: '스토어 운영 · 요금제', desc: '무료/유료 운영 모드, 게시 승인 방식, 기간별 이용 요금제를 관리합니다.' },
     categories: { title: '카테고리 관리', desc: '홈 탭과 등록 드롭다운에 쓰이는 카테고리를 추가·수정·삭제합니다.' },
     members: { title: '회원 관리', desc: '회원을 검색하고 권한과 상태를 바꿉니다.' },
     payments: { title: '결제 관리', desc: '상단 노출·배너 광고 결제 내역을 관리하고 추천 슬롯과 연결합니다.' },
@@ -62,7 +63,11 @@
     var app = PW.findApp(id);
     if (app) return app.name;
     var hidden = PW.adminApps().filter(function (a) { return a.id === id; })[0];
-    return hidden ? hidden.name + ' (숨김)' : id;
+    if (!hidden) return id;
+    var suffix = hidden.status === 'pending' ? ' (승인 대기)'
+      : hidden.status === 'rejected' ? ' (반려)'
+      : ' (숨김)';
+    return hidden.name + suffix;
   }
 
   function sessionLabel() {
@@ -153,6 +158,8 @@
     });
     var notice = PWStore.notice();
     var cats = PWStore.categories();
+    var op = PWStore.operation();
+    var pendingApps = PW.adminApps().filter(function (a) { return a.status === 'pending'; });
 
     var stats = [
       { label: '등록 앱', value: apps.length + '개', sub: '샘플·기본 앱 포함', icon: '📱', accent: 'navy' },
@@ -194,6 +201,9 @@
           '<span class="stat-sub">' + esc(s.sub) + '</span>' +
           '</article>';
       }).join('') + '</div>' +
+
+      opStripHtml(op, pendingApps.length) +
+      pendingApprovalPanelHtml(pendingApps) +
 
       '<div class="admin-grid-2">' +
         '<section class="panel">' +
@@ -249,6 +259,148 @@
       : status === '승인 대기' ? 'wait'
       : status === '정지' ? 'stop' : 'refund';
     return '<span class="st ' + cls + '">' + esc(status) + '</span>';
+  }
+
+  /* ── 운영 정책 요약 / 승인 대기 패널 ── */
+  function opStripHtml(op, pendingCount) {
+    var paid = op.mode !== 'free';
+    return '<div class="op-strip">' +
+      '<span class="op-strip-item"><b>운영 모드</b>' +
+        (paid ? '<span class="st ok">유료 운영</span>' : '<span class="st info">무료 운영</span>') + '</span>' +
+      '<span class="op-strip-item"><b>게시 승인</b>' +
+        (op.approval ? '<span class="st wait">승인 후 게시 ON</span>' : '<span class="st ok">승인 없이 즉시 게시</span>') + '</span>' +
+      '<span class="op-strip-item"><b>활성 요금제</b><strong>' + PWStore.activePlans().length + '개</strong></span>' +
+      '<span class="op-strip-item"><b>승인 대기</b><strong>' + (pendingCount || 0) + '건</strong></span>' +
+      '<button class="link-more op-strip-go" type="button" data-goto="operation">운영·요금제 관리 →</button>' +
+    '</div>';
+  }
+
+  function pendingApprovalPanelHtml(list) {
+    if (!list || !list.length) return '';
+    var rows = list.slice(0, 4).map(function (a) {
+      return '<li class="mini-row">' +
+        '<span class="mini-main"><strong>' + esc(a.name) + '</strong><span>' + esc(PW.hostOf(a.url)) +
+          (a.planLabel ? ' · ' + esc(a.planLabel) + ' ' + won(a.planPrice) : '') + '</span></span>' +
+        '<span class="mini-side">' +
+          '<button class="btn btn-sm btn-primary" type="button" data-action="app-approve" data-id="' + esc(a.id) + '">게시 승인</button>' +
+          '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="app-reject" data-id="' + esc(a.id) + '">반려</button>' +
+        '</span>' +
+      '</li>';
+    }).join('');
+    return '<section class="panel pending-panel">' +
+      '<div class="panel-head"><h2>게시 승인 대기 <span class="count-chip">' + list.length + '</span></h2>' +
+        '<button class="link-more" type="button" data-goto="apps">전체 보기 →</button></div>' +
+      '<ul class="mini-list">' + rows + '</ul>' +
+      '<p class="panel-note">승인하면 홈 화면에 바로 게시됩니다. 반려하면 숨김 상태로 남고 나중에 다시 승인할 수 있습니다.</p>' +
+    '</section>';
+  }
+
+  /* ══════════════════════════════════════════
+     스토어 운영 · 요금제
+     ══════════════════════════════════════════ */
+  function modeCardHtml(mode, on, title, desc) {
+    return '<button class="op-card' + (on ? ' is-on' : '') + '" type="button" role="radio" aria-checked="' + (on ? 'true' : 'false') + '" data-op-mode="' + mode + '">' +
+      '<span class="op-card-top"><span class="op-card-title">' + esc(title) + '</span>' +
+        (on ? '<span class="st ok">사용 중</span>' : '<span class="st refund">선택</span>') + '</span>' +
+      '<span class="op-card-desc">' + esc(desc) + '</span>' +
+    '</button>';
+  }
+
+  function planRowHtml(p) {
+    return '<tr data-plan-row="' + esc(p.id) + '"' + (p.on !== false ? '' : ' class="is-off-row"') + '>' +
+      '<td data-label="기간"><input class="input input-mini" data-plan-label="' + esc(p.id) + '" value="' + esc(p.label) + '" maxlength="20" aria-label="기간 라벨"></td>' +
+      '<td data-label="일수"><input class="input input-mini input-num" type="text" inputmode="numeric" data-plan-days="' + esc(p.id) + '" value="' + p.days + '" aria-label="이용 일수"></td>' +
+      '<td data-label="금액"><input class="input input-mini input-num" type="text" inputmode="numeric" data-plan-price="' + esc(p.id) + '" value="' + esc(p.price.toLocaleString('ko-KR')) + '" aria-label="금액(원)"></td>' +
+      '<td data-label="상품 설명"><input class="input input-mini" data-plan-desc="' + esc(p.id) + '" value="' + esc(p.desc) + '" maxlength="80" aria-label="상품 설명"></td>' +
+      '<td data-label="추천">' + switchHtml(p.recommended === true, 'data-plan-reco="' + esc(p.id) + '"', p.label + ' 추천 표시') + '</td>' +
+      '<td data-label="사용">' + switchHtml(p.on !== false, 'data-plan-toggle="' + esc(p.id) + '"', p.label + ' 사용') + '</td>' +
+      '<td data-label="관리" class="cell-actions">' +
+        '<button class="btn btn-sm btn-ghost" type="button" data-action="plan-save" data-id="' + esc(p.id) + '">저장</button>' +
+        '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="plan-del" data-id="' + esc(p.id) + '">삭제</button>' +
+      '</td>' +
+    '</tr>';
+  }
+
+  function operationHtml() {
+    var op = PWStore.operation();
+    var paid = op.mode !== 'free';
+    var plans = PWStore.plans();
+    var active = plans.filter(function (p) { return p.on !== false; });
+    var pending = PW.adminApps().filter(function (a) { return a.status === 'pending'; });
+
+    var rows = plans.map(planRowHtml).join('') ||
+      '<tr><td colspan="7" class="admin-empty">등록된 요금제가 없습니다. 아래에서 추가해 주세요.</td></tr>';
+
+    var preview = paid
+      ? (active.length
+          ? active.map(function (p) {
+              return '<span class="plan-preview-card' + (p.recommended ? ' is-reco' : '') + '">' +
+                (p.recommended ? '<em>추천</em>' : '') +
+                '<b>' + esc(p.label) + '</b><strong>' + won(p.price) + '</strong><span>' + p.days + '일</span></span>';
+            }).join('')
+          : '<span class="panel-note">사용 ON인 요금제가 없어 등록 버튼이 잠깁니다.</span>')
+      : '<span class="panel-note">무료 운영 중이라 등록 화면에 요금제·결제 단계가 나오지 않습니다.</span>';
+
+    return '' +
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>운영 정책</h2>' +
+          '<div class="op-current">현재 ' +
+            (paid ? '<span class="st ok">유료 운영</span>' : '<span class="st info">무료 운영</span>') + ' · ' +
+            (op.approval ? '<span class="st wait">승인 후 게시 ON</span>' : '<span class="st ok">등록 즉시 게시</span>') +
+          '</div></div>' +
+        '<div class="op-grid">' +
+          '<div class="op-block">' +
+            '<div class="op-block-head"><strong>① 운영 모드</strong><span>등록할 때 기간별 요금제와 결제 단계를 거칠지 정합니다.</span></div>' +
+            '<div class="op-mode-grid" role="radiogroup" aria-label="운영 모드">' +
+              modeCardHtml('paid', paid, '유료 운영', '기간별 요금제를 고르고 결제한 뒤 접수됩니다. 결제 내역은 결제 관리에 자동 기록됩니다.') +
+              modeCardHtml('free', !paid, '무료 운영', '요금제 선택과 결제 없이 바로 등록됩니다. 이미 등록된 앱과 결제 내역은 그대로 유지됩니다.') +
+            '</div>' +
+          '</div>' +
+          '<div class="op-block">' +
+            '<div class="op-block-head"><strong>② 게시 승인</strong><span>새로 등록된 앱을 관리자가 확인한 뒤 홈에 올립니다.</span></div>' +
+            '<div class="switch-row compact">' +
+              '<div class="switch-row-text"><strong>관리자 승인 후 게시 ' +
+                (op.approval ? '<span class="st wait">ON</span>' : '<span class="st ok">OFF</span>') + '</strong>' +
+                '<span>ON이면 새 앱이 <strong>승인 대기</strong>로 저장되어 홈에 보이지 않고, 관리자가 승인해야 게시됩니다. OFF면 등록 즉시 홈에 게시됩니다.</span></div>' +
+              switchHtml(op.approval, 'data-op-approval', '관리자 승인 후 게시') +
+            '</div>' +
+            '<div class="op-mini"><span>승인 대기 <strong>' + pending.length + '건</strong></span>' +
+              '<button class="link-more" type="button" data-goto="apps">등록 앱 관리에서 승인 →</button></div>' +
+          '</div>' +
+        '</div>' +
+      '</section>' +
+
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>③ 기간별 요금제 <span class="count-chip">' + plans.length + '</span></h2>' +
+          '<span class="panel-note start">사용 ON인 <strong>' + active.length + '개</strong>만 등록 화면에 표시되고, 추천은 한 개만 지정됩니다.</span></div>' +
+        '<div class="table-wrap"><table class="admin-table plan-table">' +
+          '<thead><tr><th class="w-120">기간 · 라벨</th><th class="w-90">일수</th><th class="w-130">금액(원)</th><th>상품 설명</th><th class="w-80">추천</th><th class="w-80">사용</th><th class="w-150">관리</th></tr></thead>' +
+          '<tbody>' + rows + '</tbody>' +
+        '</table></div>' +
+        '<p class="panel-note">라벨·일수·금액·설명을 고친 뒤 각 줄의 <strong>저장</strong>을 눌러 주세요. 사용·추천 스위치는 누르는 즉시 저장됩니다.</p>' +
+      '</section>' +
+
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>새 요금제 추가</h2><span class="panel-note start">예) 14일 · 5,900원</span></div>' +
+        '<form class="plan-add-form" id="planAddForm" novalidate>' +
+          '<div class="plan-add-grid">' +
+            '<div class="field"><label for="npLabel">기간 라벨 <span class="req">*</span></label><input class="input" id="npLabel" name="label" placeholder="예) 14일" maxlength="20" autocomplete="off"></div>' +
+            '<div class="field"><label for="npDays">일수 <span class="req">*</span></label><input class="input" id="npDays" name="days" type="text" inputmode="numeric" value="14"></div>' +
+            '<div class="field"><label for="npPrice">금액 (원) <span class="req">*</span></label><input class="input" id="npPrice" name="price" type="text" inputmode="numeric" value="5,900"></div>' +
+          '</div>' +
+          '<div class="field"><label for="npDesc">상품 설명</label><input class="input" id="npDesc" name="desc" placeholder="예) 2주 동안 운영하는 기간권" maxlength="80" autocomplete="off"></div>' +
+          '<label class="check plan-add-check"><input type="checkbox" id="npReco" name="recommended"> <span>이 요금제를 <strong>추천</strong>으로 표시 (다른 요금제의 추천은 자동으로 해제됩니다)</span></label>' +
+          '<div class="field-error" id="planAddError"></div>' +
+          '<div class="admin-modal-actions start"><button class="btn btn-primary" type="submit">＋ 요금제 추가</button></div>' +
+        '</form>' +
+      '</section>' +
+
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>등록 화면 미리보기</h2>' +
+          '<a class="btn btn-ghost btn-sm" href="register.html" target="_blank" rel="noopener">등록 화면 열기 ↗</a></div>' +
+        '<div class="plan-preview">' + preview + '</div>' +
+        '<p class="panel-note">위 구성이 <strong>내 홈페이지 등록</strong> 화면의 이용 요금제 카드로 그대로 표시됩니다. 저장하면 열려 있는 등록 화면에도 바로 반영됩니다.</p>' +
+      '</section>';
   }
 
   /* ══════════════════════════════════════════
@@ -490,8 +642,11 @@
     var waiting = pays.filter(function (p) { return p.status === '승인 대기'; });
     var refunded = pays.filter(function (p) { return p.status === '환불/취소'; });
     var doneSum = done.reduce(function (n, p) { return n + p.amount; }, 0);
+    var pendingApps = PW.adminApps().filter(function (a) { return a.status === 'pending'; });
 
     return '' +
+      opStripHtml(PWStore.operation(), pendingApps.length) +
+
       '<div class="pay-summary">' +
         '<div class="pay-stat"><span>결제 완료</span><strong>' + done.length + '건</strong><em>' + won(doneSum) + '</em></div>' +
         '<div class="pay-stat is-wait"><span>승인 대기</span><strong>' + waiting.length + '건</strong><em>' + won(waiting.reduce(function (n, p) { return n + p.amount; }, 0)) + '</em></div>' +
@@ -511,7 +666,7 @@
           '</div>' +
         '</div>' +
         '<div id="payTableWrap">' + paymentsTableHtml() + '</div>' +
-        '<p class="panel-note">상단 노출 상품을 <strong>결제 완료</strong>로 바꾸면 그 앱이 홈 추천 슬롯에 <strong>★ 추천</strong>으로 올라갑니다. 환불/취소로 바꾸면 내려갑니다.</p>' +
+        '<p class="panel-note">등록 화면에서 요금제를 결제하면 이 표에 <strong>결제 완료</strong>로 자동 기록됩니다. 상단 노출 상품을 <strong>결제 완료</strong>로 바꾸면 그 앱이 홈 추천 슬롯에 <strong>★ 추천</strong>으로 올라가고, 환불/취소로 바꾸면 내려갑니다.</p>' +
       '</section>';
   }
 
@@ -857,10 +1012,26 @@
   function appsHtml() {
     var apps = PW.adminApps();
     var cats = PWStore.categories();
-    var live = apps.filter(function (a) { return !a.deleted; });
+    var pending = apps.filter(function (a) { return a.status === 'pending'; });
+    var rejected = apps.filter(function (a) { return a.status === 'rejected'; });
+    var live = apps.filter(function (a) { return !a.deleted && a.status !== 'pending' && a.status !== 'rejected'; });
+
+    function statusCell(a) {
+      if (a.deleted) return '<span class="st stop">숨김</span>';
+      if (a.status === 'pending') return '<span class="st wait">승인 대기</span>';
+      if (a.status === 'rejected') return '<span class="st stop">반려(숨김)</span>';
+      return '<span class="st ok">게시 중</span>';
+    }
+
+    function dateOnly(iso) {
+      if (!iso) return '—';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '—';
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
 
     var rows = apps.map(function (a) {
-      return '<tr' + (a.deleted ? ' class="is-hidden-row"' : '') + '>' +
+      return '<tr' + (a.deleted || a.status === 'rejected' ? ' class="is-hidden-row"' : '') + '>' +
         '<td data-label="앱">' +
           '<span class="cell-person">' + PW.iconHtml(a, 'sm') +
             '<span class="person-text"><strong>' + esc(a.name) + '</strong><span>' + esc(PW.hostOf(a.url)) + '</span></span>' +
@@ -876,23 +1047,57 @@
         '<td data-label="추천">' +
           '<button class="switch' + (a.recommended ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (a.recommended ? 'true' : 'false') + '" data-app-reco="' + esc(a.id) + '"><span class="knob"></span><span class="switch-text">' + (a.recommended ? 'ON' : 'OFF') + '</span></button>' +
         '</td>' +
-        '<td data-label="노출">' + (a.deleted ? '<span class="st stop">숨김</span>' : '<span class="st ok">노출 중</span>') + '</td>' +
+        '<td data-label="노출">' + statusCell(a) + '</td>' +
         '<td data-label="관리" class="cell-actions">' +
           '<a class="btn btn-sm btn-ghost" href="install.html?app=' + encodeURIComponent(a.id) + '" target="_blank" rel="noopener">설치 페이지 ↗</a>' +
-          (a.deleted
-            ? '<button class="btn btn-sm btn-soft" type="button" data-action="app-restore" data-id="' + esc(a.id) + '">복구</button>'
-            : '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="app-del" data-id="' + esc(a.id) + '">삭제</button>') +
+          (a.status === 'rejected'
+            ? '<button class="btn btn-sm btn-primary" type="button" data-action="app-approve" data-id="' + esc(a.id) + '">다시 승인</button>'
+            : a.deleted
+              ? '<button class="btn btn-sm btn-soft" type="button" data-action="app-restore" data-id="' + esc(a.id) + '">복구</button>'
+              : '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="app-del" data-id="' + esc(a.id) + '">삭제</button>') +
         '</td>' +
       '</tr>';
     }).join('');
 
-    return '' +
+    var pendingHtml = '';
+    if (pending.length) {
+      var pendingRows = pending.map(function (a) {
+        return '<tr>' +
+          '<td data-label="앱">' +
+            '<span class="cell-person">' + PW.iconHtml(a, 'sm') +
+              '<span class="person-text"><strong>' + esc(a.name) + '</strong><span>' + esc(PW.hostOf(a.url)) + '</span></span>' +
+            '</span>' +
+          '</td>' +
+          '<td data-label="요금제">' + (a.planLabel
+            ? '<strong>' + esc(a.planLabel) + '</strong> <span class="muted">' + won(a.planPrice) + '</span>'
+            : '<span class="muted">' + (PWStore.isFreeMode() ? '무료 운영' : '요금제 정보 없음') + '</span>') + '</td>' +
+          '<td data-label="카테고리"><span class="muted">' + esc(a.category) + '</span></td>' +
+          '<td data-label="신청일"><span class="muted">' + dateOnly(a.createdAt) + '</span></td>' +
+          '<td data-label="관리" class="cell-actions">' +
+            '<button class="btn btn-sm btn-primary" type="button" data-action="app-approve" data-id="' + esc(a.id) + '">게시 승인</button>' +
+            '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="app-reject" data-id="' + esc(a.id) + '">반려(숨김)</button>' +
+          '</td>' +
+        '</tr>';
+      }).join('');
+      pendingHtml = '<section class="panel pending-panel">' +
+        '<div class="panel-head"><h2>게시 승인 대기 <span class="count-chip">' + pending.length + '</span></h2>' +
+          '<a class="btn btn-ghost btn-sm" href="index.html" target="_blank" rel="noopener">홈에서 확인 ↗</a></div>' +
+        '<div class="table-wrap"><table class="admin-table">' +
+          '<thead><tr><th>앱</th><th class="w-150">요금제</th><th class="w-120">카테고리</th><th class="w-110">신청일</th><th class="w-230">관리</th></tr></thead>' +
+          '<tbody>' + pendingRows + '</tbody>' +
+        '</table></div>' +
+        '<p class="panel-note"><strong>게시 승인</strong>을 누르면 홈 화면에 즉시 게시됩니다. <strong>반려(숨김)</strong>하면 홈에 나오지 않고 반려 상태로 남으며, 아래 목록에서 다시 승인할 수 있습니다.</p>' +
+      '</section>';
+    }
+
+    return pendingHtml +
       '<section class="panel">' +
         '<div class="panel-head"><h2>등록 앱 <span class="count-chip">' + live.length + '</span></h2>' +
+          (rejected.length ? '<span class="panel-note start">반려(숨김) <strong>' + rejected.length + '건</strong></span>' : '') +
           '<div class="panel-tools"><a class="btn btn-ghost btn-sm" href="index.html" target="_blank" rel="noopener">홈에서 보기 ↗</a></div>' +
         '</div>' +
         '<div class="table-wrap"><table class="admin-table">' +
-          '<thead><tr><th>앱</th><th class="w-160">카테고리</th><th class="w-90">★ 추천</th><th class="w-90">노출</th><th class="w-230">관리</th></tr></thead>' +
+          '<thead><tr><th>앱</th><th class="w-160">카테고리</th><th class="w-90">★ 추천</th><th class="w-110">노출</th><th class="w-260">관리</th></tr></thead>' +
           '<tbody>' + rows + '</tbody></table></div>' +
         '<p class="panel-note">추천 스위치를 켜면 홈 상단 <strong>추천 슬롯</strong>에 카드가 고정됩니다. 기본 앱은 삭제해도 데이터가 남아 <strong>복구</strong>할 수 있습니다.</p>' +
       '</section>';
@@ -1064,6 +1269,7 @@
 
     var html = '';
     if (state.view === 'dashboard') html = dashboardHtml();
+    else if (state.view === 'operation') html = operationHtml();
     else if (state.view === 'categories') html = categoriesHtml();
     else if (state.view === 'members') html = membersHtml();
     else if (state.view === 'payments') html = paymentsHtml();
@@ -1137,7 +1343,39 @@
     });
   }
 
+  function planErrorText(reason) {
+    return reason === 'label' ? '기간 라벨을 입력해 주세요.'
+      : reason === 'label-long' ? '기간 라벨은 20자 이내로 입력해 주세요.'
+      : reason === 'days' ? '일수는 1~3650 사이 숫자로 입력해 주세요.'
+      : reason === 'price' ? '금액은 0원 이상 숫자로 입력해 주세요.'
+      : reason === 'desc' ? '상품 설명은 80자 이내로 입력해 주세요.'
+      : '입력값을 확인해 주세요.';
+  }
+
   function wireView() {
+    if (state.view === 'operation') {
+      var planForm = inView('planAddForm');
+      if (planForm) planForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var err = inView('planAddError');
+        var res = PWStore.addPlan({
+          label: planForm.elements.label.value,
+          days: planForm.elements.days.value,
+          price: planForm.elements.price.value,
+          desc: planForm.elements.desc.value,
+          recommended: inView('npReco') ? inView('npReco').checked : false
+        });
+        if (!res.ok) {
+          if (err) { err.textContent = planErrorText(res.reason); err.classList.add('show'); }
+          toast(planErrorText(res.reason));
+          return;
+        }
+        render();
+        toast('요금제 “' + res.plan.label + ' · ' + won(res.plan.price) + '”' + PW.josa(res.plan.label, '을', '를') + ' 추가했어요');
+      });
+      return;
+    }
+
     if (state.view === 'categories') {
       var addForm = inView('catAddForm');
       if (addForm) addForm.addEventListener('submit', function (e) {
@@ -1425,6 +1663,66 @@
       return;
     }
 
+    if (action === 'plan-save') {
+      function val(attr) {
+        var el = viewEl.querySelector('[' + attr + '="' + id + '"]');
+        return el ? el.value : undefined;
+      }
+      var planRes = PWStore.updatePlan(id, {
+        label: val('data-plan-label'),
+        days: val('data-plan-days'),
+        price: val('data-plan-price'),
+        desc: val('data-plan-desc')
+      });
+      if (!planRes.ok) { toast(planErrorText(planRes.reason)); return; }
+      render();
+      toast('요금제를 저장했어요 — 등록 화면에 바로 반영됩니다');
+      return;
+    }
+
+    if (action === 'plan-del') {
+      var plan = PWStore.planById(id);
+      if (!plan) return;
+      confirmAction({
+        title: '요금제를 삭제할까요?',
+        body: '<strong>' + esc(plan.label) + ' · ' + won(plan.price) + '</strong> 요금제를 목록에서 지웁니다. 이미 결제된 내역과 등록된 앱은 그대로 유지됩니다.',
+        confirmLabel: '삭제',
+        danger: true,
+        onConfirm: function () {
+          PWStore.removePlan(id);
+          render();
+          toast('요금제를 삭제했어요');
+        }
+      });
+      return;
+    }
+
+    if (action === 'app-approve') {
+      var approveTarget = PW.adminApps().filter(function (a) { return a.id === id; })[0];
+      if (!approveTarget) return;
+      PW.setAppStatus(id, 'published');
+      render();
+      toast(approveTarget.name + PW.josa(approveTarget.name, '을', '를') + ' 게시했어요 — 홈 화면에 바로 나타납니다');
+      return;
+    }
+
+    if (action === 'app-reject') {
+      var rejectTarget = PW.adminApps().filter(function (a) { return a.id === id; })[0];
+      if (!rejectTarget) return;
+      confirmAction({
+        title: '등록을 반려할까요?',
+        body: '<strong>' + esc(rejectTarget.name) + '</strong> 앱을 홈에 올리지 않고 반려(숨김) 상태로 둡니다. 나중에 다시 승인할 수 있습니다.',
+        confirmLabel: '반려(숨김)',
+        danger: true,
+        onConfirm: function () {
+          PW.setAppStatus(id, 'rejected');
+          render();
+          toast(rejectTarget.name + PW.josa(rejectTarget.name, '을', '를') + ' 반려했어요');
+        }
+      });
+      return;
+    }
+
     if (action === 'app-del') {
       var app = PW.adminApps().filter(function (a) { return a.id === id; })[0];
       if (!app) return;
@@ -1526,8 +1824,56 @@
     }
   });
 
-  /* 스위치류는 click으로 처리 */
+  /* 스위치류는 click으로 처리 — 운영 모드·게시 승인·요금제 */
   document.addEventListener('click', function (e) {
+    var opMode = e.target.closest('[data-op-mode]');
+    if (opMode) {
+      var mode = opMode.getAttribute('data-op-mode') === 'free' ? 'free' : 'paid';
+      var curOp = PWStore.operation();
+      if (curOp.mode === mode) return;
+      PWStore.saveOperation({ mode: mode });
+      render();
+      toast(mode === 'free'
+        ? '무료 운영으로 바꿨어요 — 등록 화면에서 요금제·결제 단계가 사라집니다'
+        : '유료 운영으로 바꿨어요 — 기간별 요금제와 결제 단계가 나옵니다');
+      return;
+    }
+
+    var opApproval = e.target.closest('[data-op-approval]');
+    if (opApproval) {
+      var beforeOp = PWStore.operation();
+      PWStore.saveOperation({ approval: !beforeOp.approval });
+      render();
+      toast(!beforeOp.approval
+        ? '게시 승인을 켰어요 — 새 앱은 관리자 승인 후 게시됩니다'
+        : '게시 승인을 껐어요 — 등록 즉시 홈에 게시됩니다');
+      return;
+    }
+
+    var planToggle = e.target.closest('[data-plan-toggle]');
+    if (planToggle) {
+      var pid = planToggle.getAttribute('data-plan-toggle');
+      var beforePlan = PWStore.planById(pid);
+      if (!beforePlan) return;
+      PWStore.updatePlan(pid, { on: beforePlan.on === false });
+      render();
+      toast('"' + beforePlan.label + '" 요금제를 ' + (beforePlan.on === false ? '사용으로 켰어요' : '사용에서 껐어요'));
+      return;
+    }
+
+    var planReco = e.target.closest('[data-plan-reco]');
+    if (planReco) {
+      var rid2 = planReco.getAttribute('data-plan-reco');
+      var recoPlan = PWStore.planById(rid2);
+      if (!recoPlan) return;
+      PWStore.updatePlan(rid2, { recommended: !recoPlan.recommended });
+      render();
+      toast(!recoPlan.recommended
+        ? '"' + recoPlan.label + '" 요금제를 추천으로 표시했어요'
+        : '"' + recoPlan.label + '" 요금제 추천을 해제했어요');
+      return;
+    }
+
     var master = e.target.closest('[data-ad-master]');
     if (master) {
       var conf = PWStore.adsense();

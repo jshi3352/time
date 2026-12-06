@@ -5,6 +5,9 @@ window.PW = (function () {
   var BASE = location.origin + location.pathname.replace(/[^\/]*$/, '');
   var STORAGE_KEY = 'pwaStore.customApps.v1';
 
+  /* 등록 앱의 게시 상태 — 관리자 승인 후 게시 설정과 함께 씁니다. */
+  var APP_STATUS = { PENDING: 'pending', PUBLISHED: 'published', REJECTED: 'rejected' };
+
   /* 기본 카테고리 이름 → 관리자 데이터의 기본 카테고리 id (이름이 바뀌어도 앱이 따라가도록) */
   var DEFAULT_CAT_BY_NAME = {
     '도구·유틸': 'cat-tools',
@@ -174,6 +177,8 @@ window.PW = (function () {
       var copy = {};
       Object.keys(a).forEach(function (k) { copy[k] = a[k]; });
       copy.custom = true;
+      /* 예전에 등록한 앱(status 없음)은 이미 게시된 것으로 봅니다. */
+      copy.status = a.status === APP_STATUS.PENDING || a.status === APP_STATUS.REJECTED ? a.status : APP_STATUS.PUBLISHED;
       return copy;
     });
   }
@@ -210,12 +215,37 @@ window.PW = (function () {
   }
 
   function allApps() {
-    return BUILTIN.concat(readCustom()).map(decorate).filter(function (a) { return !a.deleted; });
+    return BUILTIN.concat(readCustom()).map(decorate).filter(function (a) {
+      return !a.deleted && statusOf(a) === APP_STATUS.PUBLISHED;
+    });
   }
 
-  /* 관리자 화면용: 삭제 표시된 앱까지 포함 */
+  /* 관리자 화면용: 삭제·승인 대기·반려 앱까지 포함 */
   function adminApps() {
     return BUILTIN.concat(readCustom()).map(decorate);
+  }
+
+  function statusOf(app) {
+    if (!app) return APP_STATUS.PUBLISHED;
+    if (app.status === APP_STATUS.PENDING || app.status === APP_STATUS.REJECTED) return app.status;
+    return APP_STATUS.PUBLISHED;
+  }
+
+  /* 게시 상태 변경 — 내가 등록한 앱만 대상입니다. */
+  function setAppStatus(id, status) {
+    if (!isCustom(id)) return false;
+    if ([APP_STATUS.PENDING, APP_STATUS.PUBLISHED, APP_STATUS.REJECTED].indexOf(status) < 0) return false;
+    var list = readCustom();
+    var found = false;
+    list.forEach(function (a) {
+      if (a.id !== id) return;
+      a.status = status;
+      if (status === APP_STATUS.PUBLISHED) {
+        a.publishedAt = new Date().toISOString();
+      }
+      found = true;
+    });
+    return found ? writeCustom(list) : false;
   }
 
   function findApp(id) {
@@ -391,6 +421,9 @@ window.PW = (function () {
     categoryNames: categoryNames,
     allApps: allApps,
     adminApps: adminApps,
+    APP_STATUS: APP_STATUS,
+    statusOf: statusOf,
+    setAppStatus: setAppStatus,
     findApp: findApp,
     readCustom: readCustom,
     writeCustom: writeCustom,
