@@ -207,10 +207,15 @@
     if (!session) {
       loginBtn.hidden = false;
       accountBox.hidden = true;
+      /* 캐시된 예전 CSS에서도 확실히 숨도록 인라인 스타일을 함께 씁니다. */
+      loginBtn.style.display = '';
+      accountBox.style.display = 'none';
       return;
     }
     loginBtn.hidden = true;
     accountBox.hidden = false;
+    loginBtn.style.display = 'none';
+    accountBox.style.display = 'flex';
     accName.textContent = session.name || session.loginId;
     accRole.textContent = session.role || '일반 회원';
     accAvatar.textContent = (session.name || session.loginId || '나').slice(0, 1);

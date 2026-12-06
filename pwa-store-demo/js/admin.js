@@ -516,7 +516,7 @@
       closeModal();
       render();
       toast(sync
-        ? appName(sync.appId) + '을(를) 홈 추천 슬롯에 ' + (sync.on ? '올렸어요' : '내렸어요')
+        ? appName(sync.appId) + PW.josa(appName(sync.appId), '을', '를') + ' 홈 추천 슬롯에 ' + (sync.on ? '올렸어요' : '내렸어요')
         : '결제 내역을 등록했어요');
     });
   }
@@ -901,7 +901,7 @@
           if (!r.ok) { toast(r.reason === 'last' ? '카테고리는 최소 1개가 필요해요' : '삭제하지 못했어요'); return; }
           PW.reassignCategory(id, r.fallbackId);
           render();
-          toast('카테고리를 삭제하고 앱을 "' + r.fallbackName + '"(으)로 옮겼어요');
+          toast('카테고리를 삭제하고 앱을 "' + r.fallbackName + '"' + PW.josa(r.fallbackName, '으로', '로') + ' 옮겼어요');
         }
       });
       return;
@@ -1030,7 +1030,7 @@
       var sync = recommendationSync(pid);
       render();
       toast(sync
-        ? appName(sync.appId) + '을(를) 홈 추천 슬롯에 ' + (sync.on ? '올렸어요' : '내렸어요')
+        ? appName(sync.appId) + PW.josa(appName(sync.appId), '을', '를') + ' 홈 추천 슬롯에 ' + (sync.on ? '올렸어요' : '내렸어요')
         : '결제 상태를 "' + paySel.value + '"(으)로 바꿨어요');
       return;
     }
@@ -1076,7 +1076,7 @@
       var next = !(app && app.recommended);
       PW.setRecommended(rid, next);
       render();
-      toast(app ? app.name + '을(를) 추천 슬롯에 ' + (next ? '올렸어요' : '내렸어요') : '추천 상태를 바꿨어요');
+      toast(app ? app.name + PW.josa(app.name, '을', '를') + ' 추천 슬롯에 ' + (next ? '올렸어요' : '내렸어요') : '추천 상태를 바꿨어요');
       return;
     }
 
