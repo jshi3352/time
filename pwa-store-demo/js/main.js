@@ -136,8 +136,8 @@
 
     var html = '';
     visible.forEach(function (app, i) {
-      /* 목록이 길 때만 중간 광고를 넣어 카드 줄이 어긋나지 않게 합니다. */
-      if (i > 0 && i % 6 === 0) {
+      /* 목록 중간(4번째 카드 앞, 이후 6개마다)에 광고를 넣어 카드 줄이 어긋나지 않게 합니다. */
+      if (i === 3 || (i > 3 && (i - 3) % 6 === 0)) {
         var ad = PW.adSlot('mid');
         if (ad) html += '<div style="grid-column:1/-1">' + ad + '</div>';
       }
