@@ -1,5 +1,5 @@
 /* PWA 스토어 데모 서비스 워커 — 정적 파일 캐시 + 오프라인 대응 */
-var CACHE = 'pwa-store-demo-v17';
+var CACHE = 'pwa-store-demo-v18';
 var SCOPE_PATH = (function () {
   try { return new URL(self.registration.scope).pathname; } catch (e) { return '/'; }
 })();
@@ -9,6 +9,7 @@ var ASSETS = [
   'install.html',
   'guide.html',
   'register.html',
+  'mypage.html',
   'admin.html',
   'css/style.css',
   'css/admin.css',
@@ -21,6 +22,8 @@ var ASSETS = [
   'js/main.js',
   'js/install.js',
   'js/register.js',
+  'js/poster.js',
+  'js/mypage.js',
   'manifest.webmanifest',
   'icons/store-192.png',
   'icons/store-512.png',

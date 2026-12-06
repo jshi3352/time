@@ -111,6 +111,23 @@ window.AppDetail = (function () {
       '</div>';
   }
 
+  function storeCtaHtml(app) {
+    var ex = PW.storeExtras(app);
+    if (!ex.enabled) return '';
+    var order = ex.orderUrl
+      ? '<a class="btn btn-primary store-cta-btn" href="' + PW.esc(ex.orderUrl) + '" target="_blank" rel="noopener">' + '📝 예약·주문하기</a>'
+      : '';
+    var phone = ex.phone
+      ? '<a class="btn btn-gold store-cta-btn" href="tel:' + PW.esc(ex.phone.replace(/[^0-9+]/g, '')) + '">📞 ' + PW.esc(ex.phone) + '</a>'
+      : '';
+    if (!order && !phone) return '';
+    return '<div class="detail-block store-cta">' +
+      '<h3>바로 이용하기</h3>' +
+      '<p class="store-cta-lead">매장·쇼핑몰용 부가 버튼입니다. 전화 또는 예약·주문 페이지로 바로 이어집니다.</p>' +
+      '<div class="store-cta-actions">' + order + phone + '</div>' +
+    '</div>';
+  }
+
   function render(app, opts) {
     opts = opts || {};
     var id = 'd' + (++uid);
@@ -162,12 +179,14 @@ window.AppDetail = (function () {
             '<div class="detail-chips">' + chipsHtml(app) + '</div>' +
           '</div>' +
         '</div>' +
+        '<p class="detail-invite">“' + PW.esc(PW.phraseFor(app)) + '”</p>' +
         '<div class="detail-actions">' +
           primary +
           secondary +
         '</div>' +
       '</div>' +
       '<div class="detail-body">' +
+        storeCtaHtml(app) +
         '<div class="detail-grid">' +
           '<div class="detail-block">' +
             '<h3>QR코드로 바로 설치</h3>' +
@@ -179,6 +198,7 @@ window.AppDetail = (function () {
               '<div class="qr-url">' + urlHtml(url) + '</div>' +
               '<div class="qr-actions">' +
                 '<button class="btn btn-ghost btn-sm" type="button" id="' + id + '-qr-save">QR 이미지 저장</button>' +
+                '<button class="btn btn-soft btn-sm" type="button" id="' + id + '-poster">🖼️ 홍보 포스터·스티커</button>' +
                 '<button class="btn btn-ghost btn-sm" type="button" id="' + id + '-copy">링크 복사</button>' +
               '</div>' +
             '</div>' +
@@ -301,8 +321,13 @@ window.AppDetail = (function () {
     bind('[id$="-qr-save"]', function () {
       try {
         saveQrPng(url, (app.id || 'app') + '-qr.png');
+        if (PWStore && PWStore.bumpStat) PWStore.bumpStat(app.id, 'qrScans');
         PW.toast('QR 이미지를 저장했어요');
       } catch (e) { PW.toast('QR 저장에 실패했어요'); }
+    });
+    bind('[id$="-poster"]', function () {
+      if (window.PWPoster) window.PWPoster.open(app);
+      else PW.toast('포스터 생성기를 불러오지 못했어요');
     });
     bind('[id$="-copy"]', function () {
       copyText(url).then(function () { PW.toast('설치 페이지 링크를 복사했어요'); });
@@ -403,6 +428,7 @@ window.AppDetail = (function () {
 
     if (btn) {
       btn.addEventListener('click', function () {
+        if (PWStore && PWStore.bumpStat) PWStore.bumpStat(app.id, 'installs');
         if (deferredPrompt) {
           deferredPrompt.prompt();
           deferredPrompt.userChoice.then(function (choice) {

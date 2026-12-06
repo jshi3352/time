@@ -38,6 +38,7 @@
   var accName = document.getElementById('accName');
   var accRole = document.getElementById('accRole');
   var adminShortcut = document.getElementById('adminShortcut');
+  var mypageShortcut = document.getElementById('mypageShortcut');
   var logoutBtn = document.getElementById('logoutBtn');
   var noticeBar = document.getElementById('noticeBar');
   var noticeText = document.getElementById('noticeText');
@@ -231,6 +232,7 @@
     accRole.textContent = session.role || '일반 회원';
     accAvatar.textContent = (session.name || session.loginId || '나').slice(0, 1);
     adminShortcut.hidden = !PWStore.isAdminSession(session);
+    if (mypageShortcut) mypageShortcut.hidden = session.kind === 'admin';
   }
 
   /* ── 로그인 모달: 로그인 / 회원가입 / 비밀번호 찾기 ── */
@@ -402,9 +404,14 @@
       loginPwEl.select();
       return;
     }
+    var nextPage = new URLSearchParams(location.search).get('next') || '';
     if (result.admin) {
       /* 관리자는 로그인 즉시 관리자 페이지로 이동합니다. */
       location.href = PW.BASE + 'admin.html?login=1';
+      return;
+    }
+    if (/^[a-zA-Z0-9._-]+\.html$/.test(nextPage)) {
+      location.href = PW.BASE + nextPage;
       return;
     }
     closeLogin();

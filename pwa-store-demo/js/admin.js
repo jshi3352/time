@@ -321,6 +321,50 @@
     '</tr>';
   }
 
+  function couponRowHtml(c) {
+    var valueText = c.type === 'trial' ? '100% · 무료' : (c.type === 'percent' ? c.value + '%' : won(c.value));
+    return '<tr' + (c.on === false ? ' class="is-off-row"' : '') + '>' +
+      '<td data-label="코드"><code class="coupon-code">' + esc(c.code) + '</code></td>' +
+      '<td data-label="할인 유형">' + esc(PWStore.couponTypeLabel(c.type)) + '</td>' +
+      '<td data-label="할인 값" class="num">' + esc(valueText) + '</td>' +
+      '<td data-label="설명"><span class="muted">' + esc(c.desc || '—') + '</span></td>' +
+      '<td data-label="사용">' + switchHtml(c.on !== false, 'data-coupon-toggle="' + esc(c.code) + '"', c.code + ' 쿠폰 사용') + '</td>' +
+      '<td data-label="사용 횟수" class="num">' + c.usedCount + '회</td>' +
+      '<td data-label="관리" class="cell-actions">' +
+        '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="coupon-del" data-id="' + esc(c.code) + '">삭제</button>' +
+      '</td>' +
+    '</tr>';
+  }
+
+  function couponsSectionHtml() {
+    var list = PWStore.coupons();
+    var active = list.filter(function (c) { return c.on !== false; });
+    var rows = list.map(couponRowHtml).join('') ||
+      '<tr><td colspan="7" class="admin-empty">등록된 쿠폰이 없습니다. 아래에서 추가해 주세요.</td></tr>';
+    return '' +
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>④ 쿠폰·프로모션 <span class="count-chip">' + list.length + '</span></h2>' +
+          '<span class="panel-note start">사용 ON인 <strong>' + active.length + '개</strong>가 등록 결제 단계에서 적용됩니다.</span></div>' +
+        '<div class="table-wrap"><table class="admin-table coupon-table">' +
+          '<thead><tr><th class="w-130">코드</th><th class="w-130">할인 유형</th><th class="w-110">할인 값</th><th>설명</th><th class="w-80">사용</th><th class="w-90">사용 횟수</th><th class="w-80">관리</th></tr></thead>' +
+          '<tbody>' + rows + '</tbody>' +
+        '</table></div>' +
+        '<p class="panel-note">등록 화면 결제 단계에서 코드를 넣으면 <strong>할인 금액과 최종 결제 금액</strong>이 바로 계산됩니다. 0원이면 <strong>쿠폰 적용으로 무료 등록</strong>으로 처리되고 결제 내역에도 쿠폰이 기록됩니다.</p>' +
+        '<form class="plan-add-form" id="couponAddForm" novalidate>' +
+          '<div class="plan-add-grid">' +
+            '<div class="field"><label for="cpCode">쿠폰 코드 <span class="req">*</span></label><input class="input" id="cpCode" name="code" placeholder="예) OPEN5000" maxlength="20" autocomplete="off"></div>' +
+            '<div class="field"><label for="cpType">할인 유형</label><select class="select" id="cpType" name="type">' +
+              '<option value="trial">무료 체험 100%</option><option value="percent">정률 할인 (%)</option><option value="amount" selected>정액 할인 (원)</option>' +
+            '</select></div>' +
+            '<div class="field"><label for="cpValue">할인 값 <span class="req">*</span></label><input class="input" id="cpValue" name="value" type="text" inputmode="numeric" value="3000" placeholder="예) 3000 또는 50"></div>' +
+          '</div>' +
+          '<div class="field"><label for="cpDesc">설명</label><input class="input" id="cpDesc" name="desc" placeholder="예) 오픈 기념 5,000원 할인" maxlength="80" autocomplete="off"></div>' +
+          '<div class="field-error" id="couponAddError"></div>' +
+          '<div class="admin-modal-actions start"><button class="btn btn-primary" type="submit">＋ 쿠폰 추가</button></div>' +
+        '</form>' +
+      '</section>';
+  }
+
   function operationHtml() {
     var op = PWStore.operation();
     var paid = op.mode !== 'free';
@@ -394,6 +438,8 @@
           '<div class="admin-modal-actions start"><button class="btn btn-primary" type="submit">＋ 요금제 추가</button></div>' +
         '</form>' +
       '</section>' +
+
+      couponsSectionHtml() +
 
       '<section class="panel">' +
         '<div class="panel-head"><h2>등록 화면 미리보기</h2>' +
@@ -1352,8 +1398,51 @@
       : '입력값을 확인해 주세요.';
   }
 
+  function couponErrorText(reason) {
+    return reason === 'code' ? '쿠폰 코드를 입력해 주세요.'
+      : reason === 'code-format' ? '쿠폰 코드는 영문·숫자·- _ 3~20자로 입력해 주세요.'
+      : reason === 'dup' ? '같은 코드의 쿠폰이 이미 있습니다.'
+      : reason === 'percent' ? '정률 할인은 1~100 사이로 입력해 주세요.'
+      : reason === 'value' ? '할인 값을 숫자로 입력해 주세요.'
+      : reason === 'desc' ? '설명은 80자 이내로 입력해 주세요.'
+      : '입력값을 확인해 주세요.';
+  }
+
   function wireView() {
     if (state.view === 'operation') {
+      var couponForm = inView('couponAddForm');
+      var cpType = inView('cpType');
+      var cpValue = inView('cpValue');
+      if (cpType && cpValue) {
+        cpType.addEventListener('change', function () {
+          if (cpType.value === 'trial') {
+            cpValue.value = '100';
+            cpValue.disabled = true;
+          } else {
+            cpValue.disabled = false;
+            if (cpValue.value === '100') cpValue.value = cpType.value === 'percent' ? '50' : '3000';
+          }
+        });
+      }
+      if (couponForm) couponForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var err = inView('couponAddError');
+        var res = PWStore.addCoupon({
+          code: couponForm.elements.code.value,
+          type: couponForm.elements.type.value,
+          value: couponForm.elements.value.value,
+          desc: couponForm.elements.desc.value
+        });
+        if (!res.ok) {
+          var msg = couponErrorText(res.reason);
+          if (err) { err.textContent = msg; err.classList.add('show'); }
+          toast(msg);
+          return;
+        }
+        render();
+        toast('쿠폰 “' + res.coupon.code + '”' + PW.josa(res.coupon.code, '을', '를') + ' 추가했어요');
+      });
+
       var planForm = inView('planAddForm');
       if (planForm) planForm.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -1697,6 +1786,23 @@
       return;
     }
 
+    if (action === 'coupon-del') {
+      var coupon = PWStore.couponByCode(id);
+      if (!coupon) return;
+      confirmAction({
+        title: '쿠폰을 삭제할까요?',
+        body: '<strong>' + esc(coupon.code) + '</strong> 쿠폰을 목록에서 지웁니다. 이미 적용된 결제 내역은 그대로 유지됩니다.',
+        confirmLabel: '삭제',
+        danger: true,
+        onConfirm: function () {
+          PWStore.removeCoupon(coupon.code);
+          render();
+          toast('쿠폰을 삭제했어요');
+        }
+      });
+      return;
+    }
+
     if (action === 'app-approve') {
       var approveTarget = PW.adminApps().filter(function (a) { return a.id === id; })[0];
       if (!approveTarget) return;
@@ -1960,6 +2066,17 @@
       PW.setRecommended(rid, next);
       render();
       toast(app ? app.name + PW.josa(app.name, '을', '를') + ' 추천 슬롯에 ' + (next ? '올렸어요' : '내렸어요') : '추천 상태를 바꿨어요');
+      return;
+    }
+
+    var couponToggle = e.target.closest('[data-coupon-toggle]');
+    if (couponToggle) {
+      var ccode = couponToggle.getAttribute('data-coupon-toggle');
+      var cBefore = PWStore.couponByCode(ccode);
+      if (!cBefore) return;
+      PWStore.updateCoupon(ccode, { on: cBefore.on === false });
+      render();
+      toast('쿠폰 "' + cBefore.code + '"' + PW.josa(cBefore.code, '을', '를') + ' ' + (cBefore.on === false ? '사용으로 켰어요' : '사용에서 껐어요'));
       return;
     }
 

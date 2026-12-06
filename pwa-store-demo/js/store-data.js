@@ -7,6 +7,10 @@ window.PWStore = (function () {
   var SETTINGS_KEY = 'pwaStore.settings.v1';
   var SESSION_KEY = 'pwaStore.session.v1';
   var APPS_KEY = 'pwaStore.customApps.v1';
+  var STATS_KEY = 'pwaStore.stats.v1';
+
+  /* 앱별 실제 카운트 — 설치 페이지 방문(조회), 설치 버튼 클릭, QR 유입, 포스터 저장 */
+  var STAT_FIELDS = ['views', 'installs', 'qrScans', 'posterSaves'];
 
   var ROLES = ['일반 회원', '광고주', '부관리자', '최고 관리자'];
   var ADMIN_ROLES = ['부관리자', '최고 관리자'];
@@ -123,6 +127,13 @@ window.PWStore = (function () {
       { id: 'plan-90', label: '90일', days: 90, price: 24900, desc: '3개월 · 한 달 요금보다 5,000원 저렴', on: true, recommended: false },
       { id: 'plan-365', label: '1년', days: 365, price: 79000, desc: '1년 내내 · 가장 저렴한 하루 요금', on: true, recommended: false }
     ],
+    /* 쿠폰·프로모션 — 등록 결제 단계에서 코드로 적용합니다.
+       type: trial(무료 체험 100%) / percent(정률 %) / amount(정액 원) */
+    coupons: [
+      { code: 'FIRST7', type: 'trial', value: 100, desc: '첫 등록 무료 체험 — 선택한 기간 100% 할인', on: true, usedCount: 0 },
+      { code: 'WELCOME3000', type: 'amount', value: 3000, desc: '첫 등록 3,000원 정액 할인', on: true, usedCount: 0 },
+      { code: 'HALF50', type: 'percent', value: 50, desc: '모든 이용권 50% 할인', on: true, usedCount: 0 }
+    ],
     account: { id: 'admin', password: 'admin', name: '스토어 관리자' },
     appOverrides: {}
   };
@@ -190,6 +201,9 @@ window.PWStore = (function () {
     if (Array.isArray(saved.plans)) {
       base.plans = saved.plans.filter(function (p) { return p && typeof p === 'object'; }).map(normalizePlan);
     }
+    if (Array.isArray(saved.coupons)) {
+      base.coupons = saved.coupons.filter(function (c) { return c && typeof c === 'object'; }).map(normalizeCoupon);
+    }
     if (saved.account && typeof saved.account === 'object' && saved.account.id) {
       base.account = {
         id: String(saved.account.id).trim(),
@@ -240,6 +254,24 @@ window.PWStore = (function () {
       desc: String(p.desc == null ? '' : p.desc).slice(0, 80),
       on: p.on !== false,
       recommended: p.recommended === true
+    };
+  }
+
+  var COUPON_TYPES = { trial: '무료 체험 100%', percent: '정률 할인', amount: '정액 할인' };
+
+  function normalizeCoupon(c) {
+    var type = COUPON_TYPES[c.type] ? c.type : 'amount';
+    var value = parseInt(String(c.value == null ? '' : c.value).replace(/[^0-9]/g, ''), 10);
+    if (!(value >= 0)) value = 0;
+    if (type === 'trial') value = 100;
+    if (type === 'percent' && value > 100) value = 100;
+    return {
+      code: String(c.code || '').trim().toUpperCase().slice(0, 20),
+      type: type,
+      value: value,
+      desc: String(c.desc == null ? '' : c.desc).slice(0, 80),
+      on: c.on !== false,
+      usedCount: Math.max(0, parseInt(c.usedCount, 10) || 0)
     };
   }
 
@@ -793,6 +825,119 @@ window.PWStore = (function () {
     return { ok: true };
   }
 
+  /* ── 쿠폰·프로모션 ── */
+  function coupons() {
+    return clone(settings().coupons);
+  }
+
+  function couponByCode(code) {
+    var key = String(code || '').trim().toUpperCase();
+    if (!key) return null;
+    var list = settings().coupons;
+    for (var i = 0; i < list.length; i++) if (list[i].code === key) return clone(list[i]);
+    return null;
+  }
+
+  function validateCoupon(data) {
+    var code = String(data && data.code || '').trim().toUpperCase();
+    if (!code) return { ok: false, reason: 'code' };
+    if (!/^[A-Z0-9_-]{3,20}$/.test(code)) return { ok: false, reason: 'code-format' };
+    if (couponByCode(code)) return { ok: false, reason: 'dup' };
+    var type = COUPON_TYPES[data.type] ? data.type : 'amount';
+    var value = parseInt(String(data.value == null ? '' : data.value).replace(/[^0-9]/g, ''), 10);
+    if (!(value >= 0)) return { ok: false, reason: 'value' };
+    if (type === 'percent' && value > 100) return { ok: false, reason: 'percent' };
+    if (type === 'amount' && value > 1000000) return { ok: false, reason: 'value' };
+    if (String(data.desc == null ? '' : data.desc).length > 80) return { ok: false, reason: 'desc' };
+    return { ok: true, code: code, type: type, value: type === 'trial' ? 100 : value };
+  }
+
+  function addCoupon(data) {
+    var v = validateCoupon(data || {});
+    if (!v.ok) return v;
+    var coupon = normalizeCoupon({ code: v.code, type: v.type, value: v.value, desc: data.desc, on: true, usedCount: 0 });
+    update(function (s) { s.coupons.push(coupon); }, 'coupons');
+    return { ok: true, coupon: coupon };
+  }
+
+  function updateCoupon(code, patch) {
+    var key = String(code || '').toUpperCase();
+    var found = false;
+    update(function (s) {
+      s.coupons.forEach(function (c) {
+        if (c.code !== key) return;
+        found = true;
+        if (patch && typeof patch.on === 'boolean') c.on = patch.on;
+        if (patch && patch.desc != null) c.desc = String(patch.desc).slice(0, 80);
+      });
+    }, 'coupons');
+    return found;
+  }
+
+  function removeCoupon(code) {
+    var key = String(code || '').toUpperCase();
+    var before = settings().coupons.length;
+    update(function (s) {
+      s.coupons = s.coupons.filter(function (c) { return c.code !== key; });
+    }, 'coupons');
+    return settings().coupons.length < before;
+  }
+
+  /* 쿠폰을 금액에 적용해 할인액과 최종 결제 금액을 계산합니다. */
+  function couponDiscount(code, price) {
+    var base = Math.max(0, parseInt(price, 10) || 0);
+    var coupon = couponByCode(code);
+    if (!coupon) return { ok: false, reason: 'missing' };
+    if (coupon.on === false) return { ok: false, reason: 'off' };
+    var discount = 0;
+    if (coupon.type === 'trial') discount = base;
+    else if (coupon.type === 'percent') discount = Math.round(base * Math.min(100, coupon.value) / 100);
+    else discount = Math.min(base, coupon.value);
+    discount = Math.max(0, Math.min(base, discount));
+    return { ok: true, coupon: coupon, discount: discount, final: base - discount };
+  }
+
+  function useCoupon(code) {
+    var key = String(code || '').toUpperCase();
+    if (!couponByCode(key)) return false;
+    update(function (s) {
+      s.coupons.forEach(function (c) { if (c.code === key) c.usedCount += 1; });
+    }, 'coupons');
+    return true;
+  }
+
+  function couponTypeLabel(type) {
+    return COUPON_TYPES[type] || '정액 할인';
+  }
+
+  /* ── 앱별 실제 카운트 (조회·설치 클릭·QR 유입·포스터 저장) ── */
+  function statsAll() {
+    var raw = safeParse(safeGet(STATS_KEY));
+    return (raw && typeof raw === 'object') ? raw : {};
+  }
+
+  function statsOf(appId) {
+    var all = statsAll();
+    var s = all[appId] || {};
+    var out = {};
+    STAT_FIELDS.forEach(function (k) { out[k] = Math.max(0, parseInt(s[k], 10) || 0); });
+    return out;
+  }
+
+  function bumpStat(appId, field) {
+    var key = String(appId || '').trim();
+    if (!key || STAT_FIELDS.indexOf(field) < 0) return false;
+    var all = statsAll();
+    var s = all[key] || {};
+    s[field] = Math.max(0, parseInt(s[field], 10) || 0) + 1;
+    all[key] = s;
+    return safeSet(STATS_KEY, JSON.stringify(all));
+  }
+
+  function clearStats() {
+    try { localStorage.removeItem(STATS_KEY); } catch (e) { /* noop */ }
+  }
+
   /* ── 관리자 계정 ── */
   function account() {
     return clone(settings().account);
@@ -896,7 +1041,8 @@ window.PWStore = (function () {
       version: 1,
       exportedAt: new Date().toISOString(),
       settings: settings(),
-      customApps: customApps()
+      customApps: customApps(),
+      stats: statsAll()
     };
   }
 
@@ -909,6 +1055,9 @@ window.PWStore = (function () {
     if (Array.isArray(data.customApps)) {
       safeSet(APPS_KEY, JSON.stringify(data.customApps));
     }
+    if (data.stats && typeof data.stats === 'object') {
+      safeSet(STATS_KEY, JSON.stringify(data.stats));
+    }
     fire('import');
     return { ok: true };
   }
@@ -918,6 +1067,7 @@ window.PWStore = (function () {
       localStorage.removeItem(SETTINGS_KEY);
       localStorage.removeItem(APPS_KEY);
       localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(STATS_KEY);
     } catch (e) { /* noop */ }
     cache = null;
     fire('reset');
@@ -976,6 +1126,19 @@ window.PWStore = (function () {
     addPlan: addPlan,
     updatePlan: updatePlan,
     removePlan: removePlan,
+    COUPON_TYPES: COUPON_TYPES,
+    couponTypeLabel: couponTypeLabel,
+    coupons: coupons,
+    couponByCode: couponByCode,
+    addCoupon: addCoupon,
+    updateCoupon: updateCoupon,
+    removeCoupon: removeCoupon,
+    couponDiscount: couponDiscount,
+    useCoupon: useCoupon,
+    statsAll: statsAll,
+    statsOf: statsOf,
+    bumpStat: bumpStat,
+    clearStats: clearStats,
     account: account,
     changeAccount: changeAccount,
     session: session,

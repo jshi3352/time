@@ -160,6 +160,50 @@ window.PW = (function () {
     }
   ];
 
+  /* ── QR·설치 안내 문구 프리셋 (목적·업종별) ── */
+  var PHRASES = [
+    { id: 'general', label: '일반·정보 사이트', short: '일반 사이트', text: 'QR 찍고 스마트폰 앱처럼 바로 열어보세요' },
+    { id: 'tool', label: '도구·유틸 (예약 없는 사이트)', short: '도구·유틸', text: '홈 화면에 추가해 두고 1초 만에 실행하세요' },
+    { id: 'store', label: '맛집·카페·매장', short: '매장', text: 'QR 찍고 메뉴·주문·예약을 간편하게' },
+    { id: 'shop', label: '쇼핑몰·스토어', short: '쇼핑몰', text: 'QR 찍고 신상품·할인 소식을 바로 확인하세요' }
+  ];
+
+  function phrasePreset(id) {
+    for (var i = 0; i < PHRASES.length; i++) if (PHRASES[i].id === id) return PHRASES[i];
+    return null;
+  }
+
+  /* 앱에 저장된 문구 → 없으면 업종·카테고리에 맞는 기본 프리셋 */
+  function phraseFor(app) {
+    if (!app) return PHRASES[0].text;
+    if (app.phrase && String(app.phrase).trim()) return String(app.phrase).trim();
+    var preset = phrasePreset(app.phrasePreset);
+    if (preset) return preset.text;
+    var cat = String(app.category || '');
+    if (cat.indexOf('맛집') >= 0 || cat.indexOf('카페') >= 0 || cat.indexOf('음식') >= 0) return 'QR 찍고 메뉴·주문·예약을 간편하게';
+    if (cat.indexOf('쇼핑') >= 0 || cat.indexOf('생활') >= 0) return 'QR 찍고 신상품·할인 소식을 바로 확인하세요';
+    if (cat.indexOf('도구') >= 0 || cat.indexOf('유틸') >= 0) return '홈 화면에 추가해 두고 1초 만에 실행하세요';
+    return PHRASES[0].text;
+  }
+
+  function phraseLabel(app) {
+    if (!app) return PHRASES[0].label;
+    var preset = phrasePreset(app.phrasePreset);
+    if (preset && app.phrasePreset) return preset.label;
+    return '직접 입력';
+  }
+
+  /* 매장·쇼핑몰 부가 기능 (예약·주문 링크 / 대표 전화) — 기본 OFF */
+  function storeExtras(app) {
+    var ex = app && app.storeExtras;
+    if (!ex || ex.enabled !== true) return { enabled: false, orderUrl: '', phone: '' };
+    return {
+      enabled: true,
+      orderUrl: String(ex.orderUrl || '').trim(),
+      phone: String(ex.phone || '').trim()
+    };
+  }
+
   function esc(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -216,8 +260,19 @@ window.PW = (function () {
 
   function allApps() {
     return BUILTIN.concat(readCustom()).map(decorate).filter(function (a) {
-      return !a.deleted && statusOf(a) === APP_STATUS.PUBLISHED;
+      return !a.deleted && statusOf(a) === APP_STATUS.PUBLISHED && !isExpired(a);
     });
+  }
+
+  /* 이용 기간이 지난 앱 — 홈에는 노출하지 않지만 설치 페이지·마이페이지에서는 확인할 수 있습니다. */
+  function isExpired(app) {
+    if (!app || !app.expiresAt) return false;
+    var m = String(app.expiresAt).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return false;
+    var end = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return end.getTime() < today.getTime();
   }
 
   /* 관리자 화면용: 삭제·승인 대기·반려 앱까지 포함 */
@@ -249,8 +304,10 @@ window.PW = (function () {
   }
 
   function findApp(id) {
-    var list = allApps();
-    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    var list = adminApps();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id && !list[i].deleted) return list[i];
+    }
     return null;
   }
 
@@ -446,6 +503,12 @@ window.PW = (function () {
     josa: josa,
     newId: newId,
     isPwa: isPwa,
-    siteTypeLabel: siteTypeLabel
+    siteTypeLabel: siteTypeLabel,
+    isExpired: isExpired,
+    PHRASES: PHRASES,
+    phrasePreset: phrasePreset,
+    phraseFor: phraseFor,
+    phraseLabel: phraseLabel,
+    storeExtras: storeExtras
   };
 })();

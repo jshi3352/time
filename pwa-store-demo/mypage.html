@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>마이페이지 — PWA 스토어</title>
+<meta name="description" content="내가 등록한 앱의 게시 상태와 만료일, 설치·조회 통계를 확인하고 기간 연장·상단 추천 신청·홍보 포스터까지 한 화면에서 관리하세요.">
+<meta name="theme-color" content="#0B0F19">
+<link rel="icon" href="icons/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/store-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+<link rel="stylesheet" href="css/style.css?v=20261207b">
+<script>
+(function () {
+  window.__pwDiag = { errors: [], warnings: [], failed: [] };
+  var _ce = console.error;
+  console.error = function () {
+    try { window.__pwDiag.errors.push(Array.prototype.join.call(arguments, ' ')); } catch (e) {}
+    return _ce.apply(console, arguments);
+  };
+  window.addEventListener('error', function (e) {
+    window.__pwDiag.errors.push(String(e.message || e.error || 'error'));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    window.__pwDiag.errors.push('unhandledrejection: ' + String(e.reason));
+  });
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      try {
+        performance.getEntriesByType('resource').forEach(function (r) {
+          if (r.responseStatus && r.responseStatus >= 400) {
+            window.__pwDiag.failed.push(r.name + ' (' + r.responseStatus + ')');
+          }
+        });
+      } catch (err) { /* noop */ }
+    }, 800);
+  });
+})();
+</script>
+</head>
+<body class="mypage-body">
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand-logo" href="index.html" aria-label="PWA 스토어 홈">
+      <img src="icons/store-192.png" alt="">
+      <span class="brand-name">PWA&nbsp;<span>스토어</span></span>
+    </a>
+    <div class="header-actions">
+      <a class="btn btn-ghost mp-hide-sm" href="index.html">스토어 홈</a>
+      <a class="btn btn-ghost mp-hide-sm" href="register.html">내 홈페이지 등록</a>
+      <a class="btn btn-gold btn-sm" id="adminShortcut" href="admin.html" hidden>관리자</a>
+      <span class="account-chip" id="accountChip" title="로그인 상태">
+        <span class="acc-avatar" id="accAvatar">나</span>
+        <span class="acc-name" id="accName"></span>
+        <span class="acc-role" id="accRole"></span>
+      </span>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">로그아웃</button>
+    </div>
+  </div>
+</header>
+
+<section class="mp-hero">
+  <div class="wrap">
+    <p class="eyebrow on-dark">My Page · 사장님 마이페이지</p>
+    <h1 class="mp-hero-title"><span id="mpGreeting">내 앱 관리</span></h1>
+    <p class="mp-hero-sub" id="mpHeroSub">등록한 앱의 상태·만료일·통계를 확인하고, 기간 연장과 홍보 포스터까지 여기서 해결하세요.</p>
+    <div class="mp-hero-stats" id="mpHeroStats"></div>
+  </div>
+</section>
+
+<main class="wrap mp-main">
+  <section class="mp-summary" id="mpSummary" aria-label="요약"></section>
+
+  <section class="mp-section">
+    <div class="mp-section-head">
+      <div>
+        <h2 class="mp-section-title">내가 등록한 앱</h2>
+        <p class="mp-section-desc">상태·요금제·만료일·설치 통계를 앱마다 확인하세요.</p>
+      </div>
+      <a class="btn btn-primary btn-sm" href="register.html">＋ 새 앱 등록</a>
+    </div>
+    <div class="mp-apps" id="mpApps" aria-live="polite"></div>
+  </section>
+
+  <section class="mp-section" id="mpPosterSection">
+    <div class="mp-section-head">
+      <div>
+        <h2 class="mp-section-title">🖼️ 홍보 포스터 · 스티커</h2>
+        <p class="mp-section-desc">매장·테이블에 붙일 QR 이미지를 앱별로 바로 만들어 PNG로 저장하세요.</p>
+      </div>
+    </div>
+    <div class="mp-poster-row" id="mpPosterRow"></div>
+  </section>
+
+  <section class="mp-section">
+    <div class="mp-section-head">
+      <div>
+        <h2 class="mp-section-title">결제 내역</h2>
+        <p class="mp-section-desc">등록·기간 연장·상단 추천 결제가 이 계정의 앱 기준으로 표시됩니다.</p>
+      </div>
+    </div>
+    <div id="mpPayments"></div>
+  </section>
+
+  <div class="notice info mp-note">
+    <span class="ico">ℹ️</span>
+    <span><strong>데모 안내</strong> — 등록·결제·통계는 이 브라우저(localStorage)에만 저장됩니다.
+      조회·설치 수치는 <strong>데모 기준값 + 이 브라우저에서 실제로 발생한 카운트</strong>를 합쳐 보여 줍니다.
+      로그인한 상태에서 등록한 앱만 이 계정에 연결됩니다.</span>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-note">
+      <strong>PWA 스토어 데모</strong> — 실제 서비스에서는 서버 저장·결제·정산 기능이 추가됩니다.
+    </div>
+    <div class="footer-links"><a href="index.html">스토어 홈</a><a href="register.html">내 홈페이지 등록</a><a href="guide.html">PWA 가이드</a></div>
+  </div>
+</footer>
+
+<div id="mpModalRoot"></div>
+
+<script src="js/qr.js?v=20261207b"></script>
+<script src="js/store-data.js?v=20261207b"></script>
+<script src="js/apps.js?v=20261207b"></script>
+<script src="js/ads.js?v=20261207b"></script>
+<script src="js/poster.js?v=20261207b"></script>
+<script src="js/mypage.js?v=20261207b"></script>
+</body>
+</html>

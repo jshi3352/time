@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
-<link rel="stylesheet" href="css/style.css?v=20261207a">
+<link rel="stylesheet" href="css/style.css?v=20261207b">
 <script>
 (function () {
   window.__pwDiag = { errors: [], warnings: [], failed: [] };
@@ -38,6 +38,7 @@
       <span class="brand-name">PWA&nbsp;<span>스토어</span></span>
     </a>
     <div class="header-actions">
+      <a class="btn btn-ghost" id="mypageShortcut" href="mypage.html" hidden>마이페이지</a>
       <a class="btn btn-ghost" href="index.html">← <span>스토어로</span></a>
     </div>
   </div>
@@ -154,13 +155,60 @@
                 <div class="hint" id="iconHint">이미지 URL을 넣으면 이모지 대신 그 이미지가 아이콘으로 쓰입니다. (정사각형 512px 권장)</div>
                 <div class="field-error" id="iconUrlError"></div>
               </div>
+              <div class="icon-upload">
+                <div class="icon-upload-head">
+                  <strong>내 로고·PWA 아이콘 파일 올리기</strong>
+                  <span>PNG · JPG · WEBP · SVG · 10MB 이하</span>
+                </div>
+                <div class="icon-upload-actions">
+                  <label class="btn btn-soft btn-sm icon-pick" for="iconFile">🖼️ 이미지 파일 선택</label>
+                  <input type="file" id="iconFile" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+                  <button class="btn btn-ghost btn-sm" type="button" id="iconRemoveBtn" hidden>이미지 제거 (이모지로)</button>
+                </div>
+                <div class="icon-file-meta" id="iconFileMeta">아무 크기나 올려도 <strong>PWA 표준 512×512px 정사각형</strong>으로 자동 맞춤됩니다.</div>
+                <div class="icon-size-badge" id="iconSizeBadge" hidden></div>
+                <div class="field-error" id="iconFileError"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section" id="phraseSection">
+        <h3 class="form-section-title">04 · QR·설치 안내 문구</h3>
+        <p class="plan-intro">설치 화면과 QR 포스터에 크게 들어가는 문구입니다. 업종에 맞는 것을 고르거나 직접 고쳐 쓰세요.</p>
+        <div class="phrase-presets" id="phrasePresets" role="radiogroup" aria-label="안내 문구 프리셋"></div>
+        <div class="field" style="margin-top:14px">
+          <label for="phraseText">안내 문구 <span class="req">*</span></label>
+          <input class="input" id="phraseText" type="text" maxlength="60" autocomplete="off" placeholder="예) QR 찍고 스마트폰 앱처럼 바로 열어보세요">
+          <div class="hint">40자 안팎이 포스터에서 가장 잘 보입니다. (최대 60자)</div>
+          <div class="field-error" id="phraseError"></div>
+        </div>
+        <div class="store-extras">
+          <label class="check store-extras-toggle">
+            <input type="checkbox" id="storeExtrasOn">
+            <span><strong>예약·주문 / 전화 버튼 추가</strong> <span class="tag-optional">맛집·매장·쇼핑몰 전용 · 기본 OFF</span><br>
+              켜면 설치 화면에 <strong>주문·예약 링크</strong>와 <strong>대표 전화 걸기</strong> 버튼이 추가됩니다. 일반 사이트는 꺼 두면 깔끔하게 <strong>앱 열기 · 홈 화면 설치 · QR</strong>만 보입니다.</span>
+          </label>
+          <div class="store-extras-fields" id="storeExtrasFields" hidden>
+            <div class="row-2">
+              <div class="field">
+                <label for="orderUrl">예약·주문 링크 (선택)</label>
+                <input class="input" id="orderUrl" type="url" inputmode="url" placeholder="https://...">
+                <div class="field-error" id="orderUrlError"></div>
+              </div>
+              <div class="field">
+                <label for="storePhone">대표 전화번호 (선택)</label>
+                <input class="input" id="storePhone" type="tel" inputmode="tel" placeholder="예) 02-123-4567">
+                <div class="field-error" id="storePhoneError"></div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
       <div class="form-section" id="planSection" hidden>
-        <h3 class="form-section-title">04 · 이용 요금제</h3>
+        <h3 class="form-section-title">05 · 이용 요금제</h3>
         <p class="plan-intro" id="planIntro">원하는 이용 기간을 골라 주세요. 결제를 마치면 등록이 접수됩니다.</p>
         <div class="plan-grid" id="planGrid" role="radiogroup" aria-label="이용 요금제"></div>
         <div class="plan-empty" id="planEmpty" hidden>
@@ -171,7 +219,7 @@
       </div>
 
       <div class="form-section">
-        <h3 class="form-section-title" id="optionSectionTitle">05 · 노출 옵션과 동의</h3>
+        <h3 class="form-section-title" id="optionSectionTitle">06 · 노출 옵션과 동의</h3>
         <div class="field">
           <label class="check">
             <input type="checkbox" id="wantRecommended">
@@ -218,12 +266,27 @@
         <strong class="pay-plan-price" id="payPlanPrice">9,900원</strong>
       </div>
 
-      <dl class="pay-rows">
+      <dl class="pay-rows" id="payRows">
         <div><dt>앱 이름</dt><dd id="payAppName">—</dd></div>
         <div><dt>이용 기간</dt><dd id="payPeriod">—</dd></div>
-        <div><dt>결제 금액</dt><dd id="payAmount">—</dd></div>
+        <div><dt>요금제 금액</dt><dd id="payAmount">—</dd></div>
+        <div id="payDiscountRow" hidden><dt>쿠폰 할인</dt><dd id="payDiscount">—</dd></div>
+        <div class="pay-total-row"><dt>최종 결제 금액</dt><dd id="payFinal">—</dd></div>
         <div><dt>결제 수단</dt><dd id="payMethodLabel">신용/체크카드</dd></div>
       </dl>
+
+      <div class="coupon-box">
+        <div class="coupon-head">
+          <strong>쿠폰·프로모션 코드</strong>
+          <span>첫 등록 무료 체험 · 할인 코드가 있다면 적용해 보세요</span>
+        </div>
+        <div class="coupon-row">
+          <input class="input coupon-input" id="couponCode" type="text" maxlength="20" autocomplete="off" placeholder="예) WELCOME3000" aria-label="쿠폰 코드">
+          <button class="btn btn-soft" type="button" id="couponApply">적용</button>
+        </div>
+        <div class="coupon-result" id="couponResult" hidden></div>
+        <div class="coupon-hint" id="couponHint">데모 쿠폰: <code>FIRST7</code> 무료 체험 · <code>WELCOME3000</code> 3,000원 할인 · <code>HALF50</code> 50% 할인</div>
+      </div>
 
       <div class="pay-methods" id="payMethods" role="radiogroup" aria-label="결제 수단">
         <label class="pay-method is-active" data-pay-method="card">
@@ -284,10 +347,10 @@
   </div>
 </div>
 
-<script src="js/qr.js?v=20261207a"></script>
-<script src="js/store-data.js?v=20261207a"></script>
-<script src="js/apps.js?v=20261207a"></script>
-<script src="js/ads.js?v=20261207a"></script>
-<script src="js/register.js?v=20261207a"></script>
+<script src="js/qr.js?v=20261207b"></script>
+<script src="js/store-data.js?v=20261207b"></script>
+<script src="js/apps.js?v=20261207b"></script>
+<script src="js/ads.js?v=20261207b"></script>
+<script src="js/register.js?v=20261207b"></script>
 </body>
 </html>

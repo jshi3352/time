@@ -25,6 +25,20 @@
 
   document.title = app.name + ' 설치 · QR — PWA 스토어';
 
+  /* 실제 카운트: 설치 페이지 방문(조회), QR 포스터 스캔 유입 */
+  if (PWStore && PWStore.bumpStat) {
+    PWStore.bumpStat(app.id, 'views');
+    if (params.get('src') === 'qr') PWStore.bumpStat(app.id, 'qrScans');
+  }
+
+  var posterBtn = document.getElementById('openPoster');
+  if (posterBtn) {
+    posterBtn.addEventListener('click', function () {
+      if (window.PWPoster) PWPoster.open(app);
+      else PW.toast('포스터 생성기를 불러오지 못했어요');
+    });
+  }
+
   if (isAppMode) {
     if (PW.isPwa(app)) {
       /* 이미 PWA가 있는 사이트는 스토어 셸 대신 원본 사이트로 바로 보냅니다. */

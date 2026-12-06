@@ -17,6 +17,25 @@
   var consentBox = document.getElementById('consentBox');
   var consentError = document.getElementById('consentError');
   var recoEl = document.getElementById('wantRecommended');
+  var phrasePresetsEl = document.getElementById('phrasePresets');
+  var phraseTextEl = document.getElementById('phraseText');
+  var phraseErrorEl = document.getElementById('phraseError');
+  var storeExtrasOnEl = document.getElementById('storeExtrasOn');
+  var storeExtrasFieldsEl = document.getElementById('storeExtrasFields');
+  var orderUrlEl = document.getElementById('orderUrl');
+  var storePhoneEl = document.getElementById('storePhone');
+  var iconFileEl = document.getElementById('iconFile');
+  var iconRemoveBtn = document.getElementById('iconRemoveBtn');
+  var iconFileMeta = document.getElementById('iconFileMeta');
+  var iconSizeBadge = document.getElementById('iconSizeBadge');
+  var iconFileError = document.getElementById('iconFileError');
+  var couponCodeEl = document.getElementById('couponCode');
+  var couponApplyBtn = document.getElementById('couponApply');
+  var couponResultEl = document.getElementById('couponResult');
+  var couponHintEl = document.getElementById('couponHint');
+  var payDiscountRow = document.getElementById('payDiscountRow');
+  var payDiscountEl = document.getElementById('payDiscount');
+  var payFinalEl = document.getElementById('payFinal');
   var typeHintEl = document.getElementById('typeHint');
   var iconHintEl = document.getElementById('iconHint');
   var detectPanel = document.getElementById('detectPanel');
@@ -44,6 +63,8 @@
   var state = {
     color: COLORS[0],
     iconImg: '',
+    iconUpload: null,
+    phrasePreset: 'general',
     siteType: 'web',
     userPickedType: false,
     detected: {},
@@ -52,6 +73,7 @@
     lastDetectUrl: '',
     planId: '',
     payMethod: 'card',
+    coupon: null,
     draft: null
   };
 
@@ -102,6 +124,102 @@
     return plan && plan.on !== false ? plan : null;
   }
 
+  /* ── 쿠폰 ── */
+  function currentCoupon(plan) {
+    if (!state.couponCode || !plan) return null;
+    var res = PWStore.couponDiscount(state.couponCode, plan.price);
+    if (!res.ok) { state.couponCode = ''; return null; }
+    return res;
+  }
+
+  function renderCouponResult(res, message, isError) {
+    if (!couponResultEl) return;
+    if (!res && !message) { couponResultEl.hidden = true; couponResultEl.innerHTML = ''; return; }
+    couponResultEl.hidden = false;
+    couponResultEl.className = 'coupon-result' + (isError ? ' is-error' : ' is-ok');
+    if (isError) {
+      couponResultEl.innerHTML = '<span>✕ ' + PW.esc(message) + '</span>';
+      return;
+    }
+    var label = res.coupon.type === 'trial' ? '무료 체험 100%'
+      : res.coupon.type === 'percent' ? res.coupon.value + '% 할인'
+      : won(res.coupon.value) + ' 할인';
+    couponResultEl.innerHTML = '<span>✓ <strong>' + PW.esc(res.coupon.code) + '</strong> · ' + label + ' 적용' +
+      ' — <b>-' + won(res.discount) + '</b></span>' +
+      '<button class="coupon-clear" type="button" data-coupon-clear>해제</button>';
+  }
+
+  function renderCouponHint() {
+    if (!couponHintEl) return;
+    var list = PWStore.coupons().filter(function (c) { return c.on !== false; });
+    if (!list.length) {
+      couponHintEl.textContent = '지금은 사용할 수 있는 쿠폰이 없습니다.';
+      return;
+    }
+    couponHintEl.innerHTML = '사용 가능한 쿠폰: ' + list.map(function (c) {
+      var label = c.type === 'trial' ? '무료 체험'
+        : c.type === 'percent' ? c.value + '% 할인'
+        : won(c.value) + ' 할인';
+      return '<code>' + PW.esc(c.code) + '</code> ' + PW.esc(label);
+    }).join(' · ');
+  }
+
+  function applyCoupon() {
+    if (!couponCodeEl) return;
+    var plan = selectedPlan();
+    if (!plan) {
+      renderCouponResult(null, '먼저 이용 요금제를 골라 주세요.', true);
+      return;
+    }
+    var code = couponCodeEl.value.trim().toUpperCase();
+    if (!code) {
+      renderCouponResult(null, '쿠폰 코드를 입력해 주세요.', true);
+      couponCodeEl.focus();
+      return;
+    }
+    var res = PWStore.couponDiscount(code, plan.price);
+    if (!res.ok) {
+      renderCouponResult(null, res.reason === 'off'
+        ? '지금은 사용할 수 없는 쿠폰이에요.'
+        : '사용할 수 없는 쿠폰 코드예요. 다시 확인해 주세요.', true);
+      return;
+    }
+    state.couponCode = res.coupon.code;
+    couponCodeEl.value = res.coupon.code;
+    renderCouponResult(res);
+    renderPayTotals();
+    PW.toast(res.final === 0 ? '쿠폰 적용 — 무료로 등록됩니다' : '쿠폰 적용 — ' + won(res.discount) + ' 할인');
+  }
+
+  function clearCoupon(silent) {
+    state.couponCode = '';
+    if (couponCodeEl) couponCodeEl.value = '';
+    renderCouponResult(null);
+    renderPayTotals();
+    if (!silent) PW.toast('쿠폰을 해제했어요');
+  }
+
+  if (couponApplyBtn) {
+    couponApplyBtn.addEventListener('click', applyCoupon);
+  }
+  renderCouponHint();
+  window.addEventListener('pwstore:change', renderCouponHint);
+  if (couponCodeEl) {
+    couponCodeEl.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); }
+    });
+    couponCodeEl.addEventListener('input', function () {
+      if (state.couponCode && couponCodeEl.value.trim().toUpperCase() !== state.couponCode) {
+        clearCoupon(true);
+      }
+    });
+  }
+  if (couponResultEl) {
+    couponResultEl.addEventListener('click', function (e) {
+      if (e.target.closest('[data-coupon-clear]')) clearCoupon();
+    });
+  }
+
   function planCardHtml(p) {
     var on = p.id === state.planId;
     var perDay = p.days ? Math.round(p.price / p.days) : p.price;
@@ -122,7 +240,7 @@
     if (!planSection) return;
     var free = PWStore.isFreeMode();
     planSection.hidden = free;
-    if (optionSectionTitle) optionSectionTitle.textContent = free ? '04 · 노출 옵션과 동의' : '05 · 노출 옵션과 동의';
+    if (optionSectionTitle) optionSectionTitle.textContent = free ? '05 · 노출 옵션과 동의' : '06 · 노출 옵션과 동의';
     if (submitBtn) submitBtn.textContent = '등록 신청하기';
 
     if (free) {
@@ -198,19 +316,34 @@
     if (!btn) return;
     emojiEl.value = btn.textContent.trim();
     state.iconImg = '';
+    state.iconUpload = null;
     iconUrlEl.value = '';
+    if (iconRemoveBtn) iconRemoveBtn.hidden = true;
+    if (iconSizeBadge) iconSizeBadge.hidden = true;
     updatePreview();
   });
 
   emojiEl.addEventListener('input', function () {
     state.iconImg = '';
+    state.iconUpload = null;
     if (iconUrlEl.value) iconUrlEl.value = '';
+    if (iconRemoveBtn) iconRemoveBtn.hidden = true;
+    if (iconSizeBadge) iconSizeBadge.hidden = true;
     updatePreview();
   });
 
   iconUrlEl.addEventListener('input', function () {
     var value = iconUrlEl.value.trim();
     state.iconImg = value;
+    state.iconUpload = null;
+    if (iconFileEl) iconFileEl.value = '';
+    if (iconRemoveBtn) iconRemoveBtn.hidden = !value;
+    if (value) {
+      if (iconSizeBadge) iconSizeBadge.hidden = true;
+      if (iconFileMeta) iconFileMeta.innerHTML = 'URL 이미지를 사용합니다. 정사각형 512×512px 이미지를 권장해요.';
+    } else {
+      iconInfo('아무 크기나 올려도 <strong>PWA 표준 512×512px 정사각형</strong>으로 자동 맞춤됩니다.', '');
+    }
     hideError('iconUrl', 'iconUrlError');
     updatePreview();
   });
@@ -221,6 +354,185 @@
     previewEl.innerHTML = state.iconImg
       ? '<img src="' + PW.esc(state.iconImg) + '" alt="">'
       : PW.esc(emoji);
+  }
+
+  /* ── 안내 문구 프리셋 (목적·업종별 + 직접 입력) ── */
+  function renderPhrasePresets() {
+    if (!phrasePresetsEl) return;
+    phrasePresetsEl.innerHTML = PW.PHRASES.map(function (p) {
+      var on = state.phrasePreset === p.id;
+      return '<button class="phrase-card' + (on ? ' is-active' : '') + '" type="button" role="radio"' +
+        ' aria-checked="' + (on ? 'true' : 'false') + '" data-phrase="' + PW.esc(p.id) + '">' +
+        '<span class="phrase-card-label">' + PW.esc(p.label) + '</span>' +
+        '<span class="phrase-card-text">“' + PW.esc(p.text) + '”</span>' +
+        '<span class="type-tick">✓</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function setPhrasePreset(id, keepText) {
+    var preset = PW.phrasePreset(id);
+    state.phrasePreset = preset ? preset.id : '';
+    if (preset && !keepText) phraseTextEl.value = preset.text;
+    hideError('phraseText', 'phraseError');
+    renderPhrasePresets();
+  }
+
+  if (phrasePresetsEl) {
+    phrasePresetsEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-phrase]');
+      if (!btn) return;
+      setPhrasePreset(btn.getAttribute('data-phrase'));
+    });
+  }
+  if (phraseTextEl) {
+    phraseTextEl.addEventListener('input', function () {
+      var text = phraseTextEl.value.trim();
+      var match = PW.PHRASES.filter(function (p) { return p.text === text; })[0];
+      state.phrasePreset = match ? match.id : '';
+      renderPhrasePresets();
+      hideError('phraseText', 'phraseError');
+    });
+  }
+  setPhrasePreset('general', true);
+  if (phraseTextEl) phraseTextEl.value = PW.phrasePreset('general').text;
+
+  /* ── 매장·쇼핑몰 부가 기능 (기본 OFF) ── */
+  function syncStoreExtras() {
+    if (!storeExtrasOnEl || !storeExtrasFieldsEl) return;
+    storeExtrasFieldsEl.hidden = !storeExtrasOnEl.checked;
+  }
+  if (storeExtrasOnEl) {
+    storeExtrasOnEl.addEventListener('change', syncStoreExtras);
+    syncStoreExtras();
+  }
+
+  /* ── 아이콘 이미지 파일 업로드 → 중앙 정사각 크롭 + 512×512 자동 변환 ── */
+  var ICON_MAX_BYTES = 10 * 1024 * 1024;
+
+  function iconFail(msg) {
+    if (iconFileError) { iconFileError.textContent = msg; iconFileError.classList.add('show'); }
+  }
+
+  function iconInfo(html, tone) {
+    if (iconFileMeta) iconFileMeta.innerHTML = html;
+    if (iconSizeBadge) {
+      if (tone) {
+        iconSizeBadge.hidden = false;
+        iconSizeBadge.className = 'icon-size-badge is-' + tone;
+        iconSizeBadge.textContent = tone === 'warn'
+          ? '⚠️ 화질이 흐릴 수 있어요 (512×512px 권장)'
+          : '✓ PWA 표준 512×512px 규격으로 맞췄어요';
+      } else {
+        iconSizeBadge.hidden = true;
+      }
+    }
+  }
+
+  function clearIconUpload(keepEmoji) {
+    state.iconImg = '';
+    state.iconUpload = null;
+    if (iconFileEl) iconFileEl.value = '';
+    if (iconRemoveBtn) iconRemoveBtn.hidden = true;
+    if (!keepEmoji && iconUrlEl) iconUrlEl.value = '';
+    iconInfo('아무 크기나 올려도 <strong>PWA 표준 512×512px 정사각형</strong>으로 자동 맞춤됩니다.', '');
+    if (iconFileError) { iconFileError.textContent = ''; iconFileError.classList.remove('show'); }
+    updatePreview();
+  }
+
+  function handleIconFile(file) {
+    if (!file) return;
+    if (iconFileError) { iconFileError.textContent = ''; iconFileError.classList.remove('show'); }
+    var type = String(file.type || '').toLowerCase();
+    var name = String(file.name || '').toLowerCase();
+    var isImage = type.indexOf('image/') === 0 || /\.(png|jpe?g|webp|svg)$/.test(name);
+    if (!isImage) { iconFail('이미지 파일(PNG · JPG · WEBP · SVG)만 올릴 수 있어요.'); return; }
+    if (file.size > ICON_MAX_BYTES) { iconFail('10MB 이하 이미지를 올려 주세요. (지금 ' + Math.round(file.size / 1024 / 1024 * 10) / 10 + 'MB)'); return; }
+
+    var objectUrl = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      var w = img.naturalWidth || img.width;
+      var h = img.naturalHeight || img.height;
+      if (!w || !h) {
+        /* SVG에 크기가 없으면 기본 512로 그립니다. */
+        w = 512; h = 512;
+      }
+      var canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) { iconFail('이 브라우저에서는 이미지를 변환할 수 없어요.'); URL.revokeObjectURL(objectUrl); return; }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      var side = Math.min(w, h);
+      var sx = (w - side) / 2;
+      var sy = (h - side) / 2;
+      try {
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, 512, 512);
+      } catch (e) {
+        iconFail('이미지를 읽을 수 없어요. 다른 파일로 시도해 주세요.');
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
+      var dataUrl = '';
+      try { dataUrl = canvas.toDataURL('image/png'); }
+      catch (e) { dataUrl = ''; }
+      URL.revokeObjectURL(objectUrl);
+      if (!dataUrl) { iconFail('이미지 변환에 실패했어요. 다른 파일로 시도해 주세요.'); return; }
+
+      state.iconImg = dataUrl;
+      state.iconUpload = {
+        originalName: String(file.name || 'icon').slice(0, 80),
+        originalW: Math.round(w),
+        originalH: Math.round(h),
+        out: '512x512',
+        bytes: dataUrl.length
+      };
+      iconUrlEl.value = '';
+      if (iconRemoveBtn) iconRemoveBtn.hidden = false;
+      updatePreview();
+
+      var small = Math.min(w, h) < 192;
+      var diff = (w !== 512 || h !== 512);
+      iconInfo(
+        '원본 <strong>' + Math.round(w) + '×' + Math.round(h) + 'px</strong> → PWA 표준 <strong>512×512px</strong> 규격으로 자동 맞춤' +
+        (w !== h ? ' · 중앙 정사각 크롭' : '') +
+        (diff ? '' : ' · 이미 표준 크기'),
+        small ? 'warn' : 'ok'
+      );
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(objectUrl);
+      iconFail('이미지를 열지 못했어요. PNG · JPG · WEBP · SVG 파일인지 확인해 주세요.');
+    };
+    img.src = objectUrl;
+  }
+
+  if (iconFileEl) {
+    iconFileEl.addEventListener('change', function () {
+      handleIconFile(iconFileEl.files && iconFileEl.files[0]);
+    });
+  }
+  if (iconRemoveBtn) {
+    iconRemoveBtn.addEventListener('click', function () {
+      clearIconUpload(false);
+      PW.toast('이미지를 지우고 이모지 아이콘으로 돌아갔어요');
+    });
+  }
+
+  /* 드래그 앤 드롭으로도 올릴 수 있게 */
+  if (previewEl) {
+    ['dragover', 'dragenter'].forEach(function (ev) {
+      previewEl.addEventListener(ev, function (e) { e.preventDefault(); previewEl.classList.add('is-drop'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      previewEl.addEventListener(ev, function (e) { e.preventDefault(); previewEl.classList.remove('is-drop'); });
+    });
+    previewEl.addEventListener('drop', function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) handleIconFile(f);
+    });
   }
 
   /* ── 오류 표시 ── */
@@ -237,9 +549,9 @@
     if (error) { error.textContent = ''; error.classList.remove('show'); }
   }
 
-  [['appName', 'appNameError'], ['tagline', 'taglineError'], ['homepageUrl', 'urlError']].forEach(function (pair) {
+  [['appName', 'appNameError'], ['tagline', 'taglineError'], ['homepageUrl', 'urlError'], ['orderUrl', 'orderUrlError'], ['storePhone', 'storePhoneError']].forEach(function (pair) {
     var el = document.getElementById(pair[0]);
-    el.addEventListener('input', function () { hideError(pair[0], pair[1]); });
+    if (el) el.addEventListener('input', function () { hideError(pair[0], pair[1]); });
   });
 
   urlEl.addEventListener('blur', function () {
@@ -504,9 +816,35 @@
       }
     }
 
-    if (state.iconImg && !/^https?:\/\//i.test(state.iconImg)) {
+    if (state.iconImg && !/^(https?:|data:image\/)/i.test(state.iconImg)) {
       showError('iconUrl', 'iconUrlError', '이미지 URL은 https://로 시작해야 해요.');
       ok = false;
+    }
+
+    var phrase = phraseTextEl ? phraseTextEl.value.trim() : '';
+    if (!phrase) {
+      showError('phraseText', 'phraseError', 'QR·설치 안내 문구를 입력하거나 프리셋을 골라 주세요.');
+      ok = false;
+    } else if (phrase.length > 60) {
+      showError('phraseText', 'phraseError', '안내 문구는 60자 이내로 적어 주세요.');
+      ok = false;
+    }
+
+    if (storeExtrasOnEl && storeExtrasOnEl.checked) {
+      var orderVal = orderUrlEl.value.trim();
+      if (orderVal && !/^https?:\/\//i.test(orderVal)) {
+        showError('orderUrl', 'orderUrlError', '예약·주문 링크는 https://로 시작하는 주소로 넣어 주세요.');
+        ok = false;
+      }
+      var phoneVal = storePhoneEl.value.trim();
+      if (!orderVal && !phoneVal) {
+        showError('orderUrl', 'orderUrlError', '매장 부가 기능을 켜려면 예약·주문 링크나 대표 전화번호 중 하나를 입력해 주세요.');
+        ok = false;
+      }
+      if (phoneVal && !/^[0-9+()\-\s]{7,20}$/.test(phoneVal)) {
+        showError('storePhone', 'storePhoneError', '전화번호는 숫자와 - 로 7~20자 안에서 입력해 주세요.');
+        ok = false;
+      }
     }
 
     if (!consentEl.checked) {
@@ -533,17 +871,38 @@
   });
 
   /* ── 결제 단계 ── */
+  function renderPayTotals() {
+    var plan = selectedPlan();
+    if (!plan) return;
+    var applied = currentCoupon(plan);
+    var finalAmount = applied ? applied.final : plan.price;
+    var priceEl = document.getElementById('payPlanPrice');
+    if (priceEl) priceEl.textContent = won(plan.price);
+    document.getElementById('payAmount').textContent = won(plan.price);
+    if (applied && applied.discount > 0) {
+      if (payDiscountRow) payDiscountRow.hidden = false;
+      if (payDiscountEl) payDiscountEl.textContent = '-' + won(applied.discount);
+    } else {
+      if (payDiscountRow) payDiscountRow.hidden = true;
+    }
+    if (payFinalEl) payFinalEl.textContent = finalAmount === 0 ? '0원 · 무료 등록' : won(finalAmount);
+    var completeBtn = document.getElementById('payCompleteBtn');
+    if (completeBtn) completeBtn.textContent = finalAmount === 0 ? '무료로 등록 완료하기' : '결제 완료하기';
+    return { plan: plan, applied: applied, discount: applied ? applied.discount : 0, final: finalAmount };
+  }
+
   function showPayStep(app) {
     var plan = selectedPlan();
     if (!plan) { PW.toast('이용 요금제를 선택해 주세요'); return; }
     document.getElementById('payPlanBadge').textContent = plan.label;
     document.getElementById('payPlanName').textContent = plan.label + ' 이용권';
     document.getElementById('payPlanDesc').textContent = plan.desc || (plan.days + '일 동안 스토어에 게시됩니다.');
-    document.getElementById('payPlanPrice').textContent = won(plan.price);
     document.getElementById('payAppName').textContent = app.name;
     document.getElementById('payPeriod').textContent = periodText(plan.days);
-    document.getElementById('payAmount').textContent = won(plan.price);
     document.getElementById('payMethodLabel').textContent = state.payMethod === 'easy' ? '간편결제 (데모)' : '신용/체크카드 (데모)';
+    if (couponCodeEl) couponCodeEl.value = state.couponCode || '';
+    renderCouponResult(currentCoupon(plan));
+    renderPayTotals();
     form.hidden = true;
     donePanel.hidden = true;
     payStep.hidden = false;
@@ -571,13 +930,29 @@
     if (paid && !plan) { PW.toast('이용 요금제를 선택해 주세요'); return; }
     if (payCompleteBtn) payCompleteBtn.disabled = true;
 
+    var coupon = null;
+    var listPrice = plan ? plan.price : 0;
+    var finalPrice = listPrice;
+    var discount = 0;
+    if (plan && state.couponCode) {
+      var applied = currentCoupon(plan);
+      if (applied && applied.discount > 0) {
+        coupon = { code: applied.coupon.code, type: applied.coupon.type, value: applied.coupon.value, discount: applied.discount };
+        discount = applied.discount;
+        finalPrice = applied.final;
+      }
+    }
+
     var approval = PWStore.approvalRequired();
     app.status = approval ? PW.APP_STATUS.PENDING : PW.APP_STATUS.PUBLISHED;
     app.planId = plan ? plan.id : '';
     app.planLabel = plan ? plan.label : '';
     app.planDays = plan ? plan.days : 0;
-    app.planPrice = plan ? plan.price : 0;
-    app.payMethod = plan ? (state.payMethod === 'easy' ? '간편결제' : '카드') : '';
+    app.planPrice = plan ? finalPrice : 0;
+    app.planListPrice = plan ? listPrice : 0;
+    app.planDiscount = discount;
+    app.coupon = coupon;
+    app.payMethod = plan ? (finalPrice === 0 && coupon ? '쿠폰' : (state.payMethod === 'easy' ? '간편결제' : '카드')) : '';
     app.paidAt = plan ? new Date().toISOString() : '';
     app.expiresAt = plan ? dateText(new Date(Date.now() + (plan.days - 1) * 86400000)) : '';
 
@@ -585,27 +960,31 @@
     list.push(app);
     if (!PW.writeCustom(list)) {
       if (payCompleteBtn) payCompleteBtn.disabled = false;
-      PW.toast('저장 공간이 부족해 등록하지 못했어요');
+      PW.toast('저장 공간이 부족해 등록하지 못했어요. 아이콘 이미지를 줄이거나 이모지로 바꿔 보세요.');
       return;
     }
 
     if (plan) {
+      var memo = '등록 요금제 자동 결제 · ' + plan.label + ' · ' + app.payMethod;
+      if (coupon) memo = '등록 요금제 · ' + plan.label + ' · 쿠폰 ' + coupon.code + ' (-' + won(discount) + ')' + (finalPrice === 0 ? ' · 무료 등록' : '');
       PWStore.addPayment({
         appId: app.id,
-        product: plan.label + ' 이용권',
-        amount: plan.price,
+        product: plan.label + ' 이용권' + (finalPrice === 0 ? ' (쿠폰 무료)' : ''),
+        amount: finalPrice,
         status: '결제 완료',
         method: app.payMethod,
-        buyer: app.name,
+        buyer: app.ownerName || app.name,
         date: PWStore.today(),
-        memo: '등록 요금제 자동 결제 · ' + plan.label + ' · ' + app.payMethod
+        memo: memo
       });
+      if (coupon) PWStore.useCoupon(coupon.code);
     }
 
-    showDone(app, plan);
+    showDone(app, plan, { coupon: coupon, discount: discount, listPrice: listPrice, finalPrice: finalPrice });
+    state.couponCode = '';
   }
 
-  function showDone(app, plan) {
+  function showDone(app, plan, pay) {
     var pending = app.status === PW.APP_STATUS.PENDING;
     form.hidden = true;
     payStep.hidden = true;
@@ -613,16 +992,23 @@
 
     doneBadge.textContent = pending ? '승인 대기' : '게시 중';
     doneBadge.className = 'done-badge' + (pending ? ' is-wait' : ' is-ok');
-    doneTitle.textContent = pending ? '등록 신청이 완료되었습니다' : '등록이 완료되었습니다';
+    var freeByCoupon = !!(pay && pay.coupon && pay.finalPrice === 0);
+    doneTitle.textContent = freeByCoupon
+      ? '쿠폰 적용으로 무료 등록되었습니다'
+      : (pending ? '등록 신청이 완료되었습니다' : '등록이 완료되었습니다');
     doneText.textContent = pending
-      ? '관리자 승인 후 스토어에 게시됩니다.'
+      ? '관리자 승인 후 스토어에 게시됩니다. 마이페이지에서 상태와 만료일을 확인하세요.'
       : '스토어 홈에 바로 게시되었습니다.';
 
     var html = row('앱 이름', PW.esc(app.name));
     if (plan) {
-      html += row('이용 요금제', PW.esc(plan.label) + ' · ' + won(plan.price));
+      html += row('이용 요금제', PW.esc(plan.label) + ' · ' + won(pay.listPrice));
+      if (pay.coupon) {
+        html += row('쿠폰', '<strong>' + PW.esc(pay.coupon.code) + '</strong> · -' + won(pay.discount));
+        html += row('최종 결제', pay.finalPrice === 0 ? '<strong>0원 (쿠폰 무료 등록)</strong>' : '<strong>' + won(pay.finalPrice) + '</strong>');
+      }
       html += row('이용 기간', PW.esc(periodText(plan.days)));
-      html += row('결제 수단', app.payMethod === '간편결제' ? '간편결제 (데모)' : '신용/체크카드 (데모)');
+      html += row('결제 수단', app.payMethod === '쿠폰' ? '쿠폰 적용 (결제 없음)' : (app.payMethod === '간편결제' ? '간편결제 (데모)' : '신용/체크카드 (데모)'));
       html += row('결제일', PWStore.today());
     }
     html += row('게시 상태', pending ? '승인 대기' : '게시 중');
@@ -644,6 +1030,9 @@
     var catId = categoryEl.value;
     var catName = '도구·유틸';
     PW.categories().forEach(function (c) { if (c.id === catId) catName = c.name; });
+    var session = PWStore.session();
+    var extrasOn = !!(storeExtrasOnEl && storeExtrasOnEl.checked);
+    var phrase = phraseTextEl ? phraseTextEl.value.trim() : '';
     var app = {
       id: PW.newId(),
       name: name,
@@ -654,6 +1043,23 @@
       emoji: emoji,
       color: state.color,
       iconImg: state.iconImg || '',
+      iconUpload: state.iconUpload || null,
+      phrase: phrase,
+      phrasePreset: state.phrasePreset || '',
+      storeExtras: extrasOn
+        ? {
+            enabled: true,
+            orderUrl: orderUrlEl.value.trim(),
+            phone: storePhoneEl.value.trim()
+          }
+        : { enabled: false, orderUrl: '', phone: '' },
+      ownerLoginId: session && session.kind === 'member' ? session.loginId : '',
+      ownerName: session ? (session.name || session.loginId) : '',
+      demoStats: {
+        views: 48 + Math.floor(Math.random() * 180),
+        installs: 9 + Math.floor(Math.random() * 60),
+        qrScans: 5 + Math.floor(Math.random() * 40)
+      },
       recommended: !!recoEl.checked,
       custom: true,
       sample: false,
@@ -732,5 +1138,12 @@
   } else {
     setSiteType('web');
   }
+  if (params.get('category')) {
+    var wanted = params.get('category');
+    var found = PW.categories().filter(function (c) { return c.id === wanted || c.name === wanted; })[0];
+    if (found) categoryEl.value = found.id;
+  }
+  var mpShortcut = document.getElementById('mypageShortcut');
+  if (mpShortcut && PWStore.session()) mpShortcut.hidden = false;
   updatePreview();
 })();

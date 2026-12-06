@@ -675,3 +675,14 @@
   .op-strip-go { margin-left: 0; }
   .plan-add-grid { grid-template-columns: 1fr; }
 }
+
+/* 쿠폰·프로모션 (20261207b) */
+.coupon-table code.coupon-code {
+  display: inline-block; padding: 3px 8px; border-radius: 6px;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 11.5px; font-weight: 700; letter-spacing: .06em;
+  color: #5C4620; background: var(--gold-tint); border: 1px solid var(--gold-soft);
+}
+.coupon-table .is-off-row td { opacity: .58; }
+.coupon-table td.num { text-align: right; white-space: nowrap; font-weight: 700; }
+#couponAddForm { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--line-strong); }
