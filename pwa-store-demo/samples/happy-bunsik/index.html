@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>행복분식 — 동네 분식집 메뉴판</title>
+<meta name="description" content="행복분식 메뉴판, 오늘의 특선, 영업시간과 위치 안내.">
+<meta name="theme-color" content="#ea580c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/app-happy-bunsik-512.png">
+<link rel="icon" href="../../icons/app-happy-bunsik-192.png" type="image/png">
+<style>
+  :root { --brand:#ea580c; --ink:#1c1917; --muted:#78716c; --line:#f1e7df; --bg:#fffaf5; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+    line-height:1.6; word-break:keep-all; }
+  header { position:sticky; top:0; z-index:5; background:rgba(255,250,245,.94);
+    backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  .bar { display:flex; align-items:center; gap:10px; padding:14px 18px; max-width:640px; margin:0 auto; }
+  .logo { width:38px; height:38px; border-radius:11px; background:var(--brand); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-weight:800; font-size:18px; }
+  .bar h1 { margin:0; font-size:17px; letter-spacing:-.02em; }
+  .open { margin-left:auto; font-size:12px; font-weight:700; color:#047857; background:#ecfdf5;
+    border:1px solid #a7f3d0; border-radius:999px; padding:4px 10px; }
+  main { max-width:640px; margin:0 auto; padding:20px 18px 48px; }
+  .hero { background:linear-gradient(135deg,#ffedd5,#fff7ed); border:1px solid #fed7aa;
+    border-radius:20px; padding:22px; }
+  .hero p { margin:0 0 4px; font-size:13px; color:#c2410c; font-weight:700; }
+  .hero h2 { margin:0 0 10px; font-size:24px; letter-spacing:-.03em; line-height:1.35; }
+  .hero .today { background:#fff; border-radius:14px; padding:14px 16px; margin-top:14px;
+    border:1px dashed #fdba74; }
+  .today strong { display:block; font-size:13px; color:#c2410c; margin-bottom:6px; }
+  .today-row { display:flex; justify-content:space-between; font-size:14px; padding:3px 0; }
+  .today-row b { font-weight:800; }
+  h3.sec { margin:26px 0 10px; font-size:15px; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tabs button { flex:1; height:38px; border-radius:10px; border:1px solid var(--line);
+    background:#fff; font:inherit; font-size:14px; font-weight:700; color:var(--muted); cursor:pointer; }
+  .tabs button[aria-selected="true"] { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .menu { background:#fff; border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+  .item { display:flex; align-items:flex-start; gap:12px; padding:14px 16px; border-bottom:1px solid var(--line); }
+  .item:last-child { border-bottom:0; }
+  .item .emoji { font-size:20px; }
+  .item .txt { flex:1; min-width:0; }
+  .item .nm { font-weight:700; font-size:14.5px; }
+  .item .ds { font-size:12.5px; color:var(--muted); }
+  .item .pr { font-weight:800; font-size:14.5px; white-space:nowrap; }
+  .info { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px; font-size:13.5px; }
+  .info div { display:flex; gap:10px; padding:5px 0; }
+  .info .k { color:var(--muted); width:64px; flex:none; }
+  .cta { display:flex; gap:10px; margin-top:18px; }
+  .cta a { flex:1; text-align:center; padding:13px; border-radius:12px; font-weight:800;
+    text-decoration:none; font-size:14px; }
+  .call { background:var(--brand); color:#fff; }
+  .map { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  footer { text-align:center; font-size:12px; color:var(--muted); padding:26px 18px 40px; }
+  .add-tip { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:12px;
+    font-size:12.5px; color:#9a3412; margin-top:16px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <span class="logo">분</span>
+    <h1>행복분식</h1>
+    <span class="open">영업 중</span>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <p>사장님 추천 · 오늘의 특선</p>
+    <h2>따뜻한 국물에<br>볶음밥 한 스푼</h2>
+    <div class="today">
+      <strong>오늘의 특선 (12월 6일)</strong>
+      <div class="today-row"><span>김치찌개 + 공기밥</span><b>8,000원</b></div>
+      <div class="today-row"><span>치즈라볶이</span><b>6,500원</b></div>
+    </div>
+  </section>
+
+  <h3 class="sec">메뉴판</h3>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="bun">분식</button>
+    <button role="tab" aria-selected="false" data-tab="meal">식사</button>
+    <button role="tab" aria-selected="false" data-tab="drink">음료</button>
+  </div>
+  <div class="menu" id="menu"></div>
+
+  <h3 class="sec">가게 정보</h3>
+  <div class="info">
+    <div><span class="k">영업시간</span><span>매일 09:00 – 20:30 (브레이크 15:00 – 16:00)</span></div>
+    <div><span class="k">휴무</span><span>일요일</span></div>
+    <div><span class="k">위치</span><span>서울 마포구 예시로 12 (데모)</span></div>
+    <div><span class="k">전화</span><span>02-000-0000 (데모)</span></div>
+  </div>
+
+  <div class="cta">
+    <a class="call" href="tel:020000000">전화 주문</a>
+    <a class="map" href="https://map.naver.com/p/search/행복분식" target="_blank" rel="noopener">지도 보기</a>
+  </div>
+
+  <p class="add-tip">이 화면을 홈 화면에 추가하면 앱처럼 열려요. (아이폰 사파리: 공유 → 홈 화면에 추가)</p>
+</main>
+<footer>행복분식 · 데모용 샘플 홈페이지입니다.</footer>
+<script>
+  var MENU = {
+    bun: [
+      ['🍢', '떡볶이', '쌀떡과 어묵을 넣은 기본 떡볶이', '5,000원'],
+      ['🍜', '라볶이', '라면 사리 추가, 매운맛 조절 가능', '6,000원'],
+      ['🥟', '김치만두', '직접 빚은 김치만두 6개', '5,500원'],
+      ['🍤', '모둠튀김', '오징어·김말이·고구마 모둠 5개', '6,000원'],
+      ['🍙', '참치주먹밥', '참치마요 2개', '4,000원']
+    ],
+    meal: [
+      ['🍲', '김치찌개', '공기밥 포함, 돼지고기 듬뿍', '8,000원'],
+      ['🍚', '제육덮밥', '매콤한 제육과 계란프라이', '9,000원'],
+      ['🍳', '오므라이스', '케첩·데미글라스 선택', '8,500원'],
+      ['🍱', '도시락', '오늘의 반찬 5종 (포장 전용)', '7,500원']
+    ],
+    drink: [
+      ['🥤', '콜라 / 사이다', '캔 250ml', '2,000원'],
+      ['🧃', '매실차', '직접 담근 매실차 (아이스)', '3,000원'],
+      ['☕', '아메리카노', '원두 커피 HOT/ICE', '2,500원'],
+      ['💧', '생수', '500ml', '1,000원']
+    ]
+  };
+
+  var menuEl = document.getElementById('menu');
+  function draw(tab) {
+    menuEl.innerHTML = MENU[tab].map(function (row) {
+      return '<div class="item"><span class="emoji">' + row[0] + '</span>' +
+        '<span class="txt"><span class="nm">' + row[1] + '</span>' +
+        '<span class="ds">' + row[2] + '</span></span>' +
+        '<span class="pr">' + row[3] + '</span></div>';
+    }).join('');
+  }
+  document.querySelector('.tabs').addEventListener('click', function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    document.querySelectorAll('.tabs button').forEach(function (b) {
+      b.setAttribute('aria-selected', String(b === btn));
+    });
+    draw(btn.getAttribute('data-tab'));
+  });
+  draw('bun');
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('../../sw.js', { scope: '../../' }).catch(function () {});
+  }
+</script>
+</body>
+</html>

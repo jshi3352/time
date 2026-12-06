@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>세탁특공대 — 사업장 세탁 수거·배송</title>
+<meta name="description" content="사업장 수건·유니폼 세탁 요금표와 수거 신청.">
+<meta name="theme-color" content="#1d4ed8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../../icons/app-laundry-512.png">
+<link rel="icon" href="../../icons/app-laundry-192.png" type="image/png">
+<style>
+  :root { --brand:#1d4ed8; --ink:#0f1c3f; --muted:#6b7a99; --line:#e0e7f5; --bg:#f7f9ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+    line-height:1.6; word-break:keep-all; }
+  header { background:#fff; border-bottom:1px solid var(--line); }
+  .bar { max-width:640px; margin:0 auto; padding:14px 18px; display:flex; align-items:center; gap:10px; }
+  .logo { width:36px; height:36px; border-radius:10px; background:var(--brand); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-weight:800; }
+  h1 { margin:0; font-size:17px; letter-spacing:-.02em; }
+  .bar .tag { margin-left:auto; font-size:11.5px; font-weight:700; color:var(--brand);
+    background:#eff4ff; border:1px solid #c7d7fe; border-radius:999px; padding:4px 10px; }
+  main { max-width:640px; margin:0 auto; padding:20px 18px 48px; }
+  .hero { background:linear-gradient(140deg,#1d4ed8,#1e40af); color:#fff; border-radius:22px; padding:24px;
+    box-shadow:0 16px 36px rgba(29,78,216,.22); }
+  .hero p { margin:0 0 6px; font-size:12.5px; opacity:.85; font-weight:700; letter-spacing:.04em; }
+  .hero h2 { margin:0 0 12px; font-size:22px; line-height:1.4; letter-spacing:-.02em; }
+  .hero .row { display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; opacity:.92; }
+  h3 { font-size:15px; margin:26px 0 10px; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line);
+    border-radius:14px; overflow:hidden; font-size:13.5px; }
+  th, td { padding:12px 14px; border-bottom:1px solid var(--line); text-align:left; }
+  th { background:#eff4ff; color:#1e3a8a; font-size:12.5px; }
+  tr:last-child td { border-bottom:0; }
+  td.p { text-align:right; font-weight:800; white-space:nowrap; }
+  form { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px; }
+  .f { margin-bottom:12px; }
+  .f label { display:block; font-size:12.5px; font-weight:700; margin-bottom:5px; }
+  .f input, .f select { width:100%; height:42px; border:1px solid #cbd5e1; border-radius:10px;
+    padding:0 12px; font:inherit; font-size:14px; background:#fff; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .submit { width:100%; height:46px; border:0; border-radius:12px; background:var(--brand); color:#fff;
+    font:inherit; font-weight:800; font-size:14.5px; cursor:pointer; }
+  .saved { margin-top:14px; }
+  .saved h4 { margin:0 0 8px; font-size:13px; }
+  .saved .row { display:flex; gap:8px; align-items:center; background:#fff; border:1px solid var(--line);
+    border-radius:10px; padding:10px 12px; font-size:12.5px; margin-bottom:6px; }
+  .saved .row b { font-weight:800; }
+  .saved .row span { margin-left:auto; color:var(--muted); }
+  .info { background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; font-size:13.5px; }
+  .info div { display:flex; gap:10px; padding:4px 0; }
+  .info .k { width:66px; color:var(--muted); flex:none; }
+  .tip { font-size:12.5px; color:#1e3a8a; background:#eff4ff; border:1px solid #c7d7fe;
+    border-radius:12px; padding:12px; margin-top:16px; }
+  footer { text-align:center; font-size:12px; color:var(--muted); padding:24px 18px 40px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <span class="logo">세</span>
+    <h1>세탁특공대</h1>
+    <span class="tag">당일 수거</span>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <p>사업장 전용 세탁</p>
+    <h2>수건도 유니폼도<br>맡기고 영업에 집중하세요</h2>
+    <div class="row"><span>✔ 정기 계약 할인</span><span>✔ 당일 수거·48시간 배송</span><span>✔ 세제 포함</span></div>
+  </section>
+
+  <h3>요금표</h3>
+  <table>
+    <thead><tr><th>품목</th><th>단가</th><th style="text-align:right">비고</th></tr></thead>
+    <tbody>
+      <tr><td>수건 (일반)</td><td class="p">200원 / 장</td><td>100장 이상 180원</td></tr>
+      <tr><td>수건 (대형)</td><td class="p">300원 / 장</td><td>사우나·헬스장용</td></tr>
+      <tr><td>앞치마</td><td class="p">1,200원 / 장</td><td>얼룩 제거 포함</td></tr>
+      <tr><td>작업복 (상·하)</td><td class="p">1,500원 / 벌</td><td>주 3회 이상 할인</td></tr>
+      <tr><td>유니폼 (상의)</td><td class="p">1,000원 / 장</td><td>다림질 포함</td></tr>
+    </tbody>
+  </table>
+
+  <h3>수거 신청</h3>
+  <form id="reqForm">
+    <div class="row2">
+      <div class="f"><label for="shop">업체명</label><input id="shop" required placeholder="예) 행복분식"></div>
+      <div class="f"><label for="phone">연락처</label><input id="phone" required inputmode="tel" placeholder="010-0000-0000"></div>
+    </div>
+    <div class="row2">
+      <div class="f"><label for="item">품목</label>
+        <select id="item">
+          <option>수건 (일반)</option><option>수건 (대형)</option><option>앞치마</option>
+          <option>작업복</option><option>유니폼</option>
+        </select>
+      </div>
+      <div class="f"><label for="qty">수량</label><input id="qty" type="number" min="1" value="50"></div>
+    </div>
+    <div class="f"><label for="date">수거 희망일</label><input id="date" type="date"></div>
+    <button class="submit" type="submit">수거 신청 남기기</button>
+  </form>
+  <div class="saved" id="saved"></div>
+
+  <h3>배송 안내</h3>
+  <div class="info">
+    <div><span class="k">수거</span><span>평일 09:00 – 18:00 (토요일 오전 가능)</span></div>
+    <div><span class="k">배송</span><span>수거 후 48시간 이내</span></div>
+    <div><span class="k">지역</span><span>서울·경기 일부 (데모 안내)</span></div>
+    <div><span class="k">문의</span><span>02-000-0000 (데모 번호)</span></div>
+  </div>
+
+  <p class="tip">신청 내역은 이 브라우저에만 저장되는 데모입니다. 실제 서비스에서는 담당자에게 바로 전달됩니다.</p>
+</main>
+<footer>세탁특공대 · 데모용 샘플 홈페이지입니다.</footer>
+<script>
+  var form = document.getElementById('reqForm');
+  var savedEl = document.getElementById('saved');
+  var KEY = 'laundry.requests.v1';
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; }
+  }
+  function draw() {
+    var list = load();
+    if (!list.length) { savedEl.innerHTML = ''; return; }
+    savedEl.innerHTML = '<h4>신청 내역 (' + list.length + ')</h4>' + list.slice().reverse().map(function (r) {
+      return '<div class="row"><b>' + r.item + ' ' + r.qty + '개</b><span>' + r.date + ' · ' + r.shop + '</span></div>';
+    }).join('');
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var dateEl = document.getElementById('date');
+    var entry = {
+      shop: document.getElementById('shop').value.trim() || '이름 없음',
+      phone: document.getElementById('phone').value.trim(),
+      item: document.getElementById('item').value,
+      qty: document.getElementById('qty').value,
+      date: dateEl.value || '미지정',
+      at: new Date().toISOString()
+    };
+    var list = load();
+    list.push(entry);
+    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (err) {}
+    form.reset();
+    dateEl.value = '';
+    draw();
+  });
+  dateEl_init();
+  function dateEl_init() {
+    var d = new Date();
+    var iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate() + 1).padStart(2, '0');
+    document.getElementById('date').min = iso;
+  }
+  draw();
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('../../sw.js', { scope: '../../' }).catch(function () {});
+  }
+</script>
+</body>
+</html>

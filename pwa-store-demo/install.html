@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>앱 설치 — PWA 스토어</title>
+<meta name="description" content="앱 소개와 설치 안내, QR코드를 한 화면에서 확인하세요.">
+<meta name="theme-color" content="#4f46e5" id="dynamic-theme">
+<link rel="icon" href="icons/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/store-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+<script>
+(function () {
+  window.__pwDiag = { errors: [], warnings: [], failed: [] };
+  var _ce = console.error;
+  console.error = function () {
+    try { window.__pwDiag.errors.push(Array.prototype.join.call(arguments, ' ')); } catch (e) {}
+    return _ce.apply(console, arguments);
+  };
+  window.addEventListener('error', function (e) {
+    window.__pwDiag.errors.push(String(e.message || e.error || 'error'));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    window.__pwDiag.errors.push('unhandledrejection: ' + String(e.reason));
+  });
+})();
+</script>
+</head>
+<body>
+
+<header class="site-header" id="siteHeader">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html" aria-label="PWA 스토어 홈">
+      <img src="icons/store-192.png" alt="">
+      <span class="brand-name">PWA <span>스토어</span></span>
+    </a>
+    <div class="header-search"></div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="index.html">← <span>스토어로</span></a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="pageMain">
+  <div class="page-top">
+    <a class="back-link" href="index.html">← 스토어 목록으로</a>
+  </div>
+  <div id="successBanner" style="margin-top:12px"></div>
+  <div class="install-main" id="detailInner" style="margin-top:14px"></div>
+</main>
+
+<footer class="site-footer" id="siteFooter">
+  <div class="wrap footer-inner">
+    <div class="footer-note">
+      <strong>PWA 스토어 데모</strong> — 이 페이지가 QR코드에 담긴 설치 주소입니다.
+      등록 정보는 브라우저에만 저장됩니다.
+    </div>
+    <div class="footer-links"><a href="register.html">내 홈페이지 등록</a><a href="index.html">스토어 홈</a></div>
+  </div>
+</footer>
+
+<div id="shellRoot"></div>
+
+<script src="js/qr.js"></script>
+<script src="js/apps.js"></script>
+<script src="js/detail.js"></script>
+<script src="js/install.js"></script>
+</body>
+</html>

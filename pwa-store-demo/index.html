@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PWA 스토어 — 우리 가게 홈페이지를 손님 폰 안의 앱으로</title>
+<meta name="description" content="홈페이지 주소만 등록하면 설치 페이지와 QR코드가 자동으로 만들어지는 PWA 앱 스토어 데모입니다. 안드로이드 크롬·아이폰 사파리 설치 안내와 애드센스 광고 자리까지 한눈에 확인하세요.">
+<meta name="theme-color" content="#4f46e5">
+<link rel="icon" href="icons/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/store-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+<script>
+/* 진단용: 페이지에서 발생한 콘솔 오류를 모아 둡니다. 화면에는 보이지 않습니다. */
+(function () {
+  window.__pwDiag = { errors: [], warnings: [], failed: [] };
+  var _ce = console.error;
+  console.error = function () {
+    try { window.__pwDiag.errors.push(Array.prototype.join.call(arguments, ' ')); } catch (e) {}
+    return _ce.apply(console, arguments);
+  };
+  window.addEventListener('error', function (e) {
+    window.__pwDiag.errors.push(String(e.message || e.error || 'error'));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    window.__pwDiag.errors.push('unhandledrejection: ' + String(e.reason));
+  });
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      try {
+        performance.getEntriesByType('resource').forEach(function (r) {
+          if (r.responseStatus && r.responseStatus >= 400) {
+            window.__pwDiag.failed.push(r.name + ' (' + r.responseStatus + ')');
+          }
+        });
+      } catch (err) { /* noop */ }
+    }, 800);
+  });
+})();
+</script>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="index.html" aria-label="PWA 스토어 홈">
+      <img src="icons/store-192.png" alt="">
+      <span class="brand-name">PWA <span>스토어</span></span>
+    </a>
+    <div class="header-search">
+      <div class="search-field" id="searchFieldTop">
+        <svg class="ico-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle><path d="m16.5 16.5 3.5 3.5"></path>
+        </svg>
+        <input type="search" id="searchTop" placeholder="가게 이름이나 서비스로 검색" autocomplete="off" aria-label="앱 검색">
+        <button class="clear-btn" type="button" aria-label="검색어 지우기" data-clear="searchTop">✕</button>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-primary" href="register.html">＋ <span>내 홈페이지 등록</span></a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1 class="hero-title">우리 가게 홈페이지를,<br><em>손님 폰 안의 앱</em>으로</h1>
+    <p class="hero-sub">홈페이지 주소만 등록하면 설치 페이지와 QR코드가 자동으로 만들어집니다.<br class="only-desktop">
+      앱스토어 심사 없이, 링크 하나로 설치되게 하세요.</p>
+    <div class="hero-search">
+      <div class="search-field" id="searchFieldHero">
+        <svg class="ico-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle><path d="m16.5 16.5 3.5 3.5"></path>
+        </svg>
+        <input type="search" id="searchHero" placeholder="가게 이름이나 서비스로 검색" autocomplete="off" aria-label="앱 검색">
+        <button class="clear-btn" type="button" aria-label="검색어 지우기" data-clear="searchHero">✕</button>
+      </div>
+    </div>
+    <div class="hero-badges">
+      <span class="hero-badge"><i>⚡</i> 설치 페이지 자동 생성</span>
+      <span class="hero-badge"><i>📱</i> 안드로이드·아이폰 동시 지원</span>
+      <span class="hero-badge"><i>🔗</i> QR코드 즉시 발급</span>
+      <span class="hero-badge"><i>💰</i> 상단 노출·애드센스 수익 구조</span>
+    </div>
+  </section>
+
+  <div class="tabs" id="tabs" role="tablist" aria-label="카테고리"></div>
+
+  <section class="section" id="recommendSection">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">이번 주 추천 앱</h2>
+        <p class="section-desc">상단 노출 상품으로 소개되는 자리입니다 (데모에서는 무료 노출)</p>
+      </div>
+      <span class="chip brand">유료 상단 노출 예시</span>
+    </div>
+    <div class="slot">
+      <span class="slot-label">추천 슬롯 · 상단 고정 노출</span>
+      <div class="slot-grid" id="slotGrid"></div>
+      <p class="slot-note">사장님이 상단 노출 상품을 신청하면 이 자리에 <strong>추천 배지 + 강조 테두리</strong> 카드로 고정됩니다.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">전체 앱 <span class="chip brand" id="resultCount">0</span></h2>
+        <p class="section-desc">카드를 누르면 앱 소개·설치 안내·QR코드를 한 번에 볼 수 있어요</p>
+      </div>
+      <a class="section-link" href="register.html">내 홈페이지 등록 →</a>
+    </div>
+    <div class="app-grid" id="appGrid" aria-live="polite"></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">이렇게 작동해요</h2>
+        <p class="section-desc">홈페이지를 가진 사장님이라면 누구나 3단계로 앱을 만들 수 있습니다</p>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <span class="os">1</span>
+        <div class="step-body">
+          <div class="step-title">홈페이지 주소와 이름만 등록</div>
+          <div class="step-text">앱 이름, 한 줄 설명, 카테고리, 홈페이지 주소(<kbd>https://</kbd>)를 적으면 끝입니다. 기존 홈페이지는 그대로 두고 쓰면 됩니다.</div>
+        </div>
+      </div>
+      <div class="step">
+        <span class="os">2</span>
+        <div class="step-body">
+          <div class="step-title">설치 페이지와 QR코드가 자동 생성</div>
+          <div class="step-text">스토어가 해당 홈페이지용 설치 페이지를 만들고, 그 주소를 담은 QR코드를 바로 발급합니다.</div>
+        </div>
+      </div>
+      <div class="step">
+        <span class="os">3</span>
+        <div class="step-body">
+          <div class="step-title">손님이 링크·QR로 홈 화면에 추가</div>
+          <div class="step-text">안드로이드 크롬은 설치 팝업으로, 아이폰 사파리는 <kbd>공유 → 홈 화면에 추가</kbd>로 앱 아이콘이 생깁니다. 누르면 주소창 없이 열립니다.</div>
+        </div>
+      </div>
+    </div>
+    <div class="notice info" style="margin-top:14px">
+      <span class="ico">ℹ️</span>
+      <span><strong>꼭 알아 두세요</strong> — 남의 일반 홈페이지에 설치 코드를 심을 수는 없기 때문에, 이 서비스는 <strong>스토어가 만든 설치 페이지</strong>를 홈 화면에 추가하는 방식(1번 방식)입니다.
+        미리보기(iframe)를 막는 네이버·유튜브·인스타그램 같은 사이트는 <strong>새 창에서 열립니다</strong>.</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <div id="midAd"></div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-note">
+      <strong>PWA 스토어 데모</strong> — 등록한 앱은 이 브라우저(localStorage)에만 저장되는 데모 버전입니다.
+      실제 서비스에서는 서버·데이터베이스·결제가 필요합니다.<br>
+      연결된 원본 홈페이지의 개인정보·쿠키 정책 준수 책임은 등록자 본인에게 있습니다.
+    </div>
+    <div class="footer-links">
+      <button type="button" data-doc="terms">서비스 이용약관</button>
+      <button type="button" data-doc="privacy">개인정보·쿠키 정책</button>
+      <button type="button" data-doc="ad">광고 상품 안내</button>
+      <a href="register.html">내 홈페이지 등록</a>
+    </div>
+  </div>
+</footer>
+
+<div class="modal-backdrop" id="detailModal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="앱 상세">
+    <button class="modal-close" type="button" id="modalClose" aria-label="닫기">✕</button>
+    <div class="modal-inner" id="detailInner"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="docModal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="약관">
+    <button class="modal-close" type="button" id="docClose" aria-label="닫기">✕</button>
+    <div class="modal-inner doc" id="docInner" style="padding:26px"></div>
+  </div>
+</div>
+
+<script src="js/qr.js"></script>
+<script src="js/apps.js"></script>
+<script src="js/detail.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

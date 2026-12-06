@@ -1,0 +1,350 @@
+/* 앱 상세 · 설치/QR 화면 렌더링 (메인 모달과 install.html이 함께 사용) */
+window.AppDetail = (function () {
+  'use strict';
+
+  var uid = 0;
+
+  function chipsHtml(app) {
+    var out = '<span class="chip brand">' + PW.esc(app.category) + '</span>';
+    if (app.recommended) out += '<span class="chip reco"><span class="badge-reco">★ 추천</span></span>';
+    if (app.custom) out += '<span class="chip new">내가 등록</span>';
+    if (app.sample) out += '<span class="chip sample">샘플 웹앱</span>';
+    if (app.real) out += '<span class="chip new">실제 운영 중</span>';
+    return out;
+  }
+
+  function guideHtml(app) {
+    var points = (app.guidePoints || []).map(function (p) { return '<li>' + PW.esc(p) + '</li>'; }).join('');
+    var intro = app.guideIntro ||
+      (app.name + '은 ' + (app.tagline || '등록된 홈페이지') +
+       ' 홈페이지입니다. 아래 설치 안내에 따라 홈 화면에 추가하면 주소창 없이 앱처럼 열립니다.');
+    var target = app.guideTarget || '이 홈페이지를 자주 찾는 손님과 사장님에게 맞는 구성입니다.';
+    var host = PW.hostOf(app.url);
+    return '' +
+      '<div class="detail-block">' +
+        '<h3><span class="num">1</span>앱 소개</h3>' +
+        '<p>' + PW.esc(intro) + '</p>' +
+      '</div>' +
+      '<div class="detail-block">' +
+        '<h3><span class="num">2</span>이런 점이 편해요</h3>' +
+        '<ul>' + points + '</ul>' +
+      '</div>' +
+      '<div class="detail-block">' +
+        '<h3><span class="num">3</span>이용 안내</h3>' +
+        '<p>실제 내용은 원본 홈페이지 <strong>' + PW.esc(host) + '</strong>에서 확인할 수 있습니다. ' +
+        '아래 <em>앱 실행 테스트</em>에서 미리 열어 보거나, 새 탭에서 원본 주소를 직접 열어 보세요.</p>' +
+        '<p>' + PW.esc(target) + '</p>' +
+      '</div>';
+  }
+
+  function stepsHtml() {
+    return '' +
+      '<div class="steps">' +
+        '<div class="step">' +
+          '<span class="os">🤖</span>' +
+          '<div class="step-body">' +
+            '<div class="step-title">안드로이드 · 크롬</div>' +
+            '<div class="step-text">오른쪽 위 <kbd>⋮</kbd> 메뉴 → <kbd>앱 설치</kbd> 또는 <kbd>홈 화면에 추가</kbd>를 누르면 ' +
+            '바탕화면에 아이콘이 생깁니다. 설치 팝업이 뜨면 <kbd>설치</kbd>만 누르면 돼요.</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="step">' +
+          '<span class="os">🍎</span>' +
+          '<div class="step-body">' +
+            '<div class="step-title">아이폰 · 사파리</div>' +
+            '<div class="step-text">화면 아래 <kbd>공유</kbd> 버튼을 누르고 아래로 내려 <kbd>홈 화면에 추가</kbd>를 선택하세요. ' +
+            '이름을 확인한 뒤 <kbd>추가</kbd>를 누르면 됩니다.</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="step">' +
+          '<span class="os">💻</span>' +
+          '<div class="step-body">' +
+            '<div class="step-title">PC · 크롬 · 엣지</div>' +
+            '<div class="step-text">주소창 오른쪽의 <kbd>설치</kbd> 아이콘을 누르거나, 메뉴에서 <kbd>앱 설치</kbd>를 선택하면 ' +
+            '독립된 창으로 열립니다.</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function render(app, opts) {
+    opts = opts || {};
+    var id = 'd' + (++uid);
+    var mode = opts.mode || 'modal';
+    var url = PW.installUrl(app);
+    var target = PW.absolute(app.url);
+    var host = PW.hostOf(app.url);
+
+    var primary = mode === 'modal'
+      ? '<a class="btn btn-primary" href="' + PW.esc(url) + '">설치 페이지 · QR 열기</a>'
+      : '<button class="btn btn-primary" type="button" id="' + id + '-install">홈 화면에 앱 설치</button>';
+
+    return '' +
+      '<div class="detail-hero">' +
+        '<div class="detail-head">' +
+          PW.iconHtml(app, 'xl') +
+          '<div>' +
+            '<h2 class="detail-title">' + PW.esc(app.name) + '</h2>' +
+            '<p class="detail-tag">' + PW.esc(app.tagline) + '</p>' +
+            '<div class="detail-chips">' + chipsHtml(app) + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="detail-actions">' +
+          primary +
+          '<a class="btn btn-ghost" href="' + PW.esc(target) + '" target="_blank" rel="noopener">앱 실행 ↗</a>' +
+          '<button class="btn btn-soft" type="button" id="' + id + '-copy-top">링크 복사</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="detail-body">' +
+        '<div class="detail-grid">' +
+          '<div class="detail-block">' +
+            '<h3><span class="num">QR</span>QR코드로 바로 설치</h3>' +
+            '<div class="qr-panel">' +
+              '<div class="qr-frame" id="' + id + '-qr" aria-label="설치 페이지 QR코드"></div>' +
+              '<div class="qr-caption">휴대폰 카메라로 스캔하면 <strong>이 앱의 설치 페이지</strong>가 열립니다.</div>' +
+              '<div class="qr-url">' + PW.esc(url) + '</div>' +
+              '<div class="qr-actions">' +
+                '<button class="btn btn-ghost btn-sm" type="button" id="' + id + '-qr-save">QR 이미지 저장</button>' +
+                '<button class="btn btn-ghost btn-sm" type="button" id="' + id + '-copy">링크 복사</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="detail-block">' +
+            '<h3><span class="num">설치</span>설치 안내</h3>' +
+            stepsHtml() +
+          '</div>' +
+        '</div>' +
+        '<div class="detail-block">' +
+          '<h3><span class="num">3</span>앱 실행 테스트</h3>' +
+          '<div class="run-panel">' +
+            '<div class="run-bar"><span class="dot"></span><span class="host">' + PW.esc(host) + '</span>' +
+              '<span class="grow"></span>' +
+              '<a class="btn btn-ghost btn-sm" href="' + PW.esc(target) + '" target="_blank" rel="noopener">새 탭에서 열기 ↗</a>' +
+            '</div>' +
+            '<div class="run-frame">' +
+              '<iframe src="' + PW.esc(target) + '" title="' + PW.esc(app.name) + ' 미리보기" loading="lazy" referrerpolicy="no-referrer"></iframe>' +
+              '<div class="run-overlay"><strong>미리보기가 비어 있다면</strong> 원본 사이트가 보안 정책으로 iframe 삽입을 막은 경우입니다. 위의 <strong>새 탭에서 열기</strong>로 확인하세요.</div>' +
+            '</div>' +
+            '<div class="run-foot">네이버·유튜브·인스타그램 등 iframe 삽입을 차단한 사이트는 미리보기 대신 새 창으로 열립니다.</div>' +
+          '</div>' +
+        '</div>' +
+        guideHtml(app) +
+        (opts.mode === 'page' ? '<div class="detail-block">' + PW.adsense('tall') + '</div>' : PW.adsense()) +
+        (app.custom
+          ? '<div class="detail-block"><button class="btn btn-ghost btn-sm" type="button" id="' + id + '-delete">이 데모에서 등록 삭제</button></div>'
+          : '') +
+        '<div class="detail-block">' +
+          '<div class="notice info"><span class="ico">ℹ️</span><span><strong>데모 버전 안내</strong> — 내가 등록한 앱은 이 브라우저의 저장 공간(localStorage)에만 보관됩니다. ' +
+          '다른 사람과 공유하려면 실제 서버·데이터베이스가 필요합니다.</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<input type="hidden" id="' + id + '-id" value="' + PW.esc(app.id) + '">';
+  }
+
+  function iconDataUrl(app, size) {
+    return new Promise(function (resolve) {
+      if (app.iconImg) {
+        // 내장 아이콘은 PNG 파일을 그대로 사용
+        resolve(PW.absolute(app.iconImg));
+        return;
+      }
+      var canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = app.color || '#4f46e5';
+      ctx.fillRect(0, 0, size, size);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = Math.round(size * 0.52) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      ctx.fillText(app.emoji || '🏠', size / 2, size / 2 + size * 0.03);
+      try { resolve(canvas.toDataURL('image/png')); }
+      catch (e) { resolve(PW.absolute('icons/store-512.png')); }
+    });
+  }
+
+  function mountQr(container, text) {
+    if (!container) return null;
+    try {
+      var qr = QRCode.get(text);
+      container.innerHTML = QRCode.svg(text, { size: 400, quiet: 3 });
+      return qr;
+    } catch (e) {
+      container.innerHTML = '<div style="font-size:12px;color:#dc2626;padding:12px">QR 생성 실패</div>';
+      return null;
+    }
+  }
+
+  function saveQrPng(text, fileName) {
+    var qr = QRCode.get(text);
+    var quiet = 4;
+    var scale = 10;
+    var dim = (qr.size + quiet * 2) * scale;
+    var canvas = document.createElement('canvas');
+    canvas.width = canvas.height = dim;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, dim, dim);
+    ctx.fillStyle = '#111827';
+    for (var r = 0; r < qr.size; r++) {
+      for (var c = 0; c < qr.size; c++) {
+        if (qr.modules[r][c]) {
+          ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+        }
+      }
+    }
+    var a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = fileName || 'qr-code.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* noop */ }
+    ta.remove();
+  }
+
+  function mount(root, app, opts) {
+    opts = opts || {};
+    var prefix = opts.prefix || '';
+    var url = PW.installUrl(app);
+
+    var qrBox = root.querySelector('.qr-frame');
+    mountQr(qrBox, url);
+
+    function bind(sel, fn) {
+      var el = root.querySelector(sel);
+      if (el) el.addEventListener('click', fn);
+    }
+    bind('[id$="-qr-save"]', function () {
+      try {
+        saveQrPng(url, (app.id || 'app') + '-qr.png');
+        PW.toast('QR 이미지를 저장했어요');
+      } catch (e) { PW.toast('QR 저장에 실패했어요'); }
+    });
+    bind('[id$="-copy"]', function () {
+      copyText(url).then(function () { PW.toast('설치 페이지 링크를 복사했어요'); });
+    });
+    bind('[id$="-copy-top"]', function () {
+      copyText(url).then(function () { PW.toast('설치 페이지 링크를 복사했어요'); });
+    });
+    bind('[id$="-delete"]', function () {
+      if (PW.removeApp(app.id)) {
+        PW.toast('등록을 삭제했어요');
+        if (opts.onDelete) opts.onDelete();
+        else location.href = PW.BASE + 'index.html';
+      }
+    });
+
+    if (opts.mode === 'page') {
+      setupInstall(root, app);
+    }
+  }
+
+  /* ── 동적 manifest 생성 + 설치 버튼 ── */
+  function setupInstall(root, app) {
+    var btn = root.querySelector('[id$="-install"]');
+    var deferredPrompt = null;
+
+    function setBtn(text, disabled) {
+      if (!btn) return;
+      btn.textContent = text;
+      btn.disabled = !!disabled;
+    }
+
+    var startUrl = PW.BASE + 'install.html?app=' + encodeURIComponent(app.id) + '&mode=app';
+
+    Promise.all([iconDataUrl(app, 192), iconDataUrl(app, 512)]).then(function (icons) {
+      var manifest = {
+        id: startUrl,
+        name: app.name,
+        short_name: app.name.length > 12 ? app.name.slice(0, 12) : app.name,
+        description: app.tagline,
+        start_url: startUrl,
+        scope: PW.BASE,
+        display: 'standalone',
+        orientation: 'portrait',
+        background_color: '#ffffff',
+        theme_color: app.color || '#4f46e5',
+        lang: 'ko',
+        icons: [
+          { src: icons[0], sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: icons[1], sizes: '512x512', type: 'image/png', purpose: 'any' }
+        ]
+      };
+      var blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/manifest+json' });
+      var link = document.getElementById('dynamic-manifest');
+      if (!link) {
+        link = document.createElement('link');
+        link.id = 'dynamic-manifest';
+        link.rel = 'manifest';
+        document.head.appendChild(link);
+      }
+      link.href = URL.createObjectURL(blob);
+
+      var apple = document.getElementById('dynamic-apple-icon');
+      if (!apple) {
+        apple = document.createElement('link');
+        apple.id = 'dynamic-apple-icon';
+        apple.rel = 'apple-touch-icon';
+        document.head.appendChild(apple);
+      }
+      apple.href = icons[1];
+
+      var theme = document.getElementById('dynamic-theme');
+      if (theme) theme.setAttribute('content', app.color || '#4f46e5');
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register(PW.BASE + 'sw.js', { scope: PW.BASE, updateViaCache: 'none' }).catch(function () { /* 데모: 무시 */ });
+    }
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredPrompt = e;
+      setBtn('홈 화면에 앱 설치', false);
+    });
+
+    if (btn) {
+      btn.addEventListener('click', function () {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.then(function (choice) {
+            if (choice && choice.outcome === 'accepted') PW.toast('설치를 시작했어요');
+            deferredPrompt = null;
+          });
+        } else {
+          PW.toast('브라우저 메뉴의 "앱 설치"를 이용해 주세요');
+          var guide = document.querySelector('.steps');
+          if (guide) guide.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    }
+
+    if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+      setBtn('이미 앱으로 설치되어 열렸어요', true);
+    }
+  }
+
+  return {
+    render: render,
+    mount: mount,
+    mountQr: mountQr,
+    copyText: copyText,
+    saveQrPng: saveQrPng
+  };
+})();
