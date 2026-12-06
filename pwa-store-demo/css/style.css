@@ -330,6 +330,11 @@ img { max-width: 100%; display: block; }
 .detail-block ul { margin: 0; padding-left: 18px; font-size: 14px; color: var(--ink-2); line-height: 1.8; }
 .detail-block li::marker { color: var(--brand); }
 
+/* 상세: 넓은 화면에서는 QR과 설치 안내를 좌우로 */
+@media (min-width: 720px) {
+  .detail-grid { grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
+}
+
 /* QR 영역 */
 .qr-panel {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
