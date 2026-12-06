@@ -181,7 +181,7 @@
       custom: true,
       sample: false,
       createdAt: new Date().toISOString(),
-      guideIntro: name + '은(는) ' + tagline + ' 홈페이지입니다. ' +
+      guideIntro: '“' + tagline + '”를 내세운 ' + name + ' 홈페이지입니다. ' +
         '이 페이지에서 설치 안내에 따라 홈 화면에 추가하면, 주소창 없이 앱처럼 바로 열립니다. ' +
         '원본 홈페이지(' + host + ')의 내용은 그대로 유지되며, 스토어는 설치 페이지와 QR코드만 제공합니다.',
       guidePoints: [
@@ -190,7 +190,7 @@
         '앱 아이콘을 누르면 ' + host + '가 열리고, 브라우저 주소창 없이 전체 화면으로 보입니다.',
         '원본 홈페이지를 수정하면 앱에서도 항상 최신 내용이 보입니다.'
       ],
-      guideTarget: name + '을(를) 자주 찾는 손님이 홈 화면에 두고 한 번에 열 수 있도록 만든 구성입니다.'
+      guideTarget: name + PW.josa(name, '을', '를') + ' 자주 찾는 손님이 홈 화면에 두고 한 번에 열 수 있도록 만든 구성입니다.'
     };
   }
 

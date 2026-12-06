@@ -208,6 +208,15 @@ window.PW = (function () {
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
   }
 
+  /* 받침 여부에 따라 조사를 고릅니다. 예) josa('행복분식','은','는') -> '은' */
+  function josa(word, withFinal, withoutFinal) {
+    var text = String(word || '').trim();
+    if (!text) return withoutFinal;
+    var code = text.charCodeAt(text.length - 1);
+    if (code < 0xac00 || code > 0xd7a3) return withoutFinal;
+    return (code - 0xac00) % 28 > 0 ? withFinal : withoutFinal;
+  }
+
   function newId() {
     return 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
@@ -229,6 +238,7 @@ window.PW = (function () {
     categoryCounts: categoryCounts,
     adsense: adsense,
     toast: toast,
+    josa: josa,
     newId: newId
   };
 })();

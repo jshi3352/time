@@ -1,5 +1,5 @@
 /* PWA 스토어 데모 서비스 워커 — 정적 파일 캐시 + 오프라인 대응 */
-var CACHE = 'pwa-store-demo-v2';
+var CACHE = 'pwa-store-demo-v3';
 var SCOPE_PATH = (function () {
   try { return new URL(self.registration.scope).pathname; } catch (e) { return '/'; }
 })();
@@ -51,8 +51,10 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.indexOf(SCOPE_PATH) !== 0) return;
 
-  // 페이지 이동은 네트워크 우선(항상 최신), 정적 자산은 캐시 우선 + 백그라운드 갱신
-  if (req.mode === 'navigate') {
+  // 페이지·코드·스타일은 네트워크 우선(항상 최신), 이미지 등은 캐시 우선 + 백그라운드 갱신
+  var dest = req.destination || '';
+  if (req.mode === 'navigate' || dest === 'script' || dest === 'style' ||
+      dest === 'manifest' || dest === 'document' || dest === 'worker') {
     event.respondWith(
       fetch(req).catch(function () {
         return caches.match(req, { ignoreSearch: true }).then(function (hit) {
