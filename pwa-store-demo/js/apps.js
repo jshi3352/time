@@ -333,32 +333,16 @@ window.PW = (function () {
     return counts;
   }
 
-  var AD_POS_LABEL = { top: '상단', mid: '중간', bottom: '하단' };
-
-  /* 관리자 > 구글 광고 설정을 따른 광고 자리.
-     일반 화면은 아래 조건을 모두 만족할 때만 광고 영역을 그립니다.
-       ① 전체 애드센스 광고 ON
-       ② 게시자 ID(ca-pub-…) 입력됨
-       ③ 해당 위치(상단/중간/하단) 노출 ON
-       ④ 해당 위치 슬롯 ID 입력됨
-     하나라도 빠지면 빈 문자열을 돌려 광고 박스와 여백이 화면에서 완전히 사라집니다. */
-  function adSlot(position, variant) {
-    position = AD_POS_LABEL[position] ? position : 'mid';
-    var conf = store() ? store().adSlot(position) : { enabled: false, client: '', id: '' };
-    if (!conf.enabled) return '';
-    var client = String(conf.client || '').trim();
-    var slotId = String(conf.id || '').trim();
-    if (!client || !slotId) return '';
-    var tall = variant === 'tall';
-    return '<div class="ad-slot' + (tall ? ' tall' : '') + '" data-ad-position="' + position + '" role="complementary" aria-label="광고 영역">' +
-      '<span class="ad-tag">AD</span>' +
-      '<span class="ad-label">[Google AdSense · ' + AD_POS_LABEL[position] + ' 광고 영역]</span>' +
-      '<span class="ad-sub">' + esc(client) + ' · 슬롯 ' + esc(slotId) + (tall ? ' (300×250)' : ' (반응형 가로 배너)') + '</span>' +
-      '</div>';
+  /* 관리자 > 구글 광고 설정을 따르는 광고 자리.
+     실제 마크업(<ins class="adsbygoogle">)은 js/ads.js(PWAds)가 만들고, 여기서는 위임만 합니다.
+     전체 광고 OFF · 게시자 ID 없음 · 해당 위치 OFF · 슬롯 ID 없음 중 하나라도 해당하면 '' */
+  function adSlot(position, opts) {
+    if (window.PWAds) { return PWAds.html(position, opts); }
+    return '';
   }
 
   function adsense(variant) {
-    return adSlot('mid', variant);
+    return adSlot('home_feed', variant === 'tall' ? { tall: true } : null);
   }
 
   var toastEl = null;

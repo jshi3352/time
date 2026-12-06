@@ -11,6 +11,33 @@ window.PWStore = (function () {
   var ROLES = ['일반 회원', '광고주', '부관리자', '최고 관리자'];
   var ADMIN_ROLES = ['부관리자', '최고 관리자'];
 
+  /* 애드센스 광고를 넣을 수 있는 기본 위치 — 페이지의 앵커(data-ad-key)와 1:1로 맞춥니다. */
+  var AD_PLACEMENTS = [
+    { key: 'home_top', page: 'index.html', pageLabel: '홈', label: '홈 상단', desc: '홈 히어로·카테고리 탭 바로 아래', format: 'display' },
+    { key: 'home_feed', page: 'index.html', pageLabel: '홈', label: '홈 목록 중간 (인피드)', desc: '홈 앱 카드 목록 사이', format: 'infeed' },
+    { key: 'home_bottom', page: 'index.html', pageLabel: '홈', label: '홈 하단', desc: '홈 마지막 섹션 아래', format: 'display' },
+    { key: 'install_top', page: 'install.html', pageLabel: '설치', label: '설치 페이지 상단', desc: '설치 페이지 본문 위', format: 'display' },
+    { key: 'install_bottom', page: 'install.html', pageLabel: '설치', label: '설치 페이지 하단', desc: '설치 페이지 본문 아래', format: 'display' },
+    { key: 'guide_top', page: 'guide.html', pageLabel: '가이드', label: '가이드 페이지 상단', desc: '가이드 목차 아래', format: 'display' },
+    { key: 'guide_bottom', page: 'guide.html', pageLabel: '가이드', label: '가이드 페이지 하단', desc: '가이드 FAQ·CTA 아래', format: 'display' },
+    { key: 'register_bottom', page: 'register.html', pageLabel: '등록', label: '등록 페이지 하단', desc: '등록 폼 아래', format: 'display' },
+    { key: 'detail_bottom', page: 'index.html (모달)', pageLabel: '상세', label: '앱 상세 모달 하단', desc: '앱 상세 팝업 내용 아래', format: 'display' }
+  ];
+
+  var AD_FORMATS = {
+    display: { label: '반응형 디스플레이', short: '디스플레이' },
+    infeed: { label: '인피드', short: '인피드' },
+    multiplex: { label: '멀티플렉스', short: '멀티플렉스' }
+  };
+
+  function defaultAdSlots() {
+    var slots = {};
+    AD_PLACEMENTS.forEach(function (p) {
+      slots[p.key] = { id: '', on: true, format: p.format, layout: '' };
+    });
+    return slots;
+  }
+
   var DEFAULT_SETTINGS = {
     version: 1,
     categories: [
@@ -76,11 +103,8 @@ window.PWStore = (function () {
     adsense: {
       enabled: true,
       client: '',
-      slots: {
-        top: { id: '', on: true },
-        mid: { id: '', on: true },
-        bottom: { id: '', on: true }
-      }
+      slots: defaultAdSlots(),
+      custom: []
     },
     notice: {
       enabled: true,
@@ -123,15 +147,24 @@ window.PWStore = (function () {
     }
     if (saved.adsense && typeof saved.adsense === 'object') {
       base.adsense.enabled = saved.adsense.enabled !== false;
-      base.adsense.client = typeof saved.adsense.client === 'string' ? saved.adsense.client : '';
+      base.adsense.client = normalizeClient(saved.adsense.client);
       var slots = saved.adsense.slots || {};
-      ['top', 'mid', 'bottom'].forEach(function (pos) {
-        var s = slots[pos] || {};
-        base.adsense.slots[pos] = {
+      /* 예전(top/mid/bottom) 설정도 새 위치 키로 옮겨 옵니다. */
+      var LEGACY = {
+        home_top: 'top', install_top: 'top', home_feed: 'mid', home_bottom: 'bottom', detail_bottom: 'bottom'
+      };
+      AD_PLACEMENTS.forEach(function (p) {
+        var s = slots[p.key] || (LEGACY[p.key] ? slots[LEGACY[p.key]] : null) || {};
+        base.adsense.slots[p.key] = {
           id: typeof s.id === 'string' ? s.id : '',
-          on: s.on !== false
+          on: s.on !== false,
+          format: AD_FORMATS[s.format] ? s.format : p.format,
+          layout: typeof s.layout === 'string' ? s.layout : ''
         };
       });
+      base.adsense.custom = Array.isArray(saved.adsense.custom)
+        ? saved.adsense.custom.filter(function (c) { return c && c.placement; }).map(normalizeCustomSlot)
+        : [];
     }
     if (saved.notice && typeof saved.notice === 'object') {
       base.notice.enabled = saved.notice.enabled !== false;
@@ -451,30 +484,163 @@ window.PWStore = (function () {
     return clone(settings().adsense);
   }
 
+  /* 붙여넣은 코드에서 게시자 ID(ca-pub-…)를 뽑아냅니다.
+     <script async src="...client=ca-pub-1234"> 전체, pub-1234, ca-pub-1234, 숫자 16자리를 모두 받습니다. */
+  function extractPublisherId(text) {
+    var t = String(text == null ? '' : text);
+    var m = t.match(/ca-pub-\d{10,20}/i);
+    if (m) return m[0].toLowerCase();
+    m = t.match(/\bpub-(\d{10,20})\b/i);
+    if (m) return 'ca-pub-' + m[1];
+    m = t.match(/^\s*(\d{10,20})\s*$/);
+    if (m) return 'ca-pub-' + m[1];
+    return '';
+  }
+
+  /* 붙여넣은 <ins class="adsbygoogle" … data-ad-slot="1234567890"> 전체에서 슬롯 ID를 뽑아냅니다. */
+  function extractSlotId(text) {
+    var t = String(text == null ? '' : text);
+    var m = t.match(/data-ad-slot\s*=\s*["']?\s*(\d{6,20})/i);
+    if (m) return m[1];
+    m = t.match(/\bdata-ad-slot(?:-id)?["']?\s*[:=]\s*["']?(\d{6,20})/i);
+    if (m) return m[1];
+    m = t.match(/^\s*(\d{6,20})\s*$/);
+    if (m) return m[1];
+    return '';
+  }
+
+  function extractLayoutKey(text) {
+    var m = String(text == null ? '' : text).match(/data-ad-layout-key\s*=\s*["']([^"']+)["']/i);
+    return m ? m[1] : '';
+  }
+
+  function normalizeClient(value) {
+    var raw = String(value == null ? '' : value).trim();
+    if (!raw) return '';
+    var extracted = extractPublisherId(raw);
+    return extracted || raw;
+  }
+
+  function isValidClient(value) {
+    return /^ca-pub-\d{10,20}$/.test(String(value || '').trim());
+  }
+
+  /* ads.txt에 넣을 한 줄 — 애드센스 승인 후 사이트 루트에 올립니다. */
+  function adsTxtLine(client) {
+    var id = extractPublisherId(client || settings().adsense.client);
+    if (!id) return '';
+    return 'google.com, pub-' + id.replace(/^ca-pub-/, '') + ', DIRECT, f08c47fec0942fa0';
+  }
+
+  function normalizeCustomSlot(c) {
+    return {
+      uid: String(c.uid || newId('ad')),
+      name: String(c.name || '커스텀 슬롯').slice(0, 40),
+      placement: String(c.placement || ''),
+      id: String(c.id == null ? '' : c.id),
+      on: c.on !== false,
+      format: AD_FORMATS[c.format] ? c.format : 'display',
+      layout: typeof c.layout === 'string' ? c.layout : ''
+    };
+  }
+
   function saveAdsense(patch) {
     update(function (s) {
       if (typeof patch.enabled === 'boolean') s.adsense.enabled = patch.enabled;
-      if (patch.client != null) s.adsense.client = String(patch.client).trim();
+      if (patch.client != null) s.adsense.client = normalizeClient(patch.client);
       if (patch.slots) {
-        ['top', 'mid', 'bottom'].forEach(function (pos) {
-          if (!patch.slots[pos]) return;
-          if (patch.slots[pos].id != null) s.adsense.slots[pos].id = String(patch.slots[pos].id).trim();
-          if (typeof patch.slots[pos].on === 'boolean') s.adsense.slots[pos].on = patch.slots[pos].on;
+        AD_PLACEMENTS.forEach(function (p) {
+          var next = patch.slots[p.key];
+          if (!next) return;
+          if (next.id != null) s.adsense.slots[p.key].id = String(next.id).trim();
+          if (typeof next.on === 'boolean') s.adsense.slots[p.key].on = next.on;
+          if (AD_FORMATS[next.format]) s.adsense.slots[p.key].format = next.format;
+          if (next.layout != null) s.adsense.slots[p.key].layout = String(next.layout);
         });
+      }
+      if (Array.isArray(patch.custom)) {
+        s.adsense.custom = patch.custom.filter(function (c) {
+          return c && AD_PLACEMENTS.some(function (p) { return p.key === c.placement; });
+        }).map(normalizeCustomSlot);
       }
     }, 'adsense');
   }
 
-  function adSlot(position) {
+  function addCustomSlot(item) {
+    var list = adsense().custom;
+    list.push(normalizeCustomSlot(item));
+    saveAdsense({ custom: list });
+    return list[list.length - 1];
+  }
+
+  function removeCustomSlot(uid) {
+    var list = adsense().custom.filter(function (c) { return c.uid !== uid; });
+    saveAdsense({ custom: list });
+  }
+
+  /* 한 위치에 실제로 그릴 광고 묶음(기본 1개 + 커스텀 여러 개).
+     실제 노출 조건: ① 전체(자동) 광고 ON ② 게시자 ID 유효 ③ 그 슬롯 ON ④ 슬롯 ID 있음 */
+  function adUnits(key) {
     var s = settings().adsense;
-    var slot = s.slots[position] || { id: '', on: true };
+    var client = normalizeClient(s.client);
+    var masterOk = !!s.enabled && isValidClient(client);
+    var placement = AD_PLACEMENTS.filter(function (p) { return p.key === key; })[0];
+    if (!placement) return [];
+    var out = [];
+    var builtin = s.slots[key];
+    if (builtin) {
+      out.push({
+        key: key, kind: 'builtin', uid: 'builtin-' + key, name: placement.label,
+        id: String(builtin.id || '').trim(), on: builtin.on !== false,
+        format: AD_FORMATS[builtin.format] ? builtin.format : placement.format,
+        layout: builtin.layout || '', client: client, masterOn: !!s.enabled,
+        live: !!(masterOk && builtin.on !== false && String(builtin.id || '').trim())
+      });
+    }
+    s.custom.filter(function (c) { return c.placement === key; }).forEach(function (c) {
+      out.push({
+        key: key, kind: 'custom', uid: c.uid, name: c.name || '커스텀 슬롯',
+        id: String(c.id || '').trim(), on: c.on !== false,
+        format: AD_FORMATS[c.format] ? c.format : 'display', layout: c.layout || '',
+        client: client, masterOn: !!s.enabled,
+        live: !!(masterOk && c.on !== false && String(c.id || '').trim())
+      });
+    });
+    return out;
+  }
+
+  function adSlot(position) {
+    var units = adUnits(position);
+    var liveUnits = units.filter(function (u) { return u.live; });
+    var first = liveUnits[0] || units[0] || { id: '', client: '', format: 'display', on: true };
     return {
-      enabled: !!s.enabled && slot.on !== false,
-      client: s.client,
-      id: slot.id,
-      masterOn: !!s.enabled,
-      positionOn: slot.on !== false
+      enabled: liveUnits.length > 0,
+      client: first.client,
+      id: first.id,
+      format: first.format,
+      masterOn: !!settings().adsense.enabled,
+      positionOn: first.on !== false,
+      units: units
     };
+  }
+
+  /* 관리자 화면 요약: 실제로 노출되는 슬롯 수 */
+  function adsenseSummary() {
+    var s = settings().adsense;
+    var client = normalizeClient(s.client);
+    var masterOk = !!s.enabled && isValidClient(client);
+    var live = 0;
+    var total = 0;
+    AD_PLACEMENTS.forEach(function (p) {
+      total += 1;
+      var slot = s.slots[p.key] || {};
+      if (masterOk && slot.on !== false && String(slot.id || '').trim()) live += 1;
+    });
+    s.custom.forEach(function (c) {
+      total += 1;
+      if (masterOk && c.on !== false && String(c.id || '').trim()) live += 1;
+    });
+    return { enabled: !!s.enabled, client: client, clientOk: isValidClient(client), live: live, total: total };
   }
 
   /* ── 공지 ── */
@@ -646,9 +812,21 @@ window.PWStore = (function () {
     addPayment: addPayment,
     updatePayment: updatePayment,
     removePayment: removePayment,
+    AD_PLACEMENTS: AD_PLACEMENTS,
+    AD_FORMATS: AD_FORMATS,
     adsense: adsense,
     saveAdsense: saveAdsense,
     adSlot: adSlot,
+    adUnits: adUnits,
+    adsenseSummary: adsenseSummary,
+    addCustomSlot: addCustomSlot,
+    removeCustomSlot: removeCustomSlot,
+    extractPublisherId: extractPublisherId,
+    extractSlotId: extractSlotId,
+    extractLayoutKey: extractLayoutKey,
+    normalizeClient: normalizeClient,
+    isValidClient: isValidClient,
+    adsTxtLine: adsTxtLine,
     notice: notice,
     saveNotice: saveNotice,
     account: account,

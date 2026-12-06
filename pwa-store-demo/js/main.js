@@ -9,8 +9,6 @@
   var slotSection = document.getElementById('recommendSection');
   var slotGrid = document.getElementById('slotGrid');
   var countEl = document.getElementById('resultCount');
-  var adTop = document.getElementById('adTop');
-  var adBottom = document.getElementById('adBottom');
   var modal = document.getElementById('detailModal');
   var detailInner = document.getElementById('detailInner');
   var docModal = document.getElementById('docModal');
@@ -111,12 +109,7 @@
     return (app.name + ' ' + app.tagline + ' ' + app.category + ' ' + app.url).toLowerCase().indexOf(q) >= 0;
   }
 
-  function setAd(el, html) {
-    if (!el) return;
-    el.innerHTML = html;
-    el.style.display = html ? '' : 'none';
-  }
-
+  /* 상단·하단 광고는 js/ads.js가 [data-ad-key] 자리를 채웁니다. */
   /* ── 렌더 ── */
   function render() {
     var apps = PW.allApps();
@@ -134,8 +127,7 @@
       slotSection.style.display = 'none';
     }
 
-    setAd(adTop, PW.adSlot('top'));
-    setAd(adBottom, PW.adSlot('bottom'));
+    /* 상단·하단 광고(home_top / home_bottom)는 js/ads.js가 담당합니다. */
 
     if (!visible.length) {
       gridEl.innerHTML = '' +
@@ -149,15 +141,20 @@
     }
 
     var html = '';
+    var feedAdDone = false;
     visible.forEach(function (app, i) {
-      /* 목록 중간(4번째 카드 앞, 이후 6개마다)에 광고를 넣어 카드 줄이 어긋나지 않게 합니다. */
-      if (i === 3 || (i > 3 && (i - 3) % 6 === 0)) {
-        var ad = PW.adSlot('mid');
-        if (ad) html += '<div style="grid-column:1/-1">' + ad + '</div>';
+      /* 목록 중간 인피드 광고 — 카드 6장 뒤(목록이 짧으면 3장 뒤)에 한 번만 넣습니다. */
+      if (!feedAdDone && (i === 6 || (i === 3 && visible.length < 7))) {
+        var feedAd = PWAds.html('home_feed');
+        if (feedAd) {
+          html += '<div class="ad-feed-cell">' + feedAd + '</div>';
+          feedAdDone = true;
+        }
       }
       html += cardHtml(app);
     });
     gridEl.innerHTML = html;
+    if (window.PWAds) PWAds.flush(gridEl);
   }
 
   /* ── 검색 ── */

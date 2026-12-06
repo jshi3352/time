@@ -116,7 +116,8 @@ window.AppDetail = (function () {
     var id = 'd' + (++uid);
     var mode = opts.mode || 'modal';
     var isPwa = PW.isPwa(app);
-    var bottomAd = PW.adSlot('bottom', 'tall');
+    /* 앱 상세 모달 하단 광고(detail_bottom). 설치 페이지 안에서는 install_bottom 자리가 따로 있습니다. */
+    var bottomAd = (opts.mode === 'page' || !window.PWAds) ? '' : PWAds.html('detail_bottom');
     var url = PW.installUrl(app);
     var target = PW.absolute(app.url);
     var host = PW.hostOf(app.url);
@@ -189,7 +190,7 @@ window.AppDetail = (function () {
         '</div>' +
         runBlock +
         guideHtml(app, isPwa) +
-        (opts.mode === 'page' && bottomAd ? '<div class="detail-block">' + bottomAd + '</div>' : '') +
+        (bottomAd ? '<div class="detail-block">' + bottomAd + '</div>' : '') +
         (app.custom
           ? '<div class="detail-block"><button class="btn btn-ghost btn-sm" type="button" id="' + id + '-delete">이 데모에서 등록 삭제</button></div>'
           : '') +
@@ -286,6 +287,9 @@ window.AppDetail = (function () {
     opts = opts || {};
     var url = PW.installUrl(app);
     var isPwa = PW.isPwa(app);
+
+    /* 모달 안에 넣은 광고(<ins class="adsbygoogle">)를 이 시점에 한 번 채웁니다. */
+    if (window.PWAds) PWAds.flush(root);
 
     var qrBox = root.querySelector('.qr-frame');
     mountQr(qrBox, url);

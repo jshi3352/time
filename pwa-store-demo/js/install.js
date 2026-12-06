@@ -66,13 +66,7 @@
     }
   });
 
-  /* 상단 광고 영역 — 관리자 > 구글 광고 설정을 따릅니다. */
-  var adTop = document.getElementById('adTop');
-  if (adTop) {
-    var topAd = PW.adSlot('top');
-    adTop.innerHTML = topAd;
-    adTop.style.display = topAd ? '' : 'none';
-  }
+  /* 상단·하단 광고(install_top / install_bottom)는 js/ads.js가 [data-ad-key] 자리를 채웁니다. */
 
   /* 홈 화면에 추가된 앱(standalone)으로 열렸는지 안내 */
   if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {

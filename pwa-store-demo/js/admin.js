@@ -30,7 +30,7 @@
     categories: { title: '카테고리 관리', desc: '홈 탭과 등록 드롭다운에 쓰이는 카테고리를 추가·수정·삭제합니다.' },
     members: { title: '회원 관리', desc: '회원을 검색하고 권한과 상태를 바꿉니다.' },
     payments: { title: '결제 관리', desc: '상단 노출·배너 광고 결제 내역을 관리하고 추천 슬롯과 연결합니다.' },
-    ads: { title: '구글 광고 (AdSense)', desc: '애드센스 게시자·슬롯을 설정하고 홈·설치 페이지 노출을 켜고 끕니다.' },
+    ads: { title: '구글 광고 (AdSense)', desc: '게시자 ID와 슬롯 코드를 그대로 붙여넣어 등록하고, 홈·설치·가이드·등록·상세 화면의 9개 광고 위치를 켜고 끕니다.' },
     apps: { title: '등록 앱 관리', desc: '등록된 앱의 추천 표시·카테고리·노출 상태를 관리합니다.' },
     account: { title: '계정 관리', desc: '관리자 아이디와 비밀번호를 바꿉니다. 변경한 정보는 다음 로그인부터 적용됩니다.' },
     settings: { title: '사이트 설정', desc: '공지 배너, 설정 백업과 데모 초기화를 관리합니다.' }
@@ -70,6 +70,24 @@
   }
 
   function toast(msg) { PW.toast(msg); }
+
+  function copyToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* noop */ }
+    ta.remove();
+  }
 
   /* ── 모달 ── */
   var modalOnClose = null;
@@ -125,10 +143,14 @@
     var refunded = pays.filter(function (p) { return p.status === '환불/취소'; });
     var doneSum = done.reduce(function (n, p) { return n + p.amount; }, 0);
     var ads = PWStore.adsense();
-    var adsClientOk = !!String(ads.client || '').trim();
-    var activeSlots = ['top', 'mid', 'bottom'].filter(function (pos) {
-      return ads.enabled && ads.slots[pos].on && adsClientOk && String(ads.slots[pos].id || '').trim();
-    }).length;
+    var adSum = PWStore.adsenseSummary();
+    var adPageStat = {};
+    PWStore.AD_PLACEMENTS.forEach(function (p) {
+      var slot = ads.slots[p.key] || {};
+      var st = adPageStat[p.pageLabel] || (adPageStat[p.pageLabel] = { live: 0, total: 0 });
+      st.total += 1;
+      if (adLive(slot, ads.enabled, adSum.clientOk)) st.live += 1;
+    });
     var notice = PWStore.notice();
     var cats = PWStore.categories();
 
@@ -182,14 +204,13 @@
         '<section class="panel">' +
           '<div class="panel-head"><h2>구글 광고 상태</h2><button class="link-more" type="button" data-goto="ads">설정 →</button></div>' +
           '<div class="ad-status">' +
-            '<span class="status-pill ' + (ads.enabled ? 'on' : 'off') + '"><span class="dot"></span>' + (ads.enabled ? '전체 광고 ON' : '전체 광고 OFF') + '</span>' +
-            '<span class="ad-status-sub">실제 노출 ' + (ads.enabled ? activeSlots : 0) + '/3 · ' + (adsClientOk ? esc(ads.client) : '게시자 ID 미설정') + '</span>' +
+            '<span class="status-pill ' + (ads.enabled ? 'on' : 'off') + '"><span class="dot"></span>' + (ads.enabled ? '자동 광고 ON' : '자동 광고 OFF') + '</span>' +
+            '<span class="ad-status-sub">실제 노출 ' + adSum.live + '/' + adSum.total + ' 위치 · ' + (adSum.clientOk ? esc(ads.client) : '게시자 ID 미설정') + '</span>' +
           '</div>' +
           '<div class="ad-mini">' +
-            ['top', 'mid', 'bottom'].map(function (pos) {
-              var label = { top: '상단', mid: '중간', bottom: '하단' }[pos];
-              var on = !!(ads.enabled && ads.slots[pos].on && String(ads.client || '').trim() && String(ads.slots[pos].id || '').trim());
-              return '<span class="ad-mini-chip ' + (on ? 'on' : 'off') + '">' + label + ' ' + (on ? '노출' : '숨김') + '</span>';
+            Object.keys(adPageStat).map(function (page) {
+              var st = adPageStat[page];
+              return '<span class="ad-mini-chip ' + (st.live ? 'on' : 'off') + '">' + esc(page) + ' ' + st.live + '/' + st.total + '</span>';
             }).join('') +
           '</div>' +
           '<div class="panel-note">공지 배너: <strong>' + (notice.enabled ? '사용 중' : '꺼짐') + '</strong>' +
@@ -616,63 +637,218 @@
   /* ══════════════════════════════════════════
      구글 광고
      ══════════════════════════════════════════ */
+  function switchHtml(on, attrs, label) {
+    return '<button class="switch' + (on ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (on ? 'true' : 'false') + '"' +
+      (label ? ' aria-label="' + esc(label) + '"' : '') + ' ' + attrs + '>' +
+      '<span class="knob"></span><span class="switch-text">' + (on ? 'ON' : 'OFF') + '</span></button>';
+  }
+
+  function adFormatOptions(selected) {
+    var formats = PWStore.AD_FORMATS;
+    return Object.keys(formats).map(function (k) {
+      return '<option value="' + k + '"' + (k === selected ? ' selected' : '') + '>' + esc(formats[k].label) + '</option>';
+    }).join('');
+  }
+
+  function adLive(slot, masterOn, clientOk) {
+    return !!(masterOn && clientOk && slot && slot.on !== false && String(slot.id || '').trim());
+  }
+
   function adsHtml() {
     var ads = PWStore.adsense();
-    var labels = { top: '상단', mid: '중간', bottom: '하단' };
-    var descs = {
-      top: '홈 히어로 아래·설치 페이지 상단',
-      mid: '홈 앱 목록 사이·목록 아래',
-      bottom: '홈 마지막 섹션·설치 페이지 하단'
-    };
+    var sum = PWStore.adsenseSummary();
+    var placements = PWStore.AD_PLACEMENTS;
+    var formats = PWStore.AD_FORMATS;
+    var client = ads.client || '';
+    var adsTxt = PWStore.adsTxtLine(client);
 
-    var slotRows = ['top', 'mid', 'bottom'].map(function (pos) {
-      var s = ads.slots[pos];
+    var slotRows = placements.map(function (p) {
+      var s = ads.slots[p.key] || { id: '', on: true, format: p.format };
+      var live = adLive(s, ads.enabled, sum.clientOk);
+      var saved = String(s.id || '').trim();
+      return '<tr data-ad-row="' + p.key + '">' +
+        '<td data-label="위치"><strong>' + esc(p.label) + '</strong>' +
+          '<span class="cell-sub">' + esc(p.page) + ' · ' + esc(p.desc) + '</span></td>' +
+        '<td data-label="슬롯 코드" class="cell-ad-code">' +
+          '<textarea class="input input-code" rows="2" data-ad-slot-code="' + p.key + '" aria-label="' + esc(p.label) + ' 슬롯 코드" placeholder="&lt;ins class=&quot;adsbygoogle&quot; data-ad-slot=&quot;1234567890&quot;&gt; 또는 1234567890">' + esc(saved) + '</textarea>' +
+          '<span class="ad-extract' + (saved ? ' is-saved' : '') + '" data-ad-slot-chip="' + p.key + '">' + (saved ? '✓ 슬롯 ' + esc(saved) + ' 저장됨' : '코드를 붙여넣으면 슬롯 번호를 자동 추출') + '</span>' +
+        '</td>' +
+        '<td data-label="광고 형식"><select class="select select-mini" data-ad-format="' + p.key + '" aria-label="' + esc(p.label) + ' 광고 형식">' + adFormatOptions(s.format) + '</select></td>' +
+        '<td data-label="노출">' + switchHtml(s.on !== false, 'data-ad-slot-toggle="' + p.key + '"', p.label + ' 광고 노출') + '</td>' +
+        '<td data-label="상태"><span class="st ' + (live ? 'ok' : 'refund') + '">' + (live ? '노출 중' : '숨김') + '</span></td>' +
+      '</tr>';
+    }).join('');
+
+    var customRows = ads.custom.map(function (c) {
+      var place = placements.filter(function (p) { return p.key === c.placement; })[0];
+      var live = adLive(c, ads.enabled, sum.clientOk);
       return '<tr>' +
-        '<td data-label="위치"><strong>' + labels[pos] + '</strong><span class="cell-sub">' + descs[pos] + '</span></td>' +
-        '<td data-label="슬롯 ID"><input class="input input-mini" data-ad-slot-id="' + pos + '" value="' + esc(s.id) + '" placeholder="예) 1234567890" aria-label="' + labels[pos] + ' 슬롯 ID"></td>' +
-        '<td data-label="노출">' +
-          '<button class="switch' + (s.on ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (s.on ? 'true' : 'false') + '" data-ad-slot-toggle="' + pos + '"><span class="knob"></span><span class="switch-text">' + (s.on ? 'ON' : 'OFF') + '</span></button>' +
+        '<td data-label="슬롯"><strong>' + esc(c.name) + '</strong>' +
+          '<span class="cell-sub">커스텀 · ' + esc(place ? place.label : c.placement) + '</span></td>' +
+        '<td data-label="슬롯 코드"><span class="ad-code-static">' + (String(c.id || '').trim() ? esc(c.id) : '슬롯 ID 없음') + '</span></td>' +
+        '<td data-label="광고 형식"><span class="ad-code-static">' + esc((formats[c.format] || formats.display).label) + '</span></td>' +
+        '<td data-label="노출">' + switchHtml(c.on !== false, 'data-custom-ad-toggle="' + esc(c.uid) + '"', c.name + ' 광고 노출') + '</td>' +
+        '<td data-label="상태"><span class="st ' + (live ? 'ok' : 'refund') + '">' + (live ? '노출 중' : '숨김') + '</span></td>' +
+        '<td data-label="관리" class="cell-actions">' +
+          '<button class="btn btn-sm btn-ghost" type="button" data-custom-ad-edit="' + esc(c.uid) + '">수정</button>' +
+          '<button class="btn btn-sm btn-danger-ghost" type="button" data-custom-ad-del="' + esc(c.uid) + '">삭제</button>' +
         '</td>' +
       '</tr>';
     }).join('');
 
-    /* 일반 화면 노출 조건: 전체 ON + 게시자 ID + 해당 위치 ON + 해당 위치 슬롯 ID */
-    var clientOk = !!String(ads.client || '').trim();
-    var liveOf = function (pos) {
-      return !!(ads.enabled && ads.slots[pos].on && clientOk && String(ads.slots[pos].id || '').trim());
-    };
+    var customEmpty = '<tr class="ad-empty-row"><td colspan="6">' +
+      '아직 커스텀 슬롯이 없습니다. <strong>＋ 커스텀 슬롯 추가</strong>로 원하는 위치에 광고 단위를 더 붙일 수 있어요.' +
+      '</td></tr>';
 
-    var previews = ['top', 'mid', 'bottom'].map(function (pos) {
-      var on = liveOf(pos);
-      return '<div class="ad-preview-row"><span class="ad-preview-label">' + labels[pos] + '</span>' +
-        '<div class="ad-preview-box' + (on ? '' : ' is-off') + '">' + (on ? 'AD · ' + labels[pos] + ' 광고 노출' : '숨김 (일반 화면에 표시되지 않음)') + '</div></div>';
+    var previews = placements.map(function (p) {
+      var s = ads.slots[p.key] || {};
+      var live = adLive(s, ads.enabled, sum.clientOk);
+      return '<span class="ad-mini-chip ' + (live ? 'on' : 'off') + '" title="' + esc(p.page) + '">' +
+        esc(p.label) + ' ' + (live ? '노출' : '숨김') + '</span>';
+    }).join('') + ads.custom.map(function (c) {
+      var place = placements.filter(function (p) { return p.key === c.placement; })[0];
+      var live = adLive(c, ads.enabled, sum.clientOk);
+      return '<span class="ad-mini-chip ' + (live ? 'on' : 'off') + '">' + esc(c.name) + ' ' + (live ? '노출' : '숨김') + '</span>';
     }).join('');
 
+    var clientStatus = sum.clientOk
+      ? '<span class="ad-extract is-saved" id="adsClientStatus">✓ ' + esc(client) + ' 인식됨 — 실제 페이지 &lt;head&gt;에 애드센스 스크립트 1회 삽입</span>'
+      : '<span class="ad-extract" id="adsClientStatus">게시자 ID가 없으면 자동 광고 스크립트도, 슬롯 광고도 표시되지 않습니다.</span>';
+
     return '' +
-      '<section class="panel">' +
-        '<div class="panel-head"><h2>애드센스 전체 설정</h2></div>' +
-        '<div class="switch-row">' +
-          '<div class="switch-row-text"><strong>전체 애드센스 광고</strong><span>끄면 홈·설치 페이지의 모든 광고 영역이 즉시 사라집니다.</span></div>' +
-          '<button class="switch big' + (ads.enabled ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (ads.enabled ? 'true' : 'false') + '" data-ad-master><span class="knob"></span><span class="switch-text">' + (ads.enabled ? 'ON' : 'OFF') + '</span></button>' +
+      '<div class="ads-guide">' +
+        '<span class="ads-guide-ico" aria-hidden="true">💡</span>' +
+        '<div class="ads-guide-body">' +
+          '<strong>헷갈리지 않는 입력 방식 — 코드 전체든 ID만이든 그대로 붙여넣으세요</strong>' +
+          '<p>구글 애드센스에서 복사한 <code>&lt;script&gt;</code> 코드나 <code>&lt;ins&gt;</code> 코드 전체를 그대로 붙여넣어도 되고, <code>ca-pub-...</code> / 슬롯 번호만 넣어도 됩니다. 붙여넣으면 ID가 자동으로 추출되어 실제 페이지에 삽입됩니다.</p>' +
         '</div>' +
-        '<form id="adsForm" class="ads-form">' +
-          '<div class="field"><label for="adsClient">게시자 ID (Publisher ID)</label>' +
-            '<input class="input" id="adsClient" name="client" value="' + esc(ads.client) + '" placeholder="ca-pub-0000000000000000">' +
-            '<div class="hint">애드센스 승인 후 받은 <code>ca-pub-…</code> 값을 넣으세요. <strong>게시자 ID와 슬롯 ID가 모두 입력된 위치만 일반 화면에 노출</strong>되며, 하나라도 비어 있으면 광고 박스와 여백이 모두 사라집니다.</div>' +
+      '</div>' +
+
+      '<form id="adsForm" class="ads-form">' +
+        '<section class="panel">' +
+          '<div class="panel-head"><h2>자동 광고 · 게시자 ID</h2>' +
+            '<span class="ad-summary">실제 노출 <strong>' + sum.live + '</strong>/' + sum.total + ' 위치</span></div>' +
+          '<div class="switch-row">' +
+            '<div class="switch-row-text"><strong>자동 광고 (Auto Ads) ' +
+              '<span class="status-pill ' + (ads.enabled ? 'on' : 'off') + '"><span class="dot"></span>' + (ads.enabled ? 'ON' : 'OFF') + '</span></strong>' +
+              '<span>ON이고 게시자 ID가 있으면 홈·설치·가이드·등록 페이지 <code>&lt;head&gt;</code>에 애드센스 스크립트가 자동 삽입됩니다. 끄면 모든 광고가 즉시 사라집니다.</span></div>' +
+            switchHtml(ads.enabled, 'data-ad-master', '자동 광고 켜기/끄기') +
           '</div>' +
-          '<div class="table-wrap"><table class="admin-table">' +
-            '<thead><tr><th>위치</th><th>슬롯 ID</th><th class="w-110">노출</th></tr></thead>' +
+          '<div class="field">' +
+            '<label for="adsClient">전체 &lt;head&gt; 코드 / 게시자 ID (ca-pub-...)</label>' +
+            '<textarea class="input input-code" id="adsClient" name="client" rows="2" placeholder="&lt;script async src=&quot;https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1234567890123456&quot; crossorigin=&quot;anonymous&quot;&gt;&lt;/script&gt;  — 또는  ca-pub-1234567890123456">' + esc(client) + '</textarea>' +
+            '<div class="ad-status-line" id="adsClientStatus">' + clientStatus + '</div>' +
+          '</div>' +
+          '<div class="ads-txt">' +
+            '<div class="ads-txt-head"><strong>ads.txt 도우미</strong><span>애드센스 승인 후 사이트 루트에 <code>ads.txt</code>로 올리면 됩니다.</span></div>' +
+            '<div class="ads-txt-row">' +
+              '<code id="adsTxtLine">' + (adsTxt ? esc(adsTxt) : '게시자 ID를 입력하면 자동으로 만들어집니다') + '</code>' +
+              '<button class="btn btn-sm btn-ghost" type="button" data-copy-adstxt' + (adsTxt ? '' : ' disabled') + '>복사</button>' +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="panel">' +
+          '<div class="panel-head"><h2>위치별 슬롯 <span class="count-chip">' + placements.length + '</span></h2>' +
+            '<div class="panel-tools"><span class="panel-note start">슬롯 코드·형식은 <strong>설정 저장</strong>을 눌러 반영합니다.</span></div></div>' +
+          '<div class="table-wrap"><table class="admin-table ad-slot-table">' +
+            '<thead><tr><th>위치</th><th>슬롯 코드 (코드 전체 붙여넣기 가능)</th><th class="w-140">광고 형식</th><th class="w-90">노출</th><th class="w-80">상태</th></tr></thead>' +
             '<tbody>' + slotRows + '</tbody>' +
           '</table></div>' +
-          '<div class="admin-modal-actions start"><button class="btn btn-primary" type="submit">설정 저장</button><span class="save-hint">노출 ON/OFF 스위치는 즉시 반영됩니다.</span></div>' +
-        '</form>' +
+          '<div class="ads-savebar">' +
+            '<button class="btn btn-primary" type="submit">설정 저장</button>' +
+            '<span class="save-hint">노출(ON/OFF)·자동 광고 스위치는 누르는 즉시 저장됩니다.</span>' +
+          '</div>' +
+        '</section>' +
+      '</form>' +
+
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>커스텀 슬롯 <span class="count-chip">' + ads.custom.length + '</span></h2>' +
+          '<div class="panel-tools"><button class="btn btn-primary btn-sm" type="button" data-custom-ad-add>＋ 커스텀 슬롯 추가</button></div></div>' +
+        '<div class="table-wrap"><table class="admin-table">' +
+          '<thead><tr><th>슬롯</th><th class="w-140">슬롯 ID</th><th class="w-140">광고 형식</th><th class="w-90">노출</th><th class="w-80">상태</th><th class="w-140">관리</th></tr></thead>' +
+          '<tbody>' + (customRows || customEmpty) + '</tbody>' +
+        '</table></div>' +
+        '<p class="panel-note">기본 9개 위치에 광고 단위를 더 붙이거나, 원하는 위치에 새 슬롯을 등록할 수 있습니다. 커스텀 슬롯도 <strong>전체 광고 ON + 게시자 ID + 슬롯 ON + 슬롯 ID</strong>를 모두 만족해야 표시됩니다.</p>' +
       '</section>' +
 
       '<section class="panel">' +
-        '<div class="panel-head"><h2>페이지 반영 미리보기</h2></div>' +
-        '<div class="ad-preview">' + previews + '</div>' +
-        '<p class="panel-note">일반 화면은 <strong>전체 광고 ON + 게시자 ID 입력 + 해당 위치 ON + 슬롯 ID 입력</strong>을 모두 만족하는 자리만 보여 줍니다. ID가 비어 있는 자리는 일반 화면에서 완전히 숨겨져 빈 여백도 남지 않습니다.</p>' +
+        '<div class="panel-head"><h2>페이지 반영 상태</h2>' +
+          '<div class="panel-tools"><a class="btn btn-ghost btn-sm" href="index.html" target="_blank" rel="noopener">홈에서 보기 ↗</a>' +
+          '<a class="btn btn-ghost btn-sm" href="guide.html" target="_blank" rel="noopener">가이드에서 보기 ↗</a></div></div>' +
+        '<div class="ad-mini">' + previews + '</div>' +
+        '<p class="panel-note">일반 화면은 <strong>전체 광고 ON + 게시자 ID 입력 + 해당 위치 ON + 슬롯 ID 입력</strong>을 모두 만족하는 자리만 보여 줍니다. 하나라도 비면 광고 박스도 여백도 남기지 않고 0px로 사라집니다.</p>' +
       '</section>';
+  }
+
+  /* 커스텀 슬롯 추가·수정 모달 */
+  function customAdModal(existing) {
+    var placements = PWStore.AD_PLACEMENTS;
+    var c = existing || { name: '', placement: 'home_top', format: 'display', id: '' };
+    openModal('' +
+      '<div class="admin-modal-body">' +
+        '<p class="eyebrow">Custom slot</p>' +
+        '<h2 class="admin-modal-title">' + (existing ? '커스텀 슬롯 수정' : '커스텀 슬롯 추가') + '</h2>' +
+        '<div class="field"><label for="caName">슬롯 이름</label>' +
+          '<input class="input" id="caName" value="' + esc(c.name) + '" placeholder="예) 가이드 중간 브랜드 배너" maxlength="40"></div>' +
+        '<div class="form-grid-2">' +
+          '<div class="field"><label for="caPlacement">붙일 위치</label>' +
+            '<select class="select" id="caPlacement">' + placements.map(function (p) {
+              return '<option value="' + p.key + '"' + (p.key === c.placement ? ' selected' : '') + '>' + esc(p.label) + ' (' + esc(p.page) + ')</option>';
+            }).join('') + '</select></div>' +
+          '<div class="field"><label for="caFormat">광고 형식</label>' +
+            '<select class="select" id="caFormat">' + adFormatOptions(c.format) + '</select></div>' +
+        '</div>' +
+        '<div class="field"><label for="caCode">슬롯 코드 / 슬롯 ID</label>' +
+          '<textarea class="input input-code" id="caCode" rows="2" placeholder="&lt;ins class=&quot;adsbygoogle&quot; data-ad-slot=&quot;1234567890&quot;&gt; 전체를 붙여넣어도 됩니다">' + esc(c.id) + '</textarea>' +
+          '<div class="ad-status-line" id="caCodeStatus">' + (c.id ? '✓ 슬롯 ' + esc(c.id) : '슬롯 코드를 붙여넣으면 번호를 자동 추출합니다.') + '</div></div>' +
+        '<div class="admin-modal-actions">' +
+          '<button class="btn btn-ghost" type="button" data-ca-cancel>취소</button>' +
+          '<button class="btn btn-primary" type="button" data-ca-save>' + (existing ? '저장' : '추가') + '</button>' +
+        '</div>' +
+      '</div>');
+
+    var nameEl = document.getElementById('caName');
+    var placeEl = document.getElementById('caPlacement');
+    var fmtEl = document.getElementById('caFormat');
+    var codeEl = document.getElementById('caCode');
+    var statusEl = document.getElementById('caCodeStatus');
+
+    codeEl.addEventListener('input', function () {
+      var raw = codeEl.value.trim();
+      var id = PWStore.extractSlotId(raw);
+      if (!id) {
+        statusEl.className = 'ad-status-line';
+        statusEl.textContent = raw ? '슬롯 번호를 찾지 못했어요. data-ad-slot="1234567890" 형태로 붙여넣어 주세요.' : '슬롯 코드를 붙여넣으면 번호를 자동 추출합니다.';
+        return;
+      }
+      statusEl.className = 'ad-status-line is-ok';
+      statusEl.textContent = raw === id ? '✓ 슬롯 ' + id : '🔎 코드에서 슬롯 ' + id + ' 자동 추출';
+    });
+
+    modalInner.querySelector('[data-ca-cancel]').addEventListener('click', closeModal);
+    modalInner.querySelector('[data-ca-save]').addEventListener('click', function () {
+      var name = nameEl.value.trim();
+      var raw = codeEl.value.trim();
+      var slotId = PWStore.extractSlotId(raw);
+      if (!name) { nameEl.focus(); statusEl.className = 'ad-status-line'; statusEl.textContent = '슬롯 이름을 적어 주세요.'; return; }
+      if (!slotId) { codeEl.focus(); statusEl.className = 'ad-status-line'; statusEl.textContent = '슬롯 코드에서 번호를 찾지 못했어요.'; return; }
+      var item = {
+        uid: existing ? existing.uid : undefined,
+        name: name,
+        placement: placeEl.value,
+        format: fmtEl.value,
+        id: slotId,
+        on: existing ? existing.on !== false : true,
+        layout: PWStore.extractLayoutKey(raw)
+      };
+      var list = PWStore.adsense().custom.filter(function (x) { return !existing || x.uid !== existing.uid; });
+      list.push(item);
+      PWStore.saveAdsense({ custom: list });
+      closeModal();
+      render();
+      toast(existing ? '커스텀 슬롯을 수정했어요' : '커스텀 슬롯을 추가했어요');
+    });
   }
 
   /* ══════════════════════════════════════════
@@ -1040,16 +1216,81 @@
 
     if (state.view === 'ads') {
       var form = inView('adsForm');
+      var clientEl = inView('adsClient');
+
+      /* 게시자 ID — 코드 전체를 붙여넣으면 실시간으로 ID를 뽑아 보여 줍니다. */
+      if (clientEl) clientEl.addEventListener('input', function () {
+        var status = inView('adsClientStatus');
+        var txt = inView('adsTxtLine');
+        var copyBtn = viewEl.querySelector('[data-copy-adstxt]');
+        var raw = clientEl.value.trim();
+        var id = PWStore.extractPublisherId(raw);
+        var setTxt = function (cls, msg) {
+          if (!status) return;
+          status.className = 'ad-status-line' + (cls ? ' ' + cls : '');
+          status.textContent = msg;
+        };
+        if (!raw) {
+          setTxt('', '게시자 ID가 없으면 자동 광고 스크립트도, 슬롯 광고도 표시되지 않습니다.');
+          if (txt) txt.textContent = '게시자 ID를 입력하면 자동으로 만들어집니다';
+          if (copyBtn) copyBtn.disabled = true;
+          return;
+        }
+        if (!id) {
+          setTxt('is-error', 'ca-pub-로 시작하는 게시자 ID를 찾지 못했어요. 코드를 통째로 붙여넣거나 ca-pub-1234567890123456 형태로 넣어 주세요.');
+          return;
+        }
+        setTxt('is-ok', raw === id
+          ? '✓ ' + id + ' — 저장하면 실제 페이지 <head>에 애드센스 스크립트가 삽입됩니다'
+          : '🔎 붙여넣은 코드에서 ' + id + ' 자동 추출 — 저장하면 실제 페이지에 삽입됩니다');
+        var line = PWStore.adsTxtLine(id);
+        if (txt) txt.textContent = line;
+        if (copyBtn) copyBtn.disabled = !line;
+      });
+
+      /* 슬롯 코드 — <ins …> 전체를 붙여넣으면 data-ad-slot 숫자를 뽑아 보여 줍니다. */
+      viewEl.querySelectorAll('[data-ad-slot-code]').forEach(function (el) {
+        el.addEventListener('input', function () {
+          var key = el.getAttribute('data-ad-slot-code');
+          var chip = viewEl.querySelector('[data-ad-slot-chip="' + key + '"]');
+          if (!chip) return;
+          var raw = el.value.trim();
+          var id = PWStore.extractSlotId(raw);
+          chip.className = 'ad-extract' + (id ? ' is-saved' : (raw ? ' is-error' : ''));
+          chip.textContent = !raw ? '코드를 붙여넣으면 슬롯 번호를 자동 추출'
+            : id ? (raw === id ? '✓ 슬롯 ' + id : '🔎 코드에서 슬롯 ' + id + ' 자동 추출')
+            : '슬롯 번호를 찾지 못했어요 — data-ad-slot="1234567890" 형태로 넣어 주세요';
+        });
+      });
+
       if (form) form.addEventListener('submit', function (e) {
         e.preventDefault();
+        var rawClient = clientEl ? clientEl.value.trim() : '';
+        var client = PWStore.extractPublisherId(rawClient);
+        if (rawClient && !client) {
+          if (clientEl) clientEl.focus();
+          toast('게시자 ID를 찾지 못했어요 — 코드 전체나 ca-pub-… 를 붙여넣어 주세요');
+          return;
+        }
         var slots = {};
-        ['top', 'mid', 'bottom'].forEach(function (pos) {
-          var input = viewEl.querySelector('[data-ad-slot-id="' + pos + '"]');
-          slots[pos] = { id: input ? input.value : '' };
+        var badLabel = '';
+        PWStore.AD_PLACEMENTS.forEach(function (p) {
+          var input = viewEl.querySelector('[data-ad-slot-code="' + p.key + '"]');
+          var fmt = viewEl.querySelector('[data-ad-format="' + p.key + '"]');
+          var raw = input ? input.value.trim() : '';
+          var id = PWStore.extractSlotId(raw);
+          if (raw && !id) badLabel = badLabel || p.label;
+          slots[p.key] = {
+            id: id || '',
+            format: fmt ? fmt.value : p.format,
+            layout: PWStore.extractLayoutKey(raw)
+          };
         });
-        PWStore.saveAdsense({ client: form.elements.client.value, slots: slots });
+        if (badLabel) { toast(badLabel + ' 슬롯 코드에서 번호를 찾지 못했어요'); return; }
+        PWStore.saveAdsense({ client: client, slots: slots });
         render();
-        toast('애드센스 설정을 저장했어요');
+        var sum = PWStore.adsenseSummary();
+        toast('애드센스 설정을 저장했어요 — 실제 노출 ' + sum.live + '/' + sum.total + ' 위치');
       });
     }
 
@@ -1272,6 +1513,17 @@
       toast('앱 카테고리를 바꿨어요');
       return;
     }
+
+    var fmtSel = el.closest('[data-ad-format]');
+    if (fmtSel) {
+      var fkey = fmtSel.getAttribute('data-ad-format');
+      var fmtPatch = { slots: {} };
+      fmtPatch.slots[fkey] = { format: fmtSel.value };
+      PWStore.saveAdsense(fmtPatch);
+      render();
+      toast('광고 형식을 "' + (PWStore.AD_FORMATS[fmtSel.value] || {}).label + '"(으)로 바꿨어요');
+      return;
+    }
   });
 
   /* 스위치류는 click으로 처리 */
@@ -1281,7 +1533,7 @@
       var conf = PWStore.adsense();
       PWStore.saveAdsense({ enabled: !conf.enabled });
       render();
-      toast(!conf.enabled ? '애드센스 광고를 켰어요' : '애드센스 광고를 껐어요 — 홈·설치 페이지에서 사라집니다');
+      toast(!conf.enabled ? '자동 광고를 켰어요' : '자동 광고를 껐어요 — 모든 광고가 즉시 사라집니다');
       return;
     }
 
@@ -1290,11 +1542,67 @@
       var pos = slotToggle.getAttribute('data-ad-slot-toggle');
       var adsConf = PWStore.adsense();
       var slot = adsConf.slots[pos];
+      if (!slot) return;
       var patch = { slots: {} };
       patch.slots[pos] = { on: !slot.on };
       PWStore.saveAdsense(patch);
       render();
-      toast({ top: '상단', mid: '중간', bottom: '하단' }[pos] + ' 광고를 ' + (!slot.on ? '켰어요' : '껐어요'));
+      var place = PWStore.AD_PLACEMENTS.filter(function (p) { return p.key === pos; })[0];
+      toast((place ? place.label : pos) + ' 광고를 ' + (!slot.on ? '켰어요' : '껐어요'));
+      return;
+    }
+
+    var customToggle = e.target.closest('[data-custom-ad-toggle]');
+    if (customToggle) {
+      var cuid = customToggle.getAttribute('data-custom-ad-toggle');
+      var list = PWStore.adsense().custom.map(function (c) {
+        if (c.uid === cuid) c.on = c.on === false;
+        return c;
+      });
+      var target = list.filter(function (c) { return c.uid === cuid; })[0];
+      PWStore.saveAdsense({ custom: list });
+      render();
+      toast((target ? target.name : '커스텀 슬롯') + ' 광고를 ' + (target && target.on ? '켰어요' : '껐어요'));
+      return;
+    }
+
+    var customAdd = e.target.closest('[data-custom-ad-add]');
+    if (customAdd) {
+      customAdModal(null);
+      return;
+    }
+
+    var customEdit = e.target.closest('[data-custom-ad-edit]');
+    if (customEdit) {
+      var euid = customEdit.getAttribute('data-custom-ad-edit');
+      var found = PWStore.adsense().custom.filter(function (c) { return c.uid === euid; })[0];
+      if (found) customAdModal(found);
+      return;
+    }
+
+    var customDel = e.target.closest('[data-custom-ad-del]');
+    if (customDel) {
+      var duid = customDel.getAttribute('data-custom-ad-del');
+      var delTarget = PWStore.adsense().custom.filter(function (c) { return c.uid === duid; })[0];
+      confirmAction({
+        title: '커스텀 슬롯 삭제',
+        body: (delTarget ? '<strong>' + esc(delTarget.name) + '</strong> 슬롯을 삭제할까요?<br>이 위치의 다른 광고에는 영향이 없습니다.' : '이 커스텀 슬롯을 삭제할까요?'),
+        confirmLabel: '삭제',
+        danger: true,
+        onConfirm: function () {
+          PWStore.removeCustomSlot(duid);
+          render();
+          toast('커스텀 슬롯을 삭제했어요');
+        }
+      });
+      return;
+    }
+
+    var copyAdsTxt = e.target.closest('[data-copy-adstxt]');
+    if (copyAdsTxt) {
+      var line = PWStore.adsTxtLine();
+      if (!line) { toast('게시자 ID를 먼저 입력해 주세요'); return; }
+      copyToClipboard(line).then(function () { toast('ads.txt 한 줄을 복사했어요'); });
       return;
     }
 
