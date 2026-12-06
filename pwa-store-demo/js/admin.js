@@ -35,6 +35,21 @@
     settings: { title: '사이트 설정', desc: '공지 배너, 관리자 보안, 백업과 데모 초기화를 관리합니다.' }
   };
 
+  /* 카테고리 아이콘으로 쓸 수 있는 이모지 팔레트 (클릭 한 번으로 선택) */
+  var CAT_EMOJIS = [
+    { e: '🧰', label: '도구·유틸' }, { e: '🍔', label: '맛집·음식' }, { e: '☕', label: '카페·디저트' },
+    { e: '🛍️', label: '쇼핑·생활' }, { e: '💼', label: '비즈니스' }, { e: '📚', label: '교육·학습' },
+    { e: '🏥', label: '병원·건강' }, { e: '💇', label: '뷰티·미용' }, { e: '🏋️', label: '운동·피트니스' },
+    { e: '🏠', label: '부동산·인테리어' }, { e: '🚗', label: '자동차·정비' }, { e: '🐶', label: '반려동물' },
+    { e: '✈️', label: '여행·숙박' }, { e: '🎵', label: '문화·취미' }, { e: '🛠️', label: '수리·시공' },
+    { e: '📱', label: '디지털·IT' }, { e: '🎁', label: '이벤트·선물' }, { e: '📦', label: '배송·물류' },
+    { e: '🌿', label: '원예·플라워' }, { e: '⚖️', label: '법률·세무' }, { e: '🍽️', label: '음식점' },
+    { e: '🥖', label: '베이커리' }, { e: '🎨', label: '디자인·예술' }, { e: '📷', label: '사진·영상' },
+    { e: '🚚', label: '배달' }, { e: '💰', label: '금융·보험' }, { e: '🧹', label: '청소·관리' },
+    { e: '🎓', label: '학원·과외' }, { e: '🎮', label: '게임' }, { e: '🏭', label: '제조·산업' },
+    { e: '📈', label: '마케팅·광고' }, { e: '🥗', label: '식단·건강' }
+  ];
+
   /* ── 공용 도우미 ── */
   function esc(v) { return PW.esc(v); }
 
@@ -216,19 +231,81 @@
   /* ══════════════════════════════════════════
      카테고리
      ══════════════════════════════════════════ */
+  /* 아이콘 선택 팔레트 — 그리드 버튼 + 직접 입력
+     standalone=true면 div 자체가 열림/닫힘 대상(추가 폼), 아니면 tr이 대상(목록 행) */
+  function emojiPickerHtml(id, current, note, standalone) {
+    var grid = CAT_EMOJIS.map(function (item) {
+      var on = item.e === current;
+      return '<button class="emoji-opt' + (on ? ' is-on' : '') + '" type="button"' +
+        ' data-emoji-set data-target="' + esc(id) + '" data-value="' + esc(item.e) + '"' +
+        ' title="' + esc(item.label) + '" aria-label="' + esc(item.label) + '"' +
+        ' aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(item.e) + '</button>';
+    }).join('');
+
+    return '<div class="emoji-panel"' +
+      (standalone ? ' id="emojiPanel-' + esc(id) + '" data-emoji-panel="' + esc(id) + '"' : '') + '>' +
+      '<div class="emoji-panel-head">' +
+        '<b>아이콘 고르기</b>' +
+        '<span>' + esc(note) + '</span>' +
+        '<span class="emoji-count">' + CAT_EMOJIS.length + '개</span>' +
+      '</div>' +
+      '<div class="emoji-grid" role="group" aria-label="카테고리 이모지">' + grid + '</div>' +
+      '<div class="emoji-custom">' +
+        '<label for="emojiCustom-' + esc(id) + '">직접 입력</label>' +
+        '<input class="input input-mini input-emoji" id="emojiCustom-' + esc(id) + '"' +
+          ' data-emoji-custom="' + esc(id) + '" value="' + esc(current) + '" maxlength="8" aria-label="이모지 직접 입력">' +
+        '<span class="emoji-custom-hint">위 그리드에서 고르거나, 여기에 직접 입력해도 됩니다.</span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* 선택한 이모지를 미리보기·저장값에 반영 */
+  function applyCatEmoji(id, value, fromCustom) {
+    var holder = id === 'new'
+      ? viewEl.querySelector('#newCatIcon')
+      : viewEl.querySelector('[data-cat-icon="' + id + '"]');
+    if (holder) holder.value = value;
+
+    var prev = viewEl.querySelector('[data-emoji-preview="' + id + '"]');
+    if (prev) prev.textContent = value || '📁';
+
+    var custom = viewEl.querySelector('[data-emoji-custom="' + id + '"]');
+    if (custom && !fromCustom && custom.value !== value) custom.value = value;
+
+    var panel = viewEl.querySelector('[data-emoji-panel="' + id + '"]');
+    if (panel) panel.querySelectorAll('[data-emoji-set]').forEach(function (opt) {
+      var on = opt.getAttribute('data-value') === value;
+      opt.classList.toggle('is-on', on);
+      opt.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
   function categoriesHtml() {
     var cats = PWStore.categories();
     var apps = PW.allApps();
     var rows = cats.map(function (c) {
       var n = apps.filter(function (a) { return a.categoryId === c.id; }).length;
       return '<tr data-cat-row="' + esc(c.id) + '">' +
-        '<td data-label="아이콘"><input class="input input-mini input-emoji" data-cat-icon="' + esc(c.id) + '" value="' + esc(c.icon) + '" maxlength="4" aria-label="카테고리 아이콘"></td>' +
+        '<td data-label="아이콘">' +
+          '<div class="emoji-cell">' +
+            '<button class="emoji-preview-btn" type="button" data-emoji-pick="' + esc(c.id) + '"' +
+              ' aria-expanded="false" aria-controls="emojiPanel-' + esc(c.id) + '"' +
+              ' aria-label="' + esc(c.name) + ' 아이콘 바꾸기">' +
+              '<span data-emoji-preview="' + esc(c.id) + '">' + esc(c.icon) + '</span>' +
+              '<span class="caret" aria-hidden="true">▾</span>' +
+            '</button>' +
+            '<input type="hidden" data-cat-icon="' + esc(c.id) + '" value="' + esc(c.icon) + '">' +
+          '</div>' +
+        '</td>' +
         '<td data-label="이름"><input class="input input-mini" data-cat-name="' + esc(c.id) + '" value="' + esc(c.name) + '" maxlength="12" aria-label="카테고리 이름"></td>' +
         '<td data-label="앱 수"><span class="muted">' + n + '개</span></td>' +
         '<td data-label="관리" class="cell-actions">' +
           '<button class="btn btn-sm btn-ghost" type="button" data-action="cat-save" data-id="' + esc(c.id) + '">저장</button>' +
           '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="cat-del" data-id="' + esc(c.id) + '">삭제</button>' +
         '</td>' +
+      '</tr>' +
+      '<tr class="emoji-row" id="emojiPanel-' + esc(c.id) + '" data-emoji-row="' + esc(c.id) + '" data-emoji-panel="' + esc(c.id) + '" hidden>' +
+        '<td colspan="4">' + emojiPickerHtml(c.id, c.icon, '고른 뒤 ‘저장’을 누르면 홈 탭·등록 화면에 반영돼요.') + '</td>' +
       '</tr>';
     }).join('');
 
@@ -236,11 +313,21 @@
       '<section class="panel">' +
         '<div class="panel-head"><h2>새 카테고리 추가</h2></div>' +
         '<form class="inline-form" id="catAddForm">' +
-          '<div class="inline-field inline-emoji"><label for="newCatIcon">아이콘</label><input class="input input-mini" id="newCatIcon" name="icon" value="📁" maxlength="4"></div>' +
+          '<div class="inline-field inline-emoji"><label>아이콘</label>' +
+            '<div class="emoji-cell">' +
+              '<button class="emoji-preview-btn is-lg" type="button" data-emoji-pick="new"' +
+                ' aria-expanded="true" aria-controls="emojiPanel-new" aria-label="새 카테고리 아이콘 고르기">' +
+                '<span data-emoji-preview="new">📁</span>' +
+                '<span class="caret" aria-hidden="true">▾</span>' +
+              '</button>' +
+              '<input type="hidden" id="newCatIcon" name="icon" value="📁">' +
+            '</div>' +
+          '</div>' +
           '<div class="inline-field grow"><label for="newCatName">이름</label><input class="input input-mini" id="newCatName" name="name" placeholder="예) 교육·학습" maxlength="12" autocomplete="off"></div>' +
           '<button class="btn btn-primary" type="submit">＋ 카테고리 추가</button>' +
         '</form>' +
-        '<p class="panel-note">추가하면 홈 화면 카테고리 탭과 등록 페이지 드롭다운에 바로 나타납니다. 이름을 바꾸면 그 카테고리의 앱도 새 이름으로 표시됩니다.</p>' +
+        '<div class="emoji-new-panel">' + emojiPickerHtml('new', '📁', '아이콘을 고른 뒤 이름을 적고 ‘카테고리 추가’를 누르세요.', true) + '</div>' +
+        '<p class="panel-note">추가하면 홈 화면 카테고리 탭과 등록 페이지 드롭다운에 바로 나타납니다. 아이콘은 목록의 이모지를 눌러 바꾼 뒤 <strong>저장</strong>을 누르세요.</p>' +
       '</section>' +
 
       '<section class="panel">' +
@@ -768,6 +855,42 @@
         }
         render();
         toast('카테고리 "' + res.category.name + '"을(를) 추가했어요');
+      });
+
+      /* 이모지 팔레트: 미리보기 버튼으로 열고 닫기 (한 번에 하나만) */
+      viewEl.querySelectorAll('[data-emoji-pick]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var pid = btn.getAttribute('data-emoji-pick');
+          var panel = viewEl.querySelector('[data-emoji-panel="' + pid + '"]');
+          if (!panel) return;
+          var willOpen = panel.hasAttribute('hidden');
+          viewEl.querySelectorAll('[data-emoji-panel]').forEach(function (p) {
+            if (p !== panel) p.setAttribute('hidden', '');
+          });
+          viewEl.querySelectorAll('[data-emoji-pick]').forEach(function (b) {
+            if (b !== btn) b.setAttribute('aria-expanded', 'false');
+          });
+          if (willOpen) panel.removeAttribute('hidden');
+          else panel.setAttribute('hidden', '');
+          btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        });
+      });
+
+      /* 그리드에서 이모지 선택 → 미리보기·저장값에 바로 반영 */
+      viewEl.querySelectorAll('[data-emoji-set]').forEach(function (opt) {
+        opt.addEventListener('click', function () {
+          applyCatEmoji(opt.getAttribute('data-target'), opt.getAttribute('data-value'));
+        });
+      });
+
+      /* 직접 입력도 허용 */
+      viewEl.querySelectorAll('[data-emoji-custom]').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+          applyCatEmoji(inp.getAttribute('data-emoji-custom'), inp.value.slice(0, 8), true);
+        });
+        inp.addEventListener('blur', function () {
+          if (!inp.value.trim()) applyCatEmoji(inp.getAttribute('data-emoji-custom'), '📁');
+        });
       });
     }
 
