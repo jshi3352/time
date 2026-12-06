@@ -116,6 +116,7 @@ window.AppDetail = (function () {
     var id = 'd' + (++uid);
     var mode = opts.mode || 'modal';
     var isPwa = PW.isPwa(app);
+    var bottomAd = PW.adSlot('bottom', 'tall');
     var url = PW.installUrl(app);
     var target = PW.absolute(app.url);
     var host = PW.hostOf(app.url);
@@ -188,7 +189,7 @@ window.AppDetail = (function () {
         '</div>' +
         runBlock +
         guideHtml(app, isPwa) +
-        (opts.mode === 'page' ? '<div class="detail-block">' + PW.adsense('tall') + '</div>' : PW.adsense()) +
+        (opts.mode === 'page' && bottomAd ? '<div class="detail-block">' + bottomAd + '</div>' : '') +
         (app.custom
           ? '<div class="detail-block"><button class="btn btn-ghost btn-sm" type="button" id="' + id + '-delete">이 데모에서 등록 삭제</button></div>'
           : '') +

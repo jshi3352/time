@@ -999,3 +999,97 @@ body.app-mode { background: var(--ink); }
     transition-duration: .001ms !important;
   }
 }
+
+/* ─────────────────────────────────────────────────────────────
+   로그인 · 공지 배너 · 광고 자리 (관리자 페이지 연동분)
+   ───────────────────────────────────────────────────────────── */
+.header-login { background: #fff; }
+
+.account-box { display: flex; align-items: center; gap: 8px; }
+.account-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 12px 0 4px; border-radius: 999px;
+  background: #fff; border: 1px solid var(--line);
+}
+.acc-avatar {
+  width: 30px; height: 30px; border-radius: 50%; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #1B2333, #0B0F19); color: #E9DCC0;
+  font-size: 12px; font-weight: 800; letter-spacing: -.02em;
+}
+.acc-name { font-size: 12.5px; font-weight: 800; color: var(--ink); letter-spacing: -.02em; white-space: nowrap; }
+.acc-role {
+  font-size: 10px; font-weight: 800; letter-spacing: .02em; color: var(--gold-deep);
+  background: var(--gold-tint); border: 1px solid var(--gold-soft);
+  border-radius: 999px; padding: 1px 7px; white-space: nowrap;
+}
+.admin-shortcut { height: 36px; }
+
+/* 공지 배너 */
+.notice-bar {
+  background: linear-gradient(90deg, #FBF5E7, #F8F1DF 55%, #FCF8EE);
+  border-bottom: 1px solid var(--gold-soft);
+}
+.notice-inner { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 9px 24px; }
+.notice-badge {
+  flex: none; font-size: 9.5px; font-weight: 800; letter-spacing: .14em;
+  color: var(--gold-deep); border: 1px solid var(--gold); border-radius: 4px; padding: 2px 6px;
+}
+.notice-text { margin: 0; flex: 1; min-width: 0; font-size: 12.5px; color: #5B4A25; line-height: 1.55; letter-spacing: -.01em; }
+.notice-close {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0;
+  background: transparent; color: #8A7A54; cursor: pointer; font-size: 12px; line-height: 1;
+}
+.notice-close:hover { background: rgba(138, 106, 44, .12); }
+.notice-bar[data-tone="navy"] { background: linear-gradient(90deg, #0B0F19, #141A28); border-bottom-color: rgba(192, 160, 98, .34); }
+.notice-bar[data-tone="navy"] .notice-text { color: #E7E2D5; }
+.notice-bar[data-tone="navy"] .notice-badge { color: #D8BE8C; }
+.notice-bar[data-tone="navy"] .notice-close { color: #B9B2A2; }
+
+/* 광고 자리 간격 */
+.ad-row { margin: 26px 0; }
+.ad-row:empty { display: none; }
+.tab-ico { margin-right: 5px; font-size: 12px; }
+
+/* 로그인 모달 */
+.login-modal { max-width: 442px; }
+.login-inner { padding: 32px 30px 28px; }
+.login-title { margin: 0 0 8px; font-size: 22px; letter-spacing: -.035em; color: var(--ink); }
+.login-sub { margin: 0 0 22px; font-size: 12.5px; color: var(--muted); line-height: 1.65; }
+.login-inner .field { margin-bottom: 14px; }
+.login-inner .field-error { margin: -4px 0 12px; }
+.login-inner .btn-block { height: 46px; margin-top: 2px; }
+.login-hint {
+  margin-top: 18px; padding: 13px 15px; border-radius: 10px;
+  background: var(--gold-tint); border: 1px solid var(--gold-soft);
+  font-size: 11.5px; color: #5F4E2A; line-height: 1.85;
+}
+.login-hint strong { display: inline-block; margin-bottom: 2px; }
+.login-hint code {
+  background: #fff; border: 1px solid var(--line); border-radius: 4px;
+  padding: 0 5px; font-size: 11px; color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* 관리자 페이지와 공유하는 작은 부품 */
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger:hover { background: #A93226; border-color: #A93226; transform: translateY(-1px); }
+.btn-danger-ghost { background: #fff; border-color: #EBC7C2; color: var(--danger); }
+.btn-danger-ghost:hover { background: #FDF2F1; border-color: var(--danger); color: var(--danger); }
+.btn-danger:disabled, .btn-danger-ghost:disabled { opacity: .45; cursor: default; transform: none; }
+.textarea { height: auto; min-height: 92px; padding: 12px 14px; line-height: 1.65; resize: vertical; }
+
+@media (max-width: 900px) {
+  .account-chip { height: 38px; }
+  .acc-role { display: none; }
+}
+@media (max-width: 620px) {
+  body.is-logged-in .header-actions > a.btn-primary { display: none; }
+  .account-chip { padding: 0 9px 0 3px; gap: 6px; }
+  .acc-avatar { width: 26px; height: 26px; font-size: 11px; }
+  .acc-name { font-size: 11.5px; max-width: 62px; overflow: hidden; text-overflow: ellipsis; }
+  .admin-shortcut { height: 34px; padding: 0 9px; font-size: 11.5px; }
+  #logoutBtn { height: 34px; padding: 0 9px; font-size: 11.5px; }
+  .notice-inner { padding: 8px 18px; gap: 9px; }
+  .notice-text { font-size: 11.5px; }
+  .notice-badge { font-size: 9px; padding: 1px 5px; }
+}

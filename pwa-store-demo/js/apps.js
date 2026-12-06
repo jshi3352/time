@@ -5,7 +5,30 @@ window.PW = (function () {
   var BASE = location.origin + location.pathname.replace(/[^\/]*$/, '');
   var STORAGE_KEY = 'pwaStore.customApps.v1';
 
-  var CATEGORIES = ['전체', '도구·유틸', '맛집·카페', '생활·편의', '비즈니스'];
+  /* 기본 카테고리 이름 → 관리자 데이터의 기본 카테고리 id (이름이 바뀌어도 앱이 따라가도록) */
+  var DEFAULT_CAT_BY_NAME = {
+    '도구·유틸': 'cat-tools',
+    '맛집·카페': 'cat-food',
+    '생활·편의': 'cat-life',
+    '비즈니스': 'cat-biz'
+  };
+
+  function store() { return window.PWStore || null; }
+
+  function categories() {
+    var s = store();
+    if (s) return s.categories();
+    return [
+      { id: 'cat-tools', name: '도구·유틸', icon: '🧰' },
+      { id: 'cat-food', name: '맛집·카페', icon: '🍽️' },
+      { id: 'cat-life', name: '생활·편의', icon: '🛍️' },
+      { id: 'cat-biz', name: '비즈니스', icon: '💼' }
+    ];
+  }
+
+  function categoryNames() {
+    return ['전체'].concat(categories().map(function (c) { return c.name; }));
+  }
 
   var BUILTIN = [
     {
@@ -141,26 +164,58 @@ window.PW = (function () {
   }
 
   function readCustom() {
+    var list;
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
-      var list = JSON.parse(raw);
-      return Array.isArray(list) ? list : [];
-    } catch (e) { return []; }
+      list = raw ? JSON.parse(raw) : [];
+    } catch (e) { list = []; }
+    if (!Array.isArray(list)) list = [];
+    return list.map(function (a) {
+      var copy = {};
+      Object.keys(a).forEach(function (k) { copy[k] = a[k]; });
+      copy.custom = true;
+      return copy;
+    });
   }
 
   function writeCustom(list) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      var clean = list.map(function (a) {
+        var copy = {};
+        Object.keys(a).forEach(function (k) { if (k !== 'custom' && k !== 'deleted') copy[k] = a[k]; });
+        return copy;
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
       return true;
     } catch (e) { return false; }
   }
 
+  function removeApp(id) {
+    var list = readCustom().filter(function (a) { return a.id !== id; });
+    return writeCustom(list);
+  }
+
+  function decorate(app) {
+    var s = store();
+    var ov = s ? s.appOverride(app.id) : {};
+    var out = {};
+    Object.keys(app).forEach(function (k) { out[k] = app[k]; });
+    out.categoryId = ov.categoryId || app.categoryId || DEFAULT_CAT_BY_NAME[app.category] ||
+      (s ? s.categoryIdByName(app.category) : '') || '';
+    out.category = s ? s.categoryName(out.categoryId, app.category) : app.category;
+    if (typeof ov.recommended === 'boolean') out.recommended = ov.recommended;
+    out.recoRank = ov.recoRank || 0;
+    out.deleted = !!ov.deleted;
+    return out;
+  }
+
   function allApps() {
-    return BUILTIN.concat(readCustom().map(function (a) {
-      a.custom = true;
-      return a;
-    }));
+    return BUILTIN.concat(readCustom()).map(decorate).filter(function (a) { return !a.deleted; });
+  }
+
+  /* 관리자 화면용: 삭제 표시된 앱까지 포함 */
+  function adminApps() {
+    return BUILTIN.concat(readCustom()).map(decorate);
   }
 
   function findApp(id) {
@@ -169,9 +224,80 @@ window.PW = (function () {
     return null;
   }
 
-  function removeApp(id) {
-    var list = readCustom().filter(function (a) { return a.id !== id; });
+  function isCustom(id) {
+    return readCustom().some(function (a) { return a.id === id; });
+  }
+
+  /* 앱 삭제: 내가 등록한 앱은 목록에서 지우고, 기본 앱은 숨김 표시 */
+  function deleteApp(id) {
+    if (isCustom(id)) return removeApp(id);
+    var s = store();
+    if (!s) return false;
+    s.setAppOverride(id, { deleted: true });
+    return true;
+  }
+
+  function restoreApp(id) {
+    var s = store();
+    if (!s) return false;
+    s.setAppOverride(id, { deleted: null });
+    return true;
+  }
+
+  function setRecommended(id, value) {
+    var s = store();
+    if (!s) return false;
+    s.setAppOverride(id, { recommended: !!value, recoRank: value ? Date.now() : null });
+    return true;
+  }
+
+  function setCategory(id, categoryId) {
+    if (!isCustom(id)) {
+      var s = store();
+      if (!s) return false;
+      s.setAppOverride(id, { categoryId: categoryId });
+      return true;
+    }
+    var list = readCustom();
+    list.forEach(function (a) {
+      if (a.id !== id) return;
+      a.categoryId = categoryId;
+      a.category = store() ? store().categoryName(categoryId, a.category) : a.category;
+    });
     return writeCustom(list);
+  }
+
+  /* 예전에 이름만 저장된 내 앱에 카테고리 id를 붙여, 이름을 바꿔도 따라가게 합니다. */
+  function attachCategoryName(name, categoryId) {
+    var list = readCustom();
+    var changed = false;
+    list.forEach(function (a) {
+      if (!a.categoryId && a.category === name) { a.categoryId = categoryId; changed = true; }
+    });
+    if (changed) writeCustom(list);
+    return changed;
+  }
+
+  /* 카테고리 삭제 시 그 카테고리의 앱을 다른 카테고리로 옮깁니다. */
+  function reassignCategory(fromId, toId) {
+    var custom = readCustom();
+    var changed = false;
+    custom.forEach(function (a) {
+      var catId = a.categoryId || DEFAULT_CAT_BY_NAME[a.category] || (store() ? store().categoryIdByName(a.category) : '');
+      if (catId === fromId) {
+        a.categoryId = toId;
+        a.category = store() ? store().categoryName(toId, a.category) : a.category;
+        changed = true;
+      }
+    });
+    if (changed) writeCustom(custom);
+    BUILTIN.forEach(function (a) {
+      if (!store()) return;
+      var ov = store().appOverride(a.id);
+      var catId = ov.categoryId || DEFAULT_CAT_BY_NAME[a.category] || '';
+      if (catId === fromId) store().setAppOverride(a.id, { categoryId: toId });
+    });
+    return true;
   }
 
   function iconHtml(app, cls) {
@@ -207,13 +333,27 @@ window.PW = (function () {
     return counts;
   }
 
-  function adsense(variant) {
+  var AD_POS_LABEL = { top: '상단', mid: '중간', bottom: '하단' };
+
+  /* 관리자 > 구글 광고 설정을 따른 광고 자리.
+     전체 OFF이거나 해당 위치 OFF이면 빈 문자열을 돌려 화면에서 사라집니다. */
+  function adSlot(position, variant) {
+    position = AD_POS_LABEL[position] ? position : 'mid';
+    var conf = store() ? store().adSlot(position) : { enabled: true, client: '', id: '' };
+    if (!conf.enabled) return '';
     var tall = variant === 'tall';
-    return '<div class="ad-slot' + (tall ? ' tall' : '') + '" role="complementary" aria-label="광고 영역">' +
+    var idText = conf.id ? ('슬롯 ' + conf.id) : '슬롯 ID 미설정';
+    var clientText = conf.client ? conf.client : '게시자 ID 미설정';
+    return '<div class="ad-slot' + (tall ? ' tall' : '') + '" data-ad-position="' + position + '" role="complementary" aria-label="광고 영역">' +
       '<span class="ad-tag">AD</span>' +
-      '<span class="ad-label">[Google AdSense 광고 영역 — 스토어/소개 페이지 전용]</span>' +
-      '<span class="ad-sub">애드센스 승인 후 이 자리에 광고가 게재됩니다' + (tall ? ' (300×250 예시)' : ' (반응형 가로 배너 예시)') + '</span>' +
+      '<span class="ad-label">[Google AdSense · ' + AD_POS_LABEL[position] + ' 광고 영역 — 스토어/소개 페이지 전용]</span>' +
+      '<span class="ad-sub">' + esc(clientText) + ' · ' + esc(idText) + ' · 애드센스 승인 후 이 자리에 광고가 게재됩니다' +
+      (tall ? ' (300×250 예시)' : ' (반응형 가로 배너 예시)') + '</span>' +
       '</div>';
+  }
+
+  function adsense(variant) {
+    return adSlot('mid', variant);
   }
 
   var toastEl = null;
@@ -255,20 +395,31 @@ window.PW = (function () {
 
   return {
     BASE: BASE,
-    CATEGORIES: CATEGORIES,
+    get CATEGORIES() { return categoryNames(); },
     BUILTIN: BUILTIN,
     esc: esc,
+    categories: categories,
+    categoryNames: categoryNames,
     allApps: allApps,
+    adminApps: adminApps,
     findApp: findApp,
     readCustom: readCustom,
     writeCustom: writeCustom,
     removeApp: removeApp,
+    deleteApp: deleteApp,
+    restoreApp: restoreApp,
+    setRecommended: setRecommended,
+    setCategory: setCategory,
+    reassignCategory: reassignCategory,
+    attachCategoryName: attachCategoryName,
+    isCustom: isCustom,
     iconHtml: iconHtml,
     installUrl: installUrl,
     hostOf: hostOf,
     absolute: absolute,
     categoryCounts: categoryCounts,
     adsense: adsense,
+    adSlot: adSlot,
     toast: toast,
     josa: josa,
     newId: newId,

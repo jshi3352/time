@@ -6,6 +6,7 @@ GitHub Pages에서 정적 파일만으로 동작하며, 서버·데이터베이�
 ## 미리보기
 
 - 스토어: `/index.html`
+- 관리자: `/admin.html` (데모 계정 `admin` / `admin`)
 - 앱 상세·설치: `/install.html?app=gongsudiary`
 - 등록: `/register.html` (`?type=pwa`로 PWA 유형 프리셋)
 - 홈 화면에서 실행되는 앱 셸: `/install.html?app=gongsudiary&mode=app`
@@ -36,6 +37,10 @@ GitHub Pages에서 정적 파일만으로 동작하며, 서버·데이터베이�
 | `index.html` | 스토어 메인 (히어로·검색·카테고리·추천 슬롯·등록 방식 안내·애드센스 자리) |
 | `install.html` | 앱 상세·설치 안내·동적 QR코드 (앱 셸 모드 포함) |
 | `register.html` | 내 홈페이지 등록 (사이트 유형 + PWA 자동 확인, localStorage 저장) |
+| `admin.html` | 관리자 페이지 (대시보드·카테고리·회원·결제·구글 광고·앱·사이트 설정) |
+| `js/store-data.js` | 관리자 설정·회원·결제·광고·공지·세션 공통 저장소 (localStorage) |
+| `js/admin.js` | 관리자 화면 렌더링과 저장 동작 |
+| `css/admin.css` | 관리자 화면 전용 스타일 (PC 1440 · 모바일 390 대응) |
 | `js/qr.js` | 의존성 없는 순수 JS QR 생성기 (바이트 모드·오류정정 M·버전 1~15) |
 | `js/detail.js` | 상세 화면 렌더링, 사이트 유형별 분기, Blob 기반 동적 `manifest.json`, 설치 버튼 |
 | `js/apps.js` | 샘플 앱 데이터·사이트 유형 도우미, localStorage 저장소, 공용 UI 조각 |
@@ -43,7 +48,15 @@ GitHub Pages에서 정적 파일만으로 동작하며, 서버·데이터베이�
 | `samples/` | 실제로 동작하는 샘플 웹앱 4종 (행복분식·헤어살롱 봄·오늘의 운동·세탁특공대) |
 | `sw.js` | 서비스 워커 (페이지·코드는 네트워크 우선, 이미지는 캐시 우선) |
 
-에셋 캐시는 `?v=20261206g` 쿼리와 `sw.js`의 `CACHE = 'pwa-store-demo-v4'`로 관리합니다.
+에셋 캐시는 `?v=20261206h` 쿼리와 `sw.js`의 `CACHE = 'pwa-store-demo-v8'`로 관리합니다.
+
+## 관리자 페이지
+
+홈 헤더의 **로그인**에서 관리자(`admin` / `admin`)로 로그인하면 바로 `/admin.html`로 이동합니다.
+일반 회원(예: `boss` / `1234`)은 홈에 머물며 로그인 상태가 표시됩니다.
+관리자 페이지에서 바꾼 카테고리·추천 앱·결제 승인·구글 광고 ON/OFF·공지 배너는
+홈(`index.html`)·등록(`register.html`)·설치(`install.html`)에 같은 저장소를 통해 바로 반영됩니다.
+회원 권한은 `일반 회원 / 광고주 / 부관리자 / 최고 관리자`이며, 부관리자 이상이 관리자 페이지에 들어갈 수 있습니다.
 
 ## 데모의 한계
 

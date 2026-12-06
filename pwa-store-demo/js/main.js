@@ -9,23 +9,48 @@
   var slotSection = document.getElementById('recommendSection');
   var slotGrid = document.getElementById('slotGrid');
   var countEl = document.getElementById('resultCount');
+  var adTop = document.getElementById('adTop');
   var midAd = document.getElementById('midAd');
+  var adBottom = document.getElementById('adBottom');
   var modal = document.getElementById('detailModal');
   var detailInner = document.getElementById('detailInner');
   var docModal = document.getElementById('docModal');
   var docInner = document.getElementById('docInner');
+  var loginModal = document.getElementById('loginModal');
+  var loginForm = document.getElementById('loginForm');
+  var loginIdEl = document.getElementById('loginId');
+  var loginPwEl = document.getElementById('loginPw');
+  var loginError = document.getElementById('loginError');
+  var loginBtn = document.getElementById('loginBtn');
+  var accountBox = document.getElementById('accountBox');
+  var accAvatar = document.getElementById('accAvatar');
+  var accName = document.getElementById('accName');
+  var accRole = document.getElementById('accRole');
+  var adminShortcut = document.getElementById('adminShortcut');
+  var logoutBtn = document.getElementById('logoutBtn');
+  var noticeBar = document.getElementById('noticeBar');
+  var noticeText = document.getElementById('noticeText');
 
   /* ── 카테고리 탭 ── */
   function renderTabs() {
     var counts = PW.categoryCounts();
     var total = PW.allApps().length;
-    tabsEl.innerHTML = PW.CATEGORIES.map(function (cat) {
-      var n = cat === '전체' ? total : (counts[cat] || 0);
-      var sel = state.category === cat;
-      return '<button class="tab" role="tab" aria-selected="' + (sel ? 'true' : 'false') +
-        '" data-cat="' + PW.esc(cat) + '">' + PW.esc(cat) +
-        ' <span style="opacity:.55;font-weight:600">' + n + '</span></button>';
-    }).join('');
+    var cats = PW.categories();
+    var names = cats.map(function (c) { return c.name; });
+    if (state.category !== '전체' && names.indexOf(state.category) < 0) state.category = '전체';
+
+    var html = tabHtml('전체', '▦', total);
+    cats.forEach(function (cat) { html += tabHtml(cat.name, cat.icon, counts[cat.name] || 0); });
+    tabsEl.innerHTML = html;
+  }
+
+  function tabHtml(name, icon, count) {
+    var sel = state.category === name;
+    return '<button class="tab" role="tab" aria-selected="' + (sel ? 'true' : 'false') +
+      '" data-cat="' + PW.esc(name) + '">' +
+      (icon ? '<span class="tab-ico" aria-hidden="true">' + PW.esc(icon) + '</span>' : '') +
+      PW.esc(name) +
+      ' <span style="opacity:.55;font-weight:600">' + count + '</span></button>';
   }
 
   /* ── 카드 ── */
@@ -73,6 +98,12 @@
     return (app.name + ' ' + app.tagline + ' ' + app.category + ' ' + app.url).toLowerCase().indexOf(q) >= 0;
   }
 
+  function setAd(el, html) {
+    if (!el) return;
+    el.innerHTML = html;
+    el.style.display = html ? '' : 'none';
+  }
+
   /* ── 렌더 ── */
   function render() {
     var apps = PW.allApps();
@@ -80,13 +111,18 @@
 
     countEl.textContent = visible.length + '개';
 
-    var recommended = visible.filter(function (a) { return a.recommended; });
+    var recommended = visible.filter(function (a) { return a.recommended; }).sort(function (a, b) {
+      return (b.recoRank || 0) - (a.recoRank || 0);
+    });
     if (!state.q && recommended.length) {
       slotSection.style.display = '';
       slotGrid.innerHTML = recommended.slice(0, 4).map(slotCardHtml).join('');
     } else {
       slotSection.style.display = 'none';
     }
+
+    setAd(adTop, PW.adSlot('top'));
+    setAd(adBottom, PW.adSlot('bottom'));
 
     if (!visible.length) {
       gridEl.innerHTML = '' +
@@ -96,20 +132,24 @@
           '<p>다른 검색어로 찾아보거나, 내 홈페이지를 직접 등록해 보세요.</p>' +
           '<a class="btn btn-primary" href="register.html">내 홈페이지 등록하기</a>' +
         '</div>';
-      midAd.innerHTML = '';
+      setAd(midAd, '');
       return;
     }
 
     var html = '';
     visible.forEach(function (app, i) {
       /* 목록이 길 때만 중간 광고를 넣어 카드 줄이 어긋나지 않게 합니다. */
-      if (i > 0 && i % 6 === 0) html += '<div style="grid-column:1/-1">' + PW.adsense() + '</div>';
+      if (i > 0 && i % 6 === 0) {
+        var ad = PW.adSlot('mid');
+        if (ad) html += '<div style="grid-column:1/-1">' + ad + '</div>';
+      }
       html += cardHtml(app);
     });
-    html += '<div style="grid-column:1/-1">' + PW.adsense() + '</div>';
+    var endAd = PW.adSlot('mid');
+    if (endAd) html += '<div style="grid-column:1/-1">' + endAd + '</div>';
     gridEl.innerHTML = html;
 
-    midAd.innerHTML = PW.adsense('tall');
+    setAd(midAd, PW.adSlot('mid', 'tall'));
   }
 
   /* ── 검색 ── */
@@ -143,6 +183,92 @@
     state.category = btn.getAttribute('data-cat');
     renderTabs();
     render();
+  });
+
+  /* ── 공지 배너 (관리자 설정) ── */
+  function renderNotice() {
+    if (!noticeBar) return;
+    var n = PWStore.notice();
+    var closed = '';
+    try { closed = sessionStorage.getItem('pwaStore.noticeClosed') || ''; } catch (e) { closed = ''; }
+    var show = n.enabled && n.text.trim() && closed !== n.text;
+    noticeBar.hidden = !show;
+    noticeBar.setAttribute('data-tone', n.tone || 'gold');
+    noticeText.textContent = n.text;
+  }
+
+  var noticeCloseBtn = document.getElementById('noticeClose');
+  if (noticeCloseBtn) {
+    noticeCloseBtn.addEventListener('click', function () {
+      var n = PWStore.notice();
+      try { sessionStorage.setItem('pwaStore.noticeClosed', n.text); } catch (e) { /* noop */ }
+      noticeBar.hidden = true;
+    });
+  }
+
+  /* ── 로그인 상태 ── */
+  function renderAccount() {
+    var session = PWStore.session();
+    document.body.classList.toggle('is-logged-in', !!session);
+    if (!session) {
+      loginBtn.hidden = false;
+      accountBox.hidden = true;
+      return;
+    }
+    loginBtn.hidden = true;
+    accountBox.hidden = false;
+    accName.textContent = session.name || session.loginId;
+    accRole.textContent = session.role || '일반 회원';
+    accAvatar.textContent = (session.name || session.loginId || '나').slice(0, 1);
+    adminShortcut.hidden = !PWStore.isAdminSession(session);
+  }
+
+  function openLogin() {
+    loginError.textContent = '';
+    loginError.classList.remove('show');
+    loginPwEl.value = '';
+    loginModal.classList.add('open');
+    loginModal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () { loginIdEl.focus(); }, 30);
+  }
+
+  function closeLogin() {
+    loginModal.classList.remove('open');
+    loginModal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+
+  loginBtn.addEventListener('click', openLogin);
+  document.getElementById('loginClose').addEventListener('click', closeLogin);
+  loginModal.addEventListener('click', function (e) { if (e.target === loginModal) closeLogin(); });
+
+  loginForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var result = PWStore.login(loginIdEl.value, loginPwEl.value);
+    if (!result.ok) {
+      loginError.textContent = result.reason === 'suspended'
+        ? '정지된 계정입니다. 관리자에게 문의해 주세요.'
+        : (result.reason === 'empty' ? '아이디와 비밀번호를 모두 입력해 주세요.' : '아이디 또는 비밀번호가 맞지 않습니다.');
+      loginError.classList.add('show');
+      loginPwEl.focus();
+      loginPwEl.select();
+      return;
+    }
+    if (result.admin) {
+      /* 관리자는 로그인 즉시 관리자 페이지로 이동합니다. */
+      location.href = PW.BASE + 'admin.html?login=1';
+      return;
+    }
+    closeLogin();
+    renderAccount();
+    PW.toast(result.user.name + '님, 로그인했어요');
+  });
+
+  logoutBtn.addEventListener('click', function () {
+    PWStore.logout();
+    renderAccount();
+    PW.toast('로그아웃했어요');
   });
 
   /* ── 상세 모달 ── */
@@ -191,6 +317,7 @@
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    if (loginModal.classList.contains('open')) closeLogin();
     if (modal.classList.contains('open')) closeModal();
     if (docModal.classList.contains('open')) closeDoc();
   });
@@ -245,14 +372,26 @@
     btn.addEventListener('click', function () { openDoc(btn.getAttribute('data-doc')); });
   });
 
+  /* ── 관리자 페이지에서 바꾼 설정 즉시 반영 ── */
+  function syncAll() {
+    renderTabs();
+    render();
+    renderNotice();
+    renderAccount();
+  }
+  window.addEventListener('pwstore:change', syncAll);
+
   /* ── 시작 ── */
-  renderTabs();
-  render();
+  syncAll();
 
   var params = new URLSearchParams(location.search);
   if (params.get('app')) openApp(params.get('app'), false);
   if (params.get('registered') === '1') {
     PW.toast('등록이 완료되었어요. 아래에서 QR과 설치를 확인하세요');
+  }
+  if (params.get('login') === '1') {
+    openLogin();
+    PW.toast('로그인이 필요합니다');
   }
 
   if ('serviceWorker' in navigator) {

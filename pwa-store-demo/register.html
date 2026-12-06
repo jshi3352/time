@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
-<link rel="stylesheet" href="css/style.css?v=20261206g">
+<link rel="stylesheet" href="css/style.css?v=20261206h">
 <script>
 (function () {
   window.__pwDiag = { errors: [], warnings: [], failed: [] };
@@ -81,11 +81,12 @@
           <div class="field">
             <label for="category">카테고리 <span class="req">*</span></label>
             <select class="select" id="category" name="category">
-              <option value="도구·유틸">도구·유틸</option>
-              <option value="맛집·카페">맛집·카페</option>
-              <option value="생활·편의">생활·편의</option>
-              <option value="비즈니스">비즈니스</option>
+              <option value="cat-tools">도구·유틸</option>
+              <option value="cat-food">맛집·카페</option>
+              <option value="cat-life">생활·편의</option>
+              <option value="cat-biz">비즈니스</option>
             </select>
+            <div class="hint" id="categoryHint">관리자 페이지에서 카테고리를 바꾸면 이 목록도 바로 바뀝니다.</div>
           </div>
           <div class="field">
             <label for="homepageUrl">홈페이지 주소 <span class="req">*</span></label>
@@ -201,8 +202,9 @@
   </div>
 </div>
 
-<script src="js/qr.js?v=20261206g"></script>
-<script src="js/apps.js?v=20261206g"></script>
-<script src="js/register.js?v=20261206g"></script>
+<script src="js/qr.js?v=20261206h"></script>
+<script src="js/store-data.js?v=20261206h"></script>
+<script src="js/apps.js?v=20261206h"></script>
+<script src="js/register.js?v=20261206h"></script>
 </body>
 </html>

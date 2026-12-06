@@ -6,6 +6,7 @@
   var nameEl = document.getElementById('appName');
   var taglineEl = document.getElementById('tagline');
   var categoryEl = document.getElementById('category');
+  var categoryHint = document.getElementById('categoryHint');
   var urlEl = document.getElementById('homepageUrl');
   var emojiEl = document.getElementById('emoji');
   var iconUrlEl = document.getElementById('iconUrl');
@@ -44,6 +45,21 @@
     web: '이미지 URL을 넣으면 이모지 대신 그 이미지가 아이콘으로 쓰입니다. (정사각형 512px 권장)',
     pwa: '설치된 앱의 아이콘은 원본 사이트 manifest를 따릅니다. 여기 아이콘은 스토어 카드에만 표시됩니다.'
   };
+
+  /* ── 카테고리 목록은 관리자 설정에서 읽어 옵니다 ── */
+  function fillCategories() {
+    var cats = PW.categories();
+    var prev = categoryEl.value;
+    categoryEl.innerHTML = cats.map(function (c) {
+      return '<option value="' + PW.esc(c.id) + '">' +
+        (c.icon ? PW.esc(c.icon) + ' ' : '') + PW.esc(c.name) + '</option>';
+    }).join('');
+    var keep = cats.some(function (c) { return c.id === prev; });
+    if (keep) categoryEl.value = prev;
+    if (categoryHint) categoryHint.textContent = '관리자 페이지에서 카테고리를 바꾸면 이 목록도 바로 바뀝니다. (현재 ' + cats.length + '개)';
+  }
+  fillCategories();
+  window.addEventListener('pwstore:change', fillCategories);
 
   /* ── 아이콘 색상·이모지 ── */
   swatchesEl.innerHTML = COLORS.map(function (c) {
@@ -409,11 +425,15 @@
     try { host = new URL(url).host; } catch (e) { host = '홈페이지'; }
     var emoji = (emojiEl.value || '🏠').trim() || '🏠';
     var isPwa = state.siteType === 'pwa';
+    var catId = categoryEl.value;
+    var catName = '도구·유틸';
+    PW.categories().forEach(function (c) { if (c.id === catId) catName = c.name; });
     var app = {
       id: PW.newId(),
       name: name,
       tagline: tagline,
-      category: categoryEl.value,
+      category: catName,
+      categoryId: catId,
       url: url,
       emoji: emoji,
       color: state.color,

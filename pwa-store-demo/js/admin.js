@@ -1,0 +1,1120 @@
+/* PWA 스토어 데모 — 관리자 페이지 */
+(function () {
+  'use strict';
+
+  /* ── 접근 제어: 관리자(최고 관리자·부관리자)만 ── */
+  var session = PWStore.session();
+  if (!PWStore.isAdminSession(session)) {
+    location.replace('index.html?login=1&next=admin.html');
+    return;
+  }
+  var isOwner = PWStore.isOwnerSession(session);
+
+  var state = {
+    view: 'dashboard',
+    memberQuery: '',
+    memberRole: '전체',
+    payFilter: '전체'
+  };
+
+  var viewEl = document.getElementById('adminView');
+  var titleEl = document.getElementById('viewTitle');
+  var descEl = document.getElementById('viewDesc');
+  var actionsEl = document.getElementById('viewActions');
+  var navEl = document.getElementById('adminNav');
+  var modal = document.getElementById('adminModal');
+  var modalInner = document.getElementById('adminModalInner');
+
+  var VIEW_META = {
+    dashboard: { title: '대시보드', desc: '스토어 운영 현황을 한눈에 확인하세요.' },
+    categories: { title: '카테고리 관리', desc: '홈 탭과 등록 드롭다운에 쓰이는 카테고리를 추가·수정·삭제합니다.' },
+    members: { title: '회원 관리', desc: '회원을 검색하고 권한과 상태를 바꿉니다.' },
+    payments: { title: '결제 관리', desc: '상단 노출·배너 광고 결제 내역을 관리하고 추천 슬롯과 연결합니다.' },
+    ads: { title: '구글 광고 (AdSense)', desc: '애드센스 게시자·슬롯을 설정하고 홈·설치 페이지 노출을 켜고 끕니다.' },
+    apps: { title: '등록 앱 관리', desc: '등록된 앱의 추천 표시·카테고리·노출 상태를 관리합니다.' },
+    settings: { title: '사이트 설정', desc: '공지 배너, 관리자 보안, 백업과 데모 초기화를 관리합니다.' }
+  };
+
+  /* ── 공용 도우미 ── */
+  function esc(v) { return PW.esc(v); }
+
+  function won(n) {
+    return (parseInt(n, 10) || 0).toLocaleString('ko-KR') + '원';
+  }
+
+  function appName(id) {
+    var app = PW.findApp(id);
+    if (app) return app.name;
+    var hidden = PW.adminApps().filter(function (a) { return a.id === id; })[0];
+    return hidden ? hidden.name + ' (숨김)' : id;
+  }
+
+  function sessionLabel() {
+    return session.kind === 'admin' ? '최고 관리자' : (session.role || '관리자');
+  }
+
+  function toast(msg) { PW.toast(msg); }
+
+  /* ── 모달 ── */
+  var modalOnClose = null;
+  function openModal(html, onClose) {
+    modalInner.innerHTML = html;
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    modalOnClose = onClose || null;
+    var first = modalInner.querySelector('input, select, textarea, button');
+    if (first) setTimeout(function () { first.focus(); }, 30);
+  }
+  function closeModal() {
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    modalInner.innerHTML = '';
+    var cb = modalOnClose;
+    modalOnClose = null;
+    if (cb) cb();
+  }
+  document.getElementById('adminModalClose').addEventListener('click', closeModal);
+  modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
+
+  function confirmAction(opts) {
+    openModal('' +
+      '<div class="admin-modal-body">' +
+        '<p class="eyebrow">Confirm</p>' +
+        '<h2 class="admin-modal-title">' + esc(opts.title) + '</h2>' +
+        '<p class="admin-modal-text">' + opts.body + '</p>' +
+        '<div class="admin-modal-actions">' +
+          '<button class="btn btn-ghost" type="button" data-confirm="cancel">취소</button>' +
+          '<button class="btn ' + (opts.danger ? 'btn-danger' : 'btn-primary') + '" type="button" data-confirm="ok">' + esc(opts.confirmLabel || '확인') + '</button>' +
+        '</div>' +
+      '</div>');
+    modalInner.querySelector('[data-confirm="ok"]').addEventListener('click', function () {
+      closeModal();
+      opts.onConfirm();
+    });
+    modalInner.querySelector('[data-confirm="cancel"]').addEventListener('click', closeModal);
+  }
+
+  /* ══════════════════════════════════════════
+     대시보드
+     ══════════════════════════════════════════ */
+  function dashboardHtml() {
+    var apps = PW.allApps();
+    var recommended = apps.filter(function (a) { return a.recommended; });
+    var members = PWStore.members();
+    var pays = PWStore.payments();
+    var done = pays.filter(function (p) { return p.status === '결제 완료'; });
+    var waiting = pays.filter(function (p) { return p.status === '승인 대기'; });
+    var refunded = pays.filter(function (p) { return p.status === '환불/취소'; });
+    var doneSum = done.reduce(function (n, p) { return n + p.amount; }, 0);
+    var ads = PWStore.adsense();
+    var activeSlots = ['top', 'mid', 'bottom'].filter(function (pos) { return ads.slots[pos].on; }).length;
+    var notice = PWStore.notice();
+    var cats = PWStore.categories();
+
+    var stats = [
+      { label: '등록 앱', value: apps.length + '개', sub: '샘플·기본 앱 포함', icon: '📱', accent: 'navy' },
+      { label: '추천 슬롯', value: recommended.length + '개', sub: '홈 상단 고정 노출', icon: '★', accent: 'gold' },
+      { label: '회원', value: members.length + '명', sub: '정지 ' + members.filter(function (m) { return m.status === '정지'; }).length + '명 포함', icon: '👥', accent: 'navy' },
+      { label: '결제 완료', value: done.length + '건', sub: won(doneSum), icon: '💳', accent: 'gold' }
+    ];
+
+    var catRows = cats.map(function (c) {
+      var n = apps.filter(function (a) { return a.categoryId === c.id; }).length;
+      var pct = apps.length ? Math.round(n / apps.length * 100) : 0;
+      return '<div class="bar-row">' +
+        '<span class="bar-label">' + esc(c.icon) + ' ' + esc(c.name) + '</span>' +
+        '<span class="bar-track"><span class="bar-fill" style="width:' + pct + '%"></span></span>' +
+        '<span class="bar-value">' + n + '개</span>' +
+        '</div>';
+    }).join('');
+
+    var recentPays = pays.slice(0, 4).map(function (p) {
+      return '<li class="mini-row">' +
+        '<span class="mini-main"><strong>' + esc(appName(p.appId)) + '</strong><span>' + esc(p.product) + ' · ' + esc(p.date) + '</span></span>' +
+        '<span class="mini-side">' + statusBadge(p.status) + '<b>' + won(p.amount) + '</b></span>' +
+        '</li>';
+    }).join('') || '<li class="mini-empty">결제 내역이 없습니다.</li>';
+
+    var recentMembers = members.slice(-4).reverse().map(function (m) {
+      return '<li class="mini-row">' +
+        '<span class="mini-main"><strong>' + esc(m.name) + '</strong><span>' + esc(m.shop || '—') + ' · ' + esc(m.loginId) + '</span></span>' +
+        '<span class="mini-side"><span class="chip">' + esc(m.role) + '</span>' + statusBadge(m.status) + '</span>' +
+        '</li>';
+    }).join('') || '<li class="mini-empty">회원이 없습니다.</li>';
+
+    return '' +
+      '<div class="stat-grid">' + stats.map(function (s) {
+        return '<article class="stat-card' + (s.accent === 'gold' ? ' is-gold' : '') + '">' +
+          '<span class="stat-icon">' + s.icon + '</span>' +
+          '<span class="stat-label">' + esc(s.label) + '</span>' +
+          '<strong class="stat-value">' + esc(s.value) + '</strong>' +
+          '<span class="stat-sub">' + esc(s.sub) + '</span>' +
+          '</article>';
+      }).join('') + '</div>' +
+
+      '<div class="admin-grid-2">' +
+        '<section class="panel">' +
+          '<div class="panel-head"><h2>카테고리 분포</h2><button class="link-more" type="button" data-goto="categories">관리 →</button></div>' +
+          '<div class="bar-list">' + catRows + '</div>' +
+        '</section>' +
+
+        '<section class="panel">' +
+          '<div class="panel-head"><h2>구글 광고 상태</h2><button class="link-more" type="button" data-goto="ads">설정 →</button></div>' +
+          '<div class="ad-status">' +
+            '<span class="status-pill ' + (ads.enabled ? 'on' : 'off') + '"><span class="dot"></span>' + (ads.enabled ? '전체 광고 ON' : '전체 광고 OFF') + '</span>' +
+            '<span class="ad-status-sub">노출 위치 ' + (ads.enabled ? activeSlots : 0) + '/3 · ' + (ads.client ? esc(ads.client) : '게시자 ID 미설정') + '</span>' +
+          '</div>' +
+          '<div class="ad-mini">' +
+            ['top', 'mid', 'bottom'].map(function (pos) {
+              var label = { top: '상단', mid: '중간', bottom: '하단' }[pos];
+              var on = ads.enabled && ads.slots[pos].on;
+              return '<span class="ad-mini-chip ' + (on ? 'on' : 'off') + '">' + label + ' ' + (on ? '노출' : '숨김') + '</span>';
+            }).join('') +
+          '</div>' +
+          '<div class="panel-note">공지 배너: <strong>' + (notice.enabled ? '사용 중' : '꺼짐') + '</strong>' +
+            '<button class="link-more" type="button" data-goto="settings">바꾸기 →</button></div>' +
+        '</section>' +
+      '</div>' +
+
+      '<div class="admin-grid-2">' +
+        '<section class="panel">' +
+          '<div class="panel-head"><h2>최근 결제</h2><button class="link-more" type="button" data-goto="payments">전체 보기 →</button></div>' +
+          '<ul class="mini-list">' + recentPays + '</ul>' +
+          '<div class="panel-note">승인 대기 <strong>' + waiting.length + '건</strong> · 환불/취소 <strong>' + refunded.length + '건</strong></div>' +
+        '</section>' +
+        '<section class="panel">' +
+          '<div class="panel-head"><h2>최근 회원</h2><button class="link-more" type="button" data-goto="members">전체 보기 →</button></div>' +
+          '<ul class="mini-list">' + recentMembers + '</ul>' +
+          '<div class="panel-note">부관리자 <strong>' + members.filter(function (m) { return m.role === '부관리자'; }).length + '명</strong> · 최고 관리자 <strong>' + members.filter(function (m) { return m.role === '최고 관리자'; }).length + '명</strong></div>' +
+        '</section>' +
+      '</div>' +
+
+      '<section class="panel quick-panel">' +
+        '<div class="panel-head"><h2>빠른 작업</h2></div>' +
+        '<div class="quick-actions">' +
+          '<button class="quick-btn" type="button" data-goto="categories">🗂️ 카테고리 추가</button>' +
+          '<button class="quick-btn" type="button" data-goto="members">👥 회원 추가</button>' +
+          '<button class="quick-btn" type="button" data-goto="payments">💳 결제 등록</button>' +
+          '<button class="quick-btn" type="button" data-goto="ads">📢 광고 끄기/켜기</button>' +
+          '<a class="quick-btn" href="index.html" target="_blank" rel="noopener">🏠 홈 화면 확인 ↗</a>' +
+        '</div>' +
+      '</section>';
+  }
+
+  function statusBadge(status) {
+    var cls = status === '결제 완료' || status === '정상' ? 'ok'
+      : status === '승인 대기' ? 'wait'
+      : status === '정지' ? 'stop' : 'refund';
+    return '<span class="st ' + cls + '">' + esc(status) + '</span>';
+  }
+
+  /* ══════════════════════════════════════════
+     카테고리
+     ══════════════════════════════════════════ */
+  function categoriesHtml() {
+    var cats = PWStore.categories();
+    var apps = PW.allApps();
+    var rows = cats.map(function (c) {
+      var n = apps.filter(function (a) { return a.categoryId === c.id; }).length;
+      return '<tr data-cat-row="' + esc(c.id) + '">' +
+        '<td data-label="아이콘"><input class="input input-mini input-emoji" data-cat-icon="' + esc(c.id) + '" value="' + esc(c.icon) + '" maxlength="4" aria-label="카테고리 아이콘"></td>' +
+        '<td data-label="이름"><input class="input input-mini" data-cat-name="' + esc(c.id) + '" value="' + esc(c.name) + '" maxlength="12" aria-label="카테고리 이름"></td>' +
+        '<td data-label="앱 수"><span class="muted">' + n + '개</span></td>' +
+        '<td data-label="관리" class="cell-actions">' +
+          '<button class="btn btn-sm btn-ghost" type="button" data-action="cat-save" data-id="' + esc(c.id) + '">저장</button>' +
+          '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="cat-del" data-id="' + esc(c.id) + '">삭제</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    return '' +
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>새 카테고리 추가</h2></div>' +
+        '<form class="inline-form" id="catAddForm">' +
+          '<div class="inline-field inline-emoji"><label for="newCatIcon">아이콘</label><input class="input input-mini" id="newCatIcon" name="icon" value="📁" maxlength="4"></div>' +
+          '<div class="inline-field grow"><label for="newCatName">이름</label><input class="input input-mini" id="newCatName" name="name" placeholder="예) 교육·학습" maxlength="12" autocomplete="off"></div>' +
+          '<button class="btn btn-primary" type="submit">＋ 카테고리 추가</button>' +
+        '</form>' +
+        '<p class="panel-note">추가하면 홈 화면 카테고리 탭과 등록 페이지 드롭다운에 바로 나타납니다. 이름을 바꾸면 그 카테고리의 앱도 새 이름으로 표시됩니다.</p>' +
+      '</section>' +
+
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>카테고리 목록 <span class="count-chip">' + cats.length + '</span></h2></div>' +
+        '<div class="table-wrap">' +
+          '<table class="admin-table">' +
+            '<thead><tr><th class="w-90">아이콘</th><th>이름</th><th class="w-90">앱 수</th><th class="w-180">관리</th></tr></thead>' +
+            '<tbody>' + rows + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</section>';
+  }
+
+  /* ══════════════════════════════════════════
+     회원
+     ══════════════════════════════════════════ */
+  function membersHtml() {
+    return '' +
+      '<section class="panel">' +
+        '<div class="panel-head">' +
+          '<h2>회원 목록 <span class="count-chip" id="memberCount">' + PWStore.members().length + '</span></h2>' +
+          '<div class="panel-tools">' +
+            '<input class="input input-search" id="memberSearch" type="search" placeholder="이름·아이디·가게 검색" value="' + esc(state.memberQuery) + '" aria-label="회원 검색">' +
+            '<select class="select select-mini" id="memberRole" aria-label="권한 필터">' +
+              ['전체'].concat(PWStore.ROLES).map(function (r) {
+                return '<option value="' + esc(r) + '"' + (state.memberRole === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+              }).join('') +
+            '</select>' +
+            '<button class="btn btn-primary btn-sm" type="button" data-action="member-add">＋ 회원 추가</button>' +
+          '</div>' +
+        '</div>' +
+        '<div id="memberTableWrap">' + membersTableHtml() + '</div>' +
+        '<p class="panel-note">권한을 바꾸면 즉시 저장됩니다. <strong>정지</strong> 상태의 회원은 홈에서 로그인할 수 없습니다. 회원 비밀번호는 데모에서 <code>1234</code>로 시작합니다.</p>' +
+      '</section>';
+  }
+
+  function membersTableHtml() {
+    var q = state.memberQuery.trim().toLowerCase();
+    var list = PWStore.members().filter(function (m) {
+      if (state.memberRole !== '전체' && m.role !== state.memberRole) return false;
+      if (!q) return true;
+      return (m.name + ' ' + m.loginId + ' ' + m.shop + ' ' + m.email).toLowerCase().indexOf(q) >= 0;
+    });
+
+    if (!list.length) return '<div class="admin-empty">조건에 맞는 회원이 없습니다.</div>';
+
+    var rows = list.map(function (m) {
+      return '<tr data-member-row="' + esc(m.id) + '">' +
+        '<td data-label="회원">' +
+          '<span class="cell-person"><span class="person-avatar">' + esc(m.name.slice(0, 1)) + '</span>' +
+            '<span class="person-text"><strong>' + esc(m.name) + '</strong><span>' + esc(m.loginId) + ' · ' + esc(m.email) + '</span></span>' +
+          '</span>' +
+        '</td>' +
+        '<td data-label="가게">' + (esc(m.shop) || '<span class="muted">—</span>') + '</td>' +
+        '<td data-label="권한">' +
+          '<select class="select select-mini" data-member-role="' + esc(m.id) + '" aria-label="' + esc(m.name) + ' 권한">' +
+            PWStore.ROLES.map(function (r) {
+              return '<option value="' + esc(r) + '"' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</td>' +
+        '<td data-label="상태">' + statusBadge(m.status) + '</td>' +
+        '<td data-label="가입일"><span class="muted">' + esc(m.joinedAt) + '</span></td>' +
+        '<td data-label="관리" class="cell-actions">' +
+          '<button class="btn btn-sm ' + (m.status === '정지' ? 'btn-soft' : 'btn-ghost') + '" type="button" data-action="member-status" data-id="' + esc(m.id) + '">' +
+            (m.status === '정지' ? '정지 해제' : '정지') + '</button>' +
+          '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="member-del" data-id="' + esc(m.id) + '">삭제</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    return '<div class="table-wrap"><table class="admin-table">' +
+      '<thead><tr><th>회원</th><th>가게</th><th class="w-150">권한</th><th class="w-90">상태</th><th class="w-110">가입일</th><th class="w-190">관리</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function openMemberModal() {
+    openModal('' +
+      '<form id="memberForm" class="admin-modal-body" novalidate>' +
+        '<p class="eyebrow">New member</p>' +
+        '<h2 class="admin-modal-title">회원 추가</h2>' +
+        '<p class="admin-modal-text">추가한 회원은 홈 화면 로그인에서 바로 사용할 수 있습니다.</p>' +
+        '<div class="form-grid-2">' +
+          '<div class="field"><label for="nmName">이름</label><input class="input" id="nmName" name="name" placeholder="예) 홍사장" required></div>' +
+          '<div class="field"><label for="nmShop">가게·소속</label><input class="input" id="nmShop" name="shop" placeholder="예) 홍카페"></div>' +
+          '<div class="field"><label for="nmId">아이디</label><input class="input" id="nmId" name="loginId" placeholder="영문·숫자 3~20자" autocomplete="off" required></div>' +
+          '<div class="field"><label for="nmPw">비밀번호</label><input class="input" id="nmPw" name="password" type="text" value="1234" required></div>' +
+          '<div class="field"><label for="nmEmail">이메일</label><input class="input" id="nmEmail" name="email" type="email" placeholder="name@example.com"></div>' +
+          '<div class="field"><label for="nmRole">권한</label><select class="select" id="nmRole" name="role">' +
+            PWStore.ROLES.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('') +
+          '</select></div>' +
+        '</div>' +
+        '<div class="field"><label for="nmMemo">메모</label><input class="input" id="nmMemo" name="memo" placeholder="관리 메모 (선택)"></div>' +
+        '<div class="field-error" id="nmError"></div>' +
+        '<div class="admin-modal-actions">' +
+          '<button class="btn btn-ghost" type="button" data-modal-close="1">취소</button>' +
+          '<button class="btn btn-primary" type="submit">회원 추가</button>' +
+        '</div>' +
+      '</form>');
+
+    var form = document.getElementById('memberForm');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = form.elements;
+      var data = {
+        name: f.name.value.trim(),
+        shop: f.shop.value.trim(),
+        loginId: f.loginId.value.trim(),
+        password: f.password.value,
+        email: f.email.value.trim(),
+        role: f.role.value,
+        memo: f.memo.value.trim()
+      };
+      var errEl = document.getElementById('nmError');
+      if (!data.name) { errEl.textContent = '이름을 입력해 주세요.'; errEl.classList.add('show'); return; }
+      var res = PWStore.addMember(data);
+      if (!res.ok) {
+        errEl.textContent = res.reason === 'id-dup' ? '이미 사용 중인 아이디입니다.'
+          : res.reason === 'id-format' ? '아이디는 영문·숫자 3~20자로 입력해 주세요.'
+          : res.reason === 'pw' ? '비밀번호는 4자 이상으로 입력해 주세요.'
+          : '아이디를 확인해 주세요.';
+        errEl.classList.add('show');
+        return;
+      }
+      closeModal();
+      render();
+      toast(res.member.name + ' 회원을 추가했어요');
+    });
+  }
+
+  /* ══════════════════════════════════════════
+     결제
+     ══════════════════════════════════════════ */
+  function paymentsHtml() {
+    var pays = PWStore.payments();
+    var done = pays.filter(function (p) { return p.status === '결제 완료'; });
+    var waiting = pays.filter(function (p) { return p.status === '승인 대기'; });
+    var refunded = pays.filter(function (p) { return p.status === '환불/취소'; });
+    var doneSum = done.reduce(function (n, p) { return n + p.amount; }, 0);
+
+    return '' +
+      '<div class="pay-summary">' +
+        '<div class="pay-stat"><span>결제 완료</span><strong>' + done.length + '건</strong><em>' + won(doneSum) + '</em></div>' +
+        '<div class="pay-stat is-wait"><span>승인 대기</span><strong>' + waiting.length + '건</strong><em>' + won(waiting.reduce(function (n, p) { return n + p.amount; }, 0)) + '</em></div>' +
+        '<div class="pay-stat is-refund"><span>환불/취소</span><strong>' + refunded.length + '건</strong><em>' + won(refunded.reduce(function (n, p) { return n + p.amount; }, 0)) + '</em></div>' +
+      '</div>' +
+
+      '<section class="panel">' +
+        '<div class="panel-head">' +
+          '<h2>결제 내역 <span class="count-chip">' + pays.length + '</span></h2>' +
+          '<div class="panel-tools">' +
+            '<select class="select select-mini" id="payFilter" aria-label="결제 상태 필터">' +
+              ['전체', '결제 완료', '승인 대기', '환불/취소'].map(function (s) {
+                return '<option value="' + esc(s) + '"' + (state.payFilter === s ? ' selected' : '') + '>' + esc(s) + '</option>';
+              }).join('') +
+            '</select>' +
+            '<button class="btn btn-primary btn-sm" type="button" data-action="pay-add">＋ 새 결제 등록</button>' +
+          '</div>' +
+        '</div>' +
+        '<div id="payTableWrap">' + paymentsTableHtml() + '</div>' +
+        '<p class="panel-note">상단 노출 상품을 <strong>결제 완료</strong>로 바꾸면 그 앱이 홈 추천 슬롯에 <strong>★ 추천</strong>으로 올라갑니다. 환불/취소로 바꾸면 내려갑니다.</p>' +
+      '</section>';
+  }
+
+  function paymentsTableHtml() {
+    var pays = PWStore.payments().filter(function (p) {
+      return state.payFilter === '전체' || p.status === state.payFilter;
+    });
+    if (!pays.length) return '<div class="admin-empty">해당 상태의 결제 내역이 없습니다.</div>';
+
+    var rows = pays.map(function (p) {
+      var hidden = !PW.findApp(p.appId);
+      return '<tr>' +
+        '<td data-label="앱">' +
+          '<span class="cell-app"><strong>' + esc(appName(p.appId)) + '</strong>' +
+          '<span>' + (hidden ? '노출 안 됨' : '설치 페이지 연결됨') + '</span></span>' +
+        '</td>' +
+        '<td data-label="상품">' + esc(p.product) + '</td>' +
+        '<td data-label="금액" class="num">' + won(p.amount) + '</td>' +
+        '<td data-label="상태">' +
+          '<select class="select select-mini st-select" data-pay-status="' + esc(p.id) + '" aria-label="결제 상태">' +
+            ['결제 완료', '승인 대기', '환불/취소'].map(function (s) {
+              return '<option value="' + esc(s) + '"' + (p.status === s ? ' selected' : '') + '>' + esc(s) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</td>' +
+        '<td data-label="구매자"><span class="muted">' + esc(p.buyer || '—') + '</span></td>' +
+        '<td data-label="날짜"><span class="muted">' + esc(p.date) + '</span></td>' +
+        '<td data-label="관리" class="cell-actions">' +
+          '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="pay-del" data-id="' + esc(p.id) + '">삭제</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    return '<div class="table-wrap"><table class="admin-table">' +
+      '<thead><tr><th>앱</th><th>상품</th><th class="w-110">금액</th><th class="w-140">상태</th><th class="w-90">구매자</th><th class="w-110">날짜</th><th class="w-80">관리</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function recommendationSync(payId) {
+    var pay = PWStore.payments().filter(function (p) { return p.id === payId; })[0];
+    if (!pay) return null;
+    if (pay.product.indexOf('상단') < 0) return null;
+    if (pay.status === '결제 완료') {
+      PW.setRecommended(pay.appId, true);
+      return { appId: pay.appId, on: true };
+    }
+    if (pay.status === '환불/취소') {
+      var others = PWStore.payments().filter(function (p) {
+        return p.id !== payId && p.appId === pay.appId && p.status === '결제 완료' && p.product.indexOf('상단') >= 0;
+      });
+      if (!others.length) {
+        PW.setRecommended(pay.appId, false);
+        return { appId: pay.appId, on: false };
+      }
+    }
+    return null;
+  }
+
+  function openPaymentModal() {
+    var apps = PW.adminApps();
+    var today = PWStore.today();
+    openModal('' +
+      '<form id="payForm" class="admin-modal-body" novalidate>' +
+        '<p class="eyebrow">New payment</p>' +
+        '<h2 class="admin-modal-title">새 결제 등록</h2>' +
+        '<p class="admin-modal-text">데모에서는 실제 결제 없이 내역만 저장됩니다.</p>' +
+        '<div class="form-grid-2">' +
+          '<div class="field"><label for="npApp">앱</label><select class="select" id="npApp" name="appId">' +
+            apps.map(function (a) {
+              return '<option value="' + esc(a.id) + '">' + esc(a.name) + (a.deleted ? ' (숨김)' : '') + '</option>';
+            }).join('') +
+          '</select></div>' +
+          '<div class="field"><label for="npProduct">상품</label><select class="select" id="npProduct" name="product">' +
+            ['상단 노출 (30일)', '배너 광고 (30일)', '카테고리 상위 노출 (30일)'].map(function (p) {
+              return '<option value="' + esc(p) + '">' + esc(p) + '</option>';
+            }).join('') +
+          '</select></div>' +
+          '<div class="field"><label for="npAmount">금액 (원)</label><input class="input" id="npAmount" name="amount" type="number" min="0" step="100" value="9900"></div>' +
+          '<div class="field"><label for="npStatus">상태</label><select class="select" id="npStatus" name="status">' +
+            ['승인 대기', '결제 완료', '환불/취소'].map(function (s) {
+              return '<option value="' + esc(s) + '">' + esc(s) + '</option>';
+            }).join('') +
+          '</select></div>' +
+          '<div class="field"><label for="npBuyer">구매자</label><input class="input" id="npBuyer" name="buyer" placeholder="예) 김사장"></div>' +
+          '<div class="field"><label for="npDate">결제일</label><input class="input" id="npDate" name="date" type="date" value="' + today + '"></div>' +
+        '</div>' +
+        '<div class="field"><label for="npMemo">메모</label><input class="input" id="npMemo" name="memo" placeholder="관리 메모 (선택)"></div>' +
+        '<div class="field-error" id="npError"></div>' +
+        '<div class="admin-modal-actions">' +
+          '<button class="btn btn-ghost" type="button" data-modal-close="1">취소</button>' +
+          '<button class="btn btn-primary" type="submit">결제 등록</button>' +
+        '</div>' +
+      '</form>');
+
+    var form = document.getElementById('payForm');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = form.elements;
+      var res = PWStore.addPayment({
+        appId: f.appId.value,
+        product: f.product.value,
+        amount: f.amount.value,
+        status: f.status.value,
+        buyer: f.buyer.value.trim(),
+        date: f.date.value || PWStore.today(),
+        memo: f.memo.value.trim()
+      });
+      if (!res.ok) {
+        var errEl = document.getElementById('npError');
+        errEl.textContent = res.reason === 'amount' ? '금액을 0원 이상 숫자로 입력해 주세요.' : '앱을 선택해 주세요.';
+        errEl.classList.add('show');
+        return;
+      }
+      var sync = recommendationSync(res.payment.id);
+      closeModal();
+      render();
+      toast(sync
+        ? appName(sync.appId) + '을(를) 홈 추천 슬롯에 ' + (sync.on ? '올렸어요' : '내렸어요')
+        : '결제 내역을 등록했어요');
+    });
+  }
+
+  /* ══════════════════════════════════════════
+     구글 광고
+     ══════════════════════════════════════════ */
+  function adsHtml() {
+    var ads = PWStore.adsense();
+    var labels = { top: '상단', mid: '중간', bottom: '하단' };
+    var descs = {
+      top: '홈 히어로 아래·설치 페이지 상단',
+      mid: '홈 앱 목록 사이·목록 아래',
+      bottom: '홈 마지막 섹션·설치 페이지 하단'
+    };
+
+    var slotRows = ['top', 'mid', 'bottom'].map(function (pos) {
+      var s = ads.slots[pos];
+      return '<tr>' +
+        '<td data-label="위치"><strong>' + labels[pos] + '</strong><span class="cell-sub">' + descs[pos] + '</span></td>' +
+        '<td data-label="슬롯 ID"><input class="input input-mini" data-ad-slot-id="' + pos + '" value="' + esc(s.id) + '" placeholder="예) 1234567890" aria-label="' + labels[pos] + ' 슬롯 ID"></td>' +
+        '<td data-label="노출">' +
+          '<button class="switch' + (s.on ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (s.on ? 'true' : 'false') + '" data-ad-slot-toggle="' + pos + '"><span class="knob"></span><span class="switch-text">' + (s.on ? 'ON' : 'OFF') + '</span></button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    var previews = ['top', 'mid', 'bottom'].map(function (pos) {
+      var on = ads.enabled && ads.slots[pos].on;
+      return '<div class="ad-preview-row"><span class="ad-preview-label">' + labels[pos] + '</span>' +
+        '<div class="ad-preview-box' + (on ? '' : ' is-off') + '">' + (on ? 'AD · ' + labels[pos] + ' 광고 노출' : '숨김 (페이지에서 사라짐)') + '</div></div>';
+    }).join('');
+
+    return '' +
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>애드센스 전체 설정</h2></div>' +
+        '<div class="switch-row">' +
+          '<div class="switch-row-text"><strong>전체 애드센스 광고</strong><span>끄면 홈·설치 페이지의 모든 광고 영역이 즉시 사라집니다.</span></div>' +
+          '<button class="switch big' + (ads.enabled ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (ads.enabled ? 'true' : 'false') + '" data-ad-master><span class="knob"></span><span class="switch-text">' + (ads.enabled ? 'ON' : 'OFF') + '</span></button>' +
+        '</div>' +
+        '<form id="adsForm" class="ads-form">' +
+          '<div class="field"><label for="adsClient">게시자 ID (Publisher ID)</label>' +
+            '<input class="input" id="adsClient" name="client" value="' + esc(ads.client) + '" placeholder="ca-pub-0000000000000000">' +
+            '<div class="hint">애드센스 승인 후 받은 <code>ca-pub-…</code> 값을 넣으세요. 데모에서는 이 값이 광고 자리 표시 문구에 표시됩니다.</div>' +
+          '</div>' +
+          '<div class="table-wrap"><table class="admin-table">' +
+            '<thead><tr><th>위치</th><th>슬롯 ID</th><th class="w-110">노출</th></tr></thead>' +
+            '<tbody>' + slotRows + '</tbody>' +
+          '</table></div>' +
+          '<div class="admin-modal-actions start"><button class="btn btn-primary" type="submit">설정 저장</button><span class="save-hint">노출 ON/OFF 스위치는 즉시 반영됩니다.</span></div>' +
+        '</form>' +
+      '</section>' +
+
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>페이지 반영 미리보기</h2></div>' +
+        '<div class="ad-preview">' + previews + '</div>' +
+        '<p class="panel-note">실제 광고는 애드센스 승인 후 게재됩니다. 지금은 자리 표시(placeholder)가 보이고, OFF로 끄면 그 자리 자체가 사라집니다.</p>' +
+      '</section>';
+  }
+
+  /* ══════════════════════════════════════════
+     등록 앱
+     ══════════════════════════════════════════ */
+  function appsHtml() {
+    var apps = PW.adminApps();
+    var cats = PWStore.categories();
+    var live = apps.filter(function (a) { return !a.deleted; });
+
+    var rows = apps.map(function (a) {
+      return '<tr' + (a.deleted ? ' class="is-hidden-row"' : '') + '>' +
+        '<td data-label="앱">' +
+          '<span class="cell-person">' + PW.iconHtml(a, 'sm') +
+            '<span class="person-text"><strong>' + esc(a.name) + '</strong><span>' + esc(PW.hostOf(a.url)) + '</span></span>' +
+          '</span>' +
+        '</td>' +
+        '<td data-label="카테고리">' +
+          '<select class="select select-mini" data-app-cat="' + esc(a.id) + '" aria-label="' + esc(a.name) + ' 카테고리">' +
+            cats.map(function (c) {
+              return '<option value="' + esc(c.id) + '"' + (a.categoryId === c.id ? ' selected' : '') + '>' + esc(c.icon) + ' ' + esc(c.name) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</td>' +
+        '<td data-label="추천">' +
+          '<button class="switch' + (a.recommended ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (a.recommended ? 'true' : 'false') + '" data-app-reco="' + esc(a.id) + '"><span class="knob"></span><span class="switch-text">' + (a.recommended ? 'ON' : 'OFF') + '</span></button>' +
+        '</td>' +
+        '<td data-label="노출">' + (a.deleted ? '<span class="st stop">숨김</span>' : '<span class="st ok">노출 중</span>') + '</td>' +
+        '<td data-label="관리" class="cell-actions">' +
+          '<a class="btn btn-sm btn-ghost" href="install.html?app=' + encodeURIComponent(a.id) + '" target="_blank" rel="noopener">설치 페이지 ↗</a>' +
+          (a.deleted
+            ? '<button class="btn btn-sm btn-soft" type="button" data-action="app-restore" data-id="' + esc(a.id) + '">복구</button>'
+            : '<button class="btn btn-sm btn-danger-ghost" type="button" data-action="app-del" data-id="' + esc(a.id) + '">삭제</button>') +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    return '' +
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>등록 앱 <span class="count-chip">' + live.length + '</span></h2>' +
+          '<div class="panel-tools"><a class="btn btn-ghost btn-sm" href="index.html" target="_blank" rel="noopener">홈에서 보기 ↗</a></div>' +
+        '</div>' +
+        '<div class="table-wrap"><table class="admin-table">' +
+          '<thead><tr><th>앱</th><th class="w-160">카테고리</th><th class="w-90">★ 추천</th><th class="w-90">노출</th><th class="w-230">관리</th></tr></thead>' +
+          '<tbody>' + rows + '</tbody></table></div>' +
+        '<p class="panel-note">추천 스위치를 켜면 홈 상단 <strong>추천 슬롯</strong>에 카드가 고정됩니다. 기본 앱은 삭제해도 데이터가 남아 <strong>복구</strong>할 수 있습니다.</p>' +
+      '</section>';
+  }
+
+  /* ══════════════════════════════════════════
+     사이트 설정
+     ══════════════════════════════════════════ */
+  function settingsHtml() {
+    var notice = PWStore.notice();
+    var acc = PWStore.account();
+
+    return '' +
+      '<div class="admin-grid-2">' +
+        '<section class="panel">' +
+          '<div class="panel-head"><h2>사이트 공지 배너</h2></div>' +
+          '<form id="noticeForm">' +
+            '<div class="switch-row compact">' +
+              '<div class="switch-row-text"><strong>홈 상단 공지 표시</strong><span>켜면 홈 화면 헤더 아래에 공지가 보입니다.</span></div>' +
+              '<button class="switch' + (notice.enabled ? ' on' : '') + '" type="button" role="switch" aria-checked="' + (notice.enabled ? 'true' : 'false') + '" data-notice-toggle><span class="knob"></span><span class="switch-text">' + (notice.enabled ? 'ON' : 'OFF') + '</span></button>' +
+            '</div>' +
+            '<div class="field"><label for="noticeText">공지 문구</label>' +
+              '<textarea class="input textarea" id="noticeText" name="text" rows="3" maxlength="160">' + esc(notice.text) + '</textarea>' +
+              '<div class="hint">160자 이내 · 홈 상단 공지 줄에 그대로 표시됩니다.</div>' +
+            '</div>' +
+            '<div class="field"><label for="noticeTone">배너 색상</label>' +
+              '<select class="select" id="noticeTone" name="tone">' +
+                '<option value="gold"' + (notice.tone === 'gold' ? ' selected' : '') + '>샴페인 골드</option>' +
+                '<option value="navy"' + (notice.tone === 'navy' ? ' selected' : '') + '>딥 네이비</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="admin-modal-actions start"><button class="btn btn-primary" type="submit">공지 저장</button></div>' +
+          '</form>' +
+        '</section>' +
+
+        '<section class="panel">' +
+          '<div class="panel-head"><h2>관리자 계정 (보안)</h2></div>' +
+          (isOwner ? '' :
+            '<div class="inline-alert">계정 변경은 <strong>최고 관리자</strong>만 할 수 있습니다. 현재 ' + esc(sessionLabel()) + ' 권한입니다.</div>') +
+          '<form id="accountForm">' +
+            '<div class="field"><label>현재 아이디</label><input class="input" value="' + esc(acc.id) + '" readonly></div>' +
+            '<div class="field"><label for="accCurrent">현재 비밀번호</label><input class="input" id="accCurrent" name="current" type="password" autocomplete="current-password" placeholder="지금 비밀번호" ' + (isOwner ? '' : 'disabled') + '></div>' +
+            '<div class="form-grid-2">' +
+              '<div class="field"><label for="accNewId">새 아이디</label><input class="input" id="accNewId" name="newId" value="' + esc(acc.id) + '" autocomplete="username" ' + (isOwner ? '' : 'disabled') + '></div>' +
+              '<div class="field"><label for="accNewPw">새 비밀번호</label><input class="input" id="accNewPw" name="newPw" type="password" placeholder="바꿀 때만 입력 (4자 이상)" autocomplete="new-password" ' + (isOwner ? '' : 'disabled') + '></div>' +
+            '</div>' +
+            '<label class="check"><input type="checkbox" id="accReveal" ' + (isOwner ? '' : 'disabled') + '> <span>새 비밀번호 표시</span></label>' +
+            '<div class="field-error" id="accError"></div>' +
+            '<div class="admin-modal-actions start"><button class="btn btn-primary" type="submit" ' + (isOwner ? '' : 'disabled') + '>아이디·비밀번호 변경</button></div>' +
+            '<p class="panel-note">변경한 아이디·비밀번호는 <strong>다음 로그인부터</strong> 적용됩니다.</p>' +
+          '</form>' +
+        '</section>' +
+      '</div>' +
+
+      '<div class="admin-grid-2">' +
+        '<section class="panel">' +
+          '<div class="panel-head"><h2>설정 백업 / 복원</h2></div>' +
+          '<p class="panel-note start">카테고리·회원·결제·광고·공지·앱 설정을 JSON 파일 하나로 내려받고 다시 올릴 수 있습니다.</p>' +
+          '<div class="backup-actions">' +
+            '<button class="btn btn-ghost" type="button" data-action="backup-export">⬇ 설정 JSON 내려받기</button>' +
+            '<label class="btn btn-ghost file-btn">⬆ JSON 복원<input type="file" id="backupFile" accept="application/json,.json" hidden></label>' +
+          '</div>' +
+          '<p class="panel-note start">복원하면 현재 설정이 파일 내용으로 바뀝니다.</p>' +
+        '</section>' +
+
+        '<section class="panel danger-panel">' +
+          '<div class="panel-head"><h2>데모 데이터 초기화</h2></div>' +
+          '<p class="panel-note start">등록한 앱, 카테고리·회원·결제·광고 설정이 모두 지워지고 처음 데모 상태(관리자 <code>admin</code>/<code>admin</code>)로 돌아갑니다.</p>' +
+          '<div class="backup-actions">' +
+            '<button class="btn btn-danger" type="button" data-action="reset-demo" ' + (isOwner ? '' : 'disabled') + '>전체 초기화</button>' +
+          '</div>' +
+          (isOwner ? '' : '<p class="panel-note start">초기화는 최고 관리자만 할 수 있습니다.</p>') +
+        '</section>' +
+      '</div>' +
+
+      '<section class="panel">' +
+        '<div class="panel-head"><h2>스토어 정보</h2></div>' +
+        '<dl class="info-list">' +
+          '<div><dt>사이트</dt><dd><a href="index.html">PWA 스토어 데모</a></dd></div>' +
+          '<div><dt>관리자 페이지</dt><dd><code>admin.html</code></dd></div>' +
+          '<div><dt>저장 방식</dt><dd>브라우저 localStorage (데모)</dd></div>' +
+          '<div><dt>현재 로그인</dt><dd>' + esc(session.name || session.loginId) + ' · ' + esc(sessionLabel()) + '</dd></div>' +
+        '</dl>' +
+      '</section>';
+  }
+
+  /* ══════════════════════════════════════════
+     렌더/이벤트
+     ══════════════════════════════════════════ */
+  function render() {
+    var meta = VIEW_META[state.view] || VIEW_META.dashboard;
+    titleEl.textContent = meta.title;
+    descEl.textContent = meta.desc;
+
+    actionsEl.innerHTML = state.view === 'dashboard'
+      ? '<a class="btn btn-ghost btn-sm" href="index.html" target="_blank" rel="noopener">홈 화면 열기 ↗</a>' +
+        '<button class="btn btn-primary btn-sm" type="button" data-action="member-add">＋ 회원 추가</button>'
+      : '';
+
+    var html = '';
+    if (state.view === 'dashboard') html = dashboardHtml();
+    else if (state.view === 'categories') html = categoriesHtml();
+    else if (state.view === 'members') html = membersHtml();
+    else if (state.view === 'payments') html = paymentsHtml();
+    else if (state.view === 'ads') html = adsHtml();
+    else if (state.view === 'apps') html = appsHtml();
+    else if (state.view === 'settings') html = settingsHtml();
+    viewEl.innerHTML = html;
+
+    Array.prototype.forEach.call(navEl.querySelectorAll('button'), function (b) {
+      b.classList.toggle('is-active', b.getAttribute('data-view') === state.view);
+    });
+
+    wireView();
+  }
+
+  function go(view) {
+    if (!VIEW_META[view]) view = 'dashboard';
+    state.view = view;
+    try { history.replaceState(null, '', '#' + view); } catch (e) { /* noop */ }
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function inView(id) { return viewEl.querySelector('#' + id); }
+
+  function wireView() {
+    if (state.view === 'categories') {
+      var addForm = inView('catAddForm');
+      if (addForm) addForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var res = PWStore.addCategory(addForm.name.value, addForm.icon.value);
+        if (!res.ok) {
+          toast(res.reason === 'dup' ? '같은 이름의 카테고리가 이미 있어요'
+            : res.reason === 'long' ? '이름은 12자 이내로 적어 주세요'
+            : '카테고리 이름을 입력해 주세요');
+          return;
+        }
+        render();
+        toast('카테고리 "' + res.category.name + '"을(를) 추가했어요');
+      });
+    }
+
+    if (state.view === 'members') {
+      var search = inView('memberSearch');
+      if (search) search.addEventListener('input', function () {
+        state.memberQuery = search.value;
+        var wrap = inView('memberTableWrap');
+        if (wrap) wrap.innerHTML = membersTableHtml();
+      });
+      var roleFilter = inView('memberRole');
+      if (roleFilter) roleFilter.addEventListener('change', function () {
+        state.memberRole = roleFilter.value;
+        var wrap = inView('memberTableWrap');
+        if (wrap) wrap.innerHTML = membersTableHtml();
+      });
+    }
+
+    if (state.view === 'payments') {
+      var payFilter = inView('payFilter');
+      if (payFilter) payFilter.addEventListener('change', function () {
+        state.payFilter = payFilter.value;
+        var wrap = inView('payTableWrap');
+        if (wrap) wrap.innerHTML = paymentsTableHtml();
+      });
+    }
+
+    if (state.view === 'ads') {
+      var form = inView('adsForm');
+      if (form) form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var slots = {};
+        ['top', 'mid', 'bottom'].forEach(function (pos) {
+          var input = viewEl.querySelector('[data-ad-slot-id="' + pos + '"]');
+          slots[pos] = { id: input ? input.value : '' };
+        });
+        PWStore.saveAdsense({ client: form.elements.client.value, slots: slots });
+        render();
+        toast('애드센스 설정을 저장했어요');
+      });
+    }
+
+    if (state.view === 'settings') {
+      var noticeForm = inView('noticeForm');
+      if (noticeForm) noticeForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        PWStore.saveNotice({ text: noticeForm.elements.text.value, tone: noticeForm.elements.tone.value });
+        render();
+        toast('공지 배너를 저장했어요');
+      });
+
+      var accForm = inView('accountForm');
+      if (accForm) {
+        var reveal = inView('accReveal');
+        if (reveal) reveal.addEventListener('change', function () {
+          var pw = inView('accNewPw');
+          if (pw) pw.type = reveal.checked ? 'text' : 'password';
+        });
+        accForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var err = inView('accError');
+          var ae = accForm.elements;
+          var res = PWStore.changeAccount(ae.current.value, ae.newId.value, ae.newPw.value || null);
+          if (!res.ok) {
+            err.textContent = res.reason === 'current' ? '현재 비밀번호가 맞지 않습니다.'
+              : res.reason === 'id-format' ? '아이디는 영문·숫자 3~20자로 입력해 주세요.'
+              : res.reason === 'id-dup' ? '회원이 사용 중인 아이디입니다.'
+              : res.reason === 'pw' ? '새 비밀번호는 4자 이상으로 입력해 주세요.'
+              : '입력값을 확인해 주세요.';
+            err.classList.add('show');
+            return;
+          }
+          ae.current.value = '';
+          render();
+          toast('관리자 계정을 바꿨어요. 다음 로그인부터 적용됩니다');
+        });
+      }
+
+      var file = inView('backupFile');
+      if (file) file.addEventListener('change', function () {
+        var f = file.files && file.files[0];
+        if (!f) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var res = PWStore.importAll(String(reader.result || ''));
+          if (!res.ok) { toast('백업 파일을 읽지 못했어요'); return; }
+          render();
+          toast('설정을 복원했어요');
+        };
+        reader.readAsText(f);
+      });
+    }
+  }
+
+  /* ── 위임 이벤트 ── */
+  document.addEventListener('click', function (e) {
+    var nav = e.target.closest('[data-view]');
+    if (nav && navEl.contains(nav)) { go(nav.getAttribute('data-view')); return; }
+
+    var goto = e.target.closest('[data-goto]');
+    if (goto) { go(goto.getAttribute('data-goto')); return; }
+
+    var closeBtn = e.target.closest('[data-modal-close]');
+    if (closeBtn) { closeModal(); return; }
+
+    var actionEl = e.target.closest('[data-action]');
+    if (!actionEl) return;
+    var action = actionEl.getAttribute('data-action');
+    var id = actionEl.getAttribute('data-id');
+
+    if (action === 'cat-save') {
+      var before = PWStore.categoryById(id);
+      var oldName = before ? before.name : '';
+      var nameInput = viewEl.querySelector('[data-cat-name="' + id + '"]');
+      var iconInput = viewEl.querySelector('[data-cat-icon="' + id + '"]');
+      var res = PWStore.updateCategory(id, { name: nameInput.value, icon: iconInput.value });
+      if (!res.ok) {
+        toast(res.reason === 'dup' ? '같은 이름의 카테고리가 이미 있어요'
+          : res.reason === 'long' ? '이름은 12자 이내로 적어 주세요'
+          : '카테고리 이름을 입력해 주세요');
+        return;
+      }
+      if (oldName && oldName !== nameInput.value.trim()) PW.attachCategoryName(oldName, id);
+      render();
+      toast('카테고리를 저장했어요');
+      return;
+    }
+
+    if (action === 'cat-del') {
+      var cat = PWStore.categoryById(id);
+      if (!cat) return;
+      var count = PW.allApps().filter(function (a) { return a.categoryId === id; }).length;
+      confirmAction({
+        title: '카테고리를 삭제할까요?',
+        body: '"' + esc(cat.name) + '" 카테고리' + (count ? '의 앱 <strong>' + count + '개</strong>는 첫 번째 카테고리로 옮겨집니다.' : '를 삭제합니다.'),
+        confirmLabel: '삭제',
+        danger: true,
+        onConfirm: function () {
+          var r = PWStore.removeCategory(id);
+          if (!r.ok) { toast(r.reason === 'last' ? '카테고리는 최소 1개가 필요해요' : '삭제하지 못했어요'); return; }
+          PW.reassignCategory(id, r.fallbackId);
+          render();
+          toast('카테고리를 삭제하고 앱을 "' + r.fallbackName + '"(으)로 옮겼어요');
+        }
+      });
+      return;
+    }
+
+    if (action === 'member-add') { openMemberModal(); return; }
+
+    if (action === 'member-status') {
+      var m = PWStore.members().filter(function (x) { return x.id === id; })[0];
+      if (!m) return;
+      var next = m.status === '정지' ? '정상' : '정지';
+      PWStore.updateMember(id, { status: next });
+      render();
+      toast(m.name + ' 회원을 ' + (next === '정지' ? '정지했어요' : '정지 해제했어요'));
+      return;
+    }
+
+    if (action === 'member-del') {
+      var mem = PWStore.members().filter(function (x) { return x.id === id; })[0];
+      if (!mem) return;
+      confirmAction({
+        title: '회원을 삭제할까요?',
+        body: '<strong>' + esc(mem.name) + '</strong>(' + esc(mem.loginId) + ') 회원을 목록에서 지웁니다.',
+        confirmLabel: '삭제',
+        danger: true,
+        onConfirm: function () {
+          PWStore.removeMember(id);
+          render();
+          toast('회원을 삭제했어요');
+        }
+      });
+      return;
+    }
+
+    if (action === 'pay-add') { openPaymentModal(); return; }
+
+    if (action === 'pay-del') {
+      var pay = PWStore.payments().filter(function (p) { return p.id === id; })[0];
+      if (!pay) return;
+      confirmAction({
+        title: '결제 내역을 삭제할까요?',
+        body: '<strong>' + esc(appName(pay.appId)) + '</strong> · ' + esc(pay.product) + ' · ' + won(pay.amount) + ' 내역을 지웁니다.',
+        confirmLabel: '삭제',
+        danger: true,
+        onConfirm: function () {
+          PWStore.removePayment(id);
+          render();
+          toast('결제 내역을 삭제했어요');
+        }
+      });
+      return;
+    }
+
+    if (action === 'app-del') {
+      var app = PW.adminApps().filter(function (a) { return a.id === id; })[0];
+      if (!app) return;
+      confirmAction({
+        title: '앱을 삭제할까요?',
+        body: '<strong>' + esc(app.name) + '</strong>을(를) 홈 목록에서 숨깁니다.' +
+          (app.custom ? ' 내가 등록한 앱이라 데이터도 함께 지워집니다.' : ' 기본 앱은 나중에 복구할 수 있습니다.'),
+        confirmLabel: '삭제',
+        danger: true,
+        onConfirm: function () {
+          PW.deleteApp(id);
+          render();
+          toast('앱을 삭제했어요');
+        }
+      });
+      return;
+    }
+
+    if (action === 'app-restore') {
+      PW.restoreApp(id);
+      render();
+      toast('앱을 다시 노출했어요');
+      return;
+    }
+
+    if (action === 'backup-export') {
+      var data = PWStore.exportAll();
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'pwa-store-backup-' + PWStore.today().replace(/-/g, '') + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      toast('설정 JSON을 내려받았어요');
+      return;
+    }
+
+    if (action === 'reset-demo') {
+      if (!isOwner) { toast('최고 관리자만 초기화할 수 있어요'); return; }
+      confirmAction({
+        title: '데모 데이터를 모두 초기화할까요?',
+        body: '등록한 앱과 모든 관리 설정이 지워지고 처음 상태로 돌아갑니다. 이 작업은 되돌릴 수 없습니다.',
+        confirmLabel: '초기화',
+        danger: true,
+        onConfirm: function () {
+          PWStore.resetDemo();
+          location.href = 'index.html';
+        }
+      });
+      return;
+    }
+  });
+
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+
+    var roleSel = el.closest('[data-member-role]');
+    if (roleSel) {
+      var mid = roleSel.getAttribute('data-member-role');
+      var member = PWStore.members().filter(function (x) { return x.id === mid; })[0];
+      PWStore.updateMember(mid, { role: roleSel.value });
+      render();
+      toast((member ? member.name : '회원') + ' 권한을 "' + roleSel.value + '"(으)로 바꿨어요');
+      return;
+    }
+
+    var paySel = el.closest('[data-pay-status]');
+    if (paySel) {
+      var pid = paySel.getAttribute('data-pay-status');
+      PWStore.updatePayment(pid, { status: paySel.value });
+      var sync = recommendationSync(pid);
+      render();
+      toast(sync
+        ? appName(sync.appId) + '을(를) 홈 추천 슬롯에 ' + (sync.on ? '올렸어요' : '내렸어요')
+        : '결제 상태를 "' + paySel.value + '"(으)로 바꿨어요');
+      return;
+    }
+
+    var appCat = el.closest('[data-app-cat]');
+    if (appCat) {
+      var aid = appCat.getAttribute('data-app-cat');
+      PW.setCategory(aid, appCat.value);
+      render();
+      toast('앱 카테고리를 바꿨어요');
+      return;
+    }
+  });
+
+  /* 스위치류는 click으로 처리 */
+  document.addEventListener('click', function (e) {
+    var master = e.target.closest('[data-ad-master]');
+    if (master) {
+      var conf = PWStore.adsense();
+      PWStore.saveAdsense({ enabled: !conf.enabled });
+      render();
+      toast(!conf.enabled ? '애드센스 광고를 켰어요' : '애드센스 광고를 껐어요 — 홈·설치 페이지에서 사라집니다');
+      return;
+    }
+
+    var slotToggle = e.target.closest('[data-ad-slot-toggle]');
+    if (slotToggle) {
+      var pos = slotToggle.getAttribute('data-ad-slot-toggle');
+      var adsConf = PWStore.adsense();
+      var slot = adsConf.slots[pos];
+      var patch = { slots: {} };
+      patch.slots[pos] = { on: !slot.on };
+      PWStore.saveAdsense(patch);
+      render();
+      toast({ top: '상단', mid: '중간', bottom: '하단' }[pos] + ' 광고를 ' + (!slot.on ? '켰어요' : '껐어요'));
+      return;
+    }
+
+    var reco = e.target.closest('[data-app-reco]');
+    if (reco) {
+      var rid = reco.getAttribute('data-app-reco');
+      var app = PW.adminApps().filter(function (a) { return a.id === rid; })[0];
+      var next = !(app && app.recommended);
+      PW.setRecommended(rid, next);
+      render();
+      toast(app ? app.name + '을(를) 추천 슬롯에 ' + (next ? '올렸어요' : '내렸어요') : '추천 상태를 바꿨어요');
+      return;
+    }
+
+    var noticeToggle = e.target.closest('[data-notice-toggle]');
+    if (noticeToggle) {
+      var n = PWStore.notice();
+      PWStore.saveNotice({ enabled: !n.enabled });
+      render();
+      toast(!n.enabled ? '공지 배너를 켰어요' : '공지 배너를 껐어요');
+      return;
+    }
+  });
+
+  /* ── 로그인 정보/로그아웃 ── */
+  document.getElementById('adminUserName').textContent = session.name || session.loginId;
+  document.getElementById('adminUserRole').textContent = sessionLabel();
+  document.getElementById('adminUserAvatar').textContent = (session.name || session.loginId || '관').slice(0, 1);
+
+  document.getElementById('adminLogout').addEventListener('click', function () {
+    PWStore.logout();
+    location.href = 'index.html';
+  });
+
+  /* ── 해시로 메뉴 열기 ── */
+  function boot() {
+    var hash = (location.hash || '').replace('#', '');
+    state.view = VIEW_META[hash] ? hash : 'dashboard';
+    render();
+    if (new URLSearchParams(location.search).get('login') === '1') {
+      toast('관리자로 로그인했어요');
+    }
+  }
+  boot();
+
+  window.addEventListener('pwstore:change', function (e) {
+    if (e.detail && e.detail.reason === 'login') return;
+    /* 다른 탭에서 바뀐 값 반영 (입력 중인 폼은 건드리지 않도록 현재 화면만 다시 그림) */
+    if (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    render();
+  });
+})();
