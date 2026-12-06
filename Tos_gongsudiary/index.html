@@ -2209,10 +2209,12 @@
         if (localStorage.getItem(MIGRATION_FLAG)) return { days: 0, prefs: false };
         const current = loadData();
         let merged = 0;
+        let sawLegacy = false;
 
         LEGACY_DATA_KEYS.forEach(key => {
           const raw = localStorage.getItem(key);
           if (!raw) return;
+          sawLegacy = true;
           let legacy;
           try { legacy = JSON.parse(raw); } catch { return; }
           if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return;
@@ -2245,6 +2247,7 @@
         LEGACY_PREFS_KEYS.forEach(key => {
           const raw = localStorage.getItem(key);
           if (!raw) return;
+          sawLegacy = true;
           let legacy;
           try { legacy = JSON.parse(raw); } catch { return; }
           if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return;
@@ -2257,7 +2260,8 @@
         });
         if (prefsMerged) localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 
-        if (merged || prefsMerged) {
+        // 한 번 검사했으면 표시를 남겨, 사용자가 나중에 지운 기록을 예전 키에서 다시 살리지 않는다.
+        if (sawLegacy) {
           localStorage.setItem(MIGRATION_FLAG, JSON.stringify({
             at: new Date().toISOString(),
             days: merged,
