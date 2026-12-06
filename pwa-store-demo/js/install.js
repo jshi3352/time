@@ -26,6 +26,26 @@
   document.title = app.name + ' 설치 · QR — PWA 스토어';
 
   if (isAppMode) {
+    if (PW.isPwa(app)) {
+      /* 이미 PWA가 있는 사이트는 스토어 셸 대신 원본 사이트로 바로 보냅니다. */
+      document.body.classList.add('app-mode');
+      ['siteHeader', 'pageMain', 'siteFooter'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
+      var original = PW.absolute(app.url);
+      shellRoot.innerHTML = '' +
+        '<div class="shell" style="align-items:center;justify-content:center;text-align:center;padding:24px;color:#F4F2EC">' +
+          '<div>' +
+            '<div style="font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#D8BE8C">Existing PWA</div>' +
+            '<div style="font-size:17px;font-weight:800;margin:10px 0 6px">원본 PWA 사이트로 이동합니다</div>' +
+            '<p style="font-size:12.5px;color:rgba(240,237,229,.6);margin:0 0 18px">잠시 후 자동으로 열립니다. 열리지 않으면 아래 버튼을 눌러 주세요.</p>' +
+            '<a class="btn btn-gold" href="' + PW.esc(original) + '">' + PW.esc(PW.hostOf(app.url)) + ' 열기</a>' +
+          '</div>' +
+        '</div>';
+      location.replace(original);
+      return;
+    }
     renderShell();
     return;
   }

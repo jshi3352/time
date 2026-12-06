@@ -90,6 +90,29 @@ window.PW = (function () {
       guideTarget: '집에서 짧게 운동하는 직장인, 운동 습관을 만들고 싶은 초보자에게 맞습니다.'
     },
     {
+      id: 'store-self',
+      name: 'PWA 스토어',
+      tagline: '이 스토어 자체도 홈 화면에 설치되는 PWA입니다',
+      category: '도구·유틸',
+      url: './',
+      iconImg: 'icons/store-512.png',
+      color: '#0B0F19',
+      emoji: '▦',
+      recommended: false,
+      sample: false,
+      real: false,
+      siteType: 'pwa',
+      manifestUrl: 'manifest.webmanifest',
+      guideIntro: 'PWA 스토어는 그 자체로 이미 홈 화면 설치(PWA)를 지원하는 사이트입니다. 이 카드는 “이미 PWA가 있는 사이트”를 어떻게 등록하는지 보여 주는 예시로, 새 설치 파일을 만들지 않고 원본 사이트의 설치 기능으로 연결합니다.',
+      guidePoints: [
+        '아래 [원본 사이트에서 바로 설치 열기]를 누르면 이 스토어가 새 창에서 열리고, 주소창 오른쪽의 설치 아이콘으로 홈 화면에 추가할 수 있습니다.',
+        '아이폰 사파리는 공유 → 홈 화면에 추가를 이용합니다.',
+        '설치된 앱의 이름·아이콘·시작 화면은 원본 사이트의 manifest 설정을 그대로 따릅니다.',
+        '스토어를 고치면 설치된 앱에도 항상 최신 내용이 반영됩니다.'
+      ],
+      guideTarget: '이미 PWA로 만들어 둔 사이트를 스토어에 소개만 하고 싶은 사장님에게 맞는 방식입니다.'
+    },
+    {
       id: 'laundry',
       name: '세탁특공대',
       tagline: '사업장 세탁 수거·배송 신청과 요금표',
@@ -221,6 +244,15 @@ window.PW = (function () {
     return 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
 
+  /* 이미 PWA가 있는 사이트로 등록했는지 */
+  function isPwa(app) {
+    return !!app && app.siteType === 'pwa';
+  }
+
+  function siteTypeLabel(app) {
+    return isPwa(app) ? '기존 PWA 사이트' : '일반 홈페이지';
+  }
+
   return {
     BASE: BASE,
     CATEGORIES: CATEGORIES,
@@ -239,6 +271,8 @@ window.PW = (function () {
     adsense: adsense,
     toast: toast,
     josa: josa,
-    newId: newId
+    newId: newId,
+    isPwa: isPwa,
+    siteTypeLabel: siteTypeLabel
   };
 })();

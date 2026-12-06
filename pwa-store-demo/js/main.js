@@ -35,13 +35,14 @@
     if (app.custom) tags += '<span class="chip new">내가 등록</span>';
     else if (app.sample) tags += '<span class="chip sample">샘플</span>';
     else if (app.real) tags += '<span class="chip new">실제 운영</span>';
+    if (PW.isPwa(app)) tags += '<span class="chip pwa">기존 PWA</span>';
     return '' +
-      '<button class="app-card" type="button" data-app="' + PW.esc(app.id) + '">' +
+      '<button class="app-card' + (app.recommended ? ' is-reco' : '') + '" type="button" data-app="' + PW.esc(app.id) + '">' +
         '<div class="app-card-head">' +
           PW.iconHtml(app) +
           '<span class="app-card-title">' +
             '<span class="app-card-name">' + PW.esc(app.name) + reco + '</span>' +
-            '<span class="app-card-meta" style="margin:0;font-size:12px;color:#94a3b8">' + PW.esc(PW.hostOf(app.url)) + '</span>' +
+            '<span class="app-card-meta" style="margin:0;font-size:11.5px;color:#9AA0AC">' + PW.esc(PW.hostOf(app.url)) + '</span>' +
           '</span>' +
         '</div>' +
         '<span class="app-card-tag">' + PW.esc(app.tagline) + '</span>' +
@@ -59,7 +60,7 @@
         '<span class="slot-name">' + PW.esc(app.name) + '</span>' +
         '<span class="slot-tag">' + PW.esc(app.tagline) + '</span>' +
         '<span class="slot-foot">' +
-          '<span class="slot-cat">' + PW.esc(app.category) + '</span>' +
+          '<span class="slot-cat">' + (PW.isPwa(app) ? 'PWA · ' : '') + PW.esc(app.category) + '</span>' +
           '<span class="slot-go">설치하기 →</span>' +
         '</span>' +
       '</button>';
@@ -199,17 +200,17 @@
       title: '서비스 이용약관 (데모)',
       body: '' +
         '<h3>제1조 목적</h3><p>이 약관은 PWA 스토어(이하 "스토어")가 제공하는 홈페이지 등록·설치 페이지 생성·QR코드 발급 서비스의 이용 조건을 정합니다. 이 문서는 데모 버전으로, 실제 서비스 개시 전 법률 검토가 필요합니다.</p>' +
-        '<h3>제2조 서비스의 내용</h3><ul><li>등록된 홈페이지 주소를 기반으로 설치 안내 페이지와 QR코드를 생성합니다.</li><li>스토어는 등록자의 홈페이지를 복제·수정하지 않으며, 설치 페이지는 원본 주소로 연결하는 역할만 합니다.</li><li>상단 노출 등 유료 상품의 요금과 게재 기간은 별도로 안내합니다.</li></ul>' +
+        '<h3>제2조 서비스의 내용</h3><ul><li>등록된 홈페이지 주소를 기반으로 설치 안내 페이지와 QR코드를 생성합니다.</li><li>스토어는 등록자의 홈페이지를 복제·수정하지 않으며, 설치 페이지는 원본 주소로 연결하는 역할만 합니다.</li><li>이미 PWA가 있는 사이트는 설치 페이지를 새로 만들지 않고, 원본 사이트의 설치 기능으로 연결합니다.</li><li>상단 노출 등 유료 상품의 요금과 게재 기간은 별도로 안내합니다.</li></ul>' +
         '<h3>제3조 등록자의 의무</h3><ul><li>등록자는 본인 소유이거나 정당한 사용 권한이 있는 홈페이지만 등록해야 합니다.</li><li>연결된 원본 홈페이지의 개인정보 처리방침·쿠키 정책 준수 책임은 등록자 본인에게 있습니다.</li><li>불법·음란·사기 등 관련 법령을 위반하는 사이트는 게재가 거절되거나 삭제될 수 있습니다.</li></ul>' +
         '<h3>제4조 책임의 제한</h3><p>스토어는 원본 홈페이지의 내용, 접속 장애, 제3자의 권리 침해에 대해 책임지지 않습니다. 데모 버전에서 등록한 정보는 이용자 브라우저에만 저장되며 서버로 전송되지 않습니다.</p>'
     },
     privacy: {
       title: '개인정보·쿠키 정책 (데모)',
       body: '' +
-        '<h3>1. 수집하는 정보</h3><p>데모 버전은 회원가입 없이 동작하며, 등록 폼에 입력한 앱 이름·설명·카테고리·홈페이지 주소·아이콘 설정을 <strong>이용자 브라우저의 localStorage</strong>에만 저장합니다. 입력값은 외부 서버로 전송되지 않습니다.</p>' +
+        '<h3>1. 수집하는 정보</h3><p>데모 버전은 회원가입 없이 동작하며, 등록 폼에 입력한 앱 이름·설명·카테고리·홈페이지 주소·<strong>사이트 유형(일반 홈페이지 / 기존 PWA)</strong>·아이콘 설정을 <strong>이용자 브라우저의 localStorage</strong>에만 저장합니다. 입력값은 외부 서버로 전송되지 않습니다.</p>' +
         '<h3>2. 쿠키 사용</h3><p>이 데모는 자체 쿠키를 사용하지 않습니다. 실제 서비스에서는 로그인 유지와 통계 분석을 위해 쿠키를 사용할 수 있으며, 도입 시 쿠키 동의 배너를 제공합니다.</p>' +
         '<h3>3. 광고와 제3자</h3><p>애드센스 광고가 게재되는 경우 Google 및 파트너가 광고 제공을 위해 쿠키를 사용할 수 있습니다. 이용자는 Google 광고 설정에서 맞춤 광고를 해제할 수 있습니다.</p>' +
-        '<h3>4. 연결된 홈페이지</h3><p>설치 페이지에서 열리는 원본 홈페이지의 개인정보 처리와 쿠키 사용은 해당 홈페이지 운영자의 정책을 따릅니다. 등록자는 자신의 홈페이지 정책을 정확히 안내할 책임이 있습니다.</p>' +
+        '<h3>4. 연결된 홈페이지</h3><p>설치 페이지에서 열리는 원본 홈페이지의 개인정보 처리와 쿠키 사용은 해당 홈페이지 운영자의 정책을 따릅니다. 이미 PWA가 있는 사이트는 설치와 서비스워커 동작도 원본 사이트의 정책을 따르며, 등록자는 자신의 홈페이지 정책을 정확히 안내할 책임이 있습니다.</p>' +
         '<h3>5. 저장 정보 삭제</h3><p>브라우저의 사이트 데이터 삭제 기능으로 언제든 등록 정보를 지울 수 있으며, 상세 화면의 "등록 삭제" 버튼으로도 삭제됩니다.</p>'
     },
     ad: {
