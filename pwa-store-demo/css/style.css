@@ -55,8 +55,8 @@ img { max-width: 100%; display: block; }
   display: flex; align-items: center; gap: 14px;
   height: 62px;
 }
-.brand { display: flex; align-items: center; gap: 10px; flex: none; }
-.brand img { width: 32px; height: 32px; border-radius: 9px; }
+.brand-logo { display: flex; align-items: center; gap: 10px; flex: none; }
+.brand-logo img { width: 32px; height: 32px; border-radius: 9px; }
 .brand-name { font-weight: 800; font-size: 16px; letter-spacing: -.02em; }
 .brand-name span { color: var(--brand); }
 .header-search { flex: 1; max-width: 420px; }
