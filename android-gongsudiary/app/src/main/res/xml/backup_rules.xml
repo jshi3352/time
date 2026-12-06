@@ -2,4 +2,6 @@
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="sharedpref" path="." />
+    <!-- WebView localStorage(공수 기록·설정)가 백업/기기 이전에 포함되도록 한다. -->
+    <include domain="root" path="app_webview/" />
 </full-backup-content>

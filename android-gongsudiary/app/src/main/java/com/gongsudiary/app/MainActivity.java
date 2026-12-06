@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private static final String APP_HOST = "appassets.androidplatform.net";
     private static final String APP_URL = "https://" + APP_HOST + "/index.html";
     private static final int REQUEST_PICK_IMAGE = 4111;
+    private static final int REQUEST_PICK_FILE = 4112;
 
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
@@ -144,7 +145,7 @@ public class MainActivity extends Activity {
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setUserAgentString(
-                    settings.getUserAgentString() + " GongsuDiaryAndroid/1.1.0");
+                    settings.getUserAgentString() + " GongsuDiaryAndroid/1.2.0");
 
             boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
             WebView.setWebContentsDebuggingEnabled(debuggable);
@@ -197,6 +198,10 @@ public class MainActivity extends Activity {
                         fileChooserCallback.onReceiveValue(null);
                     }
                     fileChooserCallback = callback;
+                    // 백업 파일(.json) 선택은 문서 선택기로, 사진 입력은 기존 갤러리/카메라로 연다.
+                    if (wantsDocument(params)) {
+                        return launchDocumentPicker();
+                    }
                     return launchImagePicker();
                 }
             });
@@ -318,6 +323,40 @@ public class MainActivity extends Activity {
 
     // ────────────────────────────── 사진 선택/촬영 ──────────────────────────────
 
+    /** accept 에 json 이 들어 있으면 백업 파일 선택으로 본다. */
+    private boolean wantsDocument(WebChromeClient.FileChooserParams params) {
+        try {
+            String[] accepts = params.getAcceptTypes();
+            if (accepts == null || accepts.length == 0) return false;
+            for (String accept : accepts) {
+                if (accept == null) continue;
+                String value = accept.toLowerCase(Locale.ROOT);
+                if (value.contains("json")) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private boolean launchDocumentPicker() {
+        try {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            pick.setType("*/*");
+            pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                    "application/json", "text/plain", "application/octet-stream"
+            });
+            pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(Intent.createChooser(pick, "백업 파일 선택"), REQUEST_PICK_FILE);
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "파일 선택기를 열 수 없음", e);
+            fileChooserCallback = null;
+            Toast.makeText(this, "백업 파일을 열 수 없어요", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
     private boolean launchImagePicker() {
         try {
             Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
@@ -361,7 +400,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_PICK_IMAGE) return;
+        if (requestCode != REQUEST_PICK_IMAGE && requestCode != REQUEST_PICK_FILE) return;
 
         Uri[] result = null;
         if (resultCode == RESULT_OK) {

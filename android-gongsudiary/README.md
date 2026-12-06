@@ -8,7 +8,7 @@
 | --- | --- |
 | 앱 이름 | 공수달력 |
 | 패키지 | `com.gongsudiary.app` |
-| versionCode / versionName | 4 / 1.1.0 |
+| versionCode / versionName | 5 / 1.2.0 |
 | minSdk / targetSdk / compileSdk | 24 / 36 / 36 |
 | 서명 | 업로드 키 `gongsudiary-upload.jks` (alias `upload`) |
 
@@ -23,10 +23,15 @@
 
 - 자산을 `https://appassets.androidplatform.net` 가상 오리진으로 서빙 → `localStorage` 영구 저장
   (키: `gongsu_diary_prod_v1`, `gongsu_diary_prefs_prod_v1`, 팀 관리 `gongsu_team_prod_v1`)
+  - 같은 패키지(`com.gongsudiary.app`)로 덮어쓰기 업데이트해도 앱 데이터 폴더와 오리진이 그대로라
+    기존 공수 기록이 유지된다. (`domStorageEnabled(true)`, 주소 변경 금지)
+  - `android:allowBackup="true"` 유지. `backup_rules.xml`·`data_extraction_rules.xml` 에
+    `app_webview/` 를 포함해 자동 백업·기기 이전에도 WebView 기록이 따라가게 했다.
 - 페이지의 `<a download>`(blob:, data:) 저장 요청을 JS 브리지(`AndroidBridge.saveFile`)로 받아
   - 이미지(PNG) → 갤러리 `Pictures/공수달력` + "공유하기" 안내
-  - CSV → 다운로드 폴더
-- 사진 선택/촬영(`<input type="file">`) → 갤러리 선택 + 카메라 촬영(Android 10+)
+  - CSV·JSON → 다운로드 폴더
+- 사진 선택/촬영(`<input type="file" accept="image/*">`) → 갤러리 선택 + 카메라 촬영(Android 10+)
+- 백업 파일 불러오기(`<input type="file" accept=".json">`) → `ACTION_OPEN_DOCUMENT` 문서 선택기로 열기
 - 클립보드 복사 브리지(`copyText`), 뒤로가기 시 열린 시트 먼저 닫기
 - 팀 정산서 이미지(PNG)·텍스트도 같은 `saveFile` / `copyText` 브리지를 그대로 사용
 - Android 15+ 엣지-투-엣지 대응: 인셋(상태바/내비바/키보드)은 **부모 FrameLayout 의 padding** 으로 적용해

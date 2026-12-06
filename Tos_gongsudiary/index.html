@@ -1115,18 +1115,391 @@
     }
 
     .toast.show { display: block; }
+
+    /* ── 공수별 색상 ──
+       0/휴무=회색 · 0.5=청록 · 1.0=파랑 · 1.5=주황 · 2.0 이상=보라 */
+    .gc-0  { --gc: #5f6b7a; --gc-soft: #f2f4f6; --gc-line: #d1d6db; }
+    .gc-05 { --gc: #0b8ea3; --gc-soft: #e2f7fb; --gc-line: #8fd9e4; }
+    .gc-1  { --gc: #3182f6; --gc-soft: #e8f3ff; --gc-line: #a7c9fb; }
+    .gc-15 { --gc: #b26a00; --gc-soft: #fff4e0; --gc-line: #ffd48a; }
+    .gc-2  { --gc: #6b3dd6; --gc-soft: #f0eaff; --gc-line: #c4a5f7; }
+
+    /* ── 햄버거 메뉴 버튼 ── */
+    .menu-btn {
+      border: none;
+      background: var(--bg);
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 0;
+    }
+
+    .menu-btn span {
+      display: block;
+      width: 17px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--text-primary);
+    }
+
+    .menu-btn:active { background: var(--border); }
+
+    .topbar-title { flex: 1; padding-left: 10px; min-width: 0; }
+
+    /* ── 우측 드로어 메뉴 ── */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.42);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.22s ease, visibility 0.22s ease;
+      z-index: 55;
+    }
+
+    .drawer-backdrop.open { opacity: 1; visibility: visible; }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(86vw, 320px);
+      max-width: 100vw;
+      background: var(--surface);
+      z-index: 56;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(103%);
+      transition: transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1);
+      box-shadow: -10px 0 28px rgba(25, 31, 40, 0.16);
+      visibility: hidden;
+    }
+
+    .drawer.open { transform: translateX(0); visibility: visible; }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: calc(18px + env(safe-area-inset-top, 0px)) 16px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .drawer-brand {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .drawer-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .drawer-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      padding: 8px 12px calc(96px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .drawer-section {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      padding: 14px 6px 6px;
+    }
+
+    .menu-item {
+      width: 100%;
+      border: 1.5px solid transparent;
+      background: transparent;
+      font-family: inherit;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 11px 10px;
+      border-radius: 14px;
+      text-align: left;
+      cursor: pointer;
+      line-height: 1.25;
+    }
+
+    .menu-item:active { background: var(--bg); }
+
+    .menu-item.active {
+      background: var(--blue-soft);
+      border-color: #cfe4ff;
+    }
+
+    .menu-ic {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: var(--surface-alt);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      flex-shrink: 0;
+    }
+
+    .menu-item.active .menu-ic { background: #fff; }
+
+    .menu-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .menu-txt b { font-size: 14px; font-weight: 700; }
+    .menu-txt small {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .menu-check {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--blue);
+      opacity: 0;
+      flex-shrink: 0;
+    }
+
+    .menu-item.active .menu-check { opacity: 1; }
+
+    .drawer-foot {
+      position: sticky;
+      bottom: 0;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 12px 18px calc(14px + env(safe-area-inset-bottom, 0px));
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* ── 요약 카드 접기 (퇴직공제·공제율) ── */
+    .summary-more {
+      margin-top: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 6px;
+    }
+
+    .summary-more > summary {
+      list-style: none;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 6px 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .summary-more > summary::-webkit-details-marker { display: none; }
+
+    .summary-more > summary::after {
+      content: '▾';
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .summary-more[open] > summary::after { content: '▴'; }
+
+    /* ── 저장된 공수 기록 불러오기 ── */
+    .history-picker {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 11px 12px;
+      margin-bottom: 12px;
+    }
+
+    .hp-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .hp-title { font-size: 13px; font-weight: 700; }
+    .hp-hint { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; }
+
+    .hp-list {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 1px 1px 6px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .hp-list::-webkit-scrollbar { display: none; }
+
+    .hp-card {
+      flex: 0 0 auto;
+      width: 138px;
+      border: 1.5px solid var(--gc-line, var(--border));
+      background: var(--gc-soft, #fff);
+      font-family: inherit;
+      border-radius: 13px;
+      padding: 9px 10px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .hp-card.active {
+      box-shadow: 0 0 0 2px var(--gc, var(--blue));
+    }
+
+    .hp-site {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .hp-line {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .hp-meta {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .hp-empty {
+      display: none;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      word-break: keep-all;
+    }
+
+    /* ── 공수 칩·배지·달력·팀 카드 색상 적용 ── */
+    .gongsu-chip {
+      background: var(--gc-soft, var(--blue-soft));
+      color: var(--gc, var(--blue));
+      white-space: nowrap;
+    }
+
+    .gongsu-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 7px;
+      background: var(--gc-soft, var(--blue-soft));
+      color: var(--gc, var(--blue));
+      white-space: nowrap;
+    }
+
+    .preset-btn.active {
+      border-color: var(--gc, var(--blue));
+      background: var(--gc-soft, var(--blue-soft));
+      color: var(--gc, var(--blue));
+    }
+
+    .gpick.active {
+      border-color: var(--gc, var(--blue));
+      background: var(--gc-soft, var(--blue-soft));
+      color: var(--gc, var(--blue));
+    }
+
+    .cal-cell { position: relative; }
+
+    .cal-cell.has-record {
+      background: var(--gc-soft, var(--surface));
+      border-color: var(--gc-line, transparent);
+    }
+
+    .cal-cell.today { border-color: var(--blue); }
+    .cal-cell.today.has-record { box-shadow: inset 0 0 0 1px var(--blue); }
+
+    .pay-dot {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--border);
+    }
+
+    .cal-cell.is-paid .pay-dot { background: var(--green); }
+    .cal-cell.is-unpaid .pay-dot { background: var(--orange); }
+
+    .team-member-card.gc-0, .team-member-card.gc-05, .team-member-card.gc-1,
+    .team-member-card.gc-15, .team-member-card.gc-2 {
+      border-left: 5px solid var(--gc);
+    }
+
+    .member-total .gongsu-badge { font-size: 11.5px; }
+
+    .gongsu-legend { justify-content: flex-start; flex-wrap: wrap; gap: 10px; }
+
+    .gongsu-legend-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: var(--surface-alt);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .help-text {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin: 6px 0 0;
+      word-break: keep-all;
+    }
+
+    #prefsSheet .seg-group .seg-btn { flex: 1; padding: 9px 6px; font-size: 12.5px; }
+
+    body.drawer-open { overflow: hidden; }
   </style>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
+      <button class="menu-btn" id="btnMenu" onclick="openDrawer()" title="전체 메뉴"
+              aria-label="전체 메뉴 열기" aria-expanded="false" aria-controls="drawerMenu">
+        <span></span><span></span><span></span>
+      </button>
       <div class="topbar-title">
-        <span>공수 다이어리</span>
+        <span>공수 달력</span>
       </div>
       <div class="topbar-actions">
-        <button class="icon-btn" id="btnBatchTop" title="기간 일괄 입력" onclick="openBatchSheet()">📆</button>
-        <button class="icon-btn" id="btnSearchTop" title="메모 검색" onclick="openSearchSheet()">🔍</button>
-        <button class="icon-btn" title="백업/복원" onclick="openBackupSheet()">💾</button>
+        <button class="icon-btn" id="btnSearchTop" title="현장·메모 검색" onclick="openSearchSheet()">🔍</button>
       </div>
     </header>
 
@@ -1194,25 +1567,29 @@
 
         <div id="overdueBanner" style="display:none;margin-top:10px;background:var(--red-soft);color:var(--red);padding:9px 12px;border-radius:10px;font-size:12px;font-weight:700;"></div>
 
-        <div style="margin-top:10px;background:var(--surface-alt);padding:10px 12px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;">
-          <span style="color:var(--text-secondary);">예상 퇴직공제금 (<span id="retireDays">0</span>일)</span>
-          <strong id="retireAmount" style="color:var(--text-primary);">0원</strong>
-        </div>
+        <details class="summary-more" id="summaryMore">
+          <summary>퇴직공제금 · 공제율 설정</summary>
 
-        <div class="tax-bar">
-          <span>공제율</span>
-          <div class="tax-controls">
-            <div class="seg-group">
-              <button class="seg-btn active" data-tax="0" onclick="setTaxRate(0)">세전</button>
-              <button class="seg-btn" data-tax="0.033" onclick="setTaxRate(0.033)">3.3%</button>
-              <button class="seg-btn" data-tax="0.027" onclick="setTaxRate(0.027)">2.7%</button>
-            </div>
-            <label class="tax-custom-wrap" title="직접 입력">
-              <input class="tax-custom-input" id="customTaxInput" type="number" step="0.1" min="0" max="100" placeholder="직접" oninput="setCustomTax(this.value)" />
-              <span>%</span>
-            </label>
+          <div style="margin-top:10px;background:var(--surface-alt);padding:10px 12px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+            <span style="color:var(--text-secondary);">예상 퇴직공제금 (<span id="retireDays">0</span>일)</span>
+            <strong id="retireAmount" style="color:var(--text-primary);">0원</strong>
           </div>
-        </div>
+
+          <div class="tax-bar">
+            <span>공제율</span>
+            <div class="tax-controls">
+              <div class="seg-group">
+                <button class="seg-btn active" data-tax="0" onclick="setTaxRate(0)">세전</button>
+                <button class="seg-btn" data-tax="0.033" onclick="setTaxRate(0.033)">3.3%</button>
+                <button class="seg-btn" data-tax="0.027" onclick="setTaxRate(0.027)">2.7%</button>
+              </div>
+              <label class="tax-custom-wrap" title="직접 입력">
+                <input class="tax-custom-input" id="customTaxInput" type="number" step="0.1" min="0" max="100" placeholder="직접" oninput="setCustomTax(this.value)" />
+                <span>%</span>
+              </label>
+            </div>
+          </div>
+        </details>
       </section>
 
       <!-- 캘린더 카드 -->
@@ -1221,8 +1598,15 @@
           <div class="sun">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="sat">토</div>
         </div>
         <div class="cal-grid" id="calGrid"></div>
-        <div class="legend">
-          <span><i class="legend-dot" style="background:#00b493"></i>정산 완료</span>
+        <div class="legend gongsu-legend">
+          <span><i class="legend-dot gc-0" style="background:var(--gc)"></i>휴무</span>
+          <span><i class="legend-dot gc-05" style="background:var(--gc)"></i>0.5</span>
+          <span><i class="legend-dot gc-1" style="background:var(--gc)"></i>1.0</span>
+          <span><i class="legend-dot gc-15" style="background:var(--gc)"></i>1.5</span>
+          <span><i class="legend-dot gc-2" style="background:var(--gc)"></i>2.0+</span>
+        </div>
+        <div class="legend" style="margin-top:4px;">
+          <span><i class="legend-dot" style="background:#00b493"></i>입금 완료</span>
           <span><i class="legend-dot" style="background:#f59f00"></i>미수금</span>
         </div>
       </section>
@@ -1391,12 +1775,84 @@
     </div>
   </div>
 
+  <!-- 햄버거 전체 메뉴 (드로어) -->
+  <div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDrawer()"></div>
+  <aside class="drawer" id="drawerMenu" role="dialog" aria-modal="true" aria-label="전체 메뉴" aria-hidden="true">
+    <div class="drawer-head">
+      <div style="min-width:0;">
+        <div class="drawer-brand">공수 달력</div>
+        <div class="drawer-sub" id="drawerModeLabel">📅 내 공수 달력</div>
+      </div>
+      <button class="icon-btn" onclick="closeDrawer()" aria-label="메뉴 닫기">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="drawer-section">모드 전환</div>
+      <button type="button" class="menu-item" id="menuModePersonal" onclick="menuSwitchMode('personal')">
+        <span class="menu-ic">📅</span>
+        <span class="menu-txt"><b>내 공수 달력</b><small>내 공수·급여를 날짜별로 기록해요</small></span>
+        <span class="menu-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="menu-item" id="menuModeTeam" onclick="menuSwitchMode('team')">
+        <span class="menu-ic">👥</span>
+        <span class="menu-txt"><b>팀 관리 (반장님 모드)</b><small>팀원 출역·식대·가불·월말 정산</small></span>
+        <span class="menu-check" aria-hidden="true">✓</span>
+      </button>
+
+      <div class="drawer-section">내 공수 도구</div>
+      <button type="button" class="menu-item" id="menuReport" onclick="menuOpenReport()">
+        <span class="menu-ic">📊</span>
+        <span class="menu-txt"><b>신고·정산 리포트</b><small>연간 합계·현장별 집계·CSV 저장</small></span>
+      </button>
+      <button type="button" class="menu-item" id="menuGongsuImage" onclick="menuSaveGongsuImage()">
+        <span class="menu-ic">🖼️</span>
+        <span class="menu-txt"><b>공수표 이미지 저장</b><small>이번 달 공수표를 카톡 공유용 PNG로</small></span>
+      </button>
+      <button type="button" class="menu-item" id="btnBatchTop" onclick="menuOpenBatch()">
+        <span class="menu-ic">📆</span>
+        <span class="menu-txt"><b>기간 일괄 입력</b><small>여러 날 공수를 한 번에 채워요</small></span>
+      </button>
+      <button type="button" class="menu-item" id="menuSearch" onclick="menuOpenSearch()">
+        <span class="menu-ic">🔍</span>
+        <span class="menu-txt"><b>현장·메모 검색</b><small>지난 기록을 현장명·메모로 찾아요</small></span>
+      </button>
+      <button type="button" class="menu-item" id="menuPrefs" onclick="menuOpenPrefs()">
+        <span class="menu-ic">⚙️</span>
+        <span class="menu-txt"><b>세율·기준 설정</b><small>공제율, 퇴직공제 1일 기준</small></span>
+      </button>
+
+      <div class="drawer-section">데이터 관리</div>
+      <button type="button" class="menu-item" id="menuBackup" onclick="menuOpenBackup()">
+        <span class="menu-ic">💾</span>
+        <span class="menu-txt"><b>백업·복원</b><small>개인 기록 + 팀 기록 통합 백업 코드</small></span>
+      </button>
+
+      <div class="drawer-section" id="drawerTipSection" style="display:none;">안내</div>
+      <button type="button" class="menu-item" id="menuTossTip" onclick="menuOpenTossTip()" style="display:none;">
+        <span class="menu-ic">📲</span>
+        <span class="menu-txt"><b>홈 화면에 바로가기 추가 안내</b><small>토스 ‘더보기’에서 홈 화면에 추가하기</small></span>
+      </button>
+    </div>
+
+    <div class="drawer-foot">v1.2.0 · 기록은 이 휴대폰에만 저장돼요</div>
+  </aside>
+
   <!-- 날짜 입력 바텀시트 -->
   <div class="sheet-backdrop" id="daySheet">
     <div class="sheet">
       <div class="sheet-header">
         <div class="sheet-title" id="sheetDateTitle">11월 30일 기록</div>
         <button class="icon-btn" onclick="closeSheet('daySheet')">✕</button>
+      </div>
+
+      <!-- 저장된 공수 기록 불러오기 (토스 개선 제안 반영) -->
+      <div class="history-picker" id="historyPicker">
+        <div class="hp-head">
+          <span class="hp-title">🗂️ 저장된 공수 기록 불러오기</span>
+          <span class="hp-hint">한 번 누르면 값이 채워져요</span>
+        </div>
+        <div class="hp-list" id="historyList"></div>
+        <div class="hp-empty" id="historyEmpty">기록을 1건 이상 저장하면 다음부터 여기서 바로 불러올 수 있어요.</div>
       </div>
 
       <div class="quick-fill">
@@ -1418,10 +1874,10 @@
 
       <div class="field-label">공수 선택 (원터치)</div>
       <div class="gongsu-presets" id="gongsuPresets">
-        <button class="preset-btn" data-val="0.5" onclick="selectGongsu(0.5)">0.5</button>
-        <button class="preset-btn active" data-val="1" onclick="selectGongsu(1)">1.0</button>
-        <button class="preset-btn" data-val="1.5" onclick="selectGongsu(1.5)">1.5</button>
-        <button class="preset-btn" data-val="2" onclick="selectGongsu(2)">2.0</button>
+        <button class="preset-btn gc-05" data-val="0.5" data-gc="g05" onclick="selectGongsu(0.5)">0.5</button>
+        <button class="preset-btn gc-1 active" data-val="1" data-gc="g1" onclick="selectGongsu(1)">1.0</button>
+        <button class="preset-btn gc-15" data-val="1.5" data-gc="g15" onclick="selectGongsu(1.5)">1.5</button>
+        <button class="preset-btn gc-2" data-val="2" data-gc="g2" onclick="selectGongsu(2)">2.0</button>
       </div>
 
       <div>
@@ -1547,9 +2003,18 @@
         <button class="icon-btn" onclick="closeSheet('backupSheet')">✕</button>
       </div>
       <p style="font-size:13px;color:var(--text-secondary);margin-top:0;">
-        사업자/로그인 연동 전에도 백업 코드를 복사해 두면 기기를 바꿔도 기록을 그대로 복원할 수 있어요.
+        기기를 바꾸거나 앱을 지우기 전에 백업해 두세요. 파일(.json)로도, 코드로도 주고받을 수 있어요.
       </p>
       <div id="backupInfo" class="notice-box" style="margin-bottom:10px;"></div>
+
+      <div class="row-2" style="margin-bottom:4px;">
+        <button class="btn-secondary compact" onclick="exportBackupFile()">📤 파일(.json)로 저장</button>
+        <button class="btn-secondary compact" onclick="triggerBackupImport()">📥 파일(.json) 불러오기</button>
+      </div>
+      <input type="file" id="backupFileInput" accept=".json,application/json" style="display:none" onchange="handleBackupFile(event)" />
+      <p class="help-text">저장한 파일은 휴대폰 다운로드 폴더에 들어가요. 파일을 눌러 불러오면 개인+팀 기록이 함께 복원돼요.</p>
+
+      <div class="field-label">백업 코드 (직접 복사·복원)</div>
       <textarea class="input-box" id="backupText" rows="5" style="font-size:12px;"></textarea>
       <div style="text-align:right;margin-top:8px;">
         <button class="tip-link" onclick="resetTossTip()">토스 홈 화면 추가 안내 다시 보기</button>
@@ -1557,6 +2022,46 @@
       <div class="sheet-actions">
         <button class="btn-secondary" onclick="copyBackup()">코드 복사</button>
         <button class="btn-primary" onclick="restoreBackup()">코드로 복원</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 세율·기준 설정 시트 -->
+  <div class="sheet-backdrop" id="prefsSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">⚙️ 세율·기준 설정</div>
+        <button class="icon-btn" onclick="closeSheet('prefsSheet')">✕</button>
+      </div>
+
+      <div class="field-label" style="margin-top:0;">공제율 (세율)</div>
+      <div class="seg-group" style="width:100%;">
+        <button class="seg-btn active" data-tax="0" onclick="setTaxRate(0)">세전</button>
+        <button class="seg-btn" data-tax="0.033" onclick="setTaxRate(0.033)">3.3%</button>
+        <button class="seg-btn" data-tax="0.027" onclick="setTaxRate(0.027)">2.7%</button>
+      </div>
+      <div class="tax-custom-wrap" style="margin-top:8px;padding:8px 10px;">
+        <span style="font-size:12px;color:var(--text-secondary);">직접 입력</span>
+        <input class="tax-custom-input" id="settingsTaxInput" type="number" step="0.1" min="0" max="100"
+               placeholder="0" style="width:64px;margin-left:auto;" oninput="setCustomTax(this.value)" />
+        <span style="font-size:12px;color:var(--text-secondary);">%</span>
+      </div>
+
+      <div class="field-label">퇴직공제 1일 기준 (원)</div>
+      <input class="input-box" id="settingsRetireUnit" type="number" step="100" placeholder="6200" />
+      <p class="help-text">새로 입력하는 기록부터 적용되는 기본값이에요. 이미 저장된 기록은 그대로 남아요.</p>
+
+      <div class="field-label">공수별 색상 안내</div>
+      <div class="gongsu-legend-box">
+        <span class="gongsu-chip gc-0">휴무</span>
+        <span class="gongsu-chip gc-05">0.5공수</span>
+        <span class="gongsu-chip gc-1">1.0공수</span>
+        <span class="gongsu-chip gc-15">1.5공수</span>
+        <span class="gongsu-chip gc-2">2.0공수+</span>
+      </div>
+
+      <div class="sheet-actions">
+        <button class="btn-primary" onclick="savePrefsSheet()">설정 저장하기</button>
       </div>
     </div>
   </div>
@@ -1630,6 +2135,10 @@
     const STORAGE_KEY = 'gongsu_diary_prod_v1';
     const PREFS_KEY = 'gongsu_diary_prefs_prod_v1';
     const TEAM_KEY = 'gongsu_team_prod_v1';
+    // 운영 저장 키는 절대 바꾸지 않는다. 예전(프로토타입) 키에 남은 실제 기록만 현재 키로 병합한다.
+    const LEGACY_DATA_KEYS = ['gongsu_diary_v1'];
+    const LEGACY_PREFS_KEYS = ['gongsu_diary_prefs_v1'];
+    const MIGRATION_FLAG = 'gongsu_migrated_legacy_v1';
     const _now = new Date();
     let currentYear = _now.getFullYear();
     let currentMonth = _now.getMonth();
@@ -1671,6 +2180,96 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
 
+    // 옛 프로토타입이 첫 실행 때 stored 하던 샘플 기록. 실제 사용자 기록이 아니므로 옮기지 않는다.
+    const PROTOTYPE_SAMPLES = {
+      '2026-11-02': [1, 210000, '평택 P4', '배관 트레이 설치'],
+      '2026-11-03': [1.5, 210000, '평택 P4', '야간 연장 작업'],
+      '2026-11-04': [1, 210000, '평택 P4', '정상 근무'],
+      '2026-11-09': [1, 200000, '수원 영통', '분전반 결선'],
+      '2026-11-10': [1, 200000, '수원 영통', '시운전 점검'],
+      '2026-11-16': [1, 220000, '화성 동탄', '케이블 포설'],
+      '2026-11-17': [1.5, 220000, '화성 동탄', '잔업 포함'],
+      '2026-11-23': [1, 220000, '화성 동탄', '마감 체크'],
+      '2026-11-24': [2, 220000, '화성 동탄', '긴급 철야'],
+      '2026-11-27': [1, 210000, '평택 P4', '추가 보수']
+    };
+
+    function isPrototypeSample(date, item) {
+      const sig = PROTOTYPE_SAMPLES[date];
+      if (!sig) return false;
+      return Math.round((Number(item.gongsu) || 0) * 10) / 10 === sig[0]
+        && Math.round(Number(item.rate) || 0) === sig[1]
+        && String(item.site || '').trim() === sig[2]
+        && String(item.memo || '').trim() === sig[3];
+    }
+
+    // 예전 키에만 있는 날짜/설정을 현재 키로 안전하게 병합한다(현재 기록 우선, 옛 샘플 제외).
+    function migrateLegacyStorage() {
+      try {
+        if (localStorage.getItem(MIGRATION_FLAG)) return { days: 0, prefs: false };
+        const current = loadData();
+        let merged = 0;
+
+        LEGACY_DATA_KEYS.forEach(key => {
+          const raw = localStorage.getItem(key);
+          if (!raw) return;
+          let legacy;
+          try { legacy = JSON.parse(raw); } catch { return; }
+          if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return;
+          Object.entries(legacy).forEach(([date, item]) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+            if (current[date]) return;
+            if (!item || typeof item !== 'object' || Array.isArray(item)) return;
+            if (isPrototypeSample(date, item)) return;
+            const gongsu = Math.max(0, Math.round((Number(item.gongsu) || 0) * 10) / 10);
+            const rate = Math.max(0, Math.round(Number(item.rate) || 0));
+            const site = String(item.site == null ? '' : item.site).trim().slice(0, 40);
+            if (!gongsu && !rate && !site) return;
+            current[date] = {
+              gongsu,
+              rate,
+              site,
+              expense: Math.max(0, Math.round(Number(item.expense) || 0)),
+              paid: Boolean(item.paid),
+              dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(item.dueDate || '')) ? item.dueDate : '',
+              retireUnit: Math.max(0, Math.round(Number(item.retireUnit) || 6200)),
+              memo: String(item.memo == null ? '' : item.memo).trim().slice(0, 60)
+            };
+            merged += 1;
+          });
+        });
+        if (merged) saveData(current);
+
+        let prefsMerged = false;
+        const prefs = loadPrefs();
+        LEGACY_PREFS_KEYS.forEach(key => {
+          const raw = localStorage.getItem(key);
+          if (!raw) return;
+          let legacy;
+          try { legacy = JSON.parse(raw); } catch { return; }
+          if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return;
+          ['lastSite', 'lastRate', 'lastGongsu', 'lastExpense', 'lastDueDate', 'lastRetireUnit', 'taxRate'].forEach(f => {
+            if (prefs[f] === undefined && legacy[f] !== undefined) {
+              prefs[f] = legacy[f];
+              prefsMerged = true;
+            }
+          });
+        });
+        if (prefsMerged) localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+
+        if (merged || prefsMerged) {
+          localStorage.setItem(MIGRATION_FLAG, JSON.stringify({
+            at: new Date().toISOString(),
+            days: merged,
+            prefs: prefsMerged
+          }));
+        }
+        return { days: merged, prefs: prefsMerged };
+      } catch (e) {
+        return { days: 0, prefs: false };
+      }
+    }
+
     function fmt(n) {
       return Math.round(n).toLocaleString('ko-KR') + '원';
     }
@@ -1692,11 +2291,150 @@
       document.querySelectorAll('.seg-btn').forEach(b => {
         b.classList.toggle('active', Math.abs(Number(b.dataset.tax) - taxRate) < 0.0001);
       });
-      const inp = document.getElementById('customTaxInput');
-      if (document.activeElement !== inp) {
-        inp.value = pct > 0 ? pct : '';
-      }
+      ['customTaxInput', 'settingsTaxInput'].forEach(id => {
+        const inp = document.getElementById(id);
+        if (inp && document.activeElement !== inp) {
+          inp.value = pct > 0 ? pct : '';
+        }
+      });
     }
+
+    // ─────────────────────────────────────────────
+    // 햄버거 전체 메뉴 (드로어)
+    // ─────────────────────────────────────────────
+    let drawerOpen = false;
+
+    function syncDrawerMode() {
+      const personal = document.getElementById('menuModePersonal');
+      const team = document.getElementById('menuModeTeam');
+      if (personal) {
+        personal.classList.toggle('active', activeMode === 'personal');
+        personal.setAttribute('aria-current', activeMode === 'personal' ? 'page' : 'false');
+      }
+      if (team) {
+        team.classList.toggle('active', activeMode === 'team');
+        team.setAttribute('aria-current', activeMode === 'team' ? 'page' : 'false');
+      }
+      const label = document.getElementById('drawerModeLabel');
+      if (label) label.textContent = activeMode === 'team' ? '👥 팀 관리 (반장님 모드)' : '📅 내 공수 달력';
+    }
+
+    function openDrawer() {
+      const drawer = document.getElementById('drawerMenu');
+      const backdrop = document.getElementById('drawerBackdrop');
+      if (!drawer || !backdrop) return;
+      syncDrawerMode();
+      drawer.classList.add('open');
+      drawer.setAttribute('aria-hidden', 'false');
+      backdrop.classList.add('open');
+      const btn = document.getElementById('btnMenu');
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+      document.body.classList.add('drawer-open');
+      drawerOpen = true;
+    }
+
+    function closeDrawer() {
+      const drawer = document.getElementById('drawerMenu');
+      const backdrop = document.getElementById('drawerBackdrop');
+      if (drawer) {
+        drawer.classList.remove('open');
+        drawer.setAttribute('aria-hidden', 'true');
+      }
+      if (backdrop) backdrop.classList.remove('open');
+      const btn = document.getElementById('btnMenu');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      document.body.classList.remove('drawer-open');
+      drawerOpen = false;
+    }
+
+    function menuSwitchMode(mode) {
+      closeDrawer();
+      if (activeMode !== mode) switchMode(mode);
+      else window.scrollTo({ top: 0 });
+    }
+
+    function menuOpenReport() {
+      closeDrawer();
+      if (activeMode !== 'personal') switchMode('personal');
+      switchTab('report');
+      window.scrollTo({ top: 0 });
+    }
+
+    function menuSaveGongsuImage() {
+      closeDrawer();
+      if (activeMode !== 'personal') switchMode('personal');
+      switchTab('calendar');
+      window.scrollTo({ top: 0 });
+      downloadGongsuImage();
+    }
+
+    function menuOpenBatch() {
+      closeDrawer();
+      if (activeMode !== 'personal') switchMode('personal');
+      openBatchSheet();
+    }
+
+    function menuOpenSearch() {
+      closeDrawer();
+      if (activeMode !== 'personal') switchMode('personal');
+      openSearchSheet();
+    }
+
+    function menuOpenPrefs() {
+      closeDrawer();
+      openPrefsSheet();
+    }
+
+    function menuOpenBackup() {
+      closeDrawer();
+      openBackupSheet();
+    }
+
+    function menuOpenTossTip() {
+      closeDrawer();
+      openTossTipGuide();
+    }
+
+    function openTossTipGuide() {
+      if (isAndroidWrapper()) {
+        showToast('홈 화면 추가 안내는 토스 앱에서만 볼 수 있어요');
+        return;
+      }
+      savePrefs({ tossTipHidden: false });
+      initTossTip();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast('홈 화면 추가 안내를 보여드려요');
+    }
+
+    // ─────────────────────────────────────────────
+    // 세율·기준 설정
+    // ─────────────────────────────────────────────
+    function openPrefsSheet() {
+      const prefs = loadPrefs();
+      const inp = document.getElementById('settingsTaxInput');
+      if (inp) inp.value = taxRate > 0 ? Number((taxRate * 100).toFixed(2)) : '';
+      const unit = document.getElementById('settingsRetireUnit');
+      if (unit) unit.value = prefs.lastRetireUnit ?? 6200;
+      syncTaxUI();
+      document.getElementById('prefsSheet').classList.add('open');
+    }
+
+    function savePrefsSheet() {
+      const raw = Number(document.getElementById('settingsRetireUnit').value);
+      const retireUnit = isFinite(raw) && raw > 0 ? Math.round(raw) : 6200;
+      savePrefs({ lastRetireUnit: retireUnit, taxRate });
+      closeSheet('prefsSheet');
+      render();
+      if (activeTab === 'report') renderReport();
+      showToast('설정을 저장했어요');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (drawerOpen) { closeDrawer(); return; }
+      const opened = document.querySelector('.sheet-backdrop.open');
+      if (opened) closeSheet(opened.id);
+    });
 
     function switchTab(tab) {
       activeTab = tab;
@@ -1721,8 +2459,8 @@
       document.getElementById('viewTeam').style.display = mode === 'team' ? 'flex' : 'none';
       document.getElementById('bottomPersonal').style.display = mode === 'personal' ? 'flex' : 'none';
       document.getElementById('bottomTeam').style.display = mode === 'team' ? 'flex' : 'none';
-      document.getElementById('btnBatchTop').style.display = mode === 'personal' ? 'flex' : 'none';
       document.getElementById('btnSearchTop').style.display = mode === 'personal' ? 'flex' : 'none';
+      syncDrawerMode();
       if (mode === 'team') renderTeam();
       window.scrollTo({ top: 0 });
     }
@@ -1972,6 +2710,14 @@
 
         const cell = document.createElement('div');
         cell.className = 'cal-cell' + (dateKey === todayStr() ? ' today' : '');
+        if (item) {
+          cell.classList.add('has-record', gongsuColorClass(item.gongsu), item.paid ? 'is-paid' : 'is-unpaid');
+          cell.dataset.gongsu = String(item.gongsu);
+          cell.dataset.gc = gongsuColorKey(item.gongsu);
+          const dot = document.createElement('i');
+          dot.className = 'pay-dot';
+          cell.appendChild(dot);
+        }
         cell.onclick = () => openDaySheet(dateKey);
 
         const dayEl = document.createElement('div');
@@ -1981,7 +2727,7 @@
 
         if (item) {
           const chip = document.createElement('div');
-          chip.className = 'gongsu-chip ' + (item.paid ? 'chip-paid' : 'chip-unpaid');
+          chip.className = 'gongsu-chip ' + gongsuColorClass(item.gongsu);
           chip.textContent = item.gongsu.toFixed(1);
           cell.appendChild(chip);
 
@@ -2048,6 +2794,58 @@
 
     function clampGongsu(val) {
       return GONGSU_VALUES.reduce((a, b) => (Math.abs(b - val) < Math.abs(a - val) ? b : a), 1);
+    }
+
+    // 공수별 색상: 0/휴무=회색 · 0.5=청록 · 1.0=파랑 · 1.5=주황 · 2.0 이상=보라
+    function gongsuColorKey(val) {
+      const g = Number(val);
+      if (!isFinite(g) || g <= 0.25) return 'g0';
+      if (g < 0.75) return 'g05';
+      if (g < 1.25) return 'g1';
+      if (g < 1.75) return 'g15';
+      return 'g2';
+    }
+
+    function gongsuColorClass(val) {
+      return {
+        g0: 'gc-0',
+        g05: 'gc-05',
+        g1: 'gc-1',
+        g15: 'gc-15',
+        g2: 'gc-2'
+      }[gongsuColorKey(val)];
+    }
+
+    function gongsuLabel(val) {
+      const g = Math.round((Number(val) || 0) * 10) / 10;
+      if (g <= 0) return '휴무';
+      return `${g.toFixed(1)}공수`;
+    }
+
+    // 저장된 공수 기록에서 최근 조합(현장·공수·일당·메모)을 중복 없이 뽑는다.
+    function buildHistoryOptions(data, limit) {
+      const max = limit || 8;
+      const out = [];
+      const seen = new Set();
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
+
+      Object.keys(data).sort((a, b) => b.localeCompare(a)).forEach(date => {
+        if (out.length >= max) return;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+        const item = data[date];
+        if (!item || typeof item !== 'object') return;
+        const site = String(item.site == null ? '' : item.site).trim();
+        const gongsu = Math.round((Number(item.gongsu) || 0) * 10) / 10;
+        const rate = Math.round(Number(item.rate) || 0);
+        const memo = String(item.memo == null ? '' : item.memo).trim();
+        if (!gongsu && !rate && !site) return;
+        const key = `${site}|${gongsu}|${rate}|${memo}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ key, date, site, gongsu, rate, memo, colorKey: gongsuColorKey(gongsu) });
+      });
+
+      return out;
     }
 
     // 작업 문자·카톡·정산표에서 현장명 / 일당 / 공수 / 경비 / 메모를 뽑아낸다.
@@ -2465,6 +3263,77 @@
       });
     }
 
+    // ─────────────────────────────────────────────
+    // 저장된 공수 기록 불러오기 (토스 개선 제안 반영)
+    // ─────────────────────────────────────────────
+    function renderHistoryPicker() {
+      const list = document.getElementById('historyList');
+      const empty = document.getElementById('historyEmpty');
+      if (!list || !empty) return;
+      const items = buildHistoryOptions(loadData(), 8);
+      list.innerHTML = '';
+      if (!items.length) {
+        list.style.display = 'none';
+        empty.style.display = 'block';
+        return;
+      }
+      list.style.display = 'flex';
+      empty.style.display = 'none';
+
+      items.forEach(it => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hp-card ' + gongsuColorClass(it.gongsu);
+        btn.dataset.historyKey = it.key;
+        btn.dataset.gc = it.colorKey;
+        btn.setAttribute('aria-pressed', 'false');
+        btn.title = `${it.site || '현장 미지정'} · ${gongsuLabel(it.gongsu)}`;
+
+        const site = document.createElement('span');
+        site.className = 'hp-site';
+        site.textContent = it.site || '현장 미지정';
+
+        const line = document.createElement('span');
+        line.className = 'hp-line';
+        const badge = document.createElement('span');
+        badge.className = 'gongsu-badge ' + gongsuColorClass(it.gongsu);
+        badge.textContent = gongsuLabel(it.gongsu);
+        const rate = document.createElement('span');
+        rate.textContent = it.rate > 0 ? fmt(it.rate) : '일당 미입력';
+        line.appendChild(badge);
+        line.appendChild(rate);
+
+        const meta = document.createElement('span');
+        meta.className = 'hp-meta';
+        meta.textContent = it.memo || it.date;
+
+        btn.appendChild(site);
+        btn.appendChild(line);
+        btn.appendChild(meta);
+        btn.onclick = () => applyHistoryOption(it.key);
+        list.appendChild(btn);
+      });
+    }
+
+    function applyHistoryOption(key) {
+      const item = buildHistoryOptions(loadData(), 50).find(x => x.key === key);
+      if (!item) {
+        showFillBanner('기록을 찾지 못했어요. 다시 열어 주세요.', 'warn');
+        return;
+      }
+      selectGongsu(item.gongsu);
+      document.getElementById('inpSite').value = item.site || '';
+      document.getElementById('inpRate').value = item.rate > 0 ? item.rate : '';
+      document.getElementById('inpMemo').value = item.memo || '';
+      syncRateChips();
+      document.querySelectorAll('#historyList .hp-card').forEach(card => {
+        const on = card.dataset.historyKey === key;
+        card.classList.toggle('active', on);
+        card.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      showFillBanner(`저장된 기록을 채웠어요 (${item.site || '현장 미지정'} · ${gongsuLabel(item.gongsu)}). 바뀐 부분만 고쳐 저장하세요.`);
+    }
+
     function openDaySheet(dateKey) {
       selectedDate = dateKey;
       const data = loadData();
@@ -2495,6 +3364,7 @@
         document.getElementById('btnDelete').style.display = 'none';
       }
       document.getElementById('daySheet').classList.add('open');
+      renderHistoryPicker();
       renderRecentSites();
       syncRateChips();
       showFillBanner('');
@@ -2704,7 +3574,7 @@
             <div class="site-name">${d} · ${item.site || '현장'}</div>
             <div class="site-meta">${item.memo || '메모 없음'}</div>
           </div>
-          <div class="site-amt">${item.gongsu.toFixed(1)}공수</div>
+          <div class="site-amt"><span class="gongsu-badge ${gongsuColorClass(item.gongsu)}">${item.gongsu.toFixed(1)}공수</span></div>
         </div>
       `).join('');
     }
@@ -2943,13 +3813,14 @@
         const e = getTeamEntry(team, teamDate, m.id);
         const isPreset = PRESET_GONGSU.indexOf(e.gongsu) !== -1;
         const total = e.gongsu * m.rate + e.meal - e.advance;
+        const gcClass = gongsuColorClass(e.gongsu);
         const pickButtons = PRESET_GONGSU.map(v => {
           const label = v === 0 ? '휴무' : v === 0.5 ? '반공수' : `${v}공수`;
-          return `<button type="button" class="gpick${e.gongsu === v ? ' active' : ''}" onclick="pickTeamGongsu('${m.id}', ${v})">${label}</button>`;
+          return `<button type="button" class="gpick ${gongsuColorClass(v)}${e.gongsu === v ? ' active' : ''}" data-gc="${gongsuColorKey(v)}" data-val="${v}" onclick="pickTeamGongsu('${m.id}', ${v})">${label}</button>`;
         }).join('');
 
         return `
-          <div class="team-member-card" id="tcard-${m.id}">
+          <div class="team-member-card ${gcClass}" id="tcard-${m.id}" data-gongsu="${e.gongsu}" data-gc="${gongsuColorKey(e.gongsu)}">
             <div class="team-member-head">
               <div style="min-width:0;">
                 <div class="member-name"><span class="member-avatar">${escHtml(m.name.slice(0, 1))}</span>${escHtml(m.name)}</div>
@@ -2960,7 +3831,7 @@
 
             <div class="gongsu-pick">
               ${pickButtons}
-              <button type="button" class="gpick${isPreset ? '' : ' active'}" onclick="openTeamCustom('${m.id}')">직접</button>
+              <button type="button" class="gpick${isPreset ? '' : ' ' + gcClass + ' active'}" data-gc="${isPreset ? 'custom' : gongsuColorKey(e.gongsu)}" onclick="openTeamCustom('${m.id}')">직접</button>
             </div>
 
             <div class="custom-gongsu" id="custom-${m.id}" style="${isPreset ? '' : 'display:flex;'}">
@@ -2986,7 +3857,7 @@
             </div>
 
             <div class="member-total">
-              <span>${e.gongsu.toFixed(1)}공수 · 오늘 실지급</span>
+              <span><span class="gongsu-badge ${gcClass}">${e.gongsu.toFixed(1)}공수</span> · 오늘 실지급</span>
               <strong>${fmt(total)}</strong>
             </div>
           </div>`;
@@ -3216,7 +4087,7 @@
         ? r.entries.map(e => `
             <div class="detail-day-row">
               <span style="font-weight:700;">${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8, 10))}</span>
-              <span style="flex:1;text-align:right;">${e.gongsu.toFixed(1)}공수</span>
+              <span style="flex:1;text-align:right;"><span class="gongsu-badge ${gongsuColorClass(e.gongsu)}">${e.gongsu.toFixed(1)}공수</span></span>
               <span style="flex:1;text-align:right;color:var(--text-secondary);">식대 ${e.meal ? e.meal.toLocaleString('ko-KR') : '-'}</span>
               <span style="flex:1;text-align:right;color:var(--text-secondary);">가불 ${e.advance ? e.advance.toLocaleString('ko-KR') : '-'}</span>
             </div>`).join('')
@@ -3555,23 +4426,10 @@
       copyTextSmart(text, '백업 코드를 복사했어요');
     }
 
-    function restoreBackup() {
-      const text = document.getElementById('backupText').value.trim();
-      if (!text) {
-        showToast('백업 코드를 붙여넣어 주세요');
-        return;
-      }
-
-      let parsed;
-      try {
-        parsed = decodeBackupText(text);
-      } catch {
-        showToast('올바른 백업 코드가 아니에요');
-        return;
-      }
+    function applyBackupPayload(parsed, label) {
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        showToast('올바른 백업 코드가 아니에요');
-        return;
+        showToast('올바른 백업 파일이 아니에요');
+        return false;
       }
 
       // 새 백업: 개인 + 팀을 함께 복원
@@ -3589,15 +4447,96 @@
         closeSheet('backupSheet');
         render();
         renderTeam();
-        showToast(`복원 완료 · 개인 ${Object.keys(personal).length}일${teamNote}`);
+        showToast(`${label || '복원'} 완료 · 개인 ${Object.keys(personal).length}일${teamNote}`);
+        return true;
+      }
+
+      // 구형 백업 코드/파일: 개인 공수만 복원하고 팀 데이터는 건드리지 않는다.
+      const personalOnly = {};
+      Object.entries(parsed).forEach(([key, item]) => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(key) && item && typeof item === 'object' && !Array.isArray(item)) {
+          personalOnly[key] = item;
+        }
+      });
+      if (!Object.keys(personalOnly).length) {
+        showToast('올바른 백업 파일이 아니에요');
+        return false;
+      }
+      saveData(personalOnly);
+      closeSheet('backupSheet');
+      render();
+      showToast(`기존 백업 복원 완료 · 개인 ${Object.keys(personalOnly).length}일`);
+      return true;
+    }
+
+    function restoreBackup() {
+      const text = document.getElementById('backupText').value.trim();
+      if (!text) {
+        showToast('백업 코드를 붙여넣어 주세요');
         return;
       }
 
-      // 구형 백업 코드: 개인 공수만 복원하고 팀 데이터는 건드리지 않는다.
-      saveData(parsed);
-      closeSheet('backupSheet');
-      render();
-      showToast(`기존 백업 복원 완료 · 개인 ${Object.keys(parsed).length}일`);
+      let parsed;
+      try {
+        parsed = decodeBackupText(text);
+      } catch {
+        showToast('올바른 백업 코드가 아니에요');
+        return;
+      }
+      applyBackupPayload(parsed, '복원');
+    }
+
+    // 백업 파일(.json) 내보내기 — 텍스트 백업 코드와 같은 형식(type: gongsu-backup)
+    function exportBackupFile() {
+      try {
+        const payload = buildBackupPayload();
+        const now = new Date();
+        const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+        const fileName = `공수달력_백업_${stamp}.json`;
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+        showToast('백업 파일(.json)을 저장했어요');
+      } catch (e) {
+        showToast('백업 파일을 만들지 못했어요');
+      }
+    }
+
+    function triggerBackupImport() {
+      const input = document.getElementById('backupFileInput');
+      if (!input) return;
+      input.value = '';
+      input.click();
+    }
+
+    function handleBackupFile(event) {
+      const input = event.target;
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const finish = () => { try { input.value = ''; } catch (e) { /* 무시 */ } };
+      const read = file.text ? file.text() : new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result || ''));
+        fr.onerror = () => reject(fr.error);
+        fr.readAsText(file);
+      });
+
+      read.then(text => {
+        let parsed;
+        try {
+          parsed = JSON.parse(String(text));
+        } catch {
+          showToast('올바른 백업 파일이 아니에요 (.json)');
+          return;
+        }
+        applyBackupPayload(parsed, '파일 복원');
+      }).catch(() => showToast('백업 파일을 읽지 못했어요')).finally(finish);
     }
 
     // ─────────────────────────────────────────────
@@ -3611,7 +4550,14 @@
       const tip = document.getElementById('tossHomeTip');
       if (!tip) return;
       const prefs = loadPrefs();
-      tip.classList.toggle('show', !isAndroidWrapper() && !prefs.tossTipHidden);
+      const android = isAndroidWrapper();
+      tip.classList.toggle('show', !android && !prefs.tossTipHidden);
+
+      const menuTip = document.getElementById('menuTossTip');
+      const tipSection = document.getElementById('drawerTipSection');
+      if (menuTip) menuTip.style.display = android ? 'none' : 'flex';
+      if (tipSection) tipSection.style.display = android ? 'none' : 'block';
+      syncDrawerMode();
     }
 
     function closeTossTipNow() {
@@ -3630,7 +4576,8 @@
       showToast('토스 홈 화면 안내를 다시 표시할게요');
     }
 
-    // 초기 실행 시 마지막 저장된 세율 복원
+    // 초기 실행: 예전 키 기록 병합 → 마지막 저장된 세율 복원 → 화면 그리기
+    migrateLegacyStorage();
     const initPrefs = loadPrefs();
     if (typeof initPrefs.taxRate === 'number') {
       taxRate = initPrefs.taxRate;
@@ -3639,6 +4586,7 @@
     render();
     renderTeam();
     initTossTip();
+    syncDrawerMode();
   </script>
 </body>
 </html>
