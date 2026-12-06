@@ -336,19 +336,24 @@ window.PW = (function () {
   var AD_POS_LABEL = { top: '상단', mid: '중간', bottom: '하단' };
 
   /* 관리자 > 구글 광고 설정을 따른 광고 자리.
-     전체 OFF이거나 해당 위치 OFF이면 빈 문자열을 돌려 화면에서 사라집니다. */
+     일반 화면은 아래 조건을 모두 만족할 때만 광고 영역을 그립니다.
+       ① 전체 애드센스 광고 ON
+       ② 게시자 ID(ca-pub-…) 입력됨
+       ③ 해당 위치(상단/중간/하단) 노출 ON
+       ④ 해당 위치 슬롯 ID 입력됨
+     하나라도 빠지면 빈 문자열을 돌려 광고 박스와 여백이 화면에서 완전히 사라집니다. */
   function adSlot(position, variant) {
     position = AD_POS_LABEL[position] ? position : 'mid';
-    var conf = store() ? store().adSlot(position) : { enabled: true, client: '', id: '' };
+    var conf = store() ? store().adSlot(position) : { enabled: false, client: '', id: '' };
     if (!conf.enabled) return '';
+    var client = String(conf.client || '').trim();
+    var slotId = String(conf.id || '').trim();
+    if (!client || !slotId) return '';
     var tall = variant === 'tall';
-    var idText = conf.id ? ('슬롯 ' + conf.id) : '슬롯 ID 미설정';
-    var clientText = conf.client ? conf.client : '게시자 ID 미설정';
     return '<div class="ad-slot' + (tall ? ' tall' : '') + '" data-ad-position="' + position + '" role="complementary" aria-label="광고 영역">' +
       '<span class="ad-tag">AD</span>' +
-      '<span class="ad-label">[Google AdSense · ' + AD_POS_LABEL[position] + ' 광고 영역 — 스토어/소개 페이지 전용]</span>' +
-      '<span class="ad-sub">' + esc(clientText) + ' · ' + esc(idText) + ' · 애드센스 승인 후 이 자리에 광고가 게재됩니다' +
-      (tall ? ' (300×250 예시)' : ' (반응형 가로 배너 예시)') + '</span>' +
+      '<span class="ad-label">[Google AdSense · ' + AD_POS_LABEL[position] + ' 광고 영역]</span>' +
+      '<span class="ad-sub">' + esc(client) + ' · 슬롯 ' + esc(slotId) + (tall ? ' (300×250)' : ' (반응형 가로 배너)') + '</span>' +
       '</div>';
   }
 

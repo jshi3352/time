@@ -109,7 +109,10 @@
     var refunded = pays.filter(function (p) { return p.status === '환불/취소'; });
     var doneSum = done.reduce(function (n, p) { return n + p.amount; }, 0);
     var ads = PWStore.adsense();
-    var activeSlots = ['top', 'mid', 'bottom'].filter(function (pos) { return ads.slots[pos].on; }).length;
+    var adsClientOk = !!String(ads.client || '').trim();
+    var activeSlots = ['top', 'mid', 'bottom'].filter(function (pos) {
+      return ads.enabled && ads.slots[pos].on && adsClientOk && String(ads.slots[pos].id || '').trim();
+    }).length;
     var notice = PWStore.notice();
     var cats = PWStore.categories();
 
@@ -164,12 +167,12 @@
           '<div class="panel-head"><h2>구글 광고 상태</h2><button class="link-more" type="button" data-goto="ads">설정 →</button></div>' +
           '<div class="ad-status">' +
             '<span class="status-pill ' + (ads.enabled ? 'on' : 'off') + '"><span class="dot"></span>' + (ads.enabled ? '전체 광고 ON' : '전체 광고 OFF') + '</span>' +
-            '<span class="ad-status-sub">노출 위치 ' + (ads.enabled ? activeSlots : 0) + '/3 · ' + (ads.client ? esc(ads.client) : '게시자 ID 미설정') + '</span>' +
+            '<span class="ad-status-sub">실제 노출 ' + (ads.enabled ? activeSlots : 0) + '/3 · ' + (adsClientOk ? esc(ads.client) : '게시자 ID 미설정') + '</span>' +
           '</div>' +
           '<div class="ad-mini">' +
             ['top', 'mid', 'bottom'].map(function (pos) {
               var label = { top: '상단', mid: '중간', bottom: '하단' }[pos];
-              var on = ads.enabled && ads.slots[pos].on;
+              var on = !!(ads.enabled && ads.slots[pos].on && String(ads.client || '').trim() && String(ads.slots[pos].id || '').trim());
               return '<span class="ad-mini-chip ' + (on ? 'on' : 'off') + '">' + label + ' ' + (on ? '노출' : '숨김') + '</span>';
             }).join('') +
           '</div>' +
@@ -270,7 +273,7 @@
           '</div>' +
         '</div>' +
         '<div id="memberTableWrap">' + membersTableHtml() + '</div>' +
-        '<p class="panel-note">권한을 바꾸면 즉시 저장됩니다. <strong>정지</strong> 상태의 회원은 홈에서 로그인할 수 없습니다. 회원 비밀번호는 데모에서 <code>1234</code>로 시작합니다.</p>' +
+        '<p class="panel-note">권한을 바꾸면 즉시 저장됩니다. <strong>정지</strong> 상태의 회원은 홈에서 로그인할 수 없습니다. 회원은 홈 로그인 창의 <strong>회원가입</strong>·<strong>비밀번호 찾기</strong>로 직접 가입하거나 비밀번호를 바꿀 수 있습니다.</p>' +
       '</section>';
   }
 
@@ -544,10 +547,16 @@
       '</tr>';
     }).join('');
 
+    /* 일반 화면 노출 조건: 전체 ON + 게시자 ID + 해당 위치 ON + 해당 위치 슬롯 ID */
+    var clientOk = !!String(ads.client || '').trim();
+    var liveOf = function (pos) {
+      return !!(ads.enabled && ads.slots[pos].on && clientOk && String(ads.slots[pos].id || '').trim());
+    };
+
     var previews = ['top', 'mid', 'bottom'].map(function (pos) {
-      var on = ads.enabled && ads.slots[pos].on;
+      var on = liveOf(pos);
       return '<div class="ad-preview-row"><span class="ad-preview-label">' + labels[pos] + '</span>' +
-        '<div class="ad-preview-box' + (on ? '' : ' is-off') + '">' + (on ? 'AD · ' + labels[pos] + ' 광고 노출' : '숨김 (페이지에서 사라짐)') + '</div></div>';
+        '<div class="ad-preview-box' + (on ? '' : ' is-off') + '">' + (on ? 'AD · ' + labels[pos] + ' 광고 노출' : '숨김 (일반 화면에 표시되지 않음)') + '</div></div>';
     }).join('');
 
     return '' +
@@ -560,7 +569,7 @@
         '<form id="adsForm" class="ads-form">' +
           '<div class="field"><label for="adsClient">게시자 ID (Publisher ID)</label>' +
             '<input class="input" id="adsClient" name="client" value="' + esc(ads.client) + '" placeholder="ca-pub-0000000000000000">' +
-            '<div class="hint">애드센스 승인 후 받은 <code>ca-pub-…</code> 값을 넣으세요. 데모에서는 이 값이 광고 자리 표시 문구에 표시됩니다.</div>' +
+            '<div class="hint">애드센스 승인 후 받은 <code>ca-pub-…</code> 값을 넣으세요. <strong>게시자 ID와 슬롯 ID가 모두 입력된 위치만 일반 화면에 노출</strong>되며, 하나라도 비어 있으면 광고 박스와 여백이 모두 사라집니다.</div>' +
           '</div>' +
           '<div class="table-wrap"><table class="admin-table">' +
             '<thead><tr><th>위치</th><th>슬롯 ID</th><th class="w-110">노출</th></tr></thead>' +
@@ -573,7 +582,7 @@
       '<section class="panel">' +
         '<div class="panel-head"><h2>페이지 반영 미리보기</h2></div>' +
         '<div class="ad-preview">' + previews + '</div>' +
-        '<p class="panel-note">실제 광고는 애드센스 승인 후 게재됩니다. 지금은 자리 표시(placeholder)가 보이고, OFF로 끄면 그 자리 자체가 사라집니다.</p>' +
+        '<p class="panel-note">일반 화면은 <strong>전체 광고 ON + 게시자 ID 입력 + 해당 위치 ON + 슬롯 ID 입력</strong>을 모두 만족하는 자리만 보여 줍니다. ID가 비어 있는 자리는 일반 화면에서 완전히 숨겨져 빈 여백도 남지 않습니다.</p>' +
       '</section>';
   }
 

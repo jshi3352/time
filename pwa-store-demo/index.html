@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
-<link rel="stylesheet" href="css/style.css?v=20261206k">
+<link rel="stylesheet" href="css/style.css?v=20261206l">
 <script>
 /* 진단용: 페이지에서 발생한 콘솔 오류를 모아 둡니다. 화면에는 보이지 않습니다. */
 (function () {
@@ -259,23 +259,86 @@
     <div class="modal-inner login-inner">
       <p class="eyebrow">Sign in</p>
       <h2 class="login-title">PWA 스토어 로그인</h2>
-      <p class="login-sub">관리자는 로그인하면 관리자 페이지로 바로 이동합니다. 일반 회원은 홈에서 로그인 상태가 표시됩니다.</p>
-      <form id="loginForm" novalidate>
-        <div class="field">
-          <label for="loginId">아이디</label>
-          <input class="input" id="loginId" name="loginId" type="text" autocomplete="username" placeholder="아이디를 입력하세요" aria-describedby="loginError">
-        </div>
-        <div class="field">
-          <label for="loginPw">비밀번호</label>
-          <input class="input" id="loginPw" name="loginPw" type="password" autocomplete="current-password" placeholder="비밀번호를 입력하세요" aria-describedby="loginError">
-        </div>
-        <div class="field-error" id="loginError"></div>
-        <button class="btn btn-primary btn-block" type="submit" id="loginSubmit">로그인</button>
-      </form>
-      <div class="login-hint">
-        <strong>데모 계정</strong><br>
-        관리자 <code>admin</code> / <code>admin</code><br>
-        일반 회원 <code>boss</code> / <code>1234</code> · 부관리자 <code>sub1</code> / <code>1234</code>
+      <p class="login-sub">등록한 아이디로 로그인하거나, 새 회원으로 가입할 수 있어요.</p>
+
+      <div class="auth-tabs" role="tablist" aria-label="로그인·회원가입">
+        <button class="auth-tab is-active" type="button" role="tab" id="tabLogin" aria-selected="true" aria-controls="panelLogin" data-auth-tab="login">로그인</button>
+        <button class="auth-tab" type="button" role="tab" id="tabSignup" aria-selected="false" aria-controls="panelSignup" data-auth-tab="signup">회원가입</button>
+        <button class="auth-tab" type="button" role="tab" id="tabFind" aria-selected="false" aria-controls="panelFind" data-auth-tab="find">비밀번호 찾기</button>
+      </div>
+
+      <div class="auth-panel" id="panelLogin" data-auth-panel="login" role="tabpanel" aria-labelledby="tabLogin">
+        <form id="loginForm" novalidate>
+          <div class="field">
+            <label for="loginId">아이디</label>
+            <input class="input" id="loginId" name="loginId" type="text" autocomplete="username" placeholder="아이디를 입력하세요" aria-describedby="loginError">
+          </div>
+          <div class="field">
+            <label for="loginPw">비밀번호</label>
+            <input class="input" id="loginPw" name="loginPw" type="password" autocomplete="current-password" placeholder="비밀번호를 입력하세요" aria-describedby="loginError">
+          </div>
+          <div class="field-error" id="loginError"></div>
+          <button class="btn btn-primary btn-block" type="submit" id="loginSubmit">로그인</button>
+        </form>
+        <p class="auth-note">아직 계정이 없다면 <button type="button" class="auth-link" data-auth-go="signup">회원가입</button> · 비밀번호를 잊었다면 <button type="button" class="auth-link" data-auth-go="find">비밀번호 찾기</button></p>
+      </div>
+
+      <div class="auth-panel" id="panelSignup" data-auth-panel="signup" role="tabpanel" aria-labelledby="tabSignup" hidden>
+        <form id="signupForm" novalidate>
+          <div class="field">
+            <label for="signupId">아이디</label>
+            <input class="input" id="signupId" name="signupId" type="text" autocomplete="username" placeholder="영문·숫자 3~20자" aria-describedby="signupIdHint signupError">
+            <div class="hint" id="signupIdHint">영문·숫자와 . _ - 를 쓸 수 있어요.</div>
+          </div>
+          <div class="field">
+            <label for="signupName">이름 (상호명)</label>
+            <input class="input" id="signupName" name="signupName" type="text" autocomplete="organization" placeholder="예) 홍길동 / 행복분식">
+          </div>
+          <div class="field">
+            <label for="signupEmail">이메일 또는 연락처</label>
+            <input class="input" id="signupEmail" name="signupEmail" type="text" autocomplete="email" placeholder="name@example.com 또는 010-0000-0000">
+          </div>
+          <div class="auth-row-2">
+            <div class="field">
+              <label for="signupPw">비밀번호</label>
+              <input class="input" id="signupPw" name="signupPw" type="password" autocomplete="new-password" placeholder="4자 이상">
+            </div>
+            <div class="field">
+              <label for="signupPw2">비밀번호 확인</label>
+              <input class="input" id="signupPw2" name="signupPw2" type="password" autocomplete="new-password" placeholder="한 번 더">
+            </div>
+          </div>
+          <div class="field-error" id="signupError"></div>
+          <button class="btn btn-primary btn-block" type="submit" id="signupSubmit">가입하고 시작하기</button>
+        </form>
+        <p class="auth-note">이미 계정이 있다면 <button type="button" class="auth-link" data-auth-go="login">로그인</button></p>
+      </div>
+
+      <div class="auth-panel" id="panelFind" data-auth-panel="find" role="tabpanel" aria-labelledby="tabFind" hidden>
+        <form id="findForm" novalidate>
+          <div class="field">
+            <label for="findId">아이디</label>
+            <input class="input" id="findId" name="findId" type="text" autocomplete="username" placeholder="가입한 아이디">
+          </div>
+          <div class="field">
+            <label for="findMatch">가입한 이름 또는 이메일</label>
+            <input class="input" id="findMatch" name="findMatch" type="text" autocomplete="off" placeholder="이름(상호명) 또는 이메일·연락처">
+            <div class="hint">가입할 때 적은 이름(상호명)이나 이메일·연락처를 입력하면 본인 확인이 됩니다.</div>
+          </div>
+          <div class="auth-row-2">
+            <div class="field">
+              <label for="findPw">새 비밀번호</label>
+              <input class="input" id="findPw" name="findPw" type="password" autocomplete="new-password" placeholder="4자 이상">
+            </div>
+            <div class="field">
+              <label for="findPw2">새 비밀번호 확인</label>
+              <input class="input" id="findPw2" name="findPw2" type="password" autocomplete="new-password" placeholder="한 번 더">
+            </div>
+          </div>
+          <div class="field-error" id="findError"></div>
+          <button class="btn btn-primary btn-block" type="submit" id="findSubmit">비밀번호 재설정</button>
+        </form>
+        <p class="auth-note">비밀번호를 바꾸면 새 비밀번호로 바로 로그인할 수 있어요.</p>
       </div>
     </div>
   </div>
@@ -288,10 +351,10 @@
   </div>
 </div>
 
-<script src="js/qr.js?v=20261206k"></script>
-<script src="js/store-data.js?v=20261206k"></script>
-<script src="js/apps.js?v=20261206k"></script>
-<script src="js/detail.js?v=20261206k"></script>
-<script src="js/main.js?v=20261206k"></script>
+<script src="js/qr.js?v=20261206l"></script>
+<script src="js/store-data.js?v=20261206l"></script>
+<script src="js/apps.js?v=20261206l"></script>
+<script src="js/detail.js?v=20261206l"></script>
+<script src="js/main.js?v=20261206l"></script>
 </body>
 </html>

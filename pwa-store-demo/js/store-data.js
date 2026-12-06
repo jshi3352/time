@@ -348,6 +348,34 @@ window.PWStore = (function () {
     return { ok: true, member: member };
   }
 
+  /* 아이디 중복 검사 — 관리자 계정과 기존 회원 아이디를 모두 확인합니다. */
+  function isIdTaken(loginId) {
+    var id = String(loginId || '').trim();
+    if (!id) return false;
+    if (id.toLowerCase() === String(settings().account.id || '').toLowerCase()) return true;
+    return !!memberByLogin(id);
+  }
+
+  /* 비밀번호 찾기 — 아이디와 가입한 이름(또는 이메일·연락처)이 모두 맞을 때만 새 비밀번호로 바꿉니다.
+     관리자 계정은 일반 화면에서 재설정하지 않습니다(계정 힌트를 노출하지 않기 위해). */
+  function resetPassword(loginId, nameOrEmail, newPassword) {
+    var id = String(loginId || '').trim();
+    var key = String(nameOrEmail || '').trim().toLowerCase();
+    var pw = String(newPassword == null ? '' : newPassword).trim();
+    if (!id || !key) return { ok: false, reason: 'empty' };
+    if (pw.length < 4) return { ok: false, reason: 'pw' };
+    if (id.toLowerCase() === String(settings().account.id || '').toLowerCase()) return { ok: false, reason: 'not-found' };
+    var member = memberByLogin(id);
+    if (!member) return { ok: false, reason: 'not-found' };
+    var name = String(member.name || '').trim().toLowerCase();
+    var email = String(member.email || '').trim().toLowerCase();
+    if (key !== name && (!email || key !== email)) return { ok: false, reason: 'not-found' };
+    update(function (s) {
+      s.members.forEach(function (m) { if (m.id === member.id) m.password = pw; });
+    }, 'members');
+    return { ok: true, member: memberByLogin(member.loginId) };
+  }
+
   function updateMember(id, patch) {
     var found = false;
     update(function (s) {
@@ -610,6 +638,8 @@ window.PWStore = (function () {
     members: members,
     memberByLogin: memberByLogin,
     addMember: addMember,
+    isIdTaken: isIdTaken,
+    resetPassword: resetPassword,
     updateMember: updateMember,
     removeMember: removeMember,
     payments: payments,

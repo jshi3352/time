@@ -20,6 +20,20 @@
   var loginIdEl = document.getElementById('loginId');
   var loginPwEl = document.getElementById('loginPw');
   var loginError = document.getElementById('loginError');
+  var signupForm = document.getElementById('signupForm');
+  var signupIdEl = document.getElementById('signupId');
+  var signupNameEl = document.getElementById('signupName');
+  var signupEmailEl = document.getElementById('signupEmail');
+  var signupPwEl = document.getElementById('signupPw');
+  var signupPw2El = document.getElementById('signupPw2');
+  var signupError = document.getElementById('signupError');
+  var signupIdHint = document.getElementById('signupIdHint');
+  var findForm = document.getElementById('findForm');
+  var findIdEl = document.getElementById('findId');
+  var findMatchEl = document.getElementById('findMatch');
+  var findPwEl = document.getElementById('findPw');
+  var findPw2El = document.getElementById('findPw2');
+  var findError = document.getElementById('findError');
   var loginBtn = document.getElementById('loginBtn');
   var accountBox = document.getElementById('accountBox');
   var accAvatar = document.getElementById('accAvatar');
@@ -222,14 +236,151 @@
     adminShortcut.hidden = !PWStore.isAdminSession(session);
   }
 
+  /* ── 로그인 모달: 로그인 / 회원가입 / 비밀번호 찾기 ── */
+  function setAuthTab(name) {
+    if (['login', 'signup', 'find'].indexOf(name) < 0) name = 'login';
+    document.querySelectorAll('[data-auth-tab]').forEach(function (btn) {
+      var on = btn.getAttribute('data-auth-tab') === name;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-auth-panel]').forEach(function (panel) {
+      var on = panel.getAttribute('data-auth-panel') === name;
+      if (on) panel.removeAttribute('hidden');
+      else panel.setAttribute('hidden', '');
+    });
+    var focusEl = name === 'signup' ? signupIdEl : (name === 'find' ? findIdEl : loginIdEl);
+    if (focusEl) setTimeout(function () { focusEl.focus(); }, 30);
+  }
+
+  function showFormError(el, message) {
+    if (!el) return;
+    el.textContent = message;
+    el.classList.add('show');
+  }
+
+  function clearFormError(el) {
+    if (!el) return;
+    el.textContent = '';
+    el.classList.remove('show');
+  }
+
+  document.querySelectorAll('[data-auth-tab]').forEach(function (btn) {
+    btn.addEventListener('click', function () { setAuthTab(btn.getAttribute('data-auth-tab')); });
+  });
+  document.querySelectorAll('[data-auth-go]').forEach(function (btn) {
+    btn.addEventListener('click', function () { setAuthTab(btn.getAttribute('data-auth-go')); });
+  });
+
+  /* 회원가입 아이디 중복 검사 안내 */
+  if (signupIdEl && signupIdHint) {
+    signupIdEl.addEventListener('input', function () {
+      var value = signupIdEl.value.trim();
+      clearFormError(signupError);
+      signupIdHint.classList.remove('ok', 'bad');
+      if (!value) {
+        signupIdHint.textContent = '영문·숫자와 . _ - 를 쓸 수 있어요.';
+        return;
+      }
+      if (!/^[a-zA-Z0-9._-]{3,20}$/.test(value)) {
+        signupIdHint.textContent = '영문·숫자 3~20자로 입력해 주세요.';
+        signupIdHint.classList.add('bad');
+        return;
+      }
+      if (PWStore.isIdTaken(value)) {
+        signupIdHint.textContent = '이미 사용 중인 아이디입니다.';
+        signupIdHint.classList.add('bad');
+        return;
+      }
+      signupIdHint.textContent = '사용할 수 있는 아이디입니다.';
+      signupIdHint.classList.add('ok');
+    });
+  }
+
+  if (signupForm) {
+    signupForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      clearFormError(signupError);
+      var loginId = signupIdEl.value.trim();
+      var name = signupNameEl.value.trim();
+      var email = signupEmailEl.value.trim();
+      var pw = signupPwEl.value;
+      var pw2 = signupPw2El.value;
+      if (!loginId) return showFormError(signupError, '아이디를 입력해 주세요.');
+      if (!/^[a-zA-Z0-9._-]{3,20}$/.test(loginId)) return showFormError(signupError, '아이디는 영문·숫자·. _ - 3~20자로 입력해 주세요.');
+      if (PWStore.isIdTaken(loginId)) return showFormError(signupError, '이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.');
+      if (!name) return showFormError(signupError, '이름(상호명)을 입력해 주세요.');
+      if (!email) return showFormError(signupError, '이메일 또는 연락처를 입력해 주세요.');
+      if (pw.length < 4) return showFormError(signupError, '비밀번호는 4자 이상으로 입력해 주세요.');
+      if (pw !== pw2) return showFormError(signupError, '비밀번호 확인이 일치하지 않습니다.');
+
+      var result = PWStore.addMember({
+        loginId: loginId,
+        password: pw.trim(),
+        name: name,
+        shop: '',
+        email: email,
+        role: '일반 회원',
+        memo: '홈 화면에서 직접 가입'
+      });
+      if (!result.ok) {
+        showFormError(signupError, result.reason === 'id-dup' || result.reason === 'id-format' || result.reason === 'id'
+          ? '아이디를 사용할 수 없습니다. 다른 아이디를 입력해 주세요.'
+          : '비밀번호는 4자 이상으로 입력해 주세요.');
+        return;
+      }
+      var logged = PWStore.login(loginId, pw.trim());
+      signupForm.reset();
+      signupIdHint.classList.remove('ok', 'bad');
+      signupIdHint.textContent = '영문·숫자와 . _ - 를 쓸 수 있어요.';
+      closeLogin();
+      renderAccount();
+      PW.toast(name + '님, 가입했어요. 바로 로그인됩니다');
+      if (!logged.ok) setAuthTab('login');
+    });
+  }
+
+  if (findForm) {
+    findForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      clearFormError(findError);
+      var loginId = findIdEl.value.trim();
+      var match = findMatchEl.value.trim();
+      var pw = findPwEl.value;
+      var pw2 = findPw2El.value;
+      if (!loginId || !match) return showFormError(findError, '아이디와 가입한 이름(또는 이메일)을 모두 입력해 주세요.');
+      if (pw.length < 4) return showFormError(findError, '새 비밀번호는 4자 이상으로 입력해 주세요.');
+      if (pw !== pw2) return showFormError(findError, '새 비밀번호 확인이 일치하지 않습니다.');
+      var result = PWStore.resetPassword(loginId, match, pw.trim());
+      if (!result.ok) {
+        showFormError(findError, result.reason === 'pw'
+          ? '새 비밀번호는 4자 이상으로 입력해 주세요.'
+          : '입력한 정보와 일치하는 회원을 찾을 수 없습니다.');
+        return;
+      }
+      findForm.reset();
+      setAuthTab('login');
+      loginIdEl.value = loginId;
+      loginPwEl.value = '';
+      clearFormError(loginError);
+      PW.toast('비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요');
+      setTimeout(function () { loginPwEl.focus(); }, 60);
+    });
+  }
+
   function openLogin() {
-    loginError.textContent = '';
-    loginError.classList.remove('show');
+    clearFormError(loginError);
+    clearFormError(signupError);
+    clearFormError(findError);
     loginPwEl.value = '';
+    if (signupPwEl) signupPwEl.value = '';
+    if (signupPw2El) signupPw2El.value = '';
+    if (findPwEl) findPwEl.value = '';
+    if (findPw2El) findPw2El.value = '';
     loginModal.classList.add('open');
     loginModal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
-    setTimeout(function () { loginIdEl.focus(); }, 30);
+    setAuthTab('login');
   }
 
   function closeLogin() {
