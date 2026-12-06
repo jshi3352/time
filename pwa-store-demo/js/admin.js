@@ -32,7 +32,8 @@
     payments: { title: '결제 관리', desc: '상단 노출·배너 광고 결제 내역을 관리하고 추천 슬롯과 연결합니다.' },
     ads: { title: '구글 광고 (AdSense)', desc: '애드센스 게시자·슬롯을 설정하고 홈·설치 페이지 노출을 켜고 끕니다.' },
     apps: { title: '등록 앱 관리', desc: '등록된 앱의 추천 표시·카테고리·노출 상태를 관리합니다.' },
-    settings: { title: '사이트 설정', desc: '공지 배너, 관리자 보안, 백업과 데모 초기화를 관리합니다.' }
+    account: { title: '계정 관리', desc: '관리자 아이디와 비밀번호를 바꿉니다. 변경한 정보는 다음 로그인부터 적용됩니다.' },
+    settings: { title: '사이트 설정', desc: '공지 배너, 설정 백업과 데모 초기화를 관리합니다.' }
   };
 
   /* 카테고리 아이콘으로 쓸 수 있는 이모지 팔레트 (클릭 한 번으로 선택) */
@@ -216,6 +217,7 @@
           '<button class="quick-btn" type="button" data-goto="members">👥 회원 추가</button>' +
           '<button class="quick-btn" type="button" data-goto="payments">💳 결제 등록</button>' +
           '<button class="quick-btn" type="button" data-goto="ads">📢 광고 끄기/켜기</button>' +
+          '<button class="quick-btn" type="button" data-goto="account">🔑 계정 관리</button>' +
           '<a class="quick-btn" href="index.html" target="_blank" rel="noopener">🏠 홈 화면 확인 ↗</a>' +
         '</div>' +
       '</section>';
@@ -720,6 +722,81 @@
       '</section>';
   }
 
+  /* ══════════════════════════════════════
+     계정 관리 (관리자 아이디·비밀번호)
+     ══════════════════════════════════════ */
+  function accountHtml() {
+    var acc = PWStore.account();
+    var dis = isOwner ? '' : 'disabled';
+    var initial = String(acc.id || 'A').slice(0, 1).toUpperCase();
+
+    return '' +
+      '<div class="account-layout">' +
+        '<section class="panel account-panel">' +
+          '<div class="panel-head"><h2>관리자 아이디·비밀번호</h2><span class="acc-badge">🔑 최고 관리자 전용</span></div>' +
+
+          '<div class="account-current">' +
+            '<span class="acc-avatar-lg">' + esc(initial) + '</span>' +
+            '<div class="account-current-text">' +
+              '<span>현재 로그인 아이디</span>' +
+              '<strong>' + esc(acc.id) + '</strong>' +
+            '</div>' +
+            '<span class="st ok">사용 중</span>' +
+          '</div>' +
+
+          (isOwner ? '' :
+            '<div class="inline-alert">계정 변경은 <strong>최고 관리자</strong>만 할 수 있습니다. 현재 ' + esc(sessionLabel()) + ' 권한입니다.</div>') +
+
+          '<form id="accountForm" class="account-form">' +
+            '<div class="form-grid-2">' +
+              '<div class="field"><label for="accNewId">새 아이디</label>' +
+                '<input class="input" id="accNewId" name="newId" value="' + esc(acc.id) + '" autocomplete="username" ' + dis + '>' +
+                '<div class="hint">영문·숫자 3~20자 · 그대로 두면 아이디는 바뀌지 않습니다.</div>' +
+              '</div>' +
+              '<div class="field"><label for="accCurrent">현재 비밀번호 <span class="req">*</span></label>' +
+                '<input class="input" id="accCurrent" name="current" type="password" autocomplete="current-password" placeholder="지금 쓰는 비밀번호" ' + dis + '>' +
+                '<div class="hint">본인 확인을 위해 꼭 입력해 주세요.</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="form-grid-2">' +
+              '<div class="field"><label for="accNewPw">새 비밀번호</label>' +
+                '<input class="input" id="accNewPw" name="newPw" type="password" placeholder="바꿀 때만 입력 (4자 이상)" autocomplete="new-password" ' + dis + '>' +
+              '</div>' +
+              '<div class="field"><label for="accNewPw2">새 비밀번호 확인</label>' +
+                '<input class="input" id="accNewPw2" name="newPw2" type="password" placeholder="한 번 더 입력" autocomplete="new-password" ' + dis + '>' +
+              '</div>' +
+            '</div>' +
+            '<label class="check"><input type="checkbox" id="accReveal" ' + dis + '> <span>새 비밀번호 표시</span></label>' +
+            '<div class="field-error" id="accError"></div>' +
+            '<div class="admin-modal-actions start">' +
+              '<button class="btn btn-primary" type="submit" ' + dis + '>아이디·비밀번호 변경</button>' +
+              '<button class="btn btn-ghost" type="reset">입력 초기화</button>' +
+            '</div>' +
+            '<p class="panel-note">변경한 아이디·비밀번호는 <strong>다음 로그인부터</strong> 적용됩니다. 지금 로그인된 상태는 그대로 유지돼요.</p>' +
+          '</form>' +
+        '</section>' +
+
+        '<aside class="account-side">' +
+          '<section class="panel">' +
+            '<div class="panel-head"><h2>보안 안내</h2></div>' +
+            '<ul class="account-tips">' +
+              '<li>아이디를 바꾸면 <strong>다음 로그인</strong>부터 새 아이디를 써야 합니다.</li>' +
+              '<li>비밀번호는 4자 이상이면 되지만, 실제 서비스에서는 8자 이상과 2단계 인증을 권합니다.</li>' +
+              '<li>데모 기본 계정은 <kbd>admin</kbd> / <kbd>admin</kbd>입니다. 바꾼 정보는 이 브라우저에만 저장됩니다.</li>' +
+            '</ul>' +
+          '</section>' +
+          '<section class="panel">' +
+            '<div class="panel-head"><h2>지금 로그인 정보</h2></div>' +
+            '<dl class="account-meta">' +
+              '<div><dt>권한</dt><dd>' + esc(sessionLabel()) + '</dd></div>' +
+              '<div><dt>아이디</dt><dd>' + esc(acc.id) + '</dd></div>' +
+              '<div><dt>저장 위치</dt><dd>이 브라우저(localStorage)</dd></div>' +
+            '</dl>' +
+          '</section>' +
+        '</aside>' +
+      '</div>';
+  }
+
   /* ══════════════════════════════════════════
      사이트 설정
      ══════════════════════════════════════════ */
@@ -751,21 +828,16 @@
         '</section>' +
 
         '<section class="panel">' +
-          '<div class="panel-head"><h2>관리자 계정 (보안)</h2></div>' +
-          (isOwner ? '' :
-            '<div class="inline-alert">계정 변경은 <strong>최고 관리자</strong>만 할 수 있습니다. 현재 ' + esc(sessionLabel()) + ' 권한입니다.</div>') +
-          '<form id="accountForm">' +
-            '<div class="field"><label>현재 아이디</label><input class="input" value="' + esc(acc.id) + '" readonly></div>' +
-            '<div class="field"><label for="accCurrent">현재 비밀번호</label><input class="input" id="accCurrent" name="current" type="password" autocomplete="current-password" placeholder="지금 비밀번호" ' + (isOwner ? '' : 'disabled') + '></div>' +
-            '<div class="form-grid-2">' +
-              '<div class="field"><label for="accNewId">새 아이디</label><input class="input" id="accNewId" name="newId" value="' + esc(acc.id) + '" autocomplete="username" ' + (isOwner ? '' : 'disabled') + '></div>' +
-              '<div class="field"><label for="accNewPw">새 비밀번호</label><input class="input" id="accNewPw" name="newPw" type="password" placeholder="바꿀 때만 입력 (4자 이상)" autocomplete="new-password" ' + (isOwner ? '' : 'disabled') + '></div>' +
+          '<div class="panel-head"><h2>관리자 계정</h2><button class="link-more" type="button" data-goto="account">계정 관리 →</button></div>' +
+          '<div class="account-mini">' +
+            '<span class="acc-avatar-lg">' + esc(String(acc.id || 'A').slice(0, 1).toUpperCase()) + '</span>' +
+            '<div class="account-current-text">' +
+              '<span>현재 로그인 아이디</span>' +
+              '<strong>' + esc(acc.id) + '</strong>' +
             '</div>' +
-            '<label class="check"><input type="checkbox" id="accReveal" ' + (isOwner ? '' : 'disabled') + '> <span>새 비밀번호 표시</span></label>' +
-            '<div class="field-error" id="accError"></div>' +
-            '<div class="admin-modal-actions start"><button class="btn btn-primary" type="submit" ' + (isOwner ? '' : 'disabled') + '>아이디·비밀번호 변경</button></div>' +
-            '<p class="panel-note">변경한 아이디·비밀번호는 <strong>다음 로그인부터</strong> 적용됩니다.</p>' +
-          '</form>' +
+          '</div>' +
+          '<p class="panel-note start">아이디·비밀번호 변경은 왼쪽 메뉴의 <strong>🔑 계정 관리</strong> 탭에서 할 수 있습니다.</p>' +
+          '<div class="admin-modal-actions start"><button class="btn btn-primary" type="button" data-goto="account">🔑 계정 관리로 이동</button></div>' +
         '</section>' +
       '</div>' +
 
@@ -821,6 +893,7 @@
     else if (state.view === 'payments') html = paymentsHtml();
     else if (state.view === 'ads') html = adsHtml();
     else if (state.view === 'apps') html = appsHtml();
+    else if (state.view === 'account') html = accountHtml();
     else if (state.view === 'settings') html = settingsHtml();
     viewEl.innerHTML = html;
 
@@ -840,6 +913,53 @@
   }
 
   function inView(id) { return viewEl.querySelector('#' + id); }
+
+  /* 관리자 계정 변경 폼 — 계정 관리 탭 */
+  function wireAccountForm() {
+    var form = inView('accountForm');
+    if (!form) return;
+
+    var reveal = inView('accReveal');
+    if (reveal) reveal.addEventListener('change', function () {
+      ['accNewPw', 'accNewPw2'].forEach(function (id) {
+        var el = inView(id);
+        if (el) el.type = reveal.checked ? 'text' : 'password';
+      });
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var err = inView('accError');
+      var pwEl = inView('accNewPw');
+      var pw2El = inView('accNewPw2');
+      var pw = pwEl ? pwEl.value : '';
+      var pw2 = pw2El ? pw2El.value : '';
+
+      function fail(msg) {
+        err.textContent = msg;
+        err.classList.add('show');
+      }
+
+      if (pw !== pw2) {
+        fail('새 비밀번호와 새 비밀번호 확인이 일치하지 않습니다.');
+        if (pw2El) pw2El.focus();
+        return;
+      }
+
+      var res = PWStore.changeAccount(form.elements.current.value, form.elements.newId.value, pw || null);
+      if (!res.ok) {
+        fail(res.reason === 'current' ? '현재 비밀번호가 맞지 않습니다.'
+          : res.reason === 'id-format' ? '아이디는 영문·숫자 3~20자로 입력해 주세요.'
+          : res.reason === 'id-dup' ? '회원이 사용 중인 아이디입니다.'
+          : res.reason === 'pw' ? '새 비밀번호는 4자 이상으로 입력해 주세요.'
+          : '입력값을 확인해 주세요.');
+        return;
+      }
+
+      render();
+      toast('관리자 계정을 바꿨어요. 다음 로그인부터 적용됩니다');
+    });
+  }
 
   function wireView() {
     if (state.view === 'categories') {
@@ -933,6 +1053,10 @@
       });
     }
 
+    if (state.view === 'account') {
+      wireAccountForm();
+    }
+
     if (state.view === 'settings') {
       var noticeForm = inView('noticeForm');
       if (noticeForm) noticeForm.addEventListener('submit', function (e) {
@@ -941,33 +1065,6 @@
         render();
         toast('공지 배너를 저장했어요');
       });
-
-      var accForm = inView('accountForm');
-      if (accForm) {
-        var reveal = inView('accReveal');
-        if (reveal) reveal.addEventListener('change', function () {
-          var pw = inView('accNewPw');
-          if (pw) pw.type = reveal.checked ? 'text' : 'password';
-        });
-        accForm.addEventListener('submit', function (e) {
-          e.preventDefault();
-          var err = inView('accError');
-          var ae = accForm.elements;
-          var res = PWStore.changeAccount(ae.current.value, ae.newId.value, ae.newPw.value || null);
-          if (!res.ok) {
-            err.textContent = res.reason === 'current' ? '현재 비밀번호가 맞지 않습니다.'
-              : res.reason === 'id-format' ? '아이디는 영문·숫자 3~20자로 입력해 주세요.'
-              : res.reason === 'id-dup' ? '회원이 사용 중인 아이디입니다.'
-              : res.reason === 'pw' ? '새 비밀번호는 4자 이상으로 입력해 주세요.'
-              : '입력값을 확인해 주세요.';
-            err.classList.add('show');
-            return;
-          }
-          ae.current.value = '';
-          render();
-          toast('관리자 계정을 바꿨어요. 다음 로그인부터 적용됩니다');
-        });
-      }
 
       var file = inView('backupFile');
       if (file) file.addEventListener('change', function () {
