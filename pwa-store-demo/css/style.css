@@ -291,6 +291,7 @@ img { max-width: 100%; display: block; }
 }
 .modal-backdrop.open { display: flex; }
 .modal {
+  position: relative;
   width: 100%; max-width: 760px; max-height: 92vh; overflow-y: auto;
   background: #fff; border-radius: 22px; box-shadow: var(--shadow-lg);
   animation: pop .18s ease-out;
