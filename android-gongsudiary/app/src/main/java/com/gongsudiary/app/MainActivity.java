@@ -599,6 +599,8 @@ public class MainActivity extends Activity {
             webView.evaluateJavascript(
                     "(function(){var s=document.querySelector('.sheet-backdrop.open');" +
                             "if(s){ if(typeof closeSheet==='function'){closeSheet(s.id);} else {s.classList.remove('open');} return 'handled';}" +
+                            "if(document.body.classList.contains('drawer-open') && typeof closeDrawer==='function'){closeDrawer(); return 'handled';}" +
+                            "if(document.body.classList.contains('settle-open') && typeof closeSettlement==='function'){closeSettlement(); return 'handled';}" +
                             "return 'exit';})()",
                     value -> {
                         if (value != null && value.contains("handled")) return;
