@@ -1238,6 +1238,12 @@
       background: #f4f9ff;
       color: #1b64da;
     }
+    #settleFilterText {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .settle-filter-chip .chip-reset {
       font-size: 10.5px;
       color: var(--text-muted);
@@ -1457,7 +1463,24 @@
     .settle-export-btn .ic { grid-row: 1 / 3; font-size: 20px; align-self: center; }
     .settle-export-btn b { font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
     .settle-export-btn small { font-size: 11px; color: var(--text-muted); }
-    #settleExportSheet .sheet, #settleFilterSheet .sheet, #settleRateSheet .sheet { padding-bottom: 24px; }
+    #settleExportSheet .sheet {
+      padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    }
+    #settleFilterSheet .sheet, #settleRateSheet .sheet { padding-bottom: 24px; }
+
+    /* 작은 화면(360px대)에서도 3장 비교 카드가 잘리지 않게 */
+    @media (max-width: 374px) {
+      .settle-tax-grid { gap: 6px; }
+      .settle-tax-card { padding: 10px 7px 9px; }
+      .settle-tax-card .tax-card-name { font-size: 10.5px; min-height: 26px; }
+      .settle-tax-card .tax-card-tag { font-size: 9px; }
+      .settle-tax-card .tax-card-net { font-size: 12px; }
+      .settle-tax-card .tax-card-tax { font-size: 9.5px; }
+      .settle-tax-card .tax-card-diff { font-size: 9px; }
+      .settle-hero-amount { font-size: 29px; }
+      .settle-kpi-item b { font-size: 13px; }
+      .settle-action-btn { font-size: 12px; padding: 11px 8px; }
+    }
 
     /* ── 내 공수 / 팀 관리 모드 전환 ── */
     .mode-switch {
