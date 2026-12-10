@@ -77,6 +77,8 @@ public class MainActivity extends Activity {
     private Object backInvokedCallback;
     /** 뒤로가기 한 번을 JS로 처리하는 동안 들어온 중복 입력을 막는다. */
     private boolean backDispatchPending;
+    /** 위 중복 입력 차단이 걸린 시각. JS 응답이 영영 오지 않아도 1초 뒤에는 풀어 준다. */
+    private long backDispatchStartedAt;
     /** 마지막으로 '한 번 더 누르면 종료' 안내를 보여준 시각. */
     private long lastExitHintAt;
 
@@ -656,8 +658,12 @@ public class MainActivity extends Activity {
             finish();
             return;
         }
-        if (backDispatchPending) return;
+        if (backDispatchPending) {
+            // JS 응답이 오지 않아 플래그가 남아 있어도 1초가 지나면 새 입력을 받는다.
+            if (SystemClock.elapsedRealtime() - backDispatchStartedAt < 1000L) return;
+        }
         backDispatchPending = true;
+        backDispatchStartedAt = SystemClock.elapsedRealtime();
         try {
             view.evaluateJavascript(BACK_JS, value -> {
                 backDispatchPending = false;
