@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setUserAgentString(
-                    settings.getUserAgentString() + " GongsuDiaryAndroid/1.2.0");
+                    settings.getUserAgentString() + " GongsuDiaryAndroid/1.3.0");
 
             boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
             WebView.setWebContentsDebuggingEnabled(debuggable);
@@ -513,7 +513,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String appVersion() {
-            return "1.1.0";
+            return "1.3.0";
         }
     }
 

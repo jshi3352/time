@@ -761,6 +761,704 @@
       cursor: pointer;
     }
 
+
+    /* ════════════════════════════════════════════
+       v1.3.0 정산 및 세금
+       ════════════════════════════════════════════ */
+    .settle-topbar { display: none; padding: 14px 16px 12px; }
+    .settle-back {
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 30px;
+      font-weight: 400;
+      line-height: 1;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 0 5px;
+    }
+    .settle-back:active { background: var(--bg); }
+
+    /* 정산 화면이 열리면 기존 상단·하단 UI를 잠시 숨긴다. */
+    body.settle-open .topbar:not(.settle-topbar),
+    body.settle-open .mode-switch,
+    body.settle-open .nav-tabs,
+    body.settle-open #tossHomeTip,
+    body.settle-open .bottom-bar { display: none !important; }
+    body.settle-open .app-shell { padding-bottom: 32px; }
+
+    .settle-content { padding-top: 4px; padding-bottom: 40px; gap: 14px; }
+
+    /* ── 히어로 (월 이동 · 정산기간 · 대표 금액) ── */
+    .settle-hero {
+      background: linear-gradient(158deg, #f2f8ff 0%, #ffffff 48%);
+      border: 1px solid #e3edfb;
+      padding: 16px 18px 18px;
+    }
+
+    .settle-month-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .settle-month-row .arrow-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.85);
+    }
+    .settle-month-label {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      text-align: center;
+      flex: 1;
+    }
+
+    .settle-period-line {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin: 8px 0 16px;
+      flex-wrap: wrap;
+    }
+    .settle-period-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #ffffff;
+      border: 1px solid #d6e6fb;
+      color: #1b64da;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      letter-spacing: -0.01em;
+    }
+    .settle-period-badge .badge-sub {
+      color: #7d9cc7;
+      font-weight: 600;
+      font-size: 11px;
+    }
+    .settle-text-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+      padding: 4px 2px;
+    }
+
+    .settle-hero-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .settle-hero-label .mini-tag {
+      background: var(--blue-soft);
+      color: #1b64da;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .settle-hero-amount {
+      font-size: 33px;
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 1.15;
+      margin-top: 3px;
+    }
+    .settle-hero-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 5px;
+      line-height: 1.5;
+    }
+    .settle-hero-sub b { color: var(--text-secondary); font-weight: 700; }
+
+    /* ── 정산 완료 / 미정산 / 총합 ── */
+    .settle-kpi {
+      margin-top: 16px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid #e6eef9;
+      overflow: hidden;
+    }
+    .settle-kpi-main {
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-bottom: 1px solid #edf2f8;
+    }
+    .settle-kpi-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.01em;
+    }
+    .settle-kpi-main strong {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    .settle-kpi-meta { font-size: 11.5px; color: var(--text-muted); }
+    .settle-kpi-split { display: grid; grid-template-columns: 1fr 1fr; }
+    .settle-kpi-item {
+      padding: 11px 14px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      grid-template-rows: auto auto;
+      column-gap: 6px;
+      align-items: center;
+    }
+    .settle-kpi-item + .settle-kpi-item { border-left: 1px solid #edf2f8; }
+    .settle-kpi-item .kpi-name {
+      grid-column: 1 / 3;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: 3px;
+    }
+    .settle-kpi-item .kpi-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .settle-kpi-item .kpi-dot.paid { background: var(--green); }
+    .settle-kpi-item .kpi-dot.unpaid { background: var(--orange); }
+    .settle-kpi-item b {
+      font-size: 14.5px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .settle-kpi-item small { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; }
+    .settle-kpi-item.paid b { color: #008c72; }
+    .settle-kpi-item.unpaid b { color: #c97a00; }
+
+    /* 내 공수 요약 카드의 진입 버튼 */
+    .settle-entry {
+      width: 100%;
+      margin-top: 12px;
+      border: 1px solid #dbe9fb;
+      background: linear-gradient(120deg, #eef6ff 0%, #f7fbff 100%);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: inherit;
+      cursor: pointer;
+      text-align: left;
+    }
+    .settle-entry:active { filter: brightness(0.98); }
+    .settle-entry-ic {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      box-shadow: 0 1px 4px rgba(49, 130, 246, 0.14);
+      flex-shrink: 0;
+    }
+    .settle-entry-txt { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .settle-entry-txt b { font-size: 14px; font-weight: 800; letter-spacing: -0.02em; }
+    .settle-entry-txt small { font-size: 11.5px; color: var(--text-secondary); }
+    .settle-entry-arrow { color: #7aa6dd; font-size: 20px; font-weight: 700; }
+
+    /* ── 세금 3종 비교 ── */
+    .settle-section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .settle-section-title {
+      font-size: 15.5px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .settle-section-caption {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+      text-align: right;
+      line-height: 1.4;
+    }
+
+    .settle-tax-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .settle-tax-card {
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      border-radius: 15px;
+      padding: 12px 9px 11px;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      position: relative;
+      transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
+    }
+    .settle-tax-card .tax-card-name {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-secondary);
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+      min-height: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .settle-tax-card .tax-card-tag {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .settle-tax-card .tax-card-net-label {
+      font-size: 9.5px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+    .settle-tax-card .tax-card-net {
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .settle-tax-card .tax-card-tax {
+      font-size: 10px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .settle-tax-card .tax-card-diff {
+      margin-top: 5px;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .settle-tax-card .tax-card-diff.up { color: #0b8f78; }
+    .settle-tax-card.recommended {
+      border-color: #b9d6fb;
+      background: linear-gradient(180deg, #f4f9ff 0%, #ffffff 100%);
+    }
+    .settle-tax-card.selected {
+      border-color: var(--blue);
+      box-shadow: 0 4px 14px rgba(49, 130, 246, 0.14);
+      background: linear-gradient(180deg, #f0f7ff 0%, #ffffff 100%);
+    }
+    .settle-tax-card .tax-badge {
+      position: absolute;
+      top: -8px;
+      right: 8px;
+      background: var(--blue);
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.01em;
+    }
+    .settle-tax-card .tax-badge.best { background: #00a88c; }
+
+    .settle-tax-diff-note {
+      margin-top: 8px;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      text-align: right;
+      line-height: 1.4;
+    }
+
+    .settle-tax-note {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(0, 180, 147, 0.07);
+      color: #087f68;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.5;
+    }
+    .settle-tax-note.warn {
+      background: var(--orange-soft);
+      color: #8a5b00;
+    }
+
+    .settle-help {
+      margin-top: 10px;
+      border-radius: 13px;
+      background: var(--surface-alt);
+      padding: 10px 13px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+    .settle-help summary {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+      list-style: none;
+    }
+    .settle-help summary::-webkit-details-marker { display: none; }
+    .settle-help summary::after { content: ' ⌄'; color: var(--text-muted); }
+    .settle-help[open] summary::after { content: ' ⌃'; }
+    .settle-help .help-row { display: flex; gap: 6px; margin-top: 7px; }
+    .settle-help .help-row b { color: var(--text-primary); font-weight: 700; flex-shrink: 0; }
+    .settle-help .help-foot {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 10.5px;
+    }
+
+    /* ── 실행 버튼 · 모아보기 ── */
+    .settle-action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .settle-action-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      text-align: left;
+      min-width: 0;
+    }
+    .settle-action-btn:active { background: var(--surface-alt); }
+    .settle-action-btn .ic { font-size: 16px; flex-shrink: 0; }
+    .settle-action-btn small {
+      display: block;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+    .settle-action-btn span { min-width: 0; }
+
+    .settle-group-bar {
+      margin-top: 12px;
+      display: flex;
+      gap: 6px;
+      background: #edf1f6;
+      border-radius: 12px;
+      padding: 4px;
+    }
+    .settle-group-bar button {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 4px;
+      border-radius: 9px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .settle-group-bar button.active {
+      background: var(--surface);
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .settle-filter-chip {
+      margin-top: 9px;
+      width: 100%;
+      border: 1px dashed #cdd7e3;
+      background: transparent;
+      border-radius: 11px;
+      padding: 8px 11px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .settle-filter-chip.active {
+      border-style: solid;
+      border-color: #bcd8fb;
+      background: #f4f9ff;
+      color: #1b64da;
+    }
+    .settle-filter-chip .chip-reset {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    /* ── 최근 6개월 추이 ── */
+    .settle-trend { display: flex; flex-direction: column; }
+    .settle-trend-head {
+      display: grid;
+      grid-template-columns: 42px 1fr 92px;
+      gap: 8px;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+      padding: 0 2px 7px;
+      border-bottom: 1px solid var(--border);
+    }
+    .settle-trend-head span:last-child { text-align: right; }
+    .settle-trend-row {
+      display: grid;
+      grid-template-columns: 42px 1fr 92px;
+      gap: 8px;
+      align-items: center;
+      padding: 9px 2px;
+      border-bottom: 1px solid #f1f4f7;
+    }
+    .settle-trend-row:last-child { border-bottom: none; }
+    .settle-trend-row.current .trend-month { color: var(--blue); font-weight: 800; }
+    .trend-month { font-size: 13px; font-weight: 700; }
+    .trend-meta { font-size: 10.5px; color: var(--text-muted); margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .trend-meta b { color: var(--text-secondary); font-weight: 700; }
+    .trend-bar-track {
+      height: 6px;
+      border-radius: 99px;
+      background: #f1f4f8;
+      overflow: hidden;
+      margin-top: 5px;
+    }
+    .trend-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #7fb3ff, #3182f6);
+      min-width: 0;
+    }
+    .settle-trend-row.current .trend-bar-fill { background: linear-gradient(90deg, #4f97ff, #1b64da); }
+    .trend-amount { text-align: right; font-size: 12.5px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+    .trend-amount small { display: block; font-size: 9.5px; color: var(--text-muted); font-weight: 500; margin-top: 2px; }
+
+    /* ── 상세 목록 ── */
+    .settle-detail-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 0;
+      border-bottom: 1px solid #f1f4f7;
+    }
+    .settle-detail-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .settle-detail-main { min-width: 0; }
+    .settle-detail-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .settle-detail-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .settle-detail-amt { text-align: right; flex-shrink: 0; }
+    .settle-detail-amt b { font-size: 13.5px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+    .settle-detail-amt .status-pill { margin-top: 3px; }
+
+    .settle-empty {
+      text-align: center;
+      padding: 26px 10px 20px;
+      color: var(--text-muted);
+    }
+    .settle-empty .empty-ic { font-size: 30px; margin-bottom: 6px; }
+    .settle-empty b { display: block; font-size: 14px; color: var(--text-secondary); margin-bottom: 4px; }
+    .settle-empty p { margin: 0 0 14px; font-size: 11.5px; line-height: 1.55; }
+    .settle-empty button {
+      border: none;
+      background: var(--blue-soft);
+      color: var(--blue);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 11px;
+      cursor: pointer;
+    }
+
+    /* ── 시트 내부 요소 ── */
+    .settle-sheet-desc {
+      margin: -4px 0 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+    .settle-day-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+    }
+    .settle-day-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 0;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+    .settle-day-btn.active {
+      border-color: var(--blue);
+      background: var(--blue);
+      color: #fff;
+      font-weight: 800;
+    }
+    .settle-period-preview {
+      margin-top: 12px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--surface-alt);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      text-align: center;
+      line-height: 1.5;
+    }
+    .settle-period-preview small { display: block; font-size: 10.5px; color: var(--text-muted); font-weight: 500; margin-top: 2px; }
+
+    .settle-subhead {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-primary);
+      margin: 18px 0 2px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .rate-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid #f1f4f7;
+    }
+    .rate-row:last-child { border-bottom: none; }
+    .rate-row label { font-size: 12.5px; color: var(--text-secondary); font-weight: 600; }
+    .rate-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 5px 9px;
+      flex-shrink: 0;
+    }
+    .rate-input-wrap input {
+      width: 62px;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: right;
+      outline: none;
+      color: var(--text-primary);
+    }
+    .rate-input-wrap span { font-size: 11px; color: var(--text-muted); }
+    .rate-help { font-size: 10.5px; color: var(--text-muted); line-height: 1.5; margin: 3px 0 0; }
+    .rate-preview {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--blue-soft);
+      color: #1b64da;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.55;
+    }
+
+    .settle-export-preview {
+      margin: 12px 0 0;
+      max-height: 210px;
+      overflow: auto;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-family: inherit;
+      font-size: 11px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .settle-export-actions { display: grid; gap: 8px; margin-top: 14px; }
+    .settle-export-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 13px;
+      padding: 12px 14px;
+      font-family: inherit;
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      column-gap: 8px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .settle-export-btn .ic { grid-row: 1 / 3; font-size: 20px; align-self: center; }
+    .settle-export-btn b { font-size: 13.5px; font-weight: 700; color: var(--text-primary); }
+    .settle-export-btn small { font-size: 11px; color: var(--text-muted); }
+    #settleExportSheet .sheet, #settleFilterSheet .sheet, #settleRateSheet .sheet { padding-bottom: 24px; }
+
     /* ── 내 공수 / 팀 관리 모드 전환 ── */
     .mode-switch {
       display: grid;
@@ -1503,6 +2201,14 @@
       </div>
     </header>
 
+    <header class="topbar settle-topbar" id="settleTopbar" style="display:none;">
+      <button class="settle-back" onclick="closeSettlement()" aria-label="정산 화면 닫기">‹</button>
+      <div class="topbar-title"><span>💰 정산 및 세금</span></div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="btnSettleRate" title="세율 상세·조정" aria-label="세율 상세·조정" onclick="openSettleRateSheet()">⚖️</button>
+      </div>
+    </header>
+
     <div class="mode-switch" role="tablist" aria-label="화면 전환">
       <button class="mode-btn active" id="modePersonal" onclick="switchMode('personal')">📅 내 공수</button>
       <button class="mode-btn" id="modeTeam" onclick="switchMode('team')">👥 팀 관리</button>
@@ -1565,6 +2271,15 @@
           </div>
         </div>
 
+        <button type="button" class="settle-entry" onclick="openSettlement()">
+          <span class="settle-entry-ic">💰</span>
+          <span class="settle-entry-txt">
+            <b>정산 및 세금</b>
+            <small>세금 3가지로 세후 실수령을 비교해요</small>
+          </span>
+          <span class="settle-entry-arrow">›</span>
+        </button>
+
         <div id="overdueBanner" style="display:none;margin-top:10px;background:var(--red-soft);color:var(--red);padding:9px 12px;border-radius:10px;font-size:12px;font-weight:700;"></div>
 
         <details class="summary-more" id="summaryMore">
@@ -1618,6 +2333,115 @@
           <span style="font-size:12px;color:var(--text-muted);font-weight:500;">누르면 일괄 정산</span>
         </div>
         <div id="siteList"></div>
+      </section>
+    </main>
+
+    <!-- 정산 및 세금 뷰 (v1.3.0) -->
+    <main class="content settle-content" id="viewSettlement" style="display:none;">
+      <section class="card settle-hero">
+        <div class="settle-month-row">
+          <button class="arrow-btn" onclick="changeSettleMonth(-1)" aria-label="이전 정산기간">‹</button>
+          <div class="settle-month-label" id="settleMonthLabel">2026년 12월</div>
+          <button class="arrow-btn" onclick="changeSettleMonth(1)" aria-label="다음 정산기간">›</button>
+        </div>
+        <div class="settle-period-line">
+          <span class="settle-period-badge" id="settlePeriodBadge">12.01 ~ 12.31</span>
+          <button type="button" class="settle-text-btn" onclick="openSettlePeriodSheet()">정산일 변경</button>
+        </div>
+
+        <div class="settle-hero-label">
+          <span id="settleHeroLabel">세후 가장 유리한 방식</span>
+          <span class="mini-tag" id="settleHeroMethod">일용직</span>
+        </div>
+        <div class="settle-hero-amount" id="settleHeroAmount">0원</div>
+        <div class="settle-hero-sub" id="settleHeroSub">이번 정산기간 기록이 없어요.</div>
+
+        <div class="settle-kpi">
+          <div class="settle-kpi-main">
+            <span class="settle-kpi-label">총합</span>
+            <strong id="settleTotalAmount">0원</strong>
+            <span class="settle-kpi-meta" id="settleTotalMeta">근무 0일 (휴무 0일) · 0.0공수</span>
+          </div>
+          <div class="settle-kpi-split">
+            <div class="settle-kpi-item paid">
+              <span class="kpi-name"><i class="kpi-dot paid"></i>정산 완료</span>
+              <b id="settlePaidAmount">0원</b>
+              <small id="settlePaidMeta">0일</small>
+            </div>
+            <div class="settle-kpi-item unpaid">
+              <span class="kpi-name"><i class="kpi-dot unpaid"></i>미정산</span>
+              <b id="settleUnpaidAmount">0원</b>
+              <small id="settleUnpaidMeta">0일</small>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="settle-section-head">
+          <div class="settle-section-title">세금 3가지 비교</div>
+          <div class="settle-section-caption">카드를 누르면<br>내 기준으로 볼 수 있어요</div>
+        </div>
+        <div class="settle-tax-grid" id="settleTaxCards"></div>
+        <div class="settle-tax-diff-note">카드 맨 아래 금액은 간이(3.3%) 대비 차액이에요</div>
+        <div class="settle-tax-note" id="settleTaxNote">이번 정산기간 기록이 없어 세금이 0원이에요.</div>
+        <details class="settle-help">
+          <summary>세금, 이렇게 계산했어요</summary>
+          <div class="help-row"><b>간이</b><span>프리랜서(사업소득)로 신고할 때 떼는 3.3%예요. 소득세 3% + 지방소득세 0.3%예요.</span></div>
+          <div class="help-row"><b>일용직</b><span>하루 일당 15만 원을 넘는 금액에만 세금이 붙어요. 6%에서 55%를 깎아 주고, 지방소득세 10%를 더해요.</span></div>
+          <div class="help-row"><b>4대보험</b><span>근로자로 들어갔을 때 내가 내는 몫(국민연금·건강·장기요양·고용보험)만 계산했어요.</span></div>
+          <div class="help-foot">실제 세금은 신고 방식과 소득에 따라 달라질 수 있어요. 참고용 예상 금액이에요. 일용직으로 3개월 넘게 계속 일하면 4대보험 대상이 될 수 있어요.</div>
+        </details>
+      </section>
+
+      <section class="card">
+        <div class="settle-action-grid">
+          <button type="button" class="settle-action-btn" onclick="openSettleRateSheet()">
+            <span class="ic">⚖️</span>
+            <span>세율 상세/조정<small>기본값 복원 가능</small></span>
+          </button>
+          <button type="button" class="settle-action-btn" onclick="openSettlePeriodSheet()">
+            <span class="ic">📅</span>
+            <span>정산일 변경<small>1~28일 기준</small></span>
+          </button>
+          <button type="button" class="settle-action-btn" onclick="openSettleExportSheet()">
+            <span class="ic">📤</span>
+            <span>내보내기<small>텍스트·CSV·PNG</small></span>
+          </button>
+          <button type="button" class="settle-action-btn" onclick="openSettleFilterSheet()">
+            <span class="ic">🔎</span>
+            <span>필터 적용<small>현장·정산 상태</small></span>
+          </button>
+        </div>
+
+        <div class="settle-group-bar" role="tablist" aria-label="모아보기">
+          <button type="button" id="settleGroupSite" class="active" role="tab" aria-selected="true" onclick="setSettleGroup('site')">현장별 합계</button>
+          <button type="button" id="settleGroupMonth" role="tab" aria-selected="false" onclick="setSettleGroup('month')">월별 합계</button>
+          <button type="button" id="settleGroupUnpaid" role="tab" aria-selected="false" onclick="setSettleGroup('unpaid')">미정산만</button>
+        </div>
+
+        <button type="button" class="settle-filter-chip" id="settleFilterChip" onclick="openSettleFilterSheet()">
+          <span id="settleFilterText">전체 현장 · 전체 상태</span>
+          <span class="chip-reset" id="settleFilterReset" style="display:none;" onclick="resetSettleFilter(event)">초기화</span>
+        </button>
+      </section>
+
+      <section class="card">
+        <div class="settle-section-head">
+          <div>
+            <div class="settle-section-title">최근 6개월 정산기간 추이</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">선택한 달부터 정산기간 기준으로 모았어요</div>
+          </div>
+        </div>
+        <div class="settle-trend" id="settleTrend"></div>
+      </section>
+
+      <section class="card">
+        <div class="settle-section-head">
+          <div class="settle-section-title" id="settleDetailTitle">현장별 합계</div>
+          <div class="settle-section-caption" id="settleDetailCaption"></div>
+        </div>
+        <div id="settleDetailList"></div>
       </section>
     </main>
 
@@ -1804,6 +2628,10 @@
         <span class="menu-ic">📊</span>
         <span class="menu-txt"><b>신고·정산 리포트</b><small>연간 합계·현장별 집계·CSV 저장</small></span>
       </button>
+      <button type="button" class="menu-item" id="menuSettlement" onclick="menuOpenSettlement()">
+        <span class="menu-ic">💰</span>
+        <span class="menu-txt"><b>정산 및 세금</b><small>정산기간·세금 3가지·세후 실수령 비교</small></span>
+      </button>
       <button type="button" class="menu-item" id="menuGongsuImage" onclick="menuSaveGongsuImage()">
         <span class="menu-ic">🖼️</span>
         <span class="menu-txt"><b>공수표 이미지 저장</b><small>이번 달 공수표를 카톡 공유용 PNG로</small></span>
@@ -1834,7 +2662,7 @@
       </button>
     </div>
 
-    <div class="drawer-foot">v1.2.0 · 기록은 이 휴대폰에만 저장돼요</div>
+    <div class="drawer-foot">v1.3.0 · 기록은 이 휴대폰에만 저장돼요</div>
   </aside>
 
   <!-- 날짜 입력 바텀시트 -->
@@ -2125,6 +2953,154 @@
       <div class="sheet-actions">
         <button class="btn-secondary" onclick="copyTeamSettlement('one')">📋 텍스트 복사</button>
         <button class="btn-primary" onclick="downloadTeamSettlementImage(detailMemberId)">🖼️ 이미지 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 정산일 변경 시트 (v1.3.0) -->
+  <div class="sheet-backdrop" id="settlePeriodSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">📅 정산일 변경</div>
+        <button class="icon-btn" onclick="closeSheet('settlePeriodSheet')" aria-label="닫기">✕</button>
+      </div>
+      <p class="settle-sheet-desc">공수·급여가 끊기는 날을 정해요. 1일이면 달력처럼 1일~말일로 계산하고, 15일이면 15일 기준으로 나눠요.</p>
+
+      <div class="field-label">정산 시작일</div>
+      <div class="settle-day-grid" id="settleDayGrid"></div>
+
+      <div class="field-label">기간 방향</div>
+      <div class="seg-group" style="width:100%;">
+        <button class="seg-btn" id="settleModePrev" onclick="setSettleMode('prev')">전월 N일 ~ 당월 N-1일</button>
+        <button class="seg-btn" id="settleModeNext" onclick="setSettleMode('next')">당월 N일 ~ 익월 N-1일</button>
+      </div>
+      <p class="rate-help" id="settleModeHelp">시작일을 15일로 하면 11.15 ~ 12.14처럼 계산해요.</p>
+
+      <div class="settle-period-preview" id="settlePeriodPreview">2026.12.01 ~ 2026.12.31</div>
+
+      <div class="sheet-actions">
+        <button class="btn-secondary" onclick="resetSettlePeriod()">기본(1일)</button>
+        <button class="btn-primary" onclick="saveSettlePeriod()">정산일 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 세율 상세·조정 시트 (v1.3.0) -->
+  <div class="sheet-backdrop" id="settleRateSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">⚖️ 세율 상세·조정</div>
+        <button class="icon-btn" onclick="closeSheet('settleRateSheet')" aria-label="닫기">✕</button>
+      </div>
+      <p class="settle-sheet-desc">기본값은 2026년 기준이에요. 내 상황에 맞게 고치면 이 휴대폰에 저장돼요.</p>
+
+      <div class="settle-subhead">간이 (사업소득)</div>
+      <div class="rate-row">
+        <label for="rateSimple">사업소득 간이세율</label>
+        <div class="rate-input-wrap"><input id="rateSimple" type="number" step="0.1" min="0" max="30" oninput="updateSettleRatePreview()" /><span>%</span></div>
+      </div>
+      <p class="rate-help">소득세 3% + 지방소득세 0.3% = 3.3%가 기본이에요.</p>
+
+      <div class="settle-subhead">일용직</div>
+      <div class="rate-row">
+        <label for="rateDailyFree">비과세 일당</label>
+        <div class="rate-input-wrap"><input id="rateDailyFree" type="number" step="1000" min="0" oninput="updateSettleRatePreview()" /><span>원</span></div>
+      </div>
+      <div class="rate-row">
+        <label for="rateDailyRate">소득세율</label>
+        <div class="rate-input-wrap"><input id="rateDailyRate" type="number" step="0.1" min="0" max="30" oninput="updateSettleRatePreview()" /><span>%</span></div>
+      </div>
+      <div class="rate-row">
+        <label for="rateDailyCredit">세액공제</label>
+        <div class="rate-input-wrap"><input id="rateDailyCredit" type="number" step="1" min="0" max="100" oninput="updateSettleRatePreview()" /><span>%</span></div>
+      </div>
+      <div class="rate-row">
+        <label for="rateLocalRate">지방소득세</label>
+        <div class="rate-input-wrap"><input id="rateLocalRate" type="number" step="0.1" min="0" max="30" oninput="updateSettleRatePreview()" /><span>%</span></div>
+      </div>
+      <p class="rate-help">예: 일당 20만 원 → (20만−15만) × 6% × 45% × 1.1 = 1,485원</p>
+
+      <div class="settle-subhead">4대보험 (근로자 부담분)</div>
+      <div class="rate-row">
+        <label for="ratePension">국민연금</label>
+        <div class="rate-input-wrap"><input id="ratePension" type="number" step="0.001" min="0" max="20" oninput="updateSettleRatePreview()" /><span>%</span></div>
+      </div>
+      <div class="rate-row">
+        <label for="rateHealth">건강보험</label>
+        <div class="rate-input-wrap"><input id="rateHealth" type="number" step="0.001" min="0" max="20" oninput="updateSettleRatePreview()" /><span>%</span></div>
+      </div>
+      <div class="rate-row">
+        <label for="rateLtc">장기요양 (건강보험료의)</label>
+        <div class="rate-input-wrap"><input id="rateLtc" type="number" step="0.01" min="0" max="50" oninput="updateSettleRatePreview()" /><span>%</span></div>
+      </div>
+      <div class="rate-row">
+        <label for="rateEmploy">고용보험</label>
+        <div class="rate-input-wrap"><input id="rateEmploy" type="number" step="0.01" min="0" max="10" oninput="updateSettleRatePreview()" /><span>%</span></div>
+      </div>
+      <p class="rate-help">산재보험은 사업주가 전액 부담해서 빼고 계산해요. 국민연금은 기준소득월액 상·하한이 있어 실제 고지액과 조금 다를 수 있어요.</p>
+
+      <div class="rate-preview" id="settleRatePreview">이번 기간 예상 세후 실수령을 계산하고 있어요.</div>
+
+      <div class="sheet-actions">
+        <button class="btn-secondary" onclick="resetSettleRates()">기본값 복원</button>
+        <button class="btn-primary" onclick="saveSettleRates()">세율 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 필터 적용 시트 (v1.3.0) -->
+  <div class="sheet-backdrop" id="settleFilterSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">🔎 필터 적용</div>
+        <button class="icon-btn" onclick="closeSheet('settleFilterSheet')" aria-label="닫기">✕</button>
+      </div>
+      <p class="settle-sheet-desc">현장이나 정산 상태로 골라서 볼 수 있어요. 세금 비교와 내보내기도 고른 범위로 계산돼요.</p>
+
+      <div class="field-label">현장(지급처)</div>
+      <div class="chip-row" id="settleSiteChips"></div>
+
+      <div class="field-label">정산 상태</div>
+      <div class="seg-group" style="width:100%;">
+        <button class="seg-btn" id="settleStatusAll" onclick="setSettleDraftStatus('all')">전체</button>
+        <button class="seg-btn" id="settleStatusPaid" onclick="setSettleDraftStatus('paid')">정산 완료</button>
+        <button class="seg-btn" id="settleStatusUnpaid" onclick="setSettleDraftStatus('unpaid')">미정산</button>
+      </div>
+
+      <div class="sheet-actions">
+        <button class="btn-secondary" onclick="resetSettleFilter()">전체로 초기화</button>
+        <button class="btn-primary" onclick="applySettleFilter()">필터 적용</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 내보내기 시트 (v1.3.0) -->
+  <div class="sheet-backdrop" id="settleExportSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">📤 정산·세금 내보내기</div>
+        <button class="icon-btn" onclick="closeSheet('settleExportSheet')" aria-label="닫기">✕</button>
+      </div>
+      <p class="settle-sheet-desc">지금 보고 있는 정산기간과 필터 기준으로 만들어요.</p>
+
+      <pre class="settle-export-preview" id="settleExportPreview"></pre>
+
+      <div class="settle-export-actions">
+        <button type="button" class="settle-export-btn" onclick="copySettlementSummary()">
+          <span class="ic">📋</span>
+          <b>텍스트 복사</b>
+          <small>카톡·문자로 바로 보내기</small>
+        </button>
+        <button type="button" class="settle-export-btn" onclick="downloadSettlementCSV()">
+          <span class="ic">📊</span>
+          <b>CSV 저장</b>
+          <small>엑셀에서 열어 정리하기</small>
+        </button>
+        <button type="button" class="settle-export-btn" onclick="downloadSettlementImage()">
+          <span class="ic">🖼️</span>
+          <b>PNG 이미지 저장</b>
+          <small>정산 요약을 그림으로 공유</small>
+        </button>
       </div>
     </div>
   </div>
@@ -2437,7 +3413,8 @@
       if (e.key !== 'Escape') return;
       if (drawerOpen) { closeDrawer(); return; }
       const opened = document.querySelector('.sheet-backdrop.open');
-      if (opened) closeSheet(opened.id);
+      if (opened) { closeSheet(opened.id); return; }
+      if (settleOpen) { closeSettlement(); return; }
     });
 
     function switchTab(tab) {
@@ -4389,6 +5366,965 @@
     }
 
     // ─────────────────────────────────────────────
+    // v1.3.0 정산 및 세금
+    // ─────────────────────────────────────────────
+    // 아래 순수 계산부는 DOM·저장소를 쓰지 않는다. tools/test_settlement.py가 이 구간을 그대로 떼어 검증한다.
+    // SETTLE_PURE_START
+    const SETTLE_TAX_DEFAULTS = {
+      simpleRate: 0.033,   // 간이 사업소득 (소득세 3% + 지방소득세 0.3%)
+      dailyFree: 150000,   // 일용직 비과세 일당
+      dailyRate: 0.06,     // 일용직 소득세율
+      dailyCredit: 0.55,   // 일용직 세액공제
+      localRate: 0.10,     // 지방소득세 (소득세의 10%)
+      pension: 0.0475,     // 국민연금 근로자 부담
+      health: 0.03595,     // 건강보험 근로자 부담
+      ltcRate: 0.1314,     // 장기요양 (건강보험료의 13.14%)
+      employ: 0.009        // 고용보험 근로자 부담
+    };
+
+    function settlePad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    // m은 0부터, d는 1부터. 월·연 경계를 넘겨도 Date가 정규화한다.
+    function settleDateKey(y, m, d) {
+      const dt = new Date(y, m, d);
+      return `${dt.getFullYear()}-${settlePad2(dt.getMonth() + 1)}-${settlePad2(dt.getDate())}`;
+    }
+
+    function settleDaysInMonth(y, m) {
+      return new Date(y, m + 1, 0).getDate();
+    }
+
+    // startDay=1이면 달력과 같은 1일~말일, 그 외에는 mode에 따라 전월/당월 기준으로 계산한다.
+    function settlePeriod(year, month, startDay, mode) {
+      const sd = Math.min(28, Math.max(1, Math.round(Number(startDay) || 1)));
+      let start, end;
+      if (sd === 1) {
+        start = settleDateKey(year, month, 1);
+        end = settleDateKey(year, month, settleDaysInMonth(year, month));
+      } else if (mode === 'next') {
+        start = settleDateKey(year, month, sd);
+        end = settleDateKey(year, month + 1, sd - 1);
+      } else {
+        start = settleDateKey(year, month - 1, sd);
+        end = settleDateKey(year, month, sd - 1);
+      }
+      const s = new Date(`${start}T00:00:00`);
+      const e = new Date(`${end}T00:00:00`);
+      const days = Math.round((e - s) / 86400000) + 1;
+      return { start, end, days, startDay: sd, mode: sd === 1 ? 'month' : (mode === 'next' ? 'next' : 'prev') };
+    }
+
+    function settlePeriodShort(period) {
+      return `${Number(period.start.slice(5, 7))}.${period.start.slice(8, 10)} ~ ${Number(period.end.slice(5, 7))}.${period.end.slice(8, 10)}`;
+    }
+
+    function settlePeriodFull(period) {
+      return `${period.start.slice(0, 4)}.${period.start.slice(5, 7)}.${period.start.slice(8, 10)} ~ ${period.end.slice(0, 4)}.${period.end.slice(5, 7)}.${period.end.slice(8, 10)}`;
+    }
+
+    function settleTaxConfig(raw) {
+      const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      const out = {};
+      Object.entries(SETTLE_TAX_DEFAULTS).forEach(([key, def]) => {
+        const raw = src[key];
+        const v = (raw === null || raw === undefined || raw === '') ? NaN : Number(raw);
+        out[key] = Number.isFinite(v) && v >= 0 ? v : def;
+      });
+      return out;
+    }
+
+    // 기간 안의 기록만 골라 현장·정산 상태로 거른다.
+    function settleEntryList(data, period, filter) {
+      const f = filter || {};
+      const site = f.site || 'all';
+      const status = f.status || 'all';
+      const out = [];
+      Object.entries(data || {})
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .forEach(([date, item]) => {
+          if (date < period.start || date > period.end) return;
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return;
+          const gongsu = Math.max(0, Math.round((Number(item.gongsu) || 0) * 10) / 10);
+          const rate = Math.max(0, Math.round(Number(item.rate) || 0));
+          const siteName = String(item.site == null ? '' : item.site).trim() || '미지정 현장';
+          if (site !== 'all' && siteName !== site) return;
+          if (status === 'paid' && !item.paid) return;
+          if (status === 'unpaid' && item.paid) return;
+          out.push({
+            date,
+            site: siteName,
+            gongsu,
+            rate,
+            gross: gongsu * rate,
+            expense: Math.max(0, Math.round(Number(item.expense) || 0)),
+            paid: Boolean(item.paid),
+            memo: String(item.memo == null ? '' : item.memo)
+          });
+        });
+      return out;
+    }
+
+    function settleTotals(entries) {
+      let gross = 0, gongsu = 0, workDays = 0, restDays = 0;
+      let paid = 0, unpaid = 0, expense = 0, paidDays = 0, unpaidDays = 0;
+      (entries || []).forEach(e => {
+        gross += e.gross;
+        gongsu += e.gongsu;
+        expense += e.expense;
+        if (e.gongsu > 0) workDays += 1;
+        else restDays += 1;
+        if (e.paid) {
+          paid += e.gross;
+          if (e.gongsu > 0) paidDays += 1;
+        } else {
+          unpaid += e.gross;
+          if (e.gongsu > 0) unpaidDays += 1;
+        }
+      });
+      return {
+        gross,
+        gongsu: Math.round(gongsu * 10) / 10,
+        workDays,
+        restDays,
+        paid,
+        unpaid,
+        expense,
+        paidDays,
+        unpaidDays,
+        count: (entries || []).length
+      };
+    }
+
+    // 세금 3종: 간이(사업 3.3%), 일용직(일당 15만 초과분), 4대보험(근로자 부담분).
+    function settleTax(entries, config) {
+      const c = settleTaxConfig(config);
+      const list = entries || [];
+      const gross = list.reduce((a, e) => a + e.gross, 0);
+
+      const simpleTax = Math.round(gross * c.simpleRate);
+
+      let dailyRaw = 0;
+      list.forEach(e => {
+        const over = Math.max(0, e.gross - c.dailyFree);
+        dailyRaw += over * c.dailyRate * (1 - c.dailyCredit) * (1 + c.localRate);
+      });
+      const dailyTax = Math.round(dailyRaw);
+
+      const pension = Math.round(gross * c.pension);
+      const health = Math.round(gross * c.health);
+      const ltc = Math.round(health * c.ltcRate);
+      const employ = Math.round(gross * c.employ);
+      const insuranceTax = pension + health + ltc + employ;
+
+      const rows = [
+        { key: 'simple', label: '간이(사업 3.3%)', short: '간이', tag: '사업소득', tax: simpleTax, net: gross - simpleTax },
+        { key: 'daily', label: '일용직', short: '일용직', tag: '일당 15만 초과분', tax: dailyTax, net: gross - dailyTax },
+        { key: 'insurance', label: '4대보험', short: '4대보험', tag: '근로자 부담', tax: insuranceTax, net: gross - insuranceTax }
+      ];
+
+      let best = rows[0];
+      rows.forEach(r => { if (r.net > best.net) best = r; });
+
+      return {
+        gross,
+        rows,
+        bestKey: best.key,
+        best,
+        insuranceParts: { pension, health, ltc, employ },
+        config: c
+      };
+    }
+
+    // 선택한 달부터 과거 n개 정산기간의 근무일·공수·합계.
+    function settleHistory(data, year, month, startDay, mode, months) {
+      const n = Math.max(1, Math.round(Number(months) || 6));
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const d = new Date(year, month - i, 1);
+        const y = d.getFullYear();
+        const m = d.getMonth();
+        const period = settlePeriod(y, m, startDay, mode);
+        const totals = settleTotals(settleEntryList(data, period, {}));
+        out.push({
+          year: y,
+          month: m + 1,
+          period,
+          gross: totals.gross,
+          gongsu: totals.gongsu,
+          workDays: totals.workDays,
+          restDays: totals.restDays,
+          count: totals.count
+        });
+      }
+      return out;
+    }
+
+    // 현장별/월별 합계. 미정산만 보기는 화면에서 날짜별로 따로 그린다.
+    function settleGroup(entries, mode) {
+      const map = {};
+      (entries || []).forEach(e => {
+        const siteKey = e.site;
+        const monthKey = e.date.slice(0, 7);
+        const key = mode === 'month' ? monthKey : siteKey;
+        if (!map[key]) {
+          map[key] = {
+            key,
+            label: mode === 'month' ? `${Number(monthKey.slice(5, 7))}월` : siteKey,
+            days: 0,
+            restDays: 0,
+            gongsu: 0,
+            gross: 0,
+            paid: 0,
+            unpaid: 0,
+            count: 0
+          };
+        }
+        const g = map[key];
+        g.count += 1;
+        g.gongsu += e.gongsu;
+        g.gross += e.gross;
+        if (e.gongsu > 0) g.days += 1;
+        else g.restDays += 1;
+        if (e.paid) g.paid += e.gross;
+        else g.unpaid += e.gross;
+      });
+      const rows = Object.values(map).map(g => ({ ...g, gongsu: Math.round(g.gongsu * 10) / 10 }));
+      if (mode === 'month') return rows.sort((a, b) => a.key.localeCompare(b.key));
+      return rows.sort((a, b) => b.gross - a.gross);
+    }
+    // SETTLE_PURE_END
+
+    // ── 정산 화면 상태 ──
+    let settleOpen = false;
+    let settleYear = new Date().getFullYear();
+    let settleMonth = new Date().getMonth();
+    let settleMethod = '';
+    let settleFilter = { site: 'all', status: 'all' };
+    let settleGroupMode = 'site';
+    let settleDraftStartDay = 1;
+    let settleDraftMode = 'prev';
+    let settleDraftFilter = { site: 'all', status: 'all' };
+
+    function settleStartDayPref() {
+      const n = Number(loadPrefs().settleStartDay);
+      return Number.isFinite(n) ? Math.min(28, Math.max(1, Math.round(n))) : 1;
+    }
+
+    function settlePeriodModePref() {
+      return loadPrefs().settlePeriodMode === 'next' ? 'next' : 'prev';
+    }
+
+    // ── 진입 · 닫기 ──
+    function openSettlement() {
+      closeDrawer();
+      settleYear = currentYear;
+      settleMonth = currentMonth;
+      settleOpen = true;
+      document.body.classList.add('settle-open');
+      const top = document.getElementById('settleTopbar');
+      if (top) top.style.display = 'flex';
+      const view = document.getElementById('viewSettlement');
+      if (view) view.style.display = 'flex';
+      ['viewCalendar', 'viewReport', 'viewTeam'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
+      window.scrollTo({ top: 0 });
+      renderSettlement();
+    }
+
+    function closeSettlement() {
+      settleOpen = false;
+      document.body.classList.remove('settle-open');
+      const top = document.getElementById('settleTopbar');
+      if (top) top.style.display = 'none';
+      const view = document.getElementById('viewSettlement');
+      if (view) view.style.display = 'none';
+      // 숨겨 두었던 원래 화면(개인/팀, 달력/리포트)을 되돌린다.
+      switchMode(activeMode);
+      switchTab(activeTab);
+      window.scrollTo({ top: 0 });
+    }
+
+    function menuOpenSettlement() {
+      closeDrawer();
+      openSettlement();
+    }
+
+    function changeSettleMonth(delta) {
+      settleMonth += delta;
+      if (settleMonth < 0) { settleMonth = 11; settleYear -= 1; }
+      if (settleMonth > 11) { settleMonth = 0; settleYear += 1; }
+      renderSettlement();
+    }
+
+    function getSettleContext() {
+      const data = loadData();
+      const period = settlePeriod(settleYear, settleMonth, settleStartDayPref(), settlePeriodModePref());
+      return {
+        data,
+        period,
+        all: settleEntryList(data, period, {}),
+        entries: settleEntryList(data, period, settleFilter),
+        totals: settleTotals(settleEntryList(data, period, settleFilter)),
+        tax: settleTax(settleEntryList(data, period, settleFilter), settleTaxConfig(loadPrefs().settleTax))
+      };
+    }
+
+    function settleSelectedKey(tax) {
+      return tax.rows.some(r => r.key === settleMethod) ? settleMethod : tax.bestKey;
+    }
+
+    function settleSelectedRow(tax) {
+      return tax.rows.find(r => r.key === settleSelectedKey(tax)) || tax.best;
+    }
+
+    function pickSettleMethod(key) {
+      if (!['simple', 'daily', 'insurance'].includes(key)) return;
+      settleMethod = key;
+      savePrefs({ settleMethod: key });
+      renderSettlement();
+    }
+
+    function settleFilterText() {
+      const site = settleFilter.site === 'all' ? '전체 현장' : settleFilter.site;
+      const status = settleFilter.status === 'all' ? '전체 상태'
+        : settleFilter.status === 'paid' ? '정산 완료' : '미정산';
+      return `${site} · ${status}`;
+    }
+
+    // ── 화면 그리기 ──
+    function renderSettlement() {
+      if (!settleOpen) return;
+      const ctx = getSettleContext();
+      const t = ctx.totals;
+      const tax = ctx.tax;
+      const period = ctx.period;
+
+      document.getElementById('settleMonthLabel').textContent = `${settleYear}년 ${settleMonth + 1}월`;
+      document.getElementById('settlePeriodBadge').innerHTML =
+        `${settlePeriodShort(period)} <span class="badge-sub">${period.days}일</span>`;
+
+      // 대표 금액 (추천 또는 내가 고른 방식)
+      const selected = settleSelectedRow(tax);
+      const isPicked = tax.rows.some(r => r.key === settleMethod);
+      const zero = tax.gross <= 0;
+      document.getElementById('settleHeroLabel').textContent = zero
+        ? '이번 정산기간 세후 실수령'
+        : (isPicked ? '내가 고른 방식' : '세후 가장 유리한 방식');
+      document.getElementById('settleHeroMethod').textContent = zero ? '기록 없음' : selected.short;
+      document.getElementById('settleHeroAmount').textContent = fmt(selected.net);
+      document.getElementById('settleHeroSub').innerHTML = t.count === 0
+        ? '이번 정산기간 기록이 없어 금액이 0원이에요.'
+        : `<b>${settlePeriodShort(period)}</b> · 근무 ${t.workDays}일 (휴무 ${t.restDays}일) · ${t.gongsu.toFixed(1)}공수<br>${selected.label} 기준 예상 세금 ${fmt(selected.tax)}`;
+
+      document.getElementById('settleTotalAmount').textContent = fmt(t.gross);
+      document.getElementById('settleTotalMeta').textContent =
+        `근무 ${t.workDays}일 (휴무 ${t.restDays}일) · ${t.gongsu.toFixed(1)}공수`;
+      document.getElementById('settlePaidAmount').textContent = fmt(t.paid);
+      document.getElementById('settlePaidMeta').textContent = `${t.paidDays}일`;
+      document.getElementById('settleUnpaidAmount').textContent = fmt(t.unpaid);
+      document.getElementById('settleUnpaidMeta').textContent = `${t.unpaidDays}일`;
+
+      renderSettlementTaxCards(tax);
+      renderSettlementTrend(ctx);
+      renderSettlementDetail(ctx);
+
+      document.getElementById('settleFilterText').textContent = settleFilterText();
+      const filterActive = settleFilter.site !== 'all' || settleFilter.status !== 'all';
+      document.getElementById('settleFilterChip').classList.toggle('active', filterActive);
+      document.getElementById('settleFilterReset').style.display = filterActive ? 'inline' : 'none';
+
+      ['site', 'month', 'unpaid'].forEach(mode => {
+        const btn = document.getElementById('settleGroup' + mode.charAt(0).toUpperCase() + mode.slice(1));
+        if (btn) {
+          const on = settleGroupMode === mode;
+          btn.classList.toggle('active', on);
+          btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        }
+      });
+    }
+
+    function renderSettlementTaxCards(tax) {
+      const box = document.getElementById('settleTaxCards');
+      const simple = tax.rows.find(r => r.key === 'simple');
+      const selectedKey = settleSelectedKey(tax);
+      const pickedKey = tax.rows.some(r => r.key === settleMethod) ? settleMethod : '';
+      box.innerHTML = tax.rows.map(r => {
+        const isBest = r.key === tax.bestKey;
+        const isSel = r.key === selectedKey;
+        const isPicked = r.key === pickedKey;
+        const diff = r.net - simple.net;
+        const diffLabel = r.key === 'simple' ? '기준'
+          : diff > 0 ? `+${fmt(diff)}`
+          : diff < 0 ? `-${fmt(Math.abs(diff))}`
+          : '같음';
+        const hasData = tax.gross > 0;
+        const badge = !hasData ? ''
+          : isBest ? '<span class="tax-badge best">추천</span>'
+          : isSel ? '<span class="tax-badge">선택</span>' : '';
+        return `<button type="button" class="settle-tax-card${hasData && isBest ? ' recommended' : ''}${hasData && isPicked ? ' selected' : ''}"
+                  onclick="pickSettleMethod('${r.key}')" aria-pressed="${isSel}" aria-label="${r.label} 세후 ${fmt(r.net)}">
+          ${badge}
+          <span class="tax-card-name">${r.label}<span class="tax-card-tag">${r.tag}</span></span>
+          <span class="tax-card-net-label">세후 실수령</span>
+          <span class="tax-card-net">${fmt(r.net)}</span>
+          <span class="tax-card-tax">세금 ${fmt(r.tax)}</span>
+          <span class="tax-card-diff${diff > 0 ? ' up' : ''}">${diffLabel}</span>
+        </button>`;
+      }).join('');
+
+      const note = document.getElementById('settleTaxNote');
+      if (tax.gross <= 0) {
+        note.className = 'settle-tax-note';
+        note.textContent = '이번 정산기간 기록이 없어 세금이 0원이에요. 공수를 기록하면 3가지 방식을 바로 비교해 드려요.';
+      } else if (tax.rows.every(r => r.net === tax.rows[0].net)) {
+        note.className = 'settle-tax-note';
+        note.textContent = '세 방식의 세후 금액이 같아요. 기록이 적으면 세금 차이가 거의 없어요.';
+      } else {
+        const simpleDiff = tax.best.net - simple.net;
+        note.className = 'settle-tax-note';
+        note.innerHTML = `<b>${tax.best.label}</b>이 가장 유리해요.`
+          + (tax.best.key !== 'simple' && simpleDiff > 0 ? ` 간이보다 <b>${fmt(simpleDiff)}</b> 더 받아요.` : '')
+          + ' 실제 세금은 신고 방식에 따라 달라질 수 있어요.';
+      }
+    }
+
+    function renderSettlementTrend(ctx) {
+      const box = document.getElementById('settleTrend');
+      const history = settleHistory(ctx.data, settleYear, settleMonth, settleStartDayPref(), settlePeriodModePref(), 6);
+      const max = Math.max(1, ...history.map(h => h.gross));
+      const head = `<div class="settle-trend-head"><span>월</span><span>근무일(휴무) · 공수</span><span>합계</span></div>`;
+      const rows = history.map((h, i) => {
+        const pct = Math.max(h.gross > 0 ? 4 : 0, Math.round((h.gross / max) * 100));
+        const label = `${h.month}월`;
+        return `<div class="settle-trend-row${i === 0 ? ' current' : ''}">
+          <div class="trend-month">${label}</div>
+          <div>
+            <div class="trend-meta"><b>${h.workDays}일</b> (휴 ${h.restDays}) <span>${h.gongsu.toFixed(1)}공수</span></div>
+            <div class="trend-bar-track"><div class="trend-bar-fill" style="width:${pct}%"></div></div>
+          </div>
+          <div class="trend-amount">${fmt(h.gross)}<small>${h.count}건</small></div>
+        </div>`;
+      }).join('');
+      box.innerHTML = head + rows;
+    }
+
+    function settleEmptyHtml(filtersActive) {
+      if (filtersActive) {
+        return `<div class="settle-empty">
+          <div class="empty-ic">🔎</div>
+          <b>필터에 맞는 기록이 없어요</b>
+          <p>현장이나 정산 상태를 바꾸면 다시 볼 수 있어요.</p>
+          <button type="button" onclick="resetSettleFilter()">필터 초기화</button>
+        </div>`;
+      }
+      return `<div class="settle-empty">
+        <div class="empty-ic">🗓️</div>
+        <b>이번 정산기간에 기록이 없어요</b>
+        <p>공수를 기록하면 정산 금액과 세금 3가지를 바로 계산해 드려요.</p>
+        <button type="button" onclick="goRecordFromSettlement()">오늘 공수 기록하기</button>
+      </div>`;
+    }
+
+    function renderSettlementDetail(ctx) {
+      const title = document.getElementById('settleDetailTitle');
+      const caption = document.getElementById('settleDetailCaption');
+      const box = document.getElementById('settleDetailList');
+      const filtersActive = settleFilter.site !== 'all' || settleFilter.status !== 'all';
+      const t = ctx.totals;
+
+      if (settleGroupMode === 'unpaid') {
+        title.textContent = '미정산 내역';
+        const rows = ctx.entries.filter(e => !e.paid && e.gongsu > 0);
+        caption.textContent = rows.length ? `${rows.length}건 · ${rows.reduce((a, e) => a + e.gongsu, 0).toFixed(1)}공수` : '';
+        if (!rows.length) {
+          box.innerHTML = settleEmptyHtml(filtersActive || t.count > 0);
+          if (t.count > 0 && !filtersActive) {
+            box.innerHTML = `<div class="settle-empty"><div class="empty-ic">✅</div><b>미정산 기록이 없어요</b><p>이번 정산기간 기록이 모두 정산 완료로 표시되어 있어요.</p></div>`;
+          }
+          return;
+        }
+        box.innerHTML = rows.map(e => `
+          <div class="settle-detail-row">
+            <div class="settle-detail-main">
+              <div class="settle-detail-name">${escHtml(e.site)}</div>
+              <div class="settle-detail-meta">${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8, 10))} · ${e.gongsu.toFixed(1)}공수 · 일당 ${fmt(e.rate)}${e.memo ? ' · ' + escHtml(e.memo.slice(0, 18)) : ''}</div>
+            </div>
+            <div class="settle-detail-amt">
+              <b>${fmt(e.gross)}</b>
+              <span class="status-pill chip-unpaid">미정산</span>
+            </div>
+          </div>`).join('');
+        return;
+      }
+
+      title.textContent = settleGroupMode === 'month' ? '월별 합계' : '현장별 합계';
+      const groups = settleGroup(ctx.entries, settleGroupMode);
+      caption.textContent = t.count ? `${t.count}건 · ${t.gongsu.toFixed(1)}공수` : '';
+      if (!groups.length) {
+        box.innerHTML = settleEmptyHtml(filtersActive);
+        return;
+      }
+      box.innerHTML = groups.map(g => `
+        <div class="settle-detail-row">
+          <div class="settle-detail-main">
+            <div class="settle-detail-name">${escHtml(g.label)}</div>
+            <div class="settle-detail-meta">${g.days}일(휴 ${g.restDays}) · ${g.gongsu.toFixed(1)}공수</div>
+          </div>
+          <div class="settle-detail-amt">
+            <b>${fmt(g.gross)}</b>
+            <span class="status-pill ${g.unpaid > 0 ? 'chip-unpaid' : 'chip-paid'}">${g.unpaid > 0 ? '미정산 ' + fmt(g.unpaid) : '정산 완료'}</span>
+          </div>
+        </div>`).join('');
+    }
+
+    function setSettleGroup(mode) {
+      if (!['site', 'month', 'unpaid'].includes(mode)) return;
+      settleGroupMode = mode;
+      renderSettlement();
+    }
+
+    function goRecordFromSettlement() {
+      closeSettlement();
+      if (activeMode !== 'personal') switchMode('personal');
+      switchTab('calendar');
+      openDaySheet(todayStr());
+    }
+
+    // ── 정산일 변경 ──
+    function openSettlePeriodSheet() {
+      settleDraftStartDay = settleStartDayPref();
+      settleDraftMode = settlePeriodModePref();
+      renderSettleDayGrid();
+      syncSettlePeriodDraft();
+      document.getElementById('settlePeriodSheet').classList.add('open');
+    }
+
+    function renderSettleDayGrid() {
+      const box = document.getElementById('settleDayGrid');
+      box.innerHTML = Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
+        `<button type="button" class="settle-day-btn${d === settleDraftStartDay ? ' active' : ''}" onclick="setSettleDraftDay(${d})">${d}</button>`
+      )).join('');
+    }
+
+    function setSettleDraftDay(d) {
+      settleDraftStartDay = Math.min(28, Math.max(1, Math.round(Number(d) || 1)));
+      if (settleDraftStartDay === 1) settleDraftMode = 'prev';
+      renderSettleDayGrid();
+      syncSettlePeriodDraft();
+    }
+
+    function setSettleMode(mode) {
+      if (settleDraftStartDay === 1) return;
+      settleDraftMode = mode === 'next' ? 'next' : 'prev';
+      syncSettlePeriodDraft();
+    }
+
+    function syncSettlePeriodDraft() {
+      const p = settlePeriod(settleYear, settleMonth, settleDraftStartDay, settleDraftMode);
+      const preview = document.getElementById('settlePeriodPreview');
+      const how = settleDraftStartDay === 1
+        ? '매월 1일 ~ 말일'
+        : settleDraftMode === 'next' ? '당월 시작일 ~ 익월 시작 전날' : '전월 시작일 ~ 당월 시작 전날';
+      preview.innerHTML = `${settlePeriodFull(p)}<small>${p.days}일 기준 · ${how}</small>`;
+      const prevBtn = document.getElementById('settleModePrev');
+      const nextBtn = document.getElementById('settleModeNext');
+      const disabled = settleDraftStartDay === 1;
+      prevBtn.disabled = disabled;
+      nextBtn.disabled = disabled;
+      prevBtn.classList.toggle('active', !disabled && settleDraftMode === 'prev');
+      nextBtn.classList.toggle('active', !disabled && settleDraftMode === 'next');
+      document.getElementById('settleModeHelp').textContent = disabled
+        ? '1일로 두면 달력과 똑같이 1일~말일로 계산해요.'
+        : settleDraftMode === 'next'
+          ? `시작일을 ${settleDraftStartDay}일로 하면 ${settleDraftStartDay}일~다음 달 ${settleDraftStartDay - 1}일로 계산해요.`
+          : `시작일을 ${settleDraftStartDay}일로 하면 지난달 ${settleDraftStartDay}일~이번 달 ${settleDraftStartDay - 1}일로 계산해요.`;
+    }
+
+    function saveSettlePeriod() {
+      savePrefs({ settleStartDay: settleDraftStartDay, settlePeriodMode: settleDraftMode });
+      closeSheet('settlePeriodSheet');
+      renderSettlement();
+      const p = settlePeriod(settleYear, settleMonth, settleDraftStartDay, settleDraftMode);
+      showToast(settleDraftStartDay === 1 ? '정산기간을 매월 1일~말일로 저장했어요' : `정산기간을 ${settlePeriodShort(p)}로 저장했어요`);
+    }
+
+    function resetSettlePeriod() {
+      settleDraftStartDay = 1;
+      settleDraftMode = 'prev';
+      renderSettleDayGrid();
+      syncSettlePeriodDraft();
+    }
+
+    // ── 세율 상세·조정 ──
+    const SETTLE_RATE_IDS = {
+      simpleRate: 'rateSimple',
+      dailyFree: 'rateDailyFree',
+      dailyRate: 'rateDailyRate',
+      dailyCredit: 'rateDailyCredit',
+      localRate: 'rateLocalRate',
+      pension: 'ratePension',
+      health: 'rateHealth',
+      ltcRate: 'rateLtc',
+      employ: 'rateEmploy'
+    };
+
+    function settleRateInputId(key) {
+      return SETTLE_RATE_IDS[key] || '';
+    }
+
+    function fillSettleRateInputs(cfg) {
+      const percentKeys = ['simpleRate', 'dailyRate', 'dailyCredit', 'localRate', 'pension', 'health', 'ltcRate', 'employ'];
+      Object.entries(cfg).forEach(([key, value]) => {
+        const el = document.getElementById(settleRateInputId(key));
+        if (!el) return;
+        el.value = percentKeys.includes(key)
+          ? Number((value * 100).toFixed(4))
+          : Math.round(value);
+      });
+    }
+
+    function readSettleRateInputs() {
+      const d = SETTLE_TAX_DEFAULTS;
+      const num = (key, fallback) => {
+        const el = document.getElementById(settleRateInputId(key));
+        const raw = el ? String(el.value).trim() : '';
+        if (raw === '') return fallback;
+        const v = Number(raw);
+        return Number.isFinite(v) && v >= 0 ? v : fallback;
+      };
+      return {
+        simpleRate: num('simpleRate', d.simpleRate * 100) / 100,
+        dailyFree: Math.round(num('dailyFree', d.dailyFree)),
+        dailyRate: num('dailyRate', d.dailyRate * 100) / 100,
+        dailyCredit: Math.min(100, num('dailyCredit', d.dailyCredit * 100)) / 100,
+        localRate: num('localRate', d.localRate * 100) / 100,
+        pension: num('pension', d.pension * 100) / 100,
+        health: num('health', d.health * 100) / 100,
+        ltcRate: num('ltcRate', d.ltcRate * 100) / 100,
+        employ: num('employ', d.employ * 100) / 100
+      };
+    }
+
+    function openSettleRateSheet() {
+      fillSettleRateInputs(settleTaxConfig(loadPrefs().settleTax));
+      updateSettleRatePreview();
+      document.getElementById('settleRateSheet').classList.add('open');
+    }
+
+    function updateSettleRatePreview() {
+      const el = document.getElementById('settleRatePreview');
+      if (!el) return;
+      const ctx = getSettleContext();
+      const tax = settleTax(ctx.entries, readSettleRateInputs());
+      el.innerHTML = `이번 기간(${settlePeriodShort(ctx.period)}) 세후 예상<br>`
+        + `간이 ${fmt(tax.rows[0].net)} · 일용직 ${fmt(tax.rows[1].net)} · 4대보험 ${fmt(tax.rows[2].net)}`;
+    }
+
+    function saveSettleRates() {
+      savePrefs({ settleTax: readSettleRateInputs() });
+      closeSheet('settleRateSheet');
+      renderSettlement();
+      showToast('세율을 저장했어요 · 이 휴대폰에 계속 적용돼요');
+    }
+
+    function resetSettleRates() {
+      savePrefs({ settleTax: { ...SETTLE_TAX_DEFAULTS } });
+      fillSettleRateInputs(settleTaxConfig(loadPrefs().settleTax));
+      updateSettleRatePreview();
+      renderSettlement();
+      showToast('세율을 기본값으로 되돌렸어요');
+    }
+
+    // ── 필터 ──
+    function settleSites() {
+      const data = loadData();
+      const set = new Set();
+      Object.values(data).forEach(item => {
+        if (!item || typeof item !== 'object') return;
+        set.add(String(item.site == null ? '' : item.site).trim() || '미지정 현장');
+      });
+      return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko')).slice(0, 30);
+    }
+
+    function openSettleFilterSheet() {
+      settleDraftFilter = { ...settleFilter };
+      renderSettleSiteChips();
+      syncSettleStatusButtons();
+      document.getElementById('settleFilterSheet').classList.add('open');
+    }
+
+    function renderSettleSiteChips() {
+      const box = document.getElementById('settleSiteChips');
+      box.innerHTML = '';
+      const add = (value, label) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip-btn' + (settleDraftFilter.site === value ? ' active' : '');
+        b.textContent = label;
+        b.onclick = () => { settleDraftFilter.site = value; renderSettleSiteChips(); };
+        box.appendChild(b);
+      };
+      add('all', '전체 현장');
+      settleSites().forEach(site => add(site, site));
+      if (!box.children.length) box.innerHTML = '<span class="site-meta">현장 기록이 아직 없어요.</span>';
+    }
+
+    function setSettleDraftStatus(status) {
+      settleDraftFilter.status = ['all', 'paid', 'unpaid'].includes(status) ? status : 'all';
+      syncSettleStatusButtons();
+    }
+
+    function syncSettleStatusButtons() {
+      const map = { all: 'settleStatusAll', paid: 'settleStatusPaid', unpaid: 'settleStatusUnpaid' };
+      Object.entries(map).forEach(([status, id]) => {
+        const btn = document.getElementById(id);
+        if (btn) btn.classList.toggle('active', settleDraftFilter.status === status);
+      });
+    }
+
+    function applySettleFilter() {
+      settleFilter = { ...settleDraftFilter };
+      closeSheet('settleFilterSheet');
+      renderSettlement();
+      showToast('필터를 적용했어요');
+    }
+
+    function resetSettleFilter(event) {
+      if (event && event.stopPropagation) event.stopPropagation();
+      settleFilter = { site: 'all', status: 'all' };
+      settleDraftFilter = { site: 'all', status: 'all' };
+      if (document.getElementById('settleFilterSheet').classList.contains('open')) {
+        renderSettleSiteChips();
+        syncSettleStatusButtons();
+      }
+      renderSettlement();
+      showToast('필터를 초기화했어요');
+    }
+
+    // ── 내보내기: 텍스트 · CSV · PNG ──
+    function buildSettlementText() {
+      const ctx = getSettleContext();
+      const t = ctx.totals;
+      const tax = ctx.tax;
+      const selected = settleSelectedRow(tax);
+      const lines = [
+        `[공수달력] ${settleYear}년 ${settleMonth + 1}월 정산 및 세금`,
+        `정산기간 ${settlePeriodFull(ctx.period)} (${ctx.period.days}일)`
+      ];
+      if (settleFilter.site !== 'all' || settleFilter.status !== 'all') {
+        lines.push(`필터 ${settleFilterText()}`);
+      }
+      lines.push(
+        '',
+        `· 근무 ${t.workDays}일 (휴무 ${t.restDays}일) · ${t.gongsu.toFixed(1)}공수`,
+        `· 총액 ${fmt(t.gross)}`,
+        `· 정산 완료 ${fmt(t.paid)} / 미정산 ${fmt(t.unpaid)}`,
+        '',
+        '[세금 3가지 비교]'
+      );
+      tax.rows.forEach(r => lines.push(`· ${r.label}: 세금 ${fmt(r.tax)} → 세후 ${fmt(r.net)}`));
+      lines.push(`→ 추천 ${tax.best.label} (${fmt(tax.best.net)}) · 지금 보는 기준 ${selected.label}`);
+
+      if (ctx.entries.length) {
+        lines.push('', '[현장별]');
+        settleGroup(ctx.entries, 'site').slice(0, 8).forEach(g => {
+          lines.push(`· ${g.label}: ${g.days}일 ${g.gongsu.toFixed(1)}공수 ${fmt(g.gross)}${g.unpaid > 0 ? ` (미정산 ${fmt(g.unpaid)})` : ''}`);
+        });
+      }
+      lines.push('', `공수달력 · ${todayStr()}`);
+      return lines.join('\n');
+    }
+
+    function openSettleExportSheet() {
+      document.getElementById('settleExportPreview').textContent = buildSettlementText();
+      document.getElementById('settleExportSheet').classList.add('open');
+    }
+
+    function copySettlementSummary() {
+      copyTextSmart(buildSettlementText(), '정산·세금 요약을 복사했어요');
+    }
+
+    function downloadSettlementCSV() {
+      const ctx = getSettleContext();
+      const t = ctx.totals;
+      const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const rows = [
+        ['공수달력 정산 및 세금'],
+        ['정산기간', ctx.period.start, ctx.period.end, `${ctx.period.days}일`],
+        ['근무일', t.workDays],
+        ['휴무일', t.restDays],
+        ['총공수', t.gongsu.toFixed(1)],
+        ['총액', Math.round(t.gross)],
+        ['정산 완료', Math.round(t.paid)],
+        ['미정산', Math.round(t.unpaid)]
+      ];
+      if (settleFilter.site !== 'all' || settleFilter.status !== 'all') {
+        rows.push(['필터', settleFilterText()]);
+      }
+      rows.push([]);
+      rows.push(['세금 방식', '예상 세금', '세후 실수령']);
+      ctx.tax.rows.forEach(r => rows.push([q(r.label), r.tax, r.net]));
+      rows.push([]);
+      rows.push(['날짜', '현장', '공수', '일당', '세전금액', '정산상태', '메모']);
+      ctx.entries.forEach(e => {
+        rows.push([e.date, q(e.site), e.gongsu, e.rate, Math.round(e.gross), e.paid ? '정산완료' : '미정산', q(e.memo)]);
+      });
+
+      if (!ctx.entries.length) {
+        showToast('내보낼 기록이 없어요');
+        return;
+      }
+
+      const csv = '\uFEFF' + rows.map(r => r.join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `공수달력_정산세금_${ctx.period.start.slice(0, 7)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      showToast('엑셀(CSV) 파일을 저장했어요');
+    }
+
+    function downloadSettlementImage() {
+      const ctx = getSettleContext();
+      const t = ctx.totals;
+      const tax = ctx.tax;
+      const selected = settleSelectedRow(tax);
+      const groups = settleGroup(ctx.entries, 'site').slice(0, 8);
+
+      try {
+        const width = 760;
+        const rowCount = Math.max(1, groups.length);
+        const height = 560 + rowCount * 36 + 70;
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const c = canvas.getContext('2d');
+
+        c.fillStyle = '#f2f4f6';
+        c.fillRect(0, 0, width, height);
+
+        // 상단 브랜드 밴드
+        const grad = c.createLinearGradient(0, 0, width, 160);
+        grad.addColorStop(0, '#13325c');
+        grad.addColorStop(0.55, '#1b64da');
+        grad.addColorStop(1, '#3182f6');
+        c.fillStyle = grad;
+        c.fillRect(0, 0, width, 158);
+
+        c.fillStyle = '#ffffff';
+        c.font = 'bold 32px sans-serif';
+        c.fillText('정산 및 세금', 40, 62);
+        c.font = '17px sans-serif';
+        c.fillStyle = 'rgba(255,255,255,0.9)';
+        c.fillText(`${settleYear}년 ${settleMonth + 1}월 · ${settlePeriodFull(ctx.period)} (${ctx.period.days}일)`, 40, 94);
+        c.fillStyle = 'rgba(255,255,255,0.66)';
+        c.font = '14px sans-serif';
+        c.fillText(`공수달력 · ${todayStr()}`, 40, 126);
+
+        // 대표 금액
+        c.fillStyle = '#ffffff';
+        c.fillRect(28, 178, width - 56, 150);
+        c.fillStyle = '#8b95a1';
+        c.font = '15px sans-serif';
+        c.fillText(`세후 실수령 (${selected.label} 기준)`, 52, 212);
+        c.fillStyle = '#191f28';
+        c.font = 'bold 42px sans-serif';
+        c.fillText(fmt(selected.net), 52, 262);
+        c.fillStyle = '#4e5968';
+        c.font = '15px sans-serif';
+        c.fillText(`근무 ${t.workDays}일 (휴무 ${t.restDays}일) · ${t.gongsu.toFixed(1)}공수 · 총액 ${fmt(t.gross)}`, 52, 294);
+        c.fillStyle = '#008c72';
+        c.font = 'bold 15px sans-serif';
+        drawRightText(c, `정산 ${fmt(t.paid)} / 미정산 ${fmt(t.unpaid)}`, width - 52, 294);
+
+        // 세금 3종 카드
+        const cardW = (width - 56 - 24) / 3;
+        tax.rows.forEach((r, i) => {
+          const x = 28 + i * (cardW + 12);
+          c.fillStyle = r.key === tax.bestKey ? '#f0f7ff' : '#ffffff';
+          c.fillRect(x, 346, cardW, 104);
+          c.strokeStyle = r.key === tax.bestKey ? '#9cc6fb' : '#e5e8eb';
+          c.lineWidth = 2;
+          c.strokeRect(x, 346, cardW, 104);
+          c.fillStyle = '#4e5968';
+          c.font = 'bold 14px sans-serif';
+          c.fillText(r.label, x + 14, 374);
+          c.fillStyle = '#8b95a1';
+          c.font = '12px sans-serif';
+          c.fillText(`세금 ${fmt(r.tax)}`, x + 14, 398);
+          c.fillStyle = '#191f28';
+          c.font = 'bold 20px sans-serif';
+          c.fillText(fmt(r.net), x + 14, 428);
+          if (r.key === tax.bestKey) {
+            c.fillStyle = '#3182f6';
+            c.font = 'bold 11px sans-serif';
+            drawRightText(c, '추천', x + cardW - 14, 374);
+          }
+        });
+
+        // 현장별 표
+        c.fillStyle = '#191f28';
+        c.font = 'bold 16px sans-serif';
+        c.fillText('현장별 합계', 40, 492);
+        c.fillStyle = '#8b95a1';
+        c.font = '13px sans-serif';
+        drawRightText(c, `${t.count}건 · ${t.gongsu.toFixed(1)}공수`, width - 40, 492);
+
+        c.strokeStyle = '#e5e8eb';
+        c.beginPath();
+        c.moveTo(40, 508);
+        c.lineTo(width - 40, 508);
+        c.stroke();
+
+        let y = 540;
+        if (!groups.length) {
+          c.fillStyle = '#8b95a1';
+          c.font = '15px sans-serif';
+          c.fillText('이번 정산기간 기록이 없어요.', 40, y);
+          y += 36;
+        }
+        groups.forEach(g => {
+          c.fillStyle = '#191f28';
+          c.font = 'bold 15px sans-serif';
+          c.fillText(String(g.label).slice(0, 18), 40, y);
+          c.fillStyle = '#8b95a1';
+          c.font = '13px sans-serif';
+          c.fillText(`${g.days}일(휴 ${g.restDays}) · ${g.gongsu.toFixed(1)}공수`, 270, y);
+          c.fillStyle = '#191f28';
+          c.font = 'bold 15px sans-serif';
+          drawRightText(c, fmt(g.gross), width - 40, y);
+          if (g.unpaid > 0) {
+            c.fillStyle = '#c97a00';
+            c.font = '12px sans-serif';
+            drawRightText(c, `미정산 ${fmt(g.unpaid)}`, width - 40, y + 17);
+          }
+          c.strokeStyle = '#f1f4f7';
+          c.beginPath();
+          c.moveTo(40, y + 24);
+          c.lineTo(width - 40, y + 24);
+          c.stroke();
+          y += 36;
+        });
+
+        c.fillStyle = '#8b95a1';
+        c.font = '12px sans-serif';
+        c.fillText('예상 금액은 신고 방식에 따라 달라질 수 있어요 · 공수달력', 40, height - 26);
+
+        savePngDataUrl(canvas.toDataURL('image/png'), `공수달력_정산세금_${ctx.period.start.slice(0, 7)}.png`);
+      } catch (err) {
+        showToast('이미지를 만들지 못했어요');
+      }
+    }
+
+    // ─────────────────────────────────────────────
     // 백업: 개인 공수 + 팀 관리 데이터를 함께 저장
     // ─────────────────────────────────────────────
     function buildBackupPayload() {
@@ -4586,6 +6522,11 @@
     if (typeof initPrefs.taxRate === 'number') {
       taxRate = initPrefs.taxRate;
     }
+    if (['simple', 'daily', 'insurance'].includes(initPrefs.settleMethod)) {
+      settleMethod = initPrefs.settleMethod;
+    }
+    settleYear = currentYear;
+    settleMonth = currentMonth;
     syncTaxUI();
     render();
     renderTeam();
