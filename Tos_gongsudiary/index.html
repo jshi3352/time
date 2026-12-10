@@ -581,42 +581,216 @@
       color: var(--blue);
     }
 
-    /* 자동 입력 (사진·문자·칩) */
-    .quick-fill {
+    /* 자동 입력 카드 (v1.3.2 · 사진 한 장으로 현장명·일당·경비 채우기) */
+    .autofill-card {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      margin-bottom: 4px;
+      gap: 10px;
+      margin: 2px 0 14px;
+      padding: 15px 15px 13px;
+      border: 1px solid #d5e5fb;
+      border-radius: 18px;
+      background: linear-gradient(158deg, #edf5ff 0%, #f6fbff 55%, #ffffff 100%);
+      box-shadow: 0 6px 18px rgba(49, 130, 246, 0.10);
     }
 
-    .qf-row {
+    .af-head {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .af-tag {
+      display: inline-flex;
+      align-items: center;
+      height: 21px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: var(--blue);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .af-title {
+      margin-top: 8px;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #0b1b33;
+    }
+
+    .af-desc {
+      margin: 5px 0 0;
+      font-size: 12.5px;
+      line-height: 1.5;
+      font-weight: 500;
+      color: #56677f;
+      word-break: keep-all;
+    }
+
+    .af-desc b {
+      color: var(--blue);
+      font-weight: 800;
+    }
+
+    .af-main {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 13px 14px;
+      border: 0;
+      border-radius: 15px;
+      background: linear-gradient(135deg, #3a89f7 0%, #3182f6 55%, #1b64da 100%);
+      color: #fff;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 8px 16px rgba(49, 130, 246, 0.22);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .af-main:active {
+      transform: translateY(1px);
+      box-shadow: 0 4px 10px rgba(49, 130, 246, 0.20);
+    }
+
+    .af-main:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .af-main-ic {
+      flex-shrink: 0;
+      padding: 7px 8px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.18);
+      font-size: 20px;
+      line-height: 1;
+    }
+
+    .af-main-txt {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .af-main-txt b {
+      font-size: 15.5px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .af-main-txt small {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.84);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .af-main-go {
+      flex-shrink: 0;
+      font-size: 22px;
+      font-weight: 700;
+      opacity: 0.85;
+    }
+
+    .af-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
 
-    .qf-btn {
-      border: 1.5px solid var(--blue);
-      background: var(--blue-soft);
-      color: var(--blue);
+    .af-sub {
+      border: 1.5px solid #c9ddf8;
+      background: rgba(255, 255, 255, 0.92);
+      color: #1b64da;
       font-family: inherit;
-      font-size: 13.5px;
+      font-size: 12.5px;
       font-weight: 700;
-      padding: 12px 8px;
+      padding: 10px 4px;
       border-radius: 12px;
       cursor: pointer;
       line-height: 1.2;
     }
 
-    .qf-btn:disabled {
-      opacity: 0.55;
-      cursor: default;
+    /* 열림 상태 = 파란 테두리, 닫힘 상태 = 회색 (togglePasteBox 가 alt 를 토글) */
+    .af-sub.alt {
+      border-color: var(--border);
+      color: var(--text-secondary);
     }
 
-    .qf-btn.alt {
-      border-color: var(--border);
-      background: var(--surface-alt);
-      color: var(--text-secondary);
+    .af-steps {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 1px 1px 0;
+    }
+
+    .af-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #6a7b91;
+      white-space: nowrap;
+    }
+
+    .af-step i {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #e4eefc;
+      color: #1b64da;
+      font-size: 9.5px;
+      font-style: normal;
+      font-weight: 800;
+    }
+
+    .af-step-bar {
+      flex: 1;
+      height: 1px;
+      background: #dae6f7;
+    }
+
+    /* 직접 입력 구간 구분선 */
+    .manual-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 16px 0 4px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .manual-divider::before,
+    .manual-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* 자동 채움 결과 확인용 반짝임 */
+    @keyframes fieldFlash {
+      0% { border-color: var(--blue); box-shadow: 0 0 0 0 rgba(49, 130, 246, 0.38); }
+      70% { border-color: var(--blue); }
+      100% { border-color: var(--border); box-shadow: 0 0 0 9px rgba(49, 130, 246, 0); }
+    }
+
+    .input-box.field-flash {
+      animation: fieldFlash 0.95s ease-out 2;
     }
 
     .qf-preview {
@@ -2074,7 +2248,7 @@
 
     .hp-card {
       flex: 0 0 auto;
-      width: 138px;
+      width: 152px;
       border: 1.5px solid var(--gc-line, var(--border));
       background: var(--gc-soft, #fff);
       font-family: inherit;
@@ -2104,9 +2278,19 @@
       display: flex;
       align-items: center;
       gap: 5px;
+      min-width: 0;
       font-size: 11px;
       color: var(--text-secondary);
       font-weight: 600;
+    }
+
+    .hp-line .gongsu-badge { flex: 0 0 auto; }
+
+    .hp-line > span:not(.gongsu-badge) {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .hp-meta {
@@ -2685,7 +2869,7 @@
       </button>
     </div>
 
-    <div class="drawer-foot">v1.3.1 · 기록은 이 휴대폰에만 저장돼요</div>
+    <div class="drawer-foot">v1.3.2 · 기록은 이 휴대폰에만 저장돼요</div>
   </aside>
 
   <!-- 날짜 입력 바텀시트 -->
@@ -2694,6 +2878,45 @@
       <div class="sheet-header">
         <div class="sheet-title" id="sheetDateTitle">11월 30일 기록</div>
         <button class="icon-btn" onclick="closeSheet('daySheet')">✕</button>
+      </div>
+
+      <!-- 사진·문자 자동 채움 (v1.3.2 · 시트 최상단 고정) -->
+      <div class="autofill-card" id="autofillCard">
+        <div class="af-head">
+          <span class="af-tag">빠른 입력</span>
+          <div class="af-title">사진 한 장이면 입력 끝</div>
+          <p class="af-desc">정산 사진이나 문자를 올리면 <b>현장명·일당·경비</b>를 자동으로 채워 드려요. 틀린 부분만 고쳐서 저장하세요.</p>
+        </div>
+        <button type="button" class="af-main" id="btnPhotoFill" onclick="triggerPhotoFill()">
+          <span class="af-main-ic" aria-hidden="true">📸</span>
+          <span class="af-main-txt">
+            <b>사진으로 자동 채우기</b>
+            <small>찍거나 앨범에서 선택해요</small>
+          </span>
+          <span class="af-main-go" aria-hidden="true">›</span>
+        </button>
+        <div class="af-actions">
+          <button type="button" class="af-sub" id="btnPasteFill" onclick="togglePasteBox()">📋 문자 붙여넣기</button>
+          <button type="button" class="af-sub" id="btnCameraShot" onclick="triggerPhotoCapture()">📷 바로 촬영</button>
+        </div>
+        <div class="af-steps" aria-hidden="true">
+          <span class="af-step"><i>1</i>사진 선택</span>
+          <span class="af-step-bar"></span>
+          <span class="af-step"><i>2</i>자동 채움</span>
+          <span class="af-step-bar"></span>
+          <span class="af-step"><i>3</i>확인 후 저장</span>
+        </div>
+        <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="handlePhotoFill(event)" />
+        <input type="file" id="photoInputCamera" accept="image/*" capture="environment" style="display:none" onchange="handlePhotoFill(event)" />
+        <div class="qf-preview" id="photoPreviewWrap">
+          <img class="qf-thumb" id="photoPreview" alt="공수 내역 사진 미리보기" />
+          <div class="qf-status" id="photoStatus">사진에서 현장명·금액을 읽고 있어요...</div>
+        </div>
+        <div class="qf-paste" id="pasteBox">
+          <textarea class="input-box" id="pasteInput" rows="3" placeholder="예: 평택 P4 1.5공수 20만원 식대 1만"></textarea>
+          <button class="qf-apply" onclick="applyPasteText()">이 내용으로 자동 채우기</button>
+        </div>
+        <div class="qf-banner" id="autoFillBanner"></div>
       </div>
 
       <!-- 저장된 공수 기록 불러오기 (토스 개선 제안 반영) -->
@@ -2706,24 +2929,9 @@
         <div class="hp-empty" id="historyEmpty">기록을 1건 이상 저장하면 다음부터 여기서 바로 불러올 수 있어요.</div>
       </div>
 
-      <div class="quick-fill">
-        <div class="qf-row">
-          <button class="qf-btn" id="btnPhotoFill" onclick="triggerPhotoFill()">📷 사진으로 자동 채우기</button>
-          <button class="qf-btn alt" id="btnPasteFill" onclick="togglePasteBox()">📋 문자 붙여넣기</button>
-        </div>
-        <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="handlePhotoFill(event)" />
-        <div class="qf-preview" id="photoPreviewWrap">
-          <img class="qf-thumb" id="photoPreview" alt="공수 내역 사진 미리보기" />
-          <div class="qf-status" id="photoStatus">사진에서 현장명·금액을 읽고 있어요...</div>
-        </div>
-        <div class="qf-paste" id="pasteBox">
-          <textarea class="input-box" id="pasteInput" rows="3" placeholder="예: 평택 P4 1.5공수 20만원 식대 1만"></textarea>
-          <button class="qf-apply" onclick="applyPasteText()">이 내용으로 자동 채우기</button>
-        </div>
-        <div class="qf-banner" id="autoFillBanner"></div>
-      </div>
+      <div class="manual-divider"><span>또는 직접 입력</span></div>
 
-      <div class="field-label">공수 선택 (원터치)</div>
+      <div class="field-label" style="margin-top:6px;">공수 선택 (원터치)</div>
       <div class="gongsu-presets" id="gongsuPresets">
         <button class="preset-btn gc-05" data-val="0.5" data-gc="g05" onclick="selectGongsu(0.5)">0.5</button>
         <button class="preset-btn gc-1 active" data-val="1" data-gc="g1" onclick="selectGongsu(1)">1.0</button>
@@ -4142,6 +4350,36 @@
       input.click();
     }
 
+    // 바로 촬영(capture) — 카메라가 바로 열린다. 지원하지 않는 환경에서는 갤러리 선택으로 열린다.
+    function triggerPhotoCapture() {
+      const input = document.getElementById('photoInputCamera');
+      if (!input) { triggerPhotoFill(); return; }
+      input.value = '';
+      input.click();
+    }
+
+    // 자동 채움이 끝나면 채운 칸을 반짝이고 그 자리로 이동해 ‘틀린 부분만 고쳐 저장’으로 이어지게 한다.
+    function revealFilledFields() {
+      const sheet = document.querySelector('#daySheet .sheet');
+      const target = document.getElementById('autoFillBanner') || document.getElementById('inpSite');
+      if (!sheet || !target) return;
+      ['inpSite', 'inpRate', 'inpExpense', 'inpMemo'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('field-flash');
+        void el.offsetWidth;
+        el.classList.add('field-flash');
+      });
+      // 인식 결과 안내가 화면 맨 위에 오도록 내려서, 바로 아래 채운 칸을 확인·수정하게 한다.
+      const go = (smooth) => {
+        const delta = target.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
+        const top = Math.max(0, sheet.scrollTop + delta - 26);
+        if (smooth && sheet.scrollTo) sheet.scrollTo({ top, behavior: 'smooth' });
+        else sheet.scrollTop = top;
+      };
+      try { go(true); } catch (e) { try { go(false); } catch (ignore) {} }
+    }
+
     // 휴대폰 원본 사진은 너무 커서 OCR이 오래 걸린다. 긴 변 1600px로 줄여서 읽는다.
     function prepareImage(file, maxSide) {
       return new Promise((resolve) => {
@@ -4203,7 +4441,9 @@
 
       _ocrRunning = true;
       const btn = document.getElementById('btnPhotoFill');
+      const btnShot = document.getElementById('btnCameraShot');
       if (btn) btn.disabled = true;
+      if (btnShot) btnShot.disabled = true;
       showFillBanner('');
       setPhotoStatus('사진에서 현장명·금액을 읽고 있어요...');
 
@@ -4231,7 +4471,8 @@
           togglePasteBox(true);
         } else {
           setPhotoStatus('사진 읽기 완료 · 틀린 값만 고쳐 저장하세요');
-          showFillBanner(`✅ 인식한 값을 채웠어요 (${res.filled.join(' · ')}). 틀린 부분만 확인 후 저장하세요.`);
+          showFillBanner(`✅ 사진에서 ${res.filled.join(' · ')}을(를) 채웠어요. 틀린 부분만 확인하고 저장하세요.`);
+          revealFilledFields();
         }
       } catch (err) {
         document.getElementById('photoPreviewWrap').style.display = 'none';
@@ -4240,6 +4481,7 @@
       } finally {
         _ocrRunning = false;
         if (btn) btn.disabled = false;
+        if (btnShot) btnShot.disabled = false;
       }
     }
 
@@ -4255,9 +4497,10 @@
         showFillBanner('읽을 수 있는 값을 찾지 못했어요. 예: 평택 P4 1.5공수 20만원 식대 1만', 'warn');
         return;
       }
-      showFillBanner(`✅ 인식한 값을 채웠어요 (${res.filled.join(' · ')}). 틀린 부분만 확인 후 저장하세요.`);
+      showFillBanner(`✅ 문자에서 ${res.filled.join(' · ')}을(를) 채웠어요. 틀린 부분만 확인하고 저장하세요.`);
       ta.value = '';
       togglePasteBox(false);
+      revealFilledFields();
     }
 
     function selectGongsu(val) {
@@ -4368,6 +4611,8 @@
         document.getElementById('btnDelete').style.display = 'none';
       }
       document.getElementById('daySheet').classList.add('open');
+      const sheetBody = document.querySelector('#daySheet .sheet');
+      if (sheetBody) sheetBody.scrollTop = 0;
       renderHistoryPicker();
       renderRecentSites();
       syncRateChips();
