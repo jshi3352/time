@@ -2685,7 +2685,7 @@
       </button>
     </div>
 
-    <div class="drawer-foot">v1.3.0 · 기록은 이 휴대폰에만 저장돼요</div>
+    <div class="drawer-foot">v1.3.1 · 기록은 이 휴대폰에만 저장돼요</div>
   </aside>
 
   <!-- 날짜 입력 바텀시트 -->
@@ -6538,6 +6538,49 @@
       initTossTip();
       showToast('토스 홈 화면 안내를 다시 표시할게요');
     }
+
+    // ─────────────────────────────────────────────
+    // 안드로이드 앱 뒤로가기 (한 단계씩 이전 화면으로)
+    //   안드로이드 껍데기(MainActivity)가 뒤로가기를 누를 때마다 이 함수를 부른다.
+    //   'handled' = 앱 안에서 한 단계 되돌렸음, 'exit' = 더 되돌릴 화면이 없음.
+    //   토스 미니앱·웹 브라우저는 이 함수를 부르지 않으므로 동작이 바뀌지 않는다.
+    // ─────────────────────────────────────────────
+    function handleAndroidBack() {
+      // 1) 열려 있는 시트/모달 → 가장 위에 있는 것 하나만 닫는다.
+      const sheets = document.querySelectorAll('.sheet-backdrop.open');
+      if (sheets.length) {
+        const top = sheets[sheets.length - 1];
+        try {
+          closeSheet(top.id);
+        } catch (e) {
+          top.classList.remove('open');
+        }
+        return 'handled';
+      }
+      // 2) 햄버거 서랍
+      if (drawerOpen || document.body.classList.contains('drawer-open')) {
+        closeDrawer();
+        return 'handled';
+      }
+      // 3) 정산 및 세금 화면 → 보던 화면으로 되돌린다.
+      if (settleOpen || document.body.classList.contains('settle-open')) {
+        closeSettlement();
+        return 'handled';
+      }
+      // 4) 신고·정산 리포트 탭 등 하위 탭 → 공수 달력 탭
+      if (activeMode === 'personal' && activeTab !== 'calendar') {
+        switchTab('calendar');
+        return 'handled';
+      }
+      // 5) 팀 관리 모드 → 내 공수
+      if (activeMode !== 'personal') {
+        switchMode('personal');
+        return 'handled';
+      }
+      // 6) 첫 화면: 앱을 끝낼지(한 번 더 누르면 종료)는 안드로이드 껍데기가 판단한다.
+      return 'exit';
+    }
+    window.__handleAndroidBack = handleAndroidBack;
 
     // 초기 실행: 예전 키 기록 병합 → 마지막 저장된 세율 복원 → 화면 그리기
     migrateLegacyStorage();

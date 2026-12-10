@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Log;
@@ -35,6 +36,9 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -52,7 +56,7 @@ import java.util.Map;
  * - 자산은 https://appassets.androidplatform.net (가상 오리진) 으로 서빙해
  *   localStorage 가 영구 저장되도록 한다.
  * - 페이지의 <a download> (CSV/이미지) 는 저장소/갤러리에 저장되도록 JS 브리지로 처리한다.
- * - 사진 선택/촬영, 클립보드 복사, 뒤로가기(시트 닫기) 를 네이티브에서 지원한다.
+ * - 사진 선택/촬영, 클립보드 복사, 뒤로가기(시트·서랍·정산 화면을 한 단계씩 닫기) 를 네이티브에서 지원한다.
  */
 public class MainActivity extends Activity {
 
@@ -62,9 +66,19 @@ public class MainActivity extends Activity {
     private static final int REQUEST_PICK_IMAGE = 4111;
     private static final int REQUEST_PICK_FILE = 4112;
 
+    /** 첫 화면에서 뒤로가기를 두 번 눌러야 종료되는 시간 간격. */
+    private static final long EXIT_CONFIRM_WINDOW_MS = 2000L;
+
     private WebView webView;
     private ValueCallback<Uri[]> fileChooserCallback;
     private Uri cameraOutputUri;
+
+    /** API 33+ 의 뒤로가기 콜백(있으면). 예전 기기에서는 null. */
+    private Object backInvokedCallback;
+    /** 뒤로가기 한 번을 JS로 처리하는 동안 들어온 중복 입력을 막는다. */
+    private boolean backDispatchPending;
+    /** 마지막으로 '한 번 더 누르면 종료' 안내를 보여준 시각. */
+    private long lastExitHintAt;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -145,7 +159,7 @@ public class MainActivity extends Activity {
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setUserAgentString(
-                    settings.getUserAgentString() + " GongsuDiaryAndroid/1.3.0");
+                    settings.getUserAgentString() + " GongsuDiaryAndroid/1.3.1");
 
             boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
             WebView.setWebContentsDebuggingEnabled(debuggable);
@@ -217,10 +231,43 @@ public class MainActivity extends Activity {
                 root.requestApplyInsets();
             } catch (Throwable ignored) {
             }
+
+            // Android 13(API 33)+ 의 새 뒤로가기 API에도 같은 핸들러를 붙인다.
+            // 매니페스트의 enableOnBackInvokedCallback="false" 로 기존 onBackPressed 경로를 쓰지만,
+            // 이후 안드로이드 버전에서 옵트아웃이 없어져도 뒤로가기가 앱 종료로 이어지지 않게 한다.
+            registerBackCallback();
         } catch (Throwable t) {
             Log.e(TAG, "앱 초기화에 실패했습니다", t);
             showStartupError(root, t);
         }
+    }
+
+    /** Android 13+ 의 OnBackInvokedDispatcher 에 뒤로가기 처리를 등록한다. 실패해도 앱 동작에는 영향이 없어야 한다. */
+    private void registerBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        try {
+            OnBackInvokedDispatcher dispatcher = getOnBackInvokedDispatcher();
+            if (dispatcher == null) return;
+            OnBackInvokedCallback callback = this::handleNativeBack;
+            dispatcher.registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            backInvokedCallback = callback;
+        } catch (Throwable t) {
+            Log.w(TAG, "뒤로가기 콜백을 등록하지 못했습니다", t);
+        }
+    }
+
+    /** 등록한 뒤로가기 콜백을 해제한다. */
+    private void unregisterBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        Object callback = backInvokedCallback;
+        if (callback == null) return;
+        try {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                    (OnBackInvokedCallback) callback);
+        } catch (Throwable ignored) {
+        }
+        backInvokedCallback = null;
     }
 
     /** 상태바/내비바 아이콘 색상을 밝은 배경에 맞춘다. 실패해도 앱 동작에는 영향이 없어야 한다. */
@@ -513,7 +560,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String appVersion() {
-            return "1.3.0";
+            return "1.3.1";
         }
     }
 
@@ -589,26 +636,54 @@ public class MainActivity extends Activity {
 
     // ────────────────────────────── 뒤로가기 / 생명주기 ──────────────────────────────
 
+    /**
+     * 뒤로가기는 항상 이 핸들러로 모은다.
+     * (targetSdk 36에서는 매니페스트 옵트아웃이 없으면 onBackPressed 가 아예 불리지 않고 시스템이 앱을 끝내 버린다.)
+     */
     @Override
     public void onBackPressed() {
-        if (webView == null) {
+        handleNativeBack();
+    }
+
+    /**
+     * 화면 안에서 한 단계씩 되돌린다. 더 되돌릴 화면이 없을 때만 종료를 물어본다.
+     * JS(window.__handleAndroidBack)가 'handled' 를 주면 아무것도 하지 않고,
+     * 'exit' 이면 "한 번 더 누르면 종료돼요" 안내 후 2초 안에 다시 눌렀을 때만 끝낸다.
+     */
+    private void handleNativeBack() {
+        WebView view = webView;
+        if (view == null) {
             finish();
             return;
         }
+        if (backDispatchPending) return;
+        backDispatchPending = true;
         try {
-            webView.evaluateJavascript(
-                    "(function(){var s=document.querySelector('.sheet-backdrop.open');" +
-                            "if(s){ if(typeof closeSheet==='function'){closeSheet(s.id);} else {s.classList.remove('open');} return 'handled';}" +
-                            "if(document.body.classList.contains('drawer-open') && typeof closeDrawer==='function'){closeDrawer(); return 'handled';}" +
-                            "if(document.body.classList.contains('settle-open') && typeof closeSettlement==='function'){closeSettlement(); return 'handled';}" +
-                            "return 'exit';})()",
-                    value -> {
-                        if (value != null && value.contains("handled")) return;
-                        finish();
-                    });
+            view.evaluateJavascript(BACK_JS, value -> {
+                backDispatchPending = false;
+                String result = value == null ? "" : value.replace("\"", "").trim();
+                if (BACK_RESULT_HANDLED.equals(result)) return;
+                requestExit();
+            });
         } catch (Throwable t) {
+            backDispatchPending = false;
             Log.w(TAG, "뒤로가기 처리 실패", t);
+            requestExit();
+        }
+    }
+
+    /** 첫 화면에서 뒤로가기를 두 번 눌렀을 때만 앱을 끝낸다. */
+    private void requestExit() {
+        long now = SystemClock.elapsedRealtime();
+        if (lastExitHintAt > 0L && now - lastExitHintAt <= EXIT_CONFIRM_WINDOW_MS) {
+            lastExitHintAt = 0L;
             finish();
+            return;
+        }
+        lastExitHintAt = now;
+        try {
+            Toast.makeText(this, "한 번 더 누르면 앱이 종료돼요", Toast.LENGTH_SHORT).show();
+        } catch (Throwable ignored) {
         }
     }
 
@@ -632,6 +707,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterBackCallback();
         if (webView != null) {
             webView.setWebChromeClient(null);
             webView.destroy();
@@ -640,7 +716,23 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    // ────────────────────────────── 주입 스크립트 ──────────────────────────────
+    // ───────────────────────────── 주입 스크립트 ──────────────────────────────
+
+    private static final String BACK_RESULT_HANDLED = "handled";
+
+    /**
+     * 페이지의 window.__handleAndroidBack() 을 부른다.
+     * 함수가 없거나(아직 로딩 중) 오류가 나면 'exit' 로 본다.
+     */
+    private static final String BACK_JS =
+            "(function(){" +
+            "  try {" +
+            "    if (typeof window.__handleAndroidBack === 'function') {" +
+            "      return window.__handleAndroidBack() === 'handled' ? 'handled' : 'exit';" +
+            "    }" +
+            "  } catch (e) {}" +
+            "  return 'exit';" +
+            "})()";
 
     private static final String BRIDGE_JS =
             "(function(){" +
