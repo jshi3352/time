@@ -8,7 +8,7 @@
 | --- | --- |
 | 앱 이름 | 공수달력 |
 | 패키지 | `com.gongsudiary.app` |
-| versionCode / versionName | 10 / 1.3.4 |
+| versionCode / versionName | 11 / 1.3.5 |
 | minSdk / targetSdk / compileSdk | 24 / 36 / 36 |
 | 서명 | 업로드 키 `gongsudiary-upload.jks` (alias `upload`) |
 

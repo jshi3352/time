@@ -763,6 +763,57 @@
       background: #dae6f7;
     }
 
+    /* 직접 입력 토글 (v1.3.5 · 사진·문자 자동 채움을 먼저 보여 주고 수기 입력은 접어 둔다) */
+    .manual-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      margin: 2px 0 6px;
+      padding: 12px 14px;
+      border: 1.5px dashed #cfdcee;
+      border-radius: 14px;
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+
+    .manual-toggle:active {
+      background: var(--surface-alt);
+    }
+
+    .manual-toggle[aria-expanded="true"] {
+      border-style: solid;
+      border-color: #d5e5fb;
+      background: #f4f9ff;
+      color: #1b64da;
+    }
+
+    .manual-toggle .mt-txt {
+      flex: 1;
+      text-align: left;
+    }
+
+    .manual-toggle .mt-arrow {
+      flex-shrink: 0;
+      font-size: 15px;
+      line-height: 1;
+      opacity: 0.85;
+    }
+
+    .manual-fields {
+      display: none;
+    }
+
+    .manual-fields.open {
+      display: block;
+    }
+
     /* 직접 입력 구간 구분선 */
     .manual-divider {
       display: flex;
@@ -2972,7 +3023,7 @@
       </button>
     </div>
 
-    <div class="drawer-foot">v1.3.4 · 기록은 이 휴대폰에만 저장돼요</div>
+    <div class="drawer-foot">v1.3.5 · 기록은 이 휴대폰에만 저장돼요</div>
   </aside>
 
   <!-- 날짜 입력 바텀시트 -->
@@ -3032,7 +3083,15 @@
         <div class="hp-empty" id="historyEmpty">기록을 1건 이상 저장하면 다음부터 여기서 바로 불러올 수 있어요.</div>
       </div>
 
-      <div class="manual-divider"><span>또는 직접 입력</span></div>
+      <!-- 직접 입력 토글 (v1.3.5 · 수기 입력 영역은 기본 접힘) -->
+      <button type="button" class="manual-toggle" id="manualToggle" onclick="toggleManualFields()"
+              aria-expanded="false" aria-controls="manualFields">
+        <span class="mt-ic" aria-hidden="true">✏️</span>
+        <span class="mt-txt" id="manualToggleTxt">직접 입력해서 작성하기</span>
+        <span class="mt-arrow" id="manualToggleArrow" aria-hidden="true">▾</span>
+      </button>
+
+      <div class="manual-fields" id="manualFields">
 
       <div class="field-label" style="margin-top:6px;">공수 선택 (원터치)</div>
       <div class="gongsu-presets" id="gongsuPresets">
@@ -3086,6 +3145,8 @@
 
       <div class="field-label">작업 메모</div>
       <input class="input-box" id="inpMemo" placeholder="작업 내용, 특이사항 등" />
+
+      </div><!-- /manualFields -->
 
       <div class="sheet-actions">
         <button class="btn-danger" id="btnDelete" onclick="deleteEntry()" style="display:none;">삭제</button>
@@ -4620,6 +4681,25 @@
       }
     }
 
+    // v1.3.5 · 직접 입력 영역 접기/펼치기. 새 기록은 접힌 채로 열리고, 자동 채움·수정·기록 불러오기 때는 자동으로 펼친다.
+    function setManualFieldsOpen(open) {
+      const box = document.getElementById('manualFields');
+      const btn = document.getElementById('manualToggle');
+      const txt = document.getElementById('manualToggleTxt');
+      const arrow = document.getElementById('manualToggleArrow');
+      if (!box) return;
+      const on = Boolean(open);
+      box.classList.toggle('open', on);
+      if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+      if (txt) txt.textContent = on ? '직접 입력 접기' : '직접 입력해서 작성하기';
+      if (arrow) arrow.textContent = on ? '▴' : '▾';
+    }
+
+    function toggleManualFields() {
+      const box = document.getElementById('manualFields');
+      setManualFieldsOpen(!(box && box.classList.contains('open')));
+    }
+
     function syncRateChips() {
       const val = Number(document.getElementById('inpRate').value) || 0;
       document.querySelectorAll('#quickRateChips .chip-btn').forEach(btn => {
@@ -4661,6 +4741,7 @@
         btn.onclick = () => {
           document.getElementById('inpSite').value = site;
           if (rate > 0) pickRate(rate);
+          setManualFieldsOpen(true);
           showFillBanner(`최근 현장 ‘${site}’ 정보를 채웠어요.`);
         };
         wrap.appendChild(btn);
@@ -4679,6 +4760,8 @@
       if (parsed.gongsu > 0) { selectGongsu(parsed.gongsu); filled.push('공수'); }
       if (parsed.expense > 0) { expenseEl.value = parsed.expense; filled.push('경비'); }
       if (parsed.memo) { memoEl.value = parsed.memo; filled.push('메모'); }
+      // 자동 채움 결과를 바로 확인·수정할 수 있도록 수기 입력 영역을 펼친다.
+      if (filled.length) setManualFieldsOpen(true);
       syncRateChips();
       return { parsed, filled };
     }
@@ -4912,6 +4995,7 @@
       document.getElementById('inpSite').value = item.site || '';
       document.getElementById('inpRate').value = item.rate > 0 ? item.rate : '';
       document.getElementById('inpMemo').value = item.memo || '';
+      setManualFieldsOpen(true);
       syncRateChips();
       document.querySelectorAll('#historyList .hp-card').forEach(card => {
         const on = card.dataset.historyKey === key;
@@ -4950,6 +5034,8 @@
         document.getElementById('inpMemo').value = '';
         document.getElementById('btnDelete').style.display = 'none';
       }
+      // 저장된 기록을 수정할 때는 수기 입력 영역을 펼쳐 바로 고칠 수 있게 한다.
+      setManualFieldsOpen(Boolean(existing));
       document.getElementById('daySheet').classList.add('open');
       const sheetBody = document.querySelector('#daySheet .sheet');
       if (sheetBody) sheetBody.scrollTop = 0;
