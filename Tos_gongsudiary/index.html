@@ -2972,7 +2972,7 @@
       </button>
     </div>
 
-    <div class="drawer-foot">v1.3.3 · 기록은 이 휴대폰에만 저장돼요</div>
+    <div class="drawer-foot">v1.3.4 · 기록은 이 휴대폰에만 저장돼요</div>
   </aside>
 
   <!-- 날짜 입력 바텀시트 -->
@@ -3801,7 +3801,10 @@
         document.getElementById('viewCalendar').style.display = tab === 'calendar' ? 'flex' : 'none';
         document.getElementById('viewReport').style.display = tab === 'report' ? 'flex' : 'none';
       }
-      if (tab === 'report') renderReport();
+      if (tab === 'report') {
+        renderReport();
+        window.__aitLog?.screen('gongsu_report');
+      }
     }
 
     function switchMode(mode) {
@@ -4977,6 +4980,7 @@
       };
       data[selectedDate] = entry;
       saveData(data);
+      window.__aitLog?.click('gongsu_save', { gongsu: String(entry.gongsu), has_site: entry.site ? 'y' : 'n' });
       savePrefs({
         lastGongsu: entry.gongsu,
         lastRate: entry.rate,
@@ -5271,6 +5275,7 @@
       if (Object.keys(day).length) team.entries[teamDate] = day;
       else delete team.entries[teamDate];
       saveTeam(team);
+      window.__aitLog?.click('team_save', { gongsu: String(next.gongsu || 0) });
     }
 
     function getTeamMonthData(year, month) {
@@ -5942,6 +5947,7 @@
       }
 
       saveTeam(team);
+      window.__aitLog?.click('team_save', { kind: 'member' });
       savePrefs({ lastTeamRate: rate });
       closeSheet('memberSheet');
       renderTeam();
@@ -7492,6 +7498,55 @@
     renderTeam();
     initTossTip();
     syncDrawerMode();
+  </script>
+
+  <!-- 토스 앱인토스 분석 이벤트 로깅 큐 (v1.3.4) — SDK를 못 불러오는 환경(PC 브라우저·안드로이드 WebView·구버전 토스앱)에서도 오류 없이 보관만 한다 -->
+  <script>
+    (function () {
+      if (window.__aitLog) return;
+      const pending = [];
+      window.__aitLogQueue = pending;
+      window.__aitLogReady = false;
+      const push = (type, name, params) => {
+        if (pending.length >= 100) return;
+        pending.push({ type: type, name: String(name || ''), params: params || {} });
+      };
+      window.__aitLog = {
+        screen: (name, params) => push('screen', name, params),
+        click: (name, params) => push('click', name, params),
+        event: (name, params) => push('event', name, params)
+      };
+      window.__aitLog.screen('gongsudiary_main');
+    })();
+  </script>
+
+  <!-- 토스 SDK를 불러오면 대기 중인 이벤트를 실제로 전송한다 (토스 앱 5.208.0 이상에서만 수집) -->
+  <script type="module">
+    try {
+      import('@apps-in-toss/web-framework')
+        .then((mod) => {
+          const Analytics = mod && mod.Analytics;
+          if (!Analytics) return;
+          const send = (fn, payload) => {
+            try {
+              const result = fn && fn(payload);
+              if (result && typeof result.catch === 'function') result.catch(() => {});
+            } catch (e) {}
+          };
+          window.__aitLog = {
+            screen: (name, params) => send(Analytics.screen, { log_name: name, ...(params || {}) }),
+            click: (name, params) => send(Analytics.click, { log_name: name, ...(params || {}) }),
+            event: (name, params) => send(Analytics.log, { log_name: name, log_type: 'event', params: params || {} })
+          };
+          const pending = window.__aitLogQueue || [];
+          pending.splice(0).forEach((item) => {
+            const fn = window.__aitLog[item.type];
+            if (typeof fn === 'function') fn(item.name, item.params);
+          });
+          window.__aitLogReady = true;
+        })
+        .catch(() => {});
+    } catch (e) {}
   </script>
 </body>
 </html>
