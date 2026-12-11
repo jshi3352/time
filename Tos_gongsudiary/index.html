@@ -581,6 +581,217 @@
       color: var(--blue);
     }
 
+    /* v1.3.6 · 메인 화면 2버튼 (직접 공수 입력 / 사진·문자 자동 입력) */
+    .entry-cta {
+      padding: 16px 16px 15px;
+      border: 1px solid #e2eefc;
+      background: linear-gradient(180deg, #f5faff 0%, #ffffff 58%);
+    }
+
+    .entry-cta-head {
+      margin-bottom: 12px;
+    }
+
+    .entry-cta-title {
+      font-size: 16.5px;
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      color: #0b1b33;
+    }
+
+    .entry-cta-sub {
+      margin-top: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #7a8aa0;
+      letter-spacing: -0.01em;
+    }
+
+    .entry-cta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .entry-cta-btn {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-height: 116px;
+      padding: 13px 13px 12px;
+      border: 1.5px solid transparent;
+      border-radius: 16px;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .entry-cta-btn:active {
+      transform: translateY(1px);
+    }
+
+    .ecb-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      margin-bottom: auto;
+    }
+
+    .ecb-ic {
+      font-size: 21px;
+      line-height: 1;
+    }
+
+    .ecb-arrow {
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1;
+      opacity: 0.7;
+    }
+
+    .ecb-label {
+      font-size: 14.5px;
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      line-height: 1.28;
+      word-break: keep-all;
+    }
+
+    .ecb-sub {
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+      word-break: keep-all;
+    }
+
+    .entry-cta-btn.is-photo {
+      border-color: #1b64da;
+      background: linear-gradient(150deg, #3a89f7 0%, #3182f6 50%, #1b64da 100%);
+      color: #fff;
+      box-shadow: 0 8px 18px rgba(27, 100, 218, 0.22);
+    }
+
+    .entry-cta-btn.is-photo .ecb-sub {
+      color: rgba(255, 255, 255, 0.84);
+    }
+
+    .entry-cta-btn.is-manual {
+      border-color: #dbe6f4;
+      background: #ffffff;
+      color: #0b1b33;
+      box-shadow: 0 4px 12px rgba(25, 31, 40, 0.05);
+    }
+
+    .entry-cta-btn.is-manual .ecb-sub {
+      color: #7a8aa0;
+    }
+
+    /* v1.3.6 · 메인에서 바로 여는 사진·문자 자동 입력 시트 */
+    .auto-lead {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin: -4px 0 14px;
+      padding: 13px 14px;
+      border-radius: 14px;
+      background: var(--surface-alt);
+    }
+
+    .auto-lead b {
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .auto-lead span {
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .auto-result {
+      display: none;
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid #d5e5fb;
+      border-radius: 16px;
+      background: #f8fbff;
+    }
+
+    .auto-result.open {
+      display: block;
+    }
+
+    .ar-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #0b1b33;
+    }
+
+    .ar-date {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .ar-date span {
+      flex-shrink: 0;
+    }
+
+    .ar-date .input-box {
+      padding: 9px 11px;
+      font-size: 13.5px;
+      background: #fff;
+    }
+
+    .ar-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .ar-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid #dbe7f7;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #1b64da;
+    }
+
+    .ar-chip b {
+      font-weight: 800;
+      color: #0b1b33;
+    }
+
+    .ar-note {
+      margin: 10px 0 12px;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.4;
+      color: var(--text-muted);
+    }
+
+    .auto-result .af-main {
+      justify-content: center;
+      text-align: center;
+    }
+
     /* 자동 입력 카드 (v1.3.2 · 사진 한 장으로 현장명·일당·경비 채우기) */
     .autofill-card {
       display: flex;
@@ -763,54 +974,8 @@
       background: #dae6f7;
     }
 
-    /* 직접 입력 토글 (v1.3.5 · 사진·문자 자동 채움을 먼저 보여 주고 수기 입력은 접어 둔다) */
-    .manual-toggle {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-      margin: 2px 0 6px;
-      padding: 12px 14px;
-      border: 1.5px dashed #cfdcee;
-      border-radius: 14px;
-      background: var(--surface);
-      color: var(--text-secondary);
-      font-family: inherit;
-      font-size: 13.5px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      cursor: pointer;
-      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-    }
-
-    .manual-toggle:active {
-      background: var(--surface-alt);
-    }
-
-    .manual-toggle[aria-expanded="true"] {
-      border-style: solid;
-      border-color: #d5e5fb;
-      background: #f4f9ff;
-      color: #1b64da;
-    }
-
-    .manual-toggle .mt-txt {
-      flex: 1;
-      text-align: left;
-    }
-
-    .manual-toggle .mt-arrow {
-      flex-shrink: 0;
-      font-size: 15px;
-      line-height: 1;
-      opacity: 0.85;
-    }
-
+    /* v1.3.6 · 직접 입력은 접지 않고 항상 보인다. */
     .manual-fields {
-      display: none;
-    }
-
-    .manual-fields.open {
       display: block;
     }
 
@@ -2589,6 +2754,32 @@
     </div>
 
     <main class="content" id="viewCalendar">
+      <!-- 기록 시작 카드 (v1.3.6 · 메인 2버튼) -->
+      <section class="card entry-cta" id="entryCtaCard">
+        <div class="entry-cta-head">
+          <div class="entry-cta-title">오늘 공수, 어떻게 기록할까요?</div>
+          <div class="entry-cta-sub">사진 한 장이면 끝 · 직접 입력은 10초</div>
+        </div>
+        <div class="entry-cta-grid">
+          <button type="button" class="entry-cta-btn is-photo" id="btnAutoEntry" onclick="openAutoEntry()">
+            <span class="ecb-top">
+              <span class="ecb-ic" aria-hidden="true">📸</span>
+              <span class="ecb-arrow" aria-hidden="true">›</span>
+            </span>
+            <span class="ecb-label">사진/문자 자동 입력</span>
+            <span class="ecb-sub">정산 사진·문자를 읽어요</span>
+          </button>
+          <button type="button" class="entry-cta-btn is-manual" id="btnDirectEntry" onclick="openDirectEntry()">
+            <span class="ecb-top">
+              <span class="ecb-ic" aria-hidden="true">✏️</span>
+              <span class="ecb-arrow" aria-hidden="true">›</span>
+            </span>
+            <span class="ecb-label">직접 공수 입력</span>
+            <span class="ecb-sub">1·1.5공수 버튼으로</span>
+          </button>
+        </div>
+      </section>
+
       <!-- 월간 요약 카드 -->
       <section class="card">
         <div class="month-nav">
@@ -3023,8 +3214,64 @@
       </button>
     </div>
 
-    <div class="drawer-foot">v1.3.5 · 기록은 이 휴대폰에만 저장돼요</div>
+    <div class="drawer-foot">v1.3.6 · 기록은 이 휴대폰에만 저장돼요</div>
   </aside>
+
+  <!-- 사진·문자 자동 입력 시트 (v1.3.6 · 메인 버튼에서 바로 진입) -->
+  <div class="sheet-backdrop" id="autoSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title">📸 사진·문자 자동 입력</div>
+        <button class="icon-btn" onclick="closeSheet('autoSheet')" aria-label="자동 입력 닫기">✕</button>
+      </div>
+
+      <div class="auto-lead">
+        <b>정산 사진이나 문자를 올려 주세요</b>
+        <span>날짜·현장명·일당·추가 경비를 읽어서 달력에 채워 드려요. 저장 전에 한 번 더 확인할 수 있어요.</span>
+      </div>
+
+      <button type="button" class="af-main" id="btnAutoPhoto" onclick="triggerAutoPhoto()">
+        <span class="af-main-ic" aria-hidden="true">📸</span>
+        <span class="af-main-txt">
+          <b>사진으로 자동 채우기</b>
+          <small>찍거나 앨범에서 선택해요</small>
+        </span>
+        <span class="af-main-go" aria-hidden="true">›</span>
+      </button>
+      <div class="af-actions" style="margin-top:8px;">
+        <button type="button" class="af-sub" id="btnAutoPaste" onclick="toggleAutoPaste()">📋 문자 붙여넣기</button>
+        <button type="button" class="af-sub" id="btnAutoCamera" onclick="triggerAutoCamera()">📷 바로 촬영</button>
+      </div>
+      <div class="qf-paste" id="autoPasteBox" style="margin-top:8px;">
+        <textarea class="input-box" id="autoPasteInput" rows="3" placeholder="예: 12월 10일 평택 P4 1.5공수 20만원 식대 1만"></textarea>
+        <button class="qf-apply" onclick="applyAutoPaste()">이 내용으로 자동 채우기</button>
+      </div>
+      <div class="qf-preview" id="autoPhotoWrap" style="margin-top:10px;">
+        <img class="qf-thumb" id="autoPhotoPreview" alt="공수 내역 사진 미리보기" />
+        <div class="qf-status" id="autoPhotoStatus">사진에서 날짜·현장명·금액을 읽고 있어요...</div>
+      </div>
+      <div class="qf-banner" id="autoFillBanner" style="margin-top:10px;"></div>
+
+      <div class="auto-result" id="autoResult">
+        <div class="ar-title">이렇게 읽었어요</div>
+        <label class="ar-date">
+          <span>📅 날짜</span>
+          <input class="input-box" type="date" id="autoDateInput" />
+        </label>
+        <div class="ar-chips" id="autoResultChips"></div>
+        <p class="ar-note" id="autoNote">날짜가 다르면 위에서 바꿔 주세요. 달력에 채운 뒤 저장 버튼을 누르면 기록됩니다.</p>
+        <button type="button" class="af-main" id="btnAutoApply" onclick="applyAutoToDay()">
+          <span class="af-main-txt" style="align-items:center;text-align:center;">
+            <b>이 내용으로 달력에 입력</b>
+          </span>
+        </button>
+      </div>
+
+      <input type="file" id="autoPhotoInput" accept="image/*" style="display:none" onchange="handleAutoPhoto(event)" />
+      <input type="file" id="autoPhotoInputCamera" accept="image/*" capture="environment" style="display:none" onchange="handleAutoPhoto(event)" />
+      <div style="height:calc(18px + env(safe-area-inset-bottom, 0px));"></div>
+    </div>
+  </div>
 
   <!-- 날짜 입력 바텀시트 -->
   <div class="sheet-backdrop" id="daySheet">
@@ -3083,14 +3330,7 @@
         <div class="hp-empty" id="historyEmpty">기록을 1건 이상 저장하면 다음부터 여기서 바로 불러올 수 있어요.</div>
       </div>
 
-      <!-- 직접 입력 토글 (v1.3.5 · 수기 입력 영역은 기본 접힘) -->
-      <button type="button" class="manual-toggle" id="manualToggle" onclick="toggleManualFields()"
-              aria-expanded="false" aria-controls="manualFields">
-        <span class="mt-ic" aria-hidden="true">✏️</span>
-        <span class="mt-txt" id="manualToggleTxt">직접 입력해서 작성하기</span>
-        <span class="mt-arrow" id="manualToggleArrow" aria-hidden="true">▾</span>
-      </button>
-
+      <!-- 직접 입력 (v1.3.6 · 접지 않고 항상 보임) -->
       <div class="manual-fields" id="manualFields">
 
       <div class="field-label" style="margin-top:6px;">공수 선택 (원터치)</div>
@@ -4270,8 +4510,57 @@
     }
 
     // 작업 문자·카톡·정산표에서 현장명 / 일당 / 공수 / 경비 / 메모를 뽑아낸다.
+    // 인식된 글에서 날짜를 찾아 YYYY-MM-DD 로 돌려준다 (없으면 '').
+    //   연도가 없으면 오늘과 가장 가까운 날(내일 이후면 작년)로 잡는다.
+    function parseWorkDate(text) {
+      if (typeof text !== 'string' || !text) return '';
+      const clean = text.replace(/[\u00A0\u2000-\u200B]/g, ' ');
+      const pad = (n) => String(n).padStart(2, '0');
+      const valid = (y, m, d) => {
+        if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return '';
+        const dt = new Date(y, m - 1, d);
+        if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return '';
+        return `${y}-${pad(m)}-${pad(d)}`;
+      };
+
+      // 1) 연도가 있는 날짜: 2026-12-10 / 2026.12.10 / 2026년 12월 10일
+      const full = clean.match(/(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?/);
+      if (full) {
+        const iso = valid(Number(full[1]), Number(full[2]), Number(full[3]));
+        if (iso) return iso;
+      }
+
+      // 2) 월·일: "12월 10일"
+      const kor = clean.match(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+      if (kor) {
+        const m = Number(kor[1]);
+        const d = Number(kor[2]);
+        return pickNearestYear(m, d, valid, pad);
+      }
+
+      // 3) 숫자만: "12/10", "12-10" (소수점·금액 표기와 섞이지 않는 자리)
+      const slash = clean.match(/(?<![\d.,])(\d{1,2})\s*[/\-]\s*(\d{1,2})(?![\d.,])/);
+      if (slash) {
+        const m = Number(slash[1]);
+        const d = Number(slash[2]);
+        return pickNearestYear(m, d, valid, pad);
+      }
+      return '';
+    }
+
+    function pickNearestYear(m, d, valid, pad) {
+      const now = new Date();
+      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      let iso = valid(now.getFullYear(), m, d);
+      if (!iso) return '';
+      if (new Date(iso + 'T00:00:00') > tomorrow) {
+        iso = valid(now.getFullYear() - 1, m, d) || iso;
+      }
+      return iso;
+    }
+
     function parseWorkText(raw, opts) {
-      const out = { site: '', rate: 0, gongsu: 0, expense: 0, memo: '' };
+      const out = { site: '', rate: 0, gongsu: 0, expense: 0, memo: '', date: '' };
       if (typeof raw !== 'string' || !raw.trim()) return out;
       const options = opts || {};
 
@@ -4279,6 +4568,10 @@
         .replace(/\r\n?/g, '\n')
         .replace(/[\u00A0\u2000-\u200B]/g, ' ')
         .replace(/[|ㅣ¦]/g, ' ');
+
+      // 0) 날짜 (v1.3.6) · "2026-12-10" / "12월 10일" / "12/10"
+      //   금액·공수("1.5")와 헷갈리지 않게 소수점만 있는 형태는 날짜로 보지 않는다.
+      out.date = parseWorkDate(text);
 
       const taken = [];
       const take = (start, end) => taken.push([start, end]);
@@ -4681,23 +4974,15 @@
       }
     }
 
-    // v1.3.5 · 직접 입력 영역 접기/펼치기. 새 기록은 접힌 채로 열리고, 자동 채움·수정·기록 불러오기 때는 자동으로 펼친다.
-    function setManualFieldsOpen(open) {
+    // v1.3.6 · 직접 입력 영역은 항상 보인다(예전 접기 동작은 없앴다).
+    function setManualFieldsOpen() {
       const box = document.getElementById('manualFields');
-      const btn = document.getElementById('manualToggle');
-      const txt = document.getElementById('manualToggleTxt');
-      const arrow = document.getElementById('manualToggleArrow');
-      if (!box) return;
-      const on = Boolean(open);
-      box.classList.toggle('open', on);
-      if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
-      if (txt) txt.textContent = on ? '직접 입력 접기' : '직접 입력해서 작성하기';
-      if (arrow) arrow.textContent = on ? '▴' : '▾';
+      if (box) box.classList.add('open');
     }
 
+    // 예전 코드·테스트 호환용. 이제는 항상 펼침 상태를 유지한다.
     function toggleManualFields() {
-      const box = document.getElementById('manualFields');
-      setManualFieldsOpen(!(box && box.classList.contains('open')));
+      setManualFieldsOpen(true);
     }
 
     function syncRateChips() {
@@ -4784,7 +5069,7 @@
     // 자동 채움이 끝나면 채운 칸을 반짝이고 그 자리로 이동해 ‘틀린 부분만 고쳐 저장’으로 이어지게 한다.
     function revealFilledFields() {
       const sheet = document.querySelector('#daySheet .sheet');
-      const target = document.getElementById('autoFillBanner') || document.getElementById('inpSite');
+      const target = document.getElementById('inpSite') || document.getElementById('autoFillBanner');
       if (!sheet || !target) return;
       ['inpSite', 'inpRate', 'inpExpense', 'inpMemo'].forEach(id => {
         const el = document.getElementById(id);
@@ -4793,10 +5078,10 @@
         void el.offsetWidth;
         el.classList.add('field-flash');
       });
-      // 인식 결과 안내가 화면 맨 위에 오도록 내려서, 바로 아래 채운 칸을 확인·수정하게 한다.
+      // v1.3.6 · 직접 입력 영역이 항상 펼쳐져 있어, 채운 값(현장명·일당)이 바로 보이도록 내린다.
       const go = (smooth) => {
         const delta = target.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
-        const top = Math.max(0, sheet.scrollTop + delta - 26);
+        const top = Math.max(0, sheet.scrollTop + delta - 16);
         if (smooth && sheet.scrollTo) sheet.scrollTo({ top, behavior: 'smooth' });
         else sheet.scrollTop = top;
       };
@@ -4846,6 +5131,25 @@
       });
     }
 
+    // 사진 → 글자(OCR). 공수 입력 시트와 자동 입력 시트가 함께 쓴다 (v1.3.6).
+    async function readPhotoText(file, onStatus) {
+      const T = await loadOcrEngine();
+      onStatus('사진을 준비하고 있어요...');
+      const ocrInput = await prepareImage(file, 1600);
+      onStatus('사진에서 날짜·현장명·금액을 읽고 있어요...');
+      const result = await Promise.race([
+        T.recognize(ocrInput, 'kor+eng', {
+          logger: (m) => {
+            if (m && m.status === 'recognizing text') {
+              onStatus(`사진에서 글자를 읽는 중... ${Math.round((m.progress || 0) * 100)}%`);
+            }
+          }
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('ocr-timeout')), 60000))
+      ]);
+      return (result && result.data && result.data.text) || '';
+    }
+
     async function handlePhotoFill(event) {
       const input = event.target;
       const file = input.files && input.files[0];
@@ -4871,21 +5175,7 @@
       setPhotoStatus('사진에서 현장명·금액을 읽고 있어요...');
 
       try {
-        const T = await loadOcrEngine();
-        setPhotoStatus('사진을 준비하고 있어요...');
-        const ocrInput = await prepareImage(file, 1600);
-        setPhotoStatus('사진에서 현장명·금액을 읽고 있어요...');
-        const result = await Promise.race([
-          T.recognize(ocrInput, 'kor+eng', {
-            logger: (m) => {
-              if (m && m.status === 'recognizing text') {
-                setPhotoStatus(`사진에서 글자를 읽는 중... ${Math.round((m.progress || 0) * 100)}%`);
-              }
-            }
-          }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('ocr-timeout')), 60000))
-        ]);
-        const text = (result && result.data && result.data.text) || '';
+        const text = await readPhotoText(file, setPhotoStatus);
         const res = applyRecognizedText(text, { memoFallback: false });
         if (!res.filled.length) {
           setPhotoStatus('');
@@ -4924,6 +5214,218 @@
       ta.value = '';
       togglePasteBox(false);
       revealFilledFields();
+    }
+
+    // ─────────────────────────────────────────────
+    // v1.3.6 · 메인 2버튼 — ① 직접 공수 입력 ② 사진·문자 자동 입력
+    // ─────────────────────────────────────────────
+    let _autoParsed = null;
+
+    function openDirectEntry() {
+      openDaySheet(todayStr());
+      window.__aitLog?.click('entry_direct', {});
+      // 사진 카드 아래 숫자·공수 버튼이 바로 보이도록 부드럽게 내려 준다.
+      setTimeout(() => {
+        const sheet = document.querySelector('#daySheet .sheet');
+        const target = document.getElementById('gongsuPresets');
+        if (!sheet || !target) return;
+        const delta = target.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
+        const top = Math.max(0, sheet.scrollTop + delta - 18);
+        try { sheet.scrollTo({ top, behavior: 'smooth' }); } catch (e) { sheet.scrollTop = top; }
+      }, 90);
+    }
+
+    function showAutoBanner(msg, kind) {
+      const b = document.getElementById('autoFillBanner');
+      if (!b) return;
+      b.textContent = msg;
+      b.className = 'qf-banner' + (kind === 'warn' ? ' warn' : '');
+      b.style.display = msg ? 'block' : 'none';
+    }
+
+    function toggleAutoPaste(force) {
+      const box = document.getElementById('autoPasteBox');
+      const btn = document.getElementById('btnAutoPaste');
+      if (!box) return;
+      const open = typeof force === 'boolean' ? force : box.style.display !== 'flex';
+      box.style.display = open ? 'flex' : 'none';
+      if (btn) btn.classList.toggle('alt', !open);
+      if (open) {
+        const ta = document.getElementById('autoPasteInput');
+        if (ta) ta.focus();
+      }
+    }
+
+    function openAutoEntry() {
+      _autoParsed = null;
+      const result = document.getElementById('autoResult');
+      if (result) result.classList.remove('open');
+      const chips = document.getElementById('autoResultChips');
+      if (chips) chips.innerHTML = '';
+      const previewWrap = document.getElementById('autoPhotoWrap');
+      if (previewWrap) previewWrap.style.display = 'none';
+      const ta = document.getElementById('autoPasteInput');
+      if (ta) ta.value = '';
+      showAutoBanner('');
+      toggleAutoPaste(false);
+      document.getElementById('autoSheet').classList.add('open');
+      window.__aitLog?.click('entry_auto', {});
+    }
+
+    function triggerAutoPhoto() {
+      const input = document.getElementById('autoPhotoInput');
+      if (!input) return;
+      input.value = '';
+      input.click();
+    }
+
+    function triggerAutoCamera() {
+      const input = document.getElementById('autoPhotoInputCamera') || document.getElementById('autoPhotoInput');
+      if (!input) return;
+      input.value = '';
+      input.click();
+    }
+
+    function setAutoPhotoStatus(msg) {
+      const box = document.getElementById('autoPhotoWrap');
+      const txt = document.getElementById('autoPhotoStatus');
+      if (!box || !txt || !msg) return;
+      txt.textContent = msg;
+      box.style.display = 'flex';
+    }
+
+    async function handleAutoPhoto(event) {
+      const input = event.target;
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (_ocrRunning) {
+        showAutoBanner('사진을 읽는 중이에요. 잠시만 기다려 주세요.', 'warn');
+        return;
+      }
+
+      const preview = document.getElementById('autoPhotoPreview');
+      if (preview) {
+        if (_photoObjectUrl) URL.revokeObjectURL(_photoObjectUrl);
+        _photoObjectUrl = URL.createObjectURL(file);
+        preview.src = _photoObjectUrl;
+      }
+
+      _ocrRunning = true;
+      const btn = document.getElementById('btnAutoPhoto');
+      const btnShot = document.getElementById('btnAutoCamera');
+      if (btn) btn.disabled = true;
+      if (btnShot) btnShot.disabled = true;
+      showAutoBanner('');
+      setAutoPhotoStatus('사진에서 날짜·현장명·금액을 읽고 있어요...');
+
+      try {
+        const text = await readPhotoText(file, setAutoPhotoStatus);
+        const ok = showAutoResult(text);
+        if (ok) {
+          setAutoPhotoStatus('사진 읽기 완료 · 아래 내용을 확인해 주세요');
+        } else {
+          const wrap = document.getElementById('autoPhotoWrap');
+          if (wrap) wrap.style.display = 'none';
+          showAutoBanner('글자를 찾지 못했어요. 문자 붙여넣기로 입력해 보세요.', 'warn');
+          toggleAutoPaste(true);
+        }
+      } catch (err) {
+        const wrap = document.getElementById('autoPhotoWrap');
+        if (wrap) wrap.style.display = 'none';
+        showAutoBanner('사진 인식 기능을 불러오지 못했어요. 문자 붙여넣기로 입력해 보세요.', 'warn');
+        toggleAutoPaste(true);
+      } finally {
+        _ocrRunning = false;
+        if (btn) btn.disabled = false;
+        if (btnShot) btnShot.disabled = false;
+      }
+    }
+
+    function applyAutoPaste() {
+      const ta = document.getElementById('autoPasteInput');
+      const text = ta ? ta.value.trim() : '';
+      if (!text) {
+        showAutoBanner('붙여넣은 내용이 없어요. 문자나 카톡 내용을 붙여넣어 주세요.', 'warn');
+        return;
+      }
+      if (!showAutoResult(text)) {
+        showAutoBanner('읽을 수 있는 값을 찾지 못했어요. 예: 12월 10일 평택 P4 1.5공수 20만원 식대 1만', 'warn');
+        return;
+      }
+      ta.value = '';
+      toggleAutoPaste(false);
+    }
+
+    // 인식 결과를 결과 카드(날짜·현장·일당·경비·공수)로 보여 주고, 날짜를 고칠 수 있게 한다.
+    function showAutoResult(text) {
+      const parsed = parseWorkText(text, { memoFallback: true });
+      const filled = [];
+      if (parsed.site) filled.push('현장명');
+      if (parsed.rate > 0) filled.push('일당');
+      if (parsed.gongsu > 0) filled.push('공수');
+      if (parsed.expense > 0) filled.push('경비');
+      if (parsed.memo) filled.push('메모');
+      if (!filled.length) return false;
+
+      _autoParsed = parsed;
+      const result = document.getElementById('autoResult');
+      const dateInput = document.getElementById('autoDateInput');
+      const dateKey = parsed.date || todayStr();
+      if (dateInput) dateInput.value = dateKey;
+      const note = document.getElementById('autoNote');
+      if (note) {
+        note.textContent = loadData()[dateKey]
+          ? '이 날짜에는 이미 기록이 있어요. 달력에 채운 뒤 저장하면 기존 기록을 덮어써요.'
+          : '날짜가 다르면 위에서 바꿔 주세요. 달력에 채운 뒤 저장 버튼을 누르면 기록됩니다.';
+      }
+      const chips = document.getElementById('autoResultChips');
+      if (chips) {
+        chips.innerHTML = '';
+        const add = (label, value) => {
+          const chip = document.createElement('span');
+          chip.className = 'ar-chip';
+          chip.textContent = label + ' ';
+          const b = document.createElement('b');
+          b.textContent = value;
+          chip.appendChild(b);
+          chips.appendChild(chip);
+        };
+        if (parsed.site) add('현장', parsed.site);
+        if (parsed.rate > 0) add('일당', fmt(parsed.rate));
+        if (parsed.gongsu > 0) add('공수', gongsuLabel(parsed.gongsu));
+        if (parsed.expense > 0) add('경비', fmt(parsed.expense));
+        if (parsed.memo) add('메모', parsed.memo);
+      }
+      if (result) result.classList.add('open');
+      showAutoBanner(`✅ ${filled.join(' · ')}을(를) 읽었어요. 날짜를 확인하고 달력에 입력하세요.`);
+      return true;
+    }
+
+    function applyAutoToDay() {
+      if (!_autoParsed) {
+        showAutoBanner('먼저 사진이나 문자로 내용을 읽어 주세요.', 'warn');
+        return;
+      }
+      const dateInput = document.getElementById('autoDateInput');
+      const dateKey = (dateInput && dateInput.value) || _autoParsed.date || todayStr();
+      const parsed = _autoParsed;
+      closeSheet('autoSheet');
+      openDaySheet(dateKey);
+      const filled = [];
+      const siteEl = document.getElementById('inpSite');
+      const rateEl = document.getElementById('inpRate');
+      const expenseEl = document.getElementById('inpExpense');
+      const memoEl = document.getElementById('inpMemo');
+      if (parsed.site) { siteEl.value = parsed.site; filled.push('현장명'); }
+      if (parsed.rate > 0) { rateEl.value = parsed.rate; filled.push('일당'); }
+      if (parsed.gongsu > 0) { selectGongsu(parsed.gongsu); filled.push('공수'); }
+      if (parsed.expense > 0) { expenseEl.value = parsed.expense; filled.push('경비'); }
+      if (parsed.memo) { memoEl.value = parsed.memo; filled.push('메모'); }
+      syncRateChips();
+      const [, mm, dd] = dateKey.split('-');
+      showFillBanner(`✅ ${Number(mm)}월 ${Number(dd)}일 기록에 ${filled.join(' · ')}을(를) 채웠어요. 확인하고 저장하세요.`);
+      revealFilledFields();
+      window.__aitLog?.click('auto_fill', { date: dateKey });
     }
 
     function selectGongsu(val) {
