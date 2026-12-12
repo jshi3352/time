@@ -8,9 +8,21 @@
 | 앱 이름 | 월급통 |
 | 한 줄 소개 | 주휴수당 · 4대보험 실수령 명세서 |
 | 패키지 | `com.wolgeuptong.app` |
-| versionCode / versionName | 2 / 1.0.1 |
+| versionCode / versionName | 3 / 1.0.2 |
 | minSdk / targetSdk / compileSdk | 24 / 36 / 36 |
 | 서명 | 업로드 키 `wolgeuptong-upload.jks` (alias `upload`) |
+
+## 아이콘 (v1.0.2)
+
+새 브랜드 로고(에메랄드 지갑 + 골드 코인)로 다시 만들었습니다. 생성 스크립트:
+`.work/make_wolgeuptong_icons_v102.py` (원본 `downloads/wolgeuptong_logo_opt1.png` → 흰 배경 알파 분리)
+
+| 리소스 | 내용 |
+| --- | --- |
+| `mipmap-*/ic_launcher.png` | 레거시 런처(둥근 사각, 48~192px), 배경 `#F4FAF7` |
+| `mipmap-*/ic_launcher_round.png` | 원형 런처 |
+| `mipmap-*/ic_launcher_foreground.png` | 어댑티브 전경(투명, 108dp 캔버스, 가운데 66% 안전영역) |
+| `values/colors.xml` | `ic_launcher_background` `#F4FAF7` |
 
 ## 웹 자산
 
@@ -58,7 +70,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 ## 플레이스토어 등록 시 참고
 
-- 업로드: Play Console → 내부 테스트 트랙에 `wolgeuptong_v101.aab` 업로드 (versionCode 2)
+- 업로드: Play Console → 내부 테스트 트랙에 `wolgeuptong_v102.aab` 업로드 (versionCode 3)
 - 앱 번들 서명: 업로드 키는 `wolgeuptong-upload.jks` 하나로 고정.
   **분실하면 같은 패키지(`com.wolgeuptong.app`)로 업데이트할 수 없으니 백업 필수**
 - 스토어 등록정보: 앱 이름 `월급통`, 아이콘 512×512 `downloads/wolgeuptong_play_icon_512.png`
