@@ -1,0 +1,17 @@
+{
+  "name": "wolgeuptong",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && npx ait build"
+  },
+  "dependencies": {
+    "@apps-in-toss/web-framework": "latest"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "vite": "^5.4.0"
+  }
+}

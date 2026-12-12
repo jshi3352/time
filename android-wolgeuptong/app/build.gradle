@@ -1,0 +1,91 @@
+plugins {
+    id 'com.android.application'
+}
+
+// 서명 정보는 저장소에 커밋하지 않습니다.
+// 경로: 환경변수 WOLGEUP_KEYSTORE_PROPERTIES 또는 이 프로젝트 폴더의 keystore.properties
+def keystorePropsFile = file(System.getenv('WOLGEUP_KEYSTORE_PROPERTIES') ?: "${rootDir}/keystore.properties")
+def keystoreProps = new Properties()
+def hasKeystore = keystorePropsFile.exists()
+if (hasKeystore) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+android {
+    namespace 'com.wolgeuptong.app'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'com.wolgeuptong.app'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        resConfigs 'ko', 'en'
+    }
+
+    signingConfigs {
+        release {
+            if (hasKeystore) {
+                storeFile file(keystoreProps.getProperty('storeFile'))
+                storePassword keystoreProps.getProperty('storePassword')
+                keyAlias keystoreProps.getProperty('keyAlias')
+                keyPassword keystoreProps.getProperty('keyPassword')
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (hasKeystore) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            applicationIdSuffix ''
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// 웹 원본(Tos_wolgeuptong/index.html) 하나를 WebView 자산으로 복사합니다.
+// 앱 화면을 고칠 때는 Tos_wolgeuptong/index.html 을 고치고 다시 빌드하면 됩니다.
+def webSource = file("${rootDir}/../Tos_wolgeuptong/index.html")
+def webAssetsDir = file("${projectDir}/src/main/assets/www")
+
+tasks.register('syncWebAssets', Copy) {
+    description 'Tos_wolgeuptong/index.html 을 앱 자산으로 복사'
+    onlyIf { webSource.exists() }
+    doFirst {
+        webAssetsDir.mkdirs()
+    }
+    from(webSource) {
+        filter { line ->
+            line.replace('<title>월급통 · 주휴수당 · 4대보험 실수령 명세서</title>', '<title>월급통</title>')
+        }
+    }
+    into webAssetsDir
+}
+
+tasks.named('preBuild').configure {
+    dependsOn 'syncWebAssets'
+}
