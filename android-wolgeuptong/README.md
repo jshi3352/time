@@ -8,7 +8,7 @@
 | 앱 이름 | 월급통 |
 | 한 줄 소개 | 주휴수당 · 4대보험 실수령 명세서 |
 | 패키지 | `com.wolgeuptong.app` |
-| versionCode / versionName | 1 / 1.0.0 |
+| versionCode / versionName | 2 / 1.0.1 |
 | minSdk / targetSdk / compileSdk | 24 / 36 / 36 |
 | 서명 | 업로드 키 `wolgeuptong-upload.jks` (alias `upload`) |
 
@@ -58,7 +58,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 
 ## 플레이스토어 등록 시 참고
 
-- 업로드: Play Console → 앱 만들기 → 내부 테스트 트랙에 `wolgeuptong_v100.aab` 업로드
+- 업로드: Play Console → 내부 테스트 트랙에 `wolgeuptong_v101.aab` 업로드 (versionCode 2)
 - 앱 번들 서명: 업로드 키는 `wolgeuptong-upload.jks` 하나로 고정.
   **분실하면 같은 패키지(`com.wolgeuptong.app`)로 업데이트할 수 없으니 백업 필수**
 - 스토어 등록정보: 앱 이름 `월급통`, 아이콘 512×512 `downloads/wolgeuptong_play_icon_512.png`
