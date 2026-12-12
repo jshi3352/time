@@ -62,5 +62,6 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 - 앱 번들 서명: 업로드 키는 `wolgeuptong-upload.jks` 하나로 고정.
   **분실하면 같은 패키지(`com.wolgeuptong.app`)로 업데이트할 수 없으니 백업 필수**
 - 스토어 등록정보: 앱 이름 `월급통`, 아이콘 512×512 `downloads/wolgeuptong_play_icon_512.png`
+- 스크린샷: `downloads/wolgeuptong_preview_*.png`(780×1688) 는 확인용입니다. 플레이 등록용은 9:16 비율(예: 1080×1920)로 다시 캡처해야 합니다
 - 데이터 보안: 모든 근무 기록·설정은 기기 안 `localStorage` 에만 저장, 서버 전송 없음
 - 개인정보처리방침 URL 은 아직 없음 (공수달력은 `https://gongsudiary.com/privacy-policy.html` 사용)
