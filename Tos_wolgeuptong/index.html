@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
+<meta name="app-version" content="1.0.3">
 <title>월급통 · 주휴수당 · 4대보험 실수령 명세서</title>
 <meta name="description" content="시급만 넣으면 주휴수당과 2026년 4대보험(9.72%)을 빼고 이번 달 실수령액과 근무 명세서까지 한 번에 보여 주는 월급통">
 <meta name="mobile-web-app-capable" content="yes">
@@ -820,6 +821,77 @@
   }
   function $(id) { return document.getElementById(id); }
 
+  /* ── 토스 Analytics 이벤트 (v1.0.3) ───────────
+     토스 앱(5.208.0+) 안에서만 실제로 전송되고, PC 브라우저·안드로이드 WebView처럼
+     SDK가 없는 곳에서는 window.__aitLog 큐 스텁이 조용히 받아 두기만 한다.
+     같은 값이 다시 그려질 때(탭 전환 등)는 중복으로 보내지 않고,
+     입력 중 연속 계산은 0.6초 묶어 마지막 값 하나만 보낸다. */
+  var AIT_LOG_DELAY = 600;
+  var aitLogArmed = false;   // 첫 화면(저장 값 복원)은 사용자가 계산한 것이 아니므로 시작 뒤에 켠다
+  var aitLogMemo = {};       // 이벤트 이름 → 마지막으로 보낸 값(JSON)
+  var aitLogPending = {};    // 이벤트 이름 → 아직 안 보낸 값
+  var aitLogTimer = {};      // 이벤트 이름 → 대기 타이머
+
+  function aitParamJson(params) {
+    try { return JSON.stringify(params || {}); } catch (e) { return ''; }
+  }
+
+  function aitSend(name, params) {
+    var log = window.__aitLog;
+    if (!log || typeof log.event !== 'function') return false;
+    try { log.event(name, params || {}); return true; } catch (e) { return false; }
+  }
+
+  function aitFire(name) {
+    var p = aitLogPending[name];
+    if (aitLogTimer[name]) { clearTimeout(aitLogTimer[name]); aitLogTimer[name] = null; }
+    if (!p) return;
+    aitLogPending[name] = null;
+    if (aitLogMemo[name] === p.sig) return;
+    if (aitSend(name, p.params)) aitLogMemo[name] = p.sig;
+  }
+
+  function aitLogEvent(name, params, immediate) {
+    if (!aitLogArmed) return;
+    var sig = aitParamJson(params);
+    if (aitLogMemo[name] === sig) return;
+    aitLogPending[name] = { sig: sig, params: params || {} };
+    if (aitLogTimer[name]) clearTimeout(aitLogTimer[name]);
+    if (immediate) { aitFire(name); return; }
+    aitLogTimer[name] = setTimeout(function () { aitFire(name); }, AIT_LOG_DELAY);
+  }
+
+  function aitFlushLogs() {
+    Object.keys(aitLogPending).forEach(function (name) {
+      if (aitLogPending[name]) aitFire(name);
+    });
+  }
+
+  /* 저장 같은 사용자 행동은 같은 값이어도 매번 기록한다(값 비교 중복 제거 없음). */
+  function aitLogAction(name, params) {
+    if (!aitLogArmed) return;
+    aitSend(name, params || {});
+  }
+
+  function aitCalcParams() {
+    return {
+      wage: String(Math.round(state.wage)),
+      hours: hrs(state.hours),
+      days: String(state.days),
+      tax: state.tax === 0 ? 'none' : (state.tax === 0.033 ? '3.3' : 'insurance'),
+      extra: state.extraOn ? hrs(state.extraHours) : '0',
+      view: state.breakdown === 'month' ? 'month' : 'week'
+    };
+  }
+
+  function aitConvertParams() {
+    return { from: state.convUnit === 'month' ? 'month' : 'hour', value: String(Math.round(state.convValue)) };
+  }
+
+  // 앱을 닫거나 백그라운드로 갈 때 대기 중인 이벤트를 마저 보낸다
+  window.addEventListener('pagehide', aitFlushLogs);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) aitFlushLogs(); });
+
   /* ── 저장 키 ───────────────────────────────
      근무 기록과 설정을 따로 저장한다. 실서비스에는 샘플 기록을 넣지 않는다. */
   var RECORDS_KEY = 'wolgeuptong_records_v1';
@@ -1121,6 +1193,7 @@
     '</div>';
 
     $('resultWage').innerHTML = html;
+    aitLogEvent('wolgeup_calc', aitCalcParams());
   }
 
   /* ── mode 2 결과 ─────────────────────────── */
@@ -1253,6 +1326,7 @@
     '</div>';
 
     $('resultConvert').innerHTML = html;
+    aitLogEvent('wolgeup_convert', aitConvertParams());
   }
 
   /* ── 공통 UI 동기화 ─────────────────────── */
@@ -1506,6 +1580,7 @@
       memo: ($('recMemo').value || '').trim().slice(0, 20)
     });
     saveRecords();
+    aitLogAction('wolgeup_record_save', { hours: hrs(hours), kind: state.recForm.kind, month: monthOf(dateStr) });
     state.recMonth = monthOf(dateStr);
     $('recMemo').value = '';
     renderRecords();
@@ -1962,6 +2037,12 @@
   renderConvChips();
   renderAll();
 
+  /* 첫 화면(저장된 값 복원)은 사용자가 계산한 것이 아니므로 지금 값은 기준값으로만 기억하고,
+     그 뒤 값이 바뀌어 다시 그려질 때부터 이벤트를 보낸다. */
+  aitLogMemo.wolgeup_calc = aitParamJson(aitCalcParams());
+  aitLogMemo.wolgeup_convert = aitParamJson(aitConvertParams());
+  aitLogArmed = true;
+
   // 테스트·검증용
   window.__wolgeuptong = {
     state: state, calcWage: calcWage, calcInsurance: calcInsurance, deductionFor: deductionFor, renderAll: renderAll,
@@ -1969,9 +2050,60 @@
     monthText: monthText, saveRecords: saveRecords, savePrefs: savePrefs,
     openStatement: openStatement, closeSheets: closeSheets, anySheetOpen: anySheetOpen,
     syncAmountInputs: syncAmountInputs, wageReady: wageReady,
+    aitLogEvent: aitLogEvent, aitLogAction: aitLogAction, aitFlushLogs: aitFlushLogs, aitCalcParams: aitCalcParams,
+    aitConvertParams: aitConvertParams,
     RECORDS_KEY: RECORDS_KEY, PREFS_KEY: PREFS_KEY
   };
 })();
+</script>
+
+<!-- 토스 앱인토스 분석 이벤트 로깅 큐 (v1.0.3) — SDK를 못 불러오는 환경(PC 브라우저·안드로이드 WebView·구버전 토스앱)에서도 오류 없이 보관만 한다 -->
+<script>
+  (function () {
+    if (window.__aitLog) return;
+    const pending = [];
+    window.__aitLogQueue = pending;
+    window.__aitLogReady = false;
+    const push = (type, name, params) => {
+      if (pending.length >= 100) return;
+      pending.push({ type: type, name: String(name || ''), params: params || {} });
+    };
+    window.__aitLog = {
+      screen: (name, params) => push('screen', name, params),
+      click: (name, params) => push('click', name, params),
+      event: (name, params) => push('event', name, params)
+    };
+    window.__aitLog.screen('wolgeuptong_main');
+  })();
+</script>
+
+<!-- 토스 SDK를 불러오면 대기 중인 이벤트를 실제로 전송한다 (토스 앱 5.208.0 이상에서만 수집) -->
+<script type="module">
+  try {
+    import('@apps-in-toss/web-framework')
+      .then((mod) => {
+        const Analytics = mod && mod.Analytics;
+        if (!Analytics) return;
+        const send = (fn, payload) => {
+          try {
+            const result = fn && fn(payload);
+            if (result && typeof result.catch === 'function') result.catch(() => {});
+          } catch (e) {}
+        };
+        window.__aitLog = {
+          screen: (name, params) => send(Analytics.screen, { log_name: name, ...(params || {}) }),
+          click: (name, params) => send(Analytics.click, { log_name: name, ...(params || {}) }),
+          event: (name, params) => send(Analytics.log, { log_name: name, log_type: 'event', params: params || {} })
+        };
+        const queued = window.__aitLogQueue || [];
+        queued.splice(0).forEach((item) => {
+          const fn = window.__aitLog[item.type];
+          if (typeof fn === 'function') fn(item.name, item.params);
+        });
+        window.__aitLogReady = true;
+      })
+      .catch(() => {});
+  } catch (e) {}
 </script>
 </body>
 </html>

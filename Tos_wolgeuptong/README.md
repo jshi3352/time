@@ -10,7 +10,7 @@ npm install
 npm run build      # vite build → dist/ , npx ait build → wolgeuptong.ait
 ```
 
-- 로컬 빌드 확인(2026-12-12, v1.0.2): `dist/index.html` 102.57 kB(gzip 32.72 kB), `wolgeuptong.ait` 35,740 bytes 생성
+- 로컬 빌드 확인(2026-12-13, v1.0.3): `dist/index.html`·`wolgeuptong.ait` 생성(`npm run build`)
 - `apps-in-toss.config.ts`: `appName: "wolgeuptong"`, 브랜드 컬러 `#0FA97C`(에메랄드 민트)
 
 ## 토스 콘솔 등록
@@ -20,6 +20,11 @@ npm run build      # vite build → dist/ , npx ait build → wolgeuptong.ait
 - 앱 이름 `월급통` / 한 줄 소개 `주휴수당 · 4대보험 실수령 명세서`
 
 ## 변경 이력
+
+- **v1.0.3** (안드로이드 versionCode 4) — 토스 Analytics 이벤트 로깅
+  - `@apps-in-toss/web-framework`의 `Analytics` 동적 `import()` + `window.__aitLog` 큐 스텁(공수달력 v1.3.4와 같은 방식). 토스 앱 5.208.0+에서만 전송되고 PC 브라우저·안드로이드 WebView에서는 조용히 무시
+  - 이벤트 3종: `wolgeup_calc`(시급·주휴 유효 계산 렌더), `wolgeup_record_save`(근무 기록 저장 직후 즉시), `wolgeup_convert`(월급↔시급 유효 환산 렌더)
+  - 같은 값 재렌더는 보내지 않고, 입력 중 연속 계산은 0.6초 묶어 마지막 값만 전송. 앱 종료·백그라운드 시 대기분 즉시 전송, 첫 화면 복원값은 기준값으로만 기억
 
 - **v1.0.2** (안드로이드 versionCode 3) — 새 로고 적용
   - 1안 로고(에메랄드 지갑 + 골드 코인, `downloads/wolgeuptong_logo_opt1.png`)를 브랜드 마크로 채택
