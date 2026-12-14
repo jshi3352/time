@@ -8,7 +8,7 @@
 | 앱 이름 | 월급통 |
 | 한 줄 소개 | 주휴수당 · 4대보험 실수령 명세서 |
 | 패키지 | `com.wolgeuptong.app` |
-| versionCode / versionName | 4 / 1.0.3 |
+| versionCode / versionName | 5 / 1.0.4 |
 | minSdk / targetSdk / compileSdk | 24 / 36 / 36 |
 | 서명 | 업로드 키 `wolgeuptong-upload.jks` (alias `upload`) |
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<meta name="app-version" content="1.0.3">
+<meta name="app-version" content="1.0.4">
 <title>월급통 · 주휴수당 · 4대보험 실수령 명세서</title>
 <meta name="description" content="시급만 넣으면 주휴수당과 2026년 4대보험(9.72%)을 빼고 이번 달 실수령액과 근무 명세서까지 한 번에 보여 주는 월급통">
 <meta name="mobile-web-app-capable" content="yes">
@@ -75,6 +75,19 @@
     font-size:11px;font-weight:700;color:#0E9F76;background:var(--mint-soft);border-radius:999px;
     padding:4px 9px;letter-spacing:0;white-space:nowrap;
   }
+  /* ── 최저임금 기준 연도 (2026 / 2027) ─────── */
+  .yearseg{
+    display:flex;align-items:center;gap:2px;flex:0 0 auto;margin-top:1px;
+    background:#EAF3EF;border-radius:999px;padding:2px 3px;
+  }
+  .yearseg .yc{font-size:9.5px;font-weight:800;color:#7C8D86;padding:0 1px;letter-spacing:-.02em}
+  .yearseg button{
+    font-family:inherit;font-size:10.5px;font-weight:800;color:#5F7169;background:transparent;
+    border:0;border-radius:999px;padding:3px 6px;line-height:1.2;letter-spacing:-.02em;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;transition:background .15s,color .15s;
+  }
+  .yearseg button.on{background:#0FA97C;color:#fff;box-shadow:0 2px 6px rgba(15,169,124,.28)}
+  .yearseg button:focus-visible{outline:2px solid #0FA97C;outline-offset:1px}
 
   /* ── 단계 머리 (① ② ③) ──────────────────── */
   .stephead{display:flex;align-items:flex-start;gap:9px;margin-bottom:12px}
@@ -430,9 +443,13 @@
         <span class="stepno">1</span>
         <div class="stepbody">
           <h2>시급을 입력하세요</h2>
-          <p>2026년 최저시급은 10,320원이에요</p>
+          <p id="wageYearHint">2026년 최저시급은 10,320원이에요</p>
         </div>
-        <span class="chip-mini">2026 기준</span>
+        <div class="yearseg" id="wageYearSeg" role="group" aria-label="최저임금 기준 연도 선택">
+          <span class="yc">기준</span>
+          <button type="button" data-year="2026" class="on" aria-pressed="true">2026</button>
+          <button type="button" data-year="2027" aria-pressed="false">2027</button>
+        </div>
       </div>
       <div class="field">
         <input class="fld" id="wageInput" type="text" inputmode="numeric" autocomplete="off" value="" placeholder="시급 입력 (예: 10,320)" aria-label="시급">
@@ -750,12 +767,31 @@
   'use strict';
 
   var WEEKS = 4.345;
-  var MIN_WAGE = 10320;
   var MONTH_HOURS = 209;
+
+  /* ── 최저임금 기준 연도 (v1.0.4) ─────────────
+     2026년 10,320원 → 2027년 10,700원(고용노동부 고시 제2026-60호, 2026-08-05 고시).
+     기기 날짜가 2027-01-01 이면 2027년 기준이 기본으로 잡히고,
+     사용자가 '기준' 칩을 눌러 두 해를 오가며 미리 계산해 볼 수 있다. */
+  var MIN_WAGE_BY_YEAR = { 2026: 10320, 2027: 10700 };
+  var WAGE_YEARS = [2026, 2027];
+
+  function defaultWageYear() {
+    return new Date().getFullYear() >= 2027 ? 2027 : 2026;
+  }
+
+  function minWageOf(year) {
+    return MIN_WAGE_BY_YEAR[year] || MIN_WAGE_BY_YEAR[2027];
+  }
+
+  function minWage() {
+    return minWageOf(state.wageYear);
+  }
 
   /* 입력 전에는 아무 숫자도 채우지 않는다. 사용자가 넣은 값만 계산에 쓴다. */
   var state = {
     mode: 'wage',
+    wageYear: defaultWageYear(),
     wage: 0,
     hours: 0,
     days: 0,
@@ -1258,7 +1294,7 @@
   function convChipOptions() {
     return state.convUnit === 'month'
       ? [[2500000, '250만'], [3000000, '300만'], [3500000, '350만'], [4000000, '400만']]
-      : [[10320, '최저 10,320'], [12000, '12,000'], [15000, '15,000'], [20000, '20,000']];
+      : [[minWage(), '최저 ' + comma(minWage())], [12000, '12,000'], [15000, '15,000'], [20000, '20,000']];
   }
 
   function renderConvChips() {
@@ -1352,7 +1388,7 @@
     $('hoursVal').textContent = hrs(state.hours);
     $('daysVal').textContent = state.days;
     $('weekHoursChip').textContent = '주 ' + holidayHoursLabel(weeklyHours) + '시간' + (state.extraOn ? ' + ' + hrs(state.extraHours) : '');
-    $('wageWarn').hidden = !(state.wage > 0 && state.wage < MIN_WAGE);
+    $('wageWarn').hidden = !(state.wage > 0 && state.wage < minWage());
 
     var badge = $('holidayBadge');
     if (weeklyHours <= 0) {
@@ -1406,6 +1442,49 @@
     $('extraWeekPay').textContent = state.wage > 0
       ? '+' + comma(state.wage * state.extraHours * state.extraRate) + '원'
       : '시급을 먼저 입력하세요';
+  }
+
+  /* ── 최저임금 기준 연도 그리기·바꾸기 (v1.0.4) ───── */
+
+  function wageChipOptions() {
+    var m = minWage();
+    return [[m, '최저 ' + comma(m) + '원'], [11000, '11,000'], [12000, '12,000'], [15000, '15,000']];
+  }
+
+  function renderWageChips() {
+    var html = '';
+    wageChipOptions().forEach(function (o) {
+      html += '<button class="chip" type="button" data-wage="' + o[0] + '">' + o[1] + '</button>';
+    });
+    $('wageChips').innerHTML = html;
+  }
+
+  /* 연도를 바꾸면 최저시급을 안내하는 모든 자리(안내 문구·칩·placeholder·경고·하단 기준선)를 함께 고친다. */
+  function renderWageYear() {
+    var y = state.wageYear;
+    var m = minWage();
+    $('wageYearHint').textContent = y + '년 최저시급은 ' + comma(m) + '원이에요';
+    $('wageInput').placeholder = '시급 입력 (예: ' + comma(m) + ')';
+    $('recWageInput').placeholder = '시급 입력 (예: ' + comma(m) + ')';
+    $('wageWarn').textContent = y + '년 최저시급(' + comma(m) + '원)보다 낮아요';
+    $('footnote').textContent = y + '년 최저시급 ' + comma(m) + '원 · 4대보험 근로자 부담분 9.72% · 주휴수당 기준 참고용 계산이에요. 실제 급여는 사업장·근무일수·비과세 항목에 따라 달라질 수 있어요.';
+    Array.prototype.forEach.call($('wageYearSeg').querySelectorAll('button[data-year]'), function (b) {
+      var yy = Number(b.dataset.year);
+      var on = yy === y;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.setAttribute('aria-label', yy + '년 최저시급 ' + comma(minWageOf(yy)) + '원 기준으로 보기');
+    });
+  }
+
+  function setWageYear(y) {
+    var v = Number(y) === 2027 ? 2027 : 2026;
+    if (v === state.wageYear) return;
+    state.wageYear = v;
+    renderWageChips();
+    renderWageYear();
+    renderAll();
+    toast(v + '년 기준 · 최저 ' + comma(minWage()) + '원');
   }
 
   function renderAll() {
@@ -1776,6 +1855,11 @@
     renderConvChips();
   });
 
+  $('wageYearSeg').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-year]');
+    if (b) setWageYear(Number(b.dataset.year));
+  });
+
   $('wageChips').addEventListener('click', function (e) {
     var b = e.target.closest('[data-wage]');
     if (!b) return;
@@ -2030,10 +2114,10 @@
 
   /* ── 시작 ───────────────────────────────── */
 
-  $('footnote').textContent = '2026년 최저시급 10,320원 · 4대보험 근로자 부담분 9.72% · 주휴수당 기준 참고용 계산이에요. 실제 급여는 사업장·근무일수·비과세 항목에 따라 달라질 수 있어요.';
-
   if (!$('recDate').value) $('recDate').value = todayISO();
 
+  renderWageChips();
+  renderWageYear();
   renderConvChips();
   renderAll();
 
@@ -2050,6 +2134,8 @@
     monthText: monthText, saveRecords: saveRecords, savePrefs: savePrefs,
     openStatement: openStatement, closeSheets: closeSheets, anySheetOpen: anySheetOpen,
     syncAmountInputs: syncAmountInputs, wageReady: wageReady,
+    minWage: minWage, minWageOf: minWageOf, setWageYear: setWageYear, renderWageYear: renderWageYear,
+    MIN_WAGE_BY_YEAR: MIN_WAGE_BY_YEAR, WAGE_YEARS: WAGE_YEARS,
     aitLogEvent: aitLogEvent, aitLogAction: aitLogAction, aitFlushLogs: aitFlushLogs, aitCalcParams: aitCalcParams,
     aitConvertParams: aitConvertParams,
     RECORDS_KEY: RECORDS_KEY, PREFS_KEY: PREFS_KEY

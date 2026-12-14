@@ -21,6 +21,12 @@ npm run build      # vite build → dist/ , npx ait build → wolgeuptong.ait
 
 ## 변경 이력
 
+- **v1.0.4** (안드로이드 versionCode 5) — 2027년 최저시급 대응
+  - 최저시급 기준 연도 자동 선택: 기기 날짜가 2026-12-31까지는 2026년(10,320원), 2027-01-01부터는 2027년(10,700원)이 기본
+  - 시급 입력 카드 오른쪽에 `기준 2026 | 2027` 선택 칩 추가 — 눌러서 두 해를 오가며 미리 계산. 바꾸면 안내 문구·빠른 선택 칩(`최저 10,320원` ↔ `최저 10,700원`)·입력 placeholder·최저시급 미만 경고·하단 기준선·`월급↔시급` 시급 칩이 함께 바뀜
+  - 2027년 최저임금 10,700원은 고용노동부 고시 제2026-60호(2026-08-05) 기준. 월 환산액 2,236,300원(209시간)
+  - 초기값 0/빈 칸, localStorage 키(`wolgeuptong_records_v1`·`wolgeuptong_prefs_v1`), Analytics 이벤트 3종은 그대로
+
 - **v1.0.3** (안드로이드 versionCode 4) — 토스 Analytics 이벤트 로깅
   - `@apps-in-toss/web-framework`의 `Analytics` 동적 `import()` + `window.__aitLog` 큐 스텁(공수달력 v1.3.4와 같은 방식). 토스 앱 5.208.0+에서만 전송되고 PC 브라우저·안드로이드 WebView에서는 조용히 무시
   - 이벤트 3종: `wolgeup_calc`(시급·주휴 유효 계산 렌더), `wolgeup_record_save`(근무 기록 저장 직후 즉시), `wolgeup_convert`(월급↔시급 유효 환산 렌더)
