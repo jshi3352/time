@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<meta name="app-version" content="1.0.4">
+<meta name="app-version" content="1.0.5">
 <title>월급통 · 주휴수당 · 4대보험 실수령 명세서</title>
 <meta name="description" content="시급만 넣으면 주휴수당과 2026년 4대보험(9.72%)을 빼고 이번 달 실수령액과 근무 명세서까지 한 번에 보여 주는 월급통">
 <meta name="mobile-web-app-capable" content="yes">
@@ -314,6 +314,19 @@
   .hstep i{font-style:normal;font-size:10px;font-weight:700;color:var(--muted);margin-left:1px}
   .rd.sm{width:28px;height:28px;flex:0 0 28px;font-size:15px;border-radius:9px}
   .rec-kind-seg{background:#F2F6F4}
+  /* v1.0.5 · 기존 기록으로 채우기 */
+  .qrow[hidden]{display:none}
+  .qchips{display:flex;flex-wrap:wrap;gap:6px}
+  .qchip{
+    appearance:none;font-family:inherit;display:inline-flex;align-items:baseline;gap:4px;
+    border:1.5px solid #D9E6E0;background:#F6FAF8;color:#3C4F48;border-radius:11px;
+    padding:7px 9px;font-size:11.5px;font-weight:800;letter-spacing:-.01em;cursor:pointer;
+    font-variant-numeric:tabular-nums;
+  }
+  .qchip em{font-style:normal;font-size:10px;font-weight:700;color:#8B9A94}
+  .qchip.on{border-color:#0FA97C;background:#F1FBF6;color:var(--mint-deep);box-shadow:0 0 0 2px rgba(15,169,124,.12)}
+  .qchip.on em{color:var(--mint-deep)}
+  .qchip:active{transform:scale(.985)}
   .rec-kind-seg button{flex:1;font-size:10.5px;padding:7px 2px;letter-spacing:-.02em;white-space:nowrap}
   .add-btn{
     width:100%;margin-top:14px;border:1.5px solid #0A8A65;border-radius:14px;
@@ -575,9 +588,16 @@
         <span class="stepno">2</span>
         <div class="stepbody">
           <h2>오늘 근무 추가</h2>
-          <p>날짜 · 시간 · 구분을 고르고 아래 버튼을 누르세요</p>
+          <p id="recAddSub">날짜 · 시간 · 구분을 고르고 아래 버튼을 누르세요</p>
         </div>
         <span class="chip-mini" id="recWageChip">시급 미입력</span>
+      </div>
+      <div class="frow qrow" id="recQuickRow" hidden>
+        <span class="flabel">기존 기록</span>
+        <div class="fstack">
+          <div class="qchips" id="recQuickChips" role="group" aria-label="기존 기록으로 채우기"></div>
+          <span class="fhint">누르면 근무시간·구분이 채워져요 · 날짜만 확인하고 저장하세요</span>
+        </div>
       </div>
       <div class="frow">
         <span class="flabel">날짜</span>
@@ -1561,6 +1581,67 @@
     });
   }
 
+  /* ── 기존 기록으로 채우기 (v1.0.5) ─────────
+     저장된 기록이 있으면 최근 기록 칩을 보여 주고, 누르면 근무시간·구분을 채운다.
+     기록이 하나도 없으면 칩을 만들지 않는다(빈 화면에 더미 값을 넣지 않는 원칙). */
+
+  var recQuickPicked = '';
+
+  function quickOptions() {
+    var seen = {};
+    var out = [];
+    var recent = state.records.map(function (r, i) { return { r: r, i: i }; })
+      .sort(function (a, b) {
+        if (a.r.date !== b.r.date) return a.r.date < b.r.date ? 1 : -1;
+        return b.i - a.i;   // 같은 날짜면 나중에 저장한 기록이 먼저
+      })
+      .map(function (x) { return x.r; });
+    recent.forEach(function (r) {
+      var key = r.kind + '|' + r.hours;
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push({ key: key, hours: r.hours, kind: r.kind });
+    });
+    return out.slice(0, 4);
+  }
+
+  function renderQuickFill() {
+    var row = $('recQuickRow');
+    var box = $('recQuickChips');
+    if (!row || !box) return;
+    var opts = quickOptions();
+    row.hidden = opts.length === 0;
+    var sub = $('recAddSub');
+    if (sub) {
+      sub.textContent = opts.length
+        ? '기존 기록을 누르면 근무시간·구분이 채워져요 · 날짜만 확인하세요'
+        : '날짜 · 시간 · 구분을 고르고 아래 버튼을 누르세요';
+    }
+    var html = '';
+    opts.forEach(function (o) {
+      var k = KIND[o.kind] || KIND.weekday;
+      var on = o.key === recQuickPicked;
+      html += '<button class="qchip' + (on ? ' on' : '') + '" type="button"' +
+        ' data-qkey="' + esc(o.key) + '" data-qhours="' + o.hours + '" data-qkind="' + esc(o.kind) + '"' +
+        ' aria-pressed="' + (on ? 'true' : 'false') + '"' +
+        ' aria-label="기존 기록 ' + esc(hrs(o.hours) + '시간 ' + k.label) + '로 채우기">' +
+        hrs(o.hours) + '시간 <em>' + k.label + '</em></button>';
+    });
+    box.innerHTML = html;
+  }
+
+  function applyQuickRecord(btn) {
+    var h = Number(btn.dataset.qhours);
+    var k = btn.dataset.qkind;
+    if (!(h > 0) || !KIND[k]) return;
+    state.recForm.hours = h;
+    state.recForm.kind = k;
+    recQuickPicked = btn.dataset.qkey;
+    $('recHoursVal').textContent = hrs(h);
+    renderRecords();
+    toast('기존 기록에서 ' + hrs(h) + '시간 · ' + KIND[k].label + '을 채웠어요 · 날짜만 확인하세요');
+  }
+
   function taxTagText(t) {
     if (t === 0) return '비과세';
     return t === 0.033 ? '3.3% 공제' : '4대보험 9.72%';
@@ -1607,6 +1688,7 @@
     Array.prototype.forEach.call($('recSortSeg').children, function (b) {
       b.classList.toggle('on', b.dataset.sort === state.recSort);
     });
+    renderQuickFill();
 
     var rows = sortedRecords(c.list);
     var html = '';
@@ -2016,7 +2098,14 @@
     var b = e.target.closest('[data-ekind]');
     if (!b) return;
     state.recForm.kind = b.dataset.ekind;
+    recQuickPicked = '';
     renderRecords();
+  });
+
+  $('recQuickChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-qkey]');
+    if (!b) return;
+    applyQuickRecord(b);
   });
 
   Array.prototype.forEach.call(document.querySelectorAll('[data-hdir]'), function (b) {
@@ -2024,6 +2113,8 @@
       var next = Math.round((state.recForm.hours + Number(b.dataset.hdir) * 0.5) * 2) / 2;
       state.recForm.hours = Math.min(16, Math.max(0.5, next));
       $('recHoursVal').textContent = hrs(state.recForm.hours);
+      recQuickPicked = '';
+      renderQuickFill();
     });
   });
 
@@ -2135,6 +2226,7 @@
     openStatement: openStatement, closeSheets: closeSheets, anySheetOpen: anySheetOpen,
     syncAmountInputs: syncAmountInputs, wageReady: wageReady,
     minWage: minWage, minWageOf: minWageOf, setWageYear: setWageYear, renderWageYear: renderWageYear,
+    quickOptions: quickOptions, renderQuickFill: renderQuickFill, applyQuickRecord: applyQuickRecord,
     MIN_WAGE_BY_YEAR: MIN_WAGE_BY_YEAR, WAGE_YEARS: WAGE_YEARS,
     aitLogEvent: aitLogEvent, aitLogAction: aitLogAction, aitFlushLogs: aitFlushLogs, aitCalcParams: aitCalcParams,
     aitConvertParams: aitConvertParams,
