@@ -20,7 +20,7 @@
   ];
 
   /* ── 데모 방 (시·구 단위 시드 데이터) ───────────────────── */
-  /* [카테고리, 방 이름, 동네, 거리(m), 인원, 소개, [[uid, 닉네임, 몇분전, 내용], ...]] */
+  /* [카테고리, 방 이름, 동네, 거리(m), 인원, 소개, [[uid, 닉네임, 몇분전, 내용], ...], 최대 인원(생략하면 제한 없음)] */
   var DEMO_ROOMS = {
     'cheonan-seobuk': [
       ['동네수다','성정동 저녁 같이 먹을 사람','성정동',380,8,'퇴근하고 저녁 드실 분',[
@@ -33,7 +33,7 @@
         ['u-dn','동네지기',44,'성정동에서 야식 배달 되는 집 정리해 봤어요. 필요하신 분 댓글 주세요'],
         ['u-bm','밤산책',38,'족발집 하나 추가해 주실 수 있나요?'],
         ['u-dn','동네지기',33,'좋아요, 정리해서 다시 올릴게요']
-      ]],
+      ], 15],
       ['맛집/카페','두정동 카페 신상 정보방','두정동',1100,14,'새로 생긴 카페 소식',[
         ['u-ch','초코라떼',52,'두정동에 새로 생긴 로스터리 다녀왔어요. 원두 향 좋네요'],
         ['u-mj','민지',47,'주말에 사람 많을까요?']
@@ -41,7 +41,7 @@
       ['운동/산책','불당동 아침 산책 메이트','불당동',2400,6,'평일 7시 30분 산책',[
         ['u-bm','밤산책',61,'내일 아침 7시 30분 불당 중앙공원 어때요?'],
         ['u-rk','러너김',58,'저도 갈게요. 5km 정도면 좋겠어요']
-      ]],
+      ], 6],
       ['정보/나눔','백석동 나눔·정보 공유방','백석동',3200,21,'안 쓰는 물건 나눔',[
         ['u-mj','민지',73,'이불 두 장 나눔합니다. 원하시는 분 계실까요?'],
         ['u-sh','성정동주민',70,'필요한 분께 잘 전달되면 좋겠네요']
@@ -72,7 +72,7 @@
       ['맛집/카페','선릉·역삼 카페 투어','선릉',780,16,'조용한 카페 공유',[
         ['u-lk','이웃사촌',36,'선릉 쪽에 조용한 카페 있는데 공유해요'],
         ['u-hj','지우',30,'위치 알려 주실 수 있나요?']
-      ]],
+      ], 20],
       ['운동/산책','강남 러닝크루 (평일 저녁)','역삼동',1500,23,'8시 강남대로 러닝',[
         ['u-rn','런런',48,'저녁 8시에 6km 정도 뛰실 분?'],
         ['u-hj','지우',44,'저 초보인데 괜찮을까요?']
@@ -103,7 +103,7 @@
       ]],
       ['운동/산책','해운대 새벽 러닝','우동',400,12,'5시 30분 러닝',[
         ['u-sj','바다사랑',42,'내일 새벽 5시 30분 해변 러닝 가실 분?']
-      ]],
+      ], 12],
       ['맛집/카페','광안리 카페 추천','광안동',1200,15,'뷰 좋은 카페',[
         ['u-hd','해운대푸들',51,'광안리 뷰 좋은 카페 하나 추천해요']
       ]],
@@ -173,6 +173,10 @@
       });
       if (!parsed.profile || !parsed.profile.nick) parsed.profile = base.profile;
       if (!Array.isArray(parsed.rooms)) parsed.rooms = [];
+      parsed.rooms.forEach(function (r) {
+        var n = Number(r.maxMembers);
+        r.maxMembers = validMax(n) ? n : null;
+      });
       if (!Array.isArray(parsed.blocked)) parsed.blocked = [];
       if (!Array.isArray(parsed.reports)) parsed.reports = [];
       return parsed;
@@ -235,6 +239,31 @@
   }
   function curArea() { return areaByKey(state.areaKey); }
 
+  /* ── 정원(최대 인원) ────────────────────────────────── */
+  var MAX_MIN = 2;
+  var MAX_MAX = 100;
+
+  /** 화면에 보이는 현재 인원 (데모 방은 내가 들어가면 +1, 정원을 넘지 않게) */
+  function roomMembers(room) {
+    var m = room.members + (room.demo && state.joined[room.id] ? 1 : 0);
+    if (room.maxMembers) m = Math.min(m, room.maxMembers);
+    return m;
+  }
+  /** `1/8명` (정원 있음) 또는 `12명` (제한 없음) */
+  function memberLabel(room) {
+    var m = roomMembers(room);
+    return room.maxMembers ? m + '/' + room.maxMembers + '명' : m + '명';
+  }
+  /** 정원이 찼고 아직 들어가지 않은 방 */
+  function isRoomFull(room) {
+    if (!room.maxMembers) return false;
+    if (state.joined[room.id]) return false;
+    return roomMembers(room) >= room.maxMembers;
+  }
+  function validMax(v) {
+    return typeof v === 'number' && isFinite(v) && Math.round(v) === v && v >= 2 && v <= 100;
+  }
+
   function haversine(aLat, aLng, bLat, bLng) {
     var R = 6371000, toRad = Math.PI / 180;
     var dLat = (bLat - aLat) * toRad, dLng = (bLng - aLng) * toRad;
@@ -250,6 +279,7 @@
       return {
         id: 'demo-' + areaKey + '-' + (i + 1),
         cat: r[0], title: r[1], dong: r[2], d: r[3], members: r[4], intro: r[5],
+        maxMembers: r[7] ? Number(r[7]) : null,
         demo: true, ownerMe: false, areaKey: areaKey,
         seedMsgs: r[6] || []
       };
@@ -351,26 +381,31 @@
       var last = msgs[msgs.length - 1];
       var preview = last ? (last.img && !last.text ? '사진을 보냈어요' : last.text) : (r.intro || '아직 대화가 없어요');
       var ago = last ? relTime(last.ts) : '방금 전';
-      var members = r.members + (state.joined[r.id] && r.demo ? 1 : 0);
+      var full = isRoomFull(r);
+      var metaCls = 'meta' + (full ? ' is-full' : (r.maxMembers ? ' is-cap' : ''));
       return '' +
-        '<button class="room" type="button" data-room-id="' + esc(r.id) + '">' +
+        '<button class="room' + (full ? ' is-full' : '') + '" type="button" data-room-id="' + esc(r.id) + '"' +
+          (full ? ' aria-disabled="true"' : '') + '>' +
           '<span class="room-top">' +
             '<span class="tag" data-cat="' + esc(r.cat) + '">' + esc(r.cat) + '</span>' +
             (r.demo ? '<span class="badge-demo">데모 체험</span>' : '') +
+            (full ? '<span class="badge-full">정원 마감</span>' : '') +
             '<span class="dist">' + esc(distLabel(r)) + '</span>' +
           '</span>' +
           '<h3>' + esc(r.title) + '</h3>' +
           '<p class="prev">' + esc(preview) + '</p>' +
           '<span class="room-foot">' +
-            '<span class="meta">' +
+            '<span class="' + metaCls + '">' +
               '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="7.4" r="2.6" stroke="currentColor" stroke-width="1.4"/><path d="M3.4 15.4c.7-2.1 2.5-3.2 4.6-3.2s3.9 1.1 4.6 3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M14 6.2a2.2 2.2 0 0 1 0 4.2M15.6 15.2c-.3-.9-.9-1.6-1.6-2.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>' +
-              members + '명' +
+              esc(memberLabel(r)) +
             '</span>' +
             '<span class="sepdot" aria-hidden="true"></span>' +
             '<span class="meta">' + esc(ago) + '</span>' +
-            '<span class="go">입장' +
-              '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-            '</span>' +
+            (full
+              ? '<span class="go is-closed">마감</span>'
+              : '<span class="go">입장' +
+                '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+              '</span>') +
           '</span>' +
         '</button>';
     }).join('');
@@ -477,17 +512,20 @@
   function openRoom(id) {
     var room = findRoom(id);
     if (!room) return;
+    if (isRoomFull(room)) {
+      toast('정원이 찼어요 · 다른 방을 둘러보세요');
+      return;
+    }
     currentRoom = room;
     state.joined[room.id] = Date.now();
     save();
 
     var a = areaByKey(room.areaKey || state.areaKey);
     $('#room-title').textContent = room.title;
-    var members = room.demo ? room.members + 1 : room.members;
     var isLounge = room.id.indexOf('lounge-') === 0;
     $('#room-sub').textContent = isLounge
-      ? '광역 라운지 · ' + members + '명'
-      : distLabel(room) + ' · ' + members + '명';
+      ? '광역 라운지 · ' + memberLabel(room)
+      : distLabel(room) + ' · ' + memberLabel(room);
     $('#room-notice-text').textContent = isLounge
       ? '광역 라운지예요 · 위치는 동네 이름과 거리대만 표시돼요'
       : room.demo
@@ -842,7 +880,7 @@
     if (!room) return;
     if (act === 'info') {
       closeSheet('sheet-roommenu');
-      toast(distLabel(room) + ' · ' + room.cat + ' · ' + (room.demo ? '데모 체험 방' : '내가 만든 방'));
+      toast(distLabel(room) + ' · ' + room.cat + ' · ' + memberLabel(room) + (room.demo ? ' · 데모 체험 방' : ' · 내가 만든 방'));
       return;
     }
     if (act === 'leave') {
@@ -878,21 +916,61 @@
   /* ── 방 만들기 ────────────────────────────────────────── */
   var createCat = '동네수다';
   var createRadius = 1000;
+  var createMax = null;        // null = 제한 없음, 정수 = 최대 인원
+  var createMaxCustom = false; // '직접 입력' 선택 여부
+
+  function maxInputValue() {
+    var v = Number($('#room-max-input').value);
+    return validMax(v) ? v : null;
+  }
+  /** 지금 선택된 최대 인원 (null = 제한 없음) */
+  function chosenMax() {
+    return createMaxCustom ? maxInputValue() : createMax;
+  }
+  /** 제목·최대 인원이 모두 올바를 때만 방 만들기 버튼 활성화 */
+  function updateCreateSubmit() {
+    var titleOk = $('#room-title-input').value.trim().length > 0;
+    var maxOk = !createMaxCustom || maxInputValue() !== null;
+    $('#btn-submit-room').disabled = !(titleOk && maxOk);
+  }
+  function syncMaxChips() {
+    var key = createMaxCustom ? 'custom' : (createMax ? String(createMax) : 'none');
+    $$('#create-max .chip').forEach(function (c) {
+      var on = c.getAttribute('data-max') === key;
+      c.classList.toggle('is-on', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function renderMaxHint() {
+    var hint = $('#create-max-hint');
+    var bad = createMaxCustom && maxInputValue() === null;
+    hint.textContent = bad
+      ? '2명에서 100명 사이 숫자를 입력해 주세요'
+      : '정원이 차면 새 이웃은 들어올 수 없어요 · 2~100명';
+    hint.classList.toggle('is-warn', bad);
+  }
 
   function openCreate() {
     $('#room-title-input').value = '';
     $('#room-intro').value = '';
     createCat = '동네수다';
     createRadius = 1000;
+    createMax = null;
+    createMaxCustom = false;
+    $('#room-max-input').value = '';
+    $('#create-max-custom').hidden = true;
+    syncMaxChips();
+    renderMaxHint();
     $$('#create-cats .chip').forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-cat') === '동네수다'); });
     $$('#create-radius .seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-radius') === '1000'); });
-    $('#btn-submit-room').disabled = true;
+    updateCreateSubmit();
     openSheet('sheet-create');
     setTimeout(function () { $('#room-title-input').focus({ preventScroll: true }); }, 200);
   }
 
   function createRoom(title, intro) {
     var a = curArea();
+    var max = chosenMax();
     var room = {
       id: 'r' + Date.now().toString(36),
       areaKey: a.key,
@@ -903,6 +981,7 @@
       d: rnd(120, Math.max(260, Math.round(createRadius * 0.85))),
       dong: a.dong,
       members: 1,
+      maxMembers: max || null,
       demo: false,
       ownerMe: true,
       created: Date.now()
@@ -916,7 +995,7 @@
     $$('#cat-chips .chip').forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-cat') === '전체'); });
     renderHome();
     renderJoined();
-    toast('방을 만들었어요 · ' + a.dong + ' ' + (createRadius / 1000) + 'km 반경');
+    toast('방을 만들었어요 · ' + (max ? '최대 ' + max + '명' : '인원 제한 없음'));
     setTimeout(function () {
       var el = document.querySelector('[data-room-id="' + room.id + '"]');
       if (el) { el.classList.add('is-new'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
@@ -1076,9 +1155,7 @@
     // 방 만들기
     $('#btn-create').addEventListener('click', openCreate);
     $('#btn-create-empty').addEventListener('click', openCreate);
-    $('#room-title-input').addEventListener('input', function () {
-      $('#btn-submit-room').disabled = $('#room-title-input').value.trim().length === 0;
-    });
+    $('#room-title-input').addEventListener('input', updateCreateSubmit);
     $$('#create-cats .chip').forEach(function (c) {
       c.addEventListener('click', function () {
         createCat = c.getAttribute('data-cat');
@@ -1091,10 +1168,40 @@
         $$('#create-radius .seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
       });
     });
+    // 최대 인원 (프리셋 + 직접 입력)
+    $$('#create-max .chip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        var v = c.getAttribute('data-max');
+        createMaxCustom = (v === 'custom');
+        if (v === 'none') createMax = null;
+        else if (!createMaxCustom) createMax = Number(v);
+        $('#create-max-custom').hidden = !createMaxCustom;
+        syncMaxChips();
+        renderMaxHint();
+        updateCreateSubmit();
+        if (createMaxCustom) {
+          var box = $('#room-max-input');
+          setTimeout(function () { box.focus({ preventScroll: true }); }, 60);
+        }
+      });
+    });
+    $('#room-max-input').addEventListener('input', function () {
+      renderMaxHint();
+      updateCreateSubmit();
+    });
+    $('#room-max-input').addEventListener('blur', function () {
+      var v = maxInputValue();
+      if (v !== null) $('#room-max-input').value = v;
+    });
     $('#create-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var title = $('#room-title-input').value.trim();
       if (!title) return;
+      if (createMaxCustom && maxInputValue() === null) {
+        renderMaxHint();
+        toast('최대 인원을 2~100명 사이로 입력해 주세요');
+        return;
+      }
       var room = createRoom(title, $('#room-intro').value.trim());
       closeSheet('sheet-create');
       setTimeout(function () { openRoom(room.id); }, 220);

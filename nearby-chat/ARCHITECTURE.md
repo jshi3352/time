@@ -25,7 +25,7 @@ nearby-chat/
 | --- | --- |
 | `profile.nick` | 내 닉네임 (기본 `동네주민`) |
 | `areaKey`, `areaMode` | 현재 동네(`cheonan-seobuk` 등) / `gps`·`manual` |
-| `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, ownerMe, created}` |
+| `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, maxMembers, ownerMe, created}` — `maxMembers`는 `null`(제한 없음) 또는 2~100 정수 |
 | `msgs{roomId:[]}` | 내가 보낸 메시지 + 시뮬레이션 응답 `{id, uid, nick, text, img, ts, demo}` |
 | `blocked[]` | 차단 목록 `{uid, nick, at}` — 모든 방에서 즉시 숨김 |
 | `kicked{roomId:[]}` | 방장이 내보낸 사용자 — 그 방에서만 숨김 |
@@ -34,6 +34,16 @@ nearby-chat/
 | `demoBase{}` | 데모 메시지의 기준 시각 |
 
 데모 방·데모 메시지는 코드 안의 시드 데이터(`DEMO_ROOMS`)이고, 시드 자체는 저장하지 않습니다. 실제로 저장되는 것은 내가 쓴 메시지와 시뮬레이션 응답, 그리고 차단·신고·강퇴·참여 기록입니다.
+
+### 정원(최대 인원)
+
+| 단계 | 동작 |
+| --- | --- |
+| 방 만들기 | `최대 인원` 칩 — `제한 없음`·`4명`·`8명`·`15명`·`30명`·`직접 입력`(2~100명 숫자 입력). 기본값은 `제한 없음` |
+| 저장 | `rooms[].maxMembers` — `null`이면 제한 없음, 정수면 그 값이 정원 |
+| 표시 | 정원이 있으면 `현재/최대명`(예: `1/8명`, `12/15명`), 없으면 `N명`. 홈 방 카드와 채팅방 헤더가 같은 규칙 |
+| 정원 마감 | `members >= maxMembers`이고 아직 들어가지 않은 방은 카드에 `정원 마감` 배지 + `마감` 상태로 보이고, 누르면 "정원이 찼어요" 안내만 뜨고 들어가지지 않음 |
+| 데모 | 데모 방 일부에 시드 정원을 넣어 마감 상태를 바로 볼 수 있게 함(예: `불당동 아침 산책 메이트` 6/6) |
 
 ### 위치 처리 (프라이버시 우선)
 
@@ -59,7 +69,7 @@ nearby-chat/
 - 실시간이 아닙니다. 다른 기기와 대화가 오가지 않고, 새 메시지는 그 기기의 `localStorage`에만 남습니다.
 - 신고는 **기록만** 됩니다. 운영팀 검토·자동 제재는 서버 단계에서 붙습니다.
 - 사진은 640px·JPEG 0.72로 줄여 저장합니다. 저장 공간이 부족하면 안내 후 저장되지 않을 수 있습니다.
-- 데모 방의 인원·접속자 수는 화면용 상수입니다.
+- 데모 방의 인원·접속자 수는 화면용 상수입니다. 정원 판정도 이 기기의 숫자로만 계산합니다(서버 단계에서는 입장 트랜잭션에서 검사).
 
 ---
 
@@ -78,7 +88,8 @@ nearby-chat/
 - **서버**: Node 20 + Fastify, `ws`로 WebSocket. 방 단위 채널(`room:{id}`)로 구독·브로드캐스트.
 - **API 초안**
   - `GET /api/areas/:dong/rooms?radius=1000&cat=동네수다` — 반경·카테고리 필터
-  - `POST /api/rooms` — 방 생성(제목·카테고리·반경·소개)
+  - `POST /api/rooms` — 방 생성(제목·카테고리·반경·소개·최대 인원 `max_members`, 없으면 무제한)
+  - `POST /api/rooms/:id/join` — 입장. 정원 검사는 `select count(*) … for update` 같은 트랜잭션으로 처리하고, 정원이 차면 `409 room_full`
   - `GET /api/rooms/:id/messages?before=<cursor>` — 커서 페이지네이션
   - `WS /ws?room=:id` — `message`, `typing`, `presence`, `moderation` 이벤트
 - **인증**: 기기 토큰(익명 UUID) + 선택적 소셜 로그인. 닉네임은 방마다 바꿀 수 있게.
@@ -94,6 +105,7 @@ create table users (id uuid primary key, device_token text unique, nickname text
 create table rooms (
   id uuid primary key, area_code text references areas(code),
   category text not null, title text not null, intro text, radius_m int not null check (radius_m in (1000,3000,5000)),
+  max_members int check (max_members is null or max_members between 2 and 100),  -- null = 제한 없음
   owner_id uuid references users(id), status text default 'open', created_at timestamptz default now()
 );
 create table messages (
@@ -136,5 +148,5 @@ create table room_kicks (room_id uuid, user_id uuid, by_user uuid, created_at ti
 
 - 흰 바탕 + 인디고 포인트(`#4C5BF0`), 카드 그림자는 얕게, 정보는 한 카드에 한 덩어리.
 - 위치 정보는 "동네 + 거리대"만. 민감한 숫자(좌표)는 화면에 등장하지 않습니다.
-- 초보자도 한눈에: 홈 → 방 목록 → 방 입장 → 대화. 방 만들기는 한 시트에서 제목·카테고리·반경·소개 네 가지만.
+- 초보자도 한눈에: 홈 → 방 목록 → 방 입장 → 대화. 방 만들기는 한 시트에서 제목·카테고리·반경·최대 인원·소개 다섯 가지만.
 - 터치 타깃 38px 이상, 하단 탭은 safe-area 대응, `prefers-reduced-motion` 존중.

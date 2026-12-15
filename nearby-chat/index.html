@@ -187,7 +187,7 @@
       </button>
       <div class="room-title-wrap">
         <p class="room-title" id="room-title">방 이름</p>
-        <p class="room-sub" id="room-sub">성정동 · 500m 이내 · 8명</p>
+        <p class="room-sub" id="room-sub">성정동 · 500m 이내 · 3/8명</p>
       </div>
       <button class="icon-btn" id="room-menu" type="button" aria-label="방 메뉴">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="18.5" r="1.6" fill="currentColor"/></svg>
@@ -290,6 +290,24 @@
           <button type="button" class="seg-btn" data-radius="5000">5km</button>
         </div>
         <p class="hint">선택한 반경 안의 이웃에게만 노출돼요 · 정확한 위치는 공개되지 않아요</p>
+
+        <p class="field-label">최대 인원</p>
+        <div class="chips wrap" id="create-max" role="group" aria-label="최대 인원">
+          <button type="button" class="chip is-on" data-max="none" aria-pressed="true">제한 없음</button>
+          <button type="button" class="chip" data-max="4" aria-pressed="false">4명</button>
+          <button type="button" class="chip" data-max="8" aria-pressed="false">8명</button>
+          <button type="button" class="chip" data-max="15" aria-pressed="false">15명</button>
+          <button type="button" class="chip" data-max="30" aria-pressed="false">30명</button>
+          <button type="button" class="chip" data-max="custom" aria-pressed="false">직접 입력</button>
+        </div>
+        <div class="max-custom" id="create-max-custom" hidden>
+          <label class="sr-only" for="room-max-input">최대 인원 직접 입력 (2~100명)</label>
+          <div class="max-input">
+            <input class="input" id="room-max-input" type="number" min="2" max="100" step="1" inputmode="numeric" placeholder="2~100 사이 숫자">
+            <span class="max-unit" aria-hidden="true">명</span>
+          </div>
+        </div>
+        <p class="hint" id="create-max-hint">정원이 차면 새 이웃은 들어올 수 없어요 · 2~100명</p>
 
         <label class="field-label" for="room-intro">한 줄 소개 <span class="opt">선택</span></label>
         <input class="input" id="room-intro" type="text" maxlength="60" placeholder="어떤 이야기를 나눌 방인가요?">
