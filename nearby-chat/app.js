@@ -26,7 +26,7 @@
       ['동네수다','성정동 저녁 같이 먹을 사람','성정동',380,8,'퇴근하고 저녁 드실 분',[
         ['u-sh','성정동주민',26,'오늘 저녁 7시쯤 성정동에서 같이 드실 분 있나요? 혼자 먹기 아쉬워서요'],
         ['u-dn','동네지기',21,'저요! 근처에 새로 생긴 국수집 가 보실래요?'],
-        ['u-sh','성정동주민',18,'좋아요 ㅎㅎ 7시에 성정 사거리에서 봬요'],
+        ['u-sh','성정동주민',18,'좋아요! 7시에 성정 사거리에서 봬요'],
         ['u-ch','초코라떼',9,'저도 껴 주세요 🙋‍♀️']
       ]],
       ['맛집/카페','성정동 심야 배달 맛집 공유','성정동',460,12,'밤 10시 이후에도 배달되는 곳',[
@@ -327,7 +327,9 @@
     $('#lounge-title').textContent = a.city + ' ' + a.district + ' 전체 라운지';
     $('#lounge-count').textContent = (a.online * 2 + 14) + '명';
     var faces = $('#lounge-faces');
-    var names = rooms.slice(0, 3).map(function (r) { return r.dong; });
+    var names = [];
+    rooms.forEach(function (r) { if (names.indexOf(r.dong) === -1) names.push(r.dong); });
+    names = names.slice(0, 3);
     faces.innerHTML = names.map(function (n) {
       return '<span title="' + esc(n) + '">' + esc(n.charAt(0)) + '</span>';
     }).join('') + '<span class="more">+' + Math.max(0, a.online - 3) + '</span>';
