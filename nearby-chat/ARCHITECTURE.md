@@ -1,0 +1,140 @@
+# 동네톡 · 구조 설계 (ARCHITECTURE)
+
+위치 기반 동네 오픈채팅 프로토타입의 구조와, 집에 두는 개인 홈서버로 옮길 때의 3단계 로드맵입니다.
+
+- 라이브: <https://jshi3352.github.io/time/nearby-chat/>
+- 성격: **프로토타입 1단계** — 화면·상태·안전장치의 동작을 실제로 확인하는 단계. 서버 없이 브라우저(`localStorage`)만 사용합니다.
+
+---
+
+## 1. 지금(1단계) 구조
+
+```
+nearby-chat/
+  index.html            한 화면짜리 앱 셸 (홈 / 내 채팅 / 내 정보 / 채팅방 오버레이 + 시트 6종)
+  styles.css            디자인 토큰과 전체 스타일 (모바일 우선, max-width 430px)
+  app.js                상태·저장·렌더·이벤트 (프레임워크 없음, 의존성 0)
+  manifest.webmanifest  PWA 설치 정보 (standalone, 테마 컬러)
+  sw.js                 서비스워커 (정적 자산 네트워크 우선 + 오프라인 폴백)
+  icon.svg / icon-*.png 앱 아이콘 (maskable 포함)
+```
+
+### 데이터 (localStorage `dongnetalk.v1`)
+
+| 키 | 내용 |
+| --- | --- |
+| `profile.nick` | 내 닉네임 (기본 `동네주민`) |
+| `areaKey`, `areaMode` | 현재 동네(`cheonan-seobuk` 등) / `gps`·`manual` |
+| `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, ownerMe, created}` |
+| `msgs{roomId:[]}` | 내가 보낸 메시지 + 시뮬레이션 응답 `{id, uid, nick, text, img, ts, demo}` |
+| `blocked[]` | 차단 목록 `{uid, nick, at}` — 모든 방에서 즉시 숨김 |
+| `kicked{roomId:[]}` | 방장이 내보낸 사용자 — 그 방에서만 숨김 |
+| `reports[]` | 신고 기록 `{reason, uid, nick, roomId, roomTitle, at}` |
+| `joined{}` | 참여한 방 (내 채팅 탭) |
+| `demoBase{}` | 데모 메시지의 기준 시각 |
+
+데모 방·데모 메시지는 코드 안의 시드 데이터(`DEMO_ROOMS`)이고, 시드 자체는 저장하지 않습니다. 실제로 저장되는 것은 내가 쓴 메시지와 시뮬레이션 응답, 그리고 차단·신고·강퇴·참여 기록입니다.
+
+### 위치 처리 (프라이버시 우선)
+
+1. **GPS** — `navigator.geolocation`으로 현재 좌표를 받습니다. 권한 거부·시간 초과면 조용히 실패하고 기존 동네를 유지하며 안내 문구만 띄웁니다.
+2. **동네 매핑** — 좌표를 **이 기기 안에서만** 6개 동 중심점과 비교해(하버사인) 가장 가까운 동을 고릅니다. 좌표를 외부 API로 보내지 않습니다(역지오코딩 API 미사용). 25km 안에 동이 없으면 "가까운 동네를 찾지 못했어요"로 안내합니다.
+3. **표시** — 화면·메시지 어디에도 좌표나 도로명 주소를 쓰지 않습니다. 오직 `성정동 · 500m 이내`, `두정동 · 1.2km` 같은 **동네 이름 + 거리대**만 노출합니다.
+4. **지역 이동 테스트** — 시트에서 동네를 직접 고를 수 있습니다(천안 서북구 성정동, 천안 동남구 청수동, 서울 강남구 역삼동, 서울 마포구 서교동, 부산 해운대구 우동, 대전 서구 둔산동). 동네마다 데모 방·접속자 수가 따로 있어 "다른 동네에서 쓰는 느낌"을 확인할 수 있습니다.
+
+### 안전장치 (1단계 필수)
+
+| 기능 | 동작 | 저장 |
+| --- | --- | --- |
+| 신고 | 메시지 `⋮`(또는 길게 누르기) → 사유 5종 선택 → 접수 | `reports[]` |
+| 차단 | 확인 후 즉시 모든 방에서 해당 사용자 메시지 숨김, 상단에 "숨긴 메시지 N개 · 관리" 표시 | `blocked[]` |
+| 방장 강퇴 | 내가 만든 방에서만 노출. 그 방에서만 숨김 | `kicked{roomId}` |
+| 차단 해제 | 내 정보 → 차단 목록 → 해제 (즉시 복원) | `blocked[]` |
+| 초기화 | 내 정보 → 모든 기록 초기화 (확인 후) | `localStorage` 삭제 |
+
+시뮬레이션 응답은 방 안에서 `데모` 라벨로, 데모 방은 목록에서 `데모 체험` 배지로 구분합니다. 실제 사용자와 섞이지 않게 하는 표시입니다.
+
+### 한계 (정확히)
+
+- 실시간이 아닙니다. 다른 기기와 대화가 오가지 않고, 새 메시지는 그 기기의 `localStorage`에만 남습니다.
+- 신고는 **기록만** 됩니다. 운영팀 검토·자동 제재는 서버 단계에서 붙습니다.
+- 사진은 640px·JPEG 0.72로 줄여 저장합니다. 저장 공간이 부족하면 안내 후 저장되지 않을 수 있습니다.
+- 데모 방의 인원·접속자 수는 화면용 상수입니다.
+
+---
+
+## 2. 3단계 홈서버 로드맵
+
+목표: 집에 둔 서버에서 실제 다중 사용자 채팅을 돌리고, 도메인·HTTPS는 Cloudflare Tunnel로 붙입니다. (집 서버가 준비되는 대로 2단계부터 진행)
+
+### 2단계 · Node + WebSocket 실시간 채팅
+
+```
+[브라우저 PWA] ──HTTPS/WSS──> [Cloudflare Tunnel] ──> [Node (Fastify) + ws]
+                                                          │
+                                                    [PostgreSQL]
+```
+
+- **서버**: Node 20 + Fastify, `ws`로 WebSocket. 방 단위 채널(`room:{id}`)로 구독·브로드캐스트.
+- **API 초안**
+  - `GET /api/areas/:dong/rooms?radius=1000&cat=동네수다` — 반경·카테고리 필터
+  - `POST /api/rooms` — 방 생성(제목·카테고리·반경·소개)
+  - `GET /api/rooms/:id/messages?before=<cursor>` — 커서 페이지네이션
+  - `WS /ws?room=:id` — `message`, `typing`, `presence`, `moderation` 이벤트
+- **인증**: 기기 토큰(익명 UUID) + 선택적 소셜 로그인. 닉네임은 방마다 바꿀 수 있게.
+- **위치**: 클라이언트가 좌표를 **동 단위로 바꾼 뒤** 전송(또는 서버에서 즉시 변환 후 좌표 폐기). 서버에는 좌표를 저장하지 않고 `dong_code`만 저장합니다.
+- **프론트**: 지금의 `app.js`에서 저장 계층만 `localStorage → fetch/WS` 어댑터로 교체. 화면 코드는 그대로 재사용.
+
+### 3단계 · PostgreSQL + 운영 기능
+
+```sql
+-- 핵심 테이블 초안
+create table areas (code text primary key, city text, district text, dong text, lat double precision, lng double precision);
+create table users (id uuid primary key, device_token text unique, nickname text, created_at timestamptz default now());
+create table rooms (
+  id uuid primary key, area_code text references areas(code),
+  category text not null, title text not null, intro text, radius_m int not null check (radius_m in (1000,3000,5000)),
+  owner_id uuid references users(id), status text default 'open', created_at timestamptz default now()
+);
+create table messages (
+  id bigserial primary key, room_id uuid references rooms(id) on delete cascade,
+  user_id uuid references users(id), body text, image_url text,
+  created_at timestamptz default now(), deleted_at timestamptz
+);
+create index messages_room_created_idx on messages (room_id, created_at desc);
+create table blocks (user_id uuid, blocked_user_id uuid, created_at timestamptz default now(), primary key (user_id, blocked_user_id));
+create table reports (
+  id bigserial primary key, reporter_id uuid, target_user_id uuid, message_id bigint,
+  room_id uuid, reason text, detail text, status text default 'pending', created_at timestamptz default now()
+);
+create table room_kicks (room_id uuid, user_id uuid, by_user uuid, created_at timestamptz default now(), primary key (room_id, user_id));
+```
+
+- **거리 계산**: `earthdistance`/`cube` 확장 또는 `ST_DWithin`(PostGIS)로 반경 조회.
+- **모더레이션**: 신고 누적 임계치 → 자동 숨김 → 운영자 큐. 금칙어 필터, 링크·전화번호 마스킹, 이미지 업로드 검사. 욕설·스팸은 1차 자동, 2차 사람 확인.
+- **남용 방지**: 기기당 방 생성 수 제한(예: 하루 3개), 메시지 레이트 리밋, IP·기기 토큰 기준 중복 신고 억제.
+- **미디어**: 사진은 서버 디스크/S3 호환 스토리지에 저장하고, 업로드 전 클라이언트에서 640~1280px로 축소(지금 프로토타입과 동일한 방식).
+
+### 3단계 · Cloudflare Tunnel 로 집에 있는 서버에 HTTPS 붙이기
+
+1. 홈서버에 `cloudflared` 설치 후 `cloudflared tunnel create dongnetalk`.
+2. `config.yml` — `ingress: [{hostname: talk.example.com, service: http://localhost:3000}, {service: http_status:404}]`.
+3. DNS CNAME(`talk.example.com` → `<tunnel-id>.cfargotunnel.com`) 연결, `cloudflared service install`로 상시 실행.
+4. 공유기 포트 포워딩 없이 HTTPS/WSS가 열립니다. 접근 제어가 필요하면 Cloudflare Access 정책 추가.
+5. PWA `start_url`을 새 도메인으로 바꾸고, `manifest`·`sw.js`의 캐시 버전을 올려 재배포.
+
+### 마이그레이션 순서 (짧게)
+
+1. `app.js`의 저장 함수(`load`/`save`/`messagesOf`)를 `api.js` 어댑터로 분리 → 로컬/서버 모드 스위치.
+2. 서버에 `rooms`·`messages` API와 WS 브로드캐스트 붙이고, 데모 시드를 DB 시드로 이관.
+3. 신고·차단·강퇴를 서버 판정으로 옮김(클라이언트 숨김은 즉시 반응용으로 유지).
+4. 푸시 알림(Web Push), 읽음 표시, 사진 업로드 순으로 확장.
+
+---
+
+## 3. 디자인 원칙
+
+- 흰 바탕 + 인디고 포인트(`#4C5BF0`), 카드 그림자는 얕게, 정보는 한 카드에 한 덩어리.
+- 위치 정보는 "동네 + 거리대"만. 민감한 숫자(좌표)는 화면에 등장하지 않습니다.
+- 초보자도 한눈에: 홈 → 방 목록 → 방 입장 → 대화. 방 만들기는 한 시트에서 제목·카테고리·반경·소개 네 가지만.
+- 터치 타깃 38px 이상, 하단 탭은 safe-area 대응, `prefers-reduced-motion` 존중.

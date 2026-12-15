@@ -1,0 +1,1285 @@
+/* ═══════════════════════════════════════════════════════════════
+   동네톡 · 위치 기반 동네 오픈채팅 — prototype logic
+   · 위치는 "동네 이름 + 거리대"로만 표시 (좌표/주소 미노출)
+   · 모든 기록은 localStorage 에만 저장 (서버 없음)
+   ═══════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  var LS_KEY = 'dongnetalk.v1';
+  var CATS = ['동네수다', '맛집/카페', '운동/산책', '정보/나눔', '번개모임'];
+
+  /* ── 지역(동 단위) ─────────────────────────────────────── */
+  var AREAS = [
+    { key:'cheonan-seobuk', city:'천안시', district:'서북구', dong:'성정동', online:128, lat:36.8125, lng:127.1130 },
+    { key:'cheonan-dongnam', city:'천안시', district:'동남구', dong:'청수동', online:74,  lat:36.7880, lng:127.1530 },
+    { key:'seoul-gangnam',  city:'서울시', district:'강남구', dong:'역삼동', online:412, lat:37.5006, lng:127.0364 },
+    { key:'seoul-mapo',     city:'서울시', district:'마포구', dong:'서교동', online:286, lat:37.5540, lng:126.9130 },
+    { key:'busan-haeundae', city:'부산시', district:'해운대구', dong:'우동', online:203, lat:35.1631, lng:129.1636 },
+    { key:'daejeon-seogu',  city:'대전시', district:'서구', dong:'둔산동', online:174, lat:36.3510, lng:127.3780 }
+  ];
+
+  /* ── 데모 방 (시·구 단위 시드 데이터) ───────────────────── */
+  /* [카테고리, 방 이름, 동네, 거리(m), 인원, 소개, [[uid, 닉네임, 몇분전, 내용], ...]] */
+  var DEMO_ROOMS = {
+    'cheonan-seobuk': [
+      ['동네수다','성정동 저녁 같이 먹을 사람','성정동',380,8,'퇴근하고 저녁 드실 분',[
+        ['u-sh','성정동주민',26,'오늘 저녁 7시쯤 성정동에서 같이 드실 분 있나요? 혼자 먹기 아쉬워서요'],
+        ['u-dn','동네지기',21,'저요! 근처에 새로 생긴 국수집 가 보실래요?'],
+        ['u-sh','성정동주민',18,'좋아요 ㅎㅎ 7시에 성정 사거리에서 봬요'],
+        ['u-ch','초코라떼',9,'저도 껴 주세요 🙋‍♀️']
+      ]],
+      ['맛집/카페','성정동 심야 배달 맛집 공유','성정동',460,12,'밤 10시 이후에도 배달되는 곳',[
+        ['u-dn','동네지기',44,'성정동에서 야식 배달 되는 집 정리해 봤어요. 필요하신 분 댓글 주세요'],
+        ['u-bm','밤산책',38,'족발집 하나 추가해 주실 수 있나요?'],
+        ['u-dn','동네지기',33,'좋아요, 정리해서 다시 올릴게요']
+      ]],
+      ['맛집/카페','두정동 카페 신상 정보방','두정동',1100,14,'새로 생긴 카페 소식',[
+        ['u-ch','초코라떼',52,'두정동에 새로 생긴 로스터리 다녀왔어요. 원두 향 좋네요'],
+        ['u-mj','민지',47,'주말에 사람 많을까요?']
+      ]],
+      ['운동/산책','불당동 아침 산책 메이트','불당동',2400,6,'평일 7시 30분 산책',[
+        ['u-bm','밤산책',61,'내일 아침 7시 30분 불당 중앙공원 어때요?'],
+        ['u-rk','러너김',58,'저도 갈게요. 5km 정도면 좋겠어요']
+      ]],
+      ['정보/나눔','백석동 나눔·정보 공유방','백석동',3200,21,'안 쓰는 물건 나눔',[
+        ['u-mj','민지',73,'이불 두 장 나눔합니다. 원하시는 분 계실까요?'],
+        ['u-sh','성정동주민',70,'필요한 분께 잘 전달되면 좋겠네요']
+      ]],
+      ['번개모임','천안 주말 번개 모임','청수동',5200,9,'주말에 가볍게 모여요',[
+        ['u-rk','러너김',96,'이번 주말에 청수 쪽에서 볼링 한 판 어때요?'],
+        ['u-dn','동네지기',91,'토요일 오후면 좋아요']
+      ]]
+    ],
+    'cheonan-dongnam': [
+      ['동네수다','청수동 동네 수다','청수동',260,5,'가볍게 인사해요',[
+        ['u-cd','청수주민',34,'청수동 신입입니다. 잘 부탁드려요'],
+        ['u-hs','행복한하루',28,'반가워요! 궁금한 거 있으면 물어보세요']
+      ]],
+      ['맛집/카페','청수 카페 이야기','청수동',1100,7,'카페·디저트 정보',[
+        ['u-hs','행복한하루',41,'청수역 근처 디저트 맛집 하나 알려드릴게요']
+      ]],
+      ['정보/나눔','동남구 정보 공유','청수동',2900,11,'행정·생활 정보',[
+        ['u-cd','청수주민',58,'이번 주 재활용 수거일 바뀐 거 아시나요?']
+      ]]
+    ],
+    'seoul-gangnam': [
+      ['동네수다','역삼동 점심 같이 드실 분','역삼동',320,11,'12시~1시 점심',[
+        ['u-ys','역삼직장인',19,'오늘 점심 12시에 같이 드실 분 계세요?'],
+        ['u-lk','이웃사촌',14,'저요! 1번 출구 쪽 어때요?'],
+        ['u-ys','역삼직장인',11,'좋아요 12시에 봬요 🙂']
+      ]],
+      ['맛집/카페','선릉·역삼 카페 투어','선릉',780,16,'조용한 카페 공유',[
+        ['u-lk','이웃사촌',36,'선릉 쪽에 조용한 카페 있는데 공유해요'],
+        ['u-hj','지우',30,'위치 알려 주실 수 있나요?']
+      ]],
+      ['운동/산책','강남 러닝크루 (평일 저녁)','역삼동',1500,23,'8시 강남대로 러닝',[
+        ['u-rn','런런',48,'저녁 8시에 6km 정도 뛰실 분?'],
+        ['u-hj','지우',44,'저 초보인데 괜찮을까요?']
+      ]],
+      ['정보/나눔','논현동 무료 나눔','논현동',2600,9,'책·생활용품 나눔',[
+        ['u-nh','논현동민',64,'책 10권 정도 나눔합니다. 가져가실 분?']
+      ]],
+      ['번개모임','주말 한강 번개','한강',4200,14,'토요일 저녁 한강',[
+        ['u-rn','런런',88,'이번 주말 한강에서 치킨 괜찮으신 분?']
+      ]]
+    ],
+    'seoul-mapo': [
+      ['동네수다','서교동 골목 수다방','서교동',280,13,'망원·연남 이웃이에요',[
+        ['u-sk','서교주민',22,'연남동 산책하다가 좋은 가게 봤어요'],
+        ['u-yn','연남아저씨',17,'어딘데요? 공유 좀 해 주세요']
+      ]],
+      ['맛집/카페','연남동 카페·베이커리','연남동',620,19,'베이커리 지도 공유',[
+        ['u-yn','연남아저씨',39,'연남동 빵집 목록 정리해 봤어요']
+      ]],
+      ['정보/나눔','합정 정보 나눔','합정동',2400,8,'주차·병원 정보',[
+        ['u-sk','서교주민',57,'합정 근처 야간 진료하는 곳 아시는 분?']
+      ]]
+    ],
+    'busan-haeundae': [
+      ['동네수다','우동 동네 수다','우동',300,9,'해운대 이웃 인사',[
+        ['u-hd','해운대푸들',25,'오늘 바다 안개 엄청 끼었네요'],
+        ['u-sj','바다사랑',20,'그러게요 ㅎㅎ 사진 찍으면 예쁠 것 같아요']
+      ]],
+      ['운동/산책','해운대 새벽 러닝','우동',400,12,'5시 30분 러닝',[
+        ['u-sj','바다사랑',42,'내일 새벽 5시 30분 해변 러닝 가실 분?']
+      ]],
+      ['맛집/카페','광안리 카페 추천','광안동',1200,15,'뷰 좋은 카페',[
+        ['u-hd','해운대푸들',51,'광안리 뷰 좋은 카페 하나 추천해요']
+      ]],
+      ['정보/나눔','센텀 정보 공유','우동',3800,18,'병원·학원 정보',[
+        ['u-sj','바다사랑',67,'센텀 근처 야간 진료 병원 공유해요']
+      ]]
+    ],
+    'daejeon-seogu': [
+      ['동네수다','둔산동 저녁 수다','둔산동',340,10,'퇴근 후 잡담',[
+        ['u-dj','둔산직장인',29,'오늘 퇴근하고 한잔 하실 분?'],
+        ['u-mn','민들레',24,'저요! 둔산 어느 쪽이세요?']
+      ]],
+      ['맛집/카페','둔산 맛집 탐방','둔산동',900,13,'점심 맛집 공유',[
+        ['u-mn','민들레',46,'둔산동 국수 맛집 알려드릴게요']
+      ]],
+      ['정보/나눔','둔산 정보 공유','둔산동',3100,7,'생활 정보',[
+        ['u-dj','둔산직장인',69,'주차 요금 인상된 거 아시나요?']
+      ]]
+    ]
+  };
+
+  var DEMO_REPLIES = {
+    '동네수다': ['오 저도 그 시간 괜찮아요 :)', '반가워요! 저도 이 동네 산 지 얼마 안 됐어요', '좋아요, 그때 봬요 🙌', '동네에 이런 방이 있어서 좋네요'],
+    '맛집/카페': ['오 저기 저도 가 봤어요. 괜찮았어요', '정보 감사해요! 주말에 가 볼게요', '저는 다른 곳도 추천해요 ☕️'],
+    '운동/산책': ['저도 껴 주세요! 몇 시에 모여요?', '초보도 괜찮을까요?', '이번 주는 어려운데 다음에 같이 해요'],
+    '정보/나눔': ['필요했던 정보예요. 감사합니다', '저도 하나 나눔할 게 있어요', '확인해 볼게요!'],
+    '번개모임': ['좋아요! 시간 정해서 공지해 주세요', '저도 갈게요 🙋', '이번엔 못 가지만 다음엔 꼭요']
+  };
+
+  var EMOJIS = ['😀','😊','😂','👍','🙏','🔥','☕️','🍜','🌙','🐶','😅','🎉'];
+
+  /* ── 상태 ─────────────────────────────────────────────── */
+  var state = load();
+  var filters = { radius: 'all', cat: '전체' };
+  var currentRoom = null;
+  var editingMsg = null;
+  var reportMsg = null;
+  var pendingImage = null;
+  var confirmCb = null;
+  var roomPushed = false;
+  var replyTimers = [];
+
+  function defaults() {
+    return {
+      profile: { nick: '동네주민' },
+      areaKey: 'cheonan-seobuk',
+      areaMode: 'manual',
+      rooms: [],        // 사용자가 만든 방
+      msgs: {},         // 방별 메시지 (내가 보낸 것 + 시뮬레이션 응답)
+      blocked: [],      // [{uid,nick,at}]
+      reports: [],      // [{id,uid,nick,reason,roomId,roomTitle,at}]
+      joined: {},       // {roomId: ts}
+      kicked: {},       // {roomId:[uid]}
+      demoBase: {}      // {roomId: ts} — 데모 메시지 기준 시각
+    };
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (!raw) return defaults();
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return defaults();
+      var base = defaults();
+      Object.keys(base).forEach(function (k) {
+        if (parsed[k] === undefined || parsed[k] === null) parsed[k] = base[k];
+      });
+      if (!parsed.profile || !parsed.profile.nick) parsed.profile = base.profile;
+      if (!Array.isArray(parsed.rooms)) parsed.rooms = [];
+      if (!Array.isArray(parsed.blocked)) parsed.blocked = [];
+      if (!Array.isArray(parsed.reports)) parsed.reports = [];
+      return parsed;
+    } catch (e) {
+      return defaults();
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      toast('저장 공간이 부족해요. 사진이나 기록 일부를 지워 주세요.');
+      return false;
+    }
+  }
+
+  /* ── 유틸 ─────────────────────────────────────────────── */
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function uid(p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function rnd(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function initial(nick) { return (String(nick || '?').trim().charAt(0) || '?').toUpperCase(); }
+
+  function relTime(ts) {
+    var d = Math.max(0, Date.now() - ts);
+    var m = Math.floor(d / 60000);
+    if (m < 1) return '방금 전';
+    if (m < 60) return m + '분 전';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + '시간 전';
+    var day = Math.floor(h / 24);
+    return day + '일 전';
+  }
+  function clockTime(ts) {
+    try {
+      return new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' }).format(new Date(ts));
+    } catch (e) {
+      var dt = new Date(ts);
+      var h = dt.getHours(), mm = String(dt.getMinutes()).padStart(2, '0');
+      return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + ':' + mm;
+    }
+  }
+  function distLabel(room) {
+    var d = room.d;
+    if (d < 500) return room.dong + ' · 500m 이내';
+    if (d < 1000) return room.dong + ' · ' + (Math.round(d / 100) * 100) + 'm';
+    return room.dong + ' · ' + (d / 1000).toFixed(1) + 'km';
+  }
+  function areaByKey(key) {
+    for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === key) return AREAS[i];
+    return AREAS[0];
+  }
+  function curArea() { return areaByKey(state.areaKey); }
+
+  function haversine(aLat, aLng, bLat, bLng) {
+    var R = 6371000, toRad = Math.PI / 180;
+    var dLat = (bLat - aLat) * toRad, dLng = (bLng - aLng) * toRad;
+    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(aLat * toRad) * Math.cos(bLat * toRad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+  }
+
+  /* ── 방 목록 구성 ─────────────────────────────────────── */
+  function demoRoomsFor(areaKey) {
+    var seed = DEMO_ROOMS[areaKey] || [];
+    return seed.map(function (r, i) {
+      return {
+        id: 'demo-' + areaKey + '-' + (i + 1),
+        cat: r[0], title: r[1], dong: r[2], d: r[3], members: r[4], intro: r[5],
+        demo: true, ownerMe: false, areaKey: areaKey,
+        seedMsgs: r[6] || []
+      };
+    });
+  }
+
+  function allRooms(areaKey) {
+    var mine = state.rooms.filter(function (r) { return r.areaKey === areaKey; });
+    return demoRoomsFor(areaKey).concat(mine);
+  }
+  function findRoom(id) {
+    var d = demoRoomsFor(state.areaKey).filter(function (r) { return r.id === id; });
+    if (d.length) return d[0];
+    for (var k in DEMO_ROOMS) {
+      var dd = demoRoomsFor(k).filter(function (r) { return r.id === id; });
+      if (dd.length) return dd[0];
+    }
+    for (var i = 0; i < state.rooms.length; i++) if (state.rooms[i].id === id) return state.rooms[i];
+    return null;
+  }
+
+  function demoBase(roomId) {
+    if (!state.demoBase[roomId]) {
+      state.demoBase[roomId] = Date.now();
+      save();
+    }
+    return state.demoBase[roomId];
+  }
+
+  /** 방의 전체 메시지 (데모 시드 + 저장된 메시지) 시간순 */
+  function messagesOf(room) {
+    if (!room) return [];
+    var out = [];
+    if (room.demo && room.seedMsgs) {
+      var base = demoBase(room.id);
+      room.seedMsgs.forEach(function (m, i) {
+        out.push({
+          id: room.id + '-s' + i, uid: m[0], nick: m[1], text: m[3],
+          ts: base - m[2] * 60000, demo: true, mine: false
+        });
+      });
+    }
+    var saved = state.msgs[room.id] || [];
+    saved.forEach(function (m) { out.push(m); });
+    out.sort(function (a, b) { return a.ts - b.ts; });
+    return out;
+  }
+
+  function hiddenUids(roomId) {
+    var blocked = state.blocked.map(function (b) { return b.uid; });
+    var kicked = state.kicked[roomId] || [];
+    return blocked.concat(kicked);
+  }
+  function visibleMessages(room) {
+    var hide = hiddenUids(room.id);
+    return messagesOf(room).filter(function (m) { return hide.indexOf(m.uid) === -1; });
+  }
+  function isBlocked(uidv) {
+    return state.blocked.some(function (b) { return b.uid === uidv; });
+  }
+  function isKicked(roomId, uidv) {
+    return (state.kicked[roomId] || []).indexOf(uidv) !== -1;
+  }
+
+  /* ── 홈 렌더 ──────────────────────────────────────────── */
+  function renderHome() {
+    var a = curArea();
+    $('#loc-dong').textContent = a.dong;
+    $('#loc-city').textContent = a.city + ' ' + a.district;
+    $('#loc-mode').textContent = state.areaMode === 'gps' ? 'GPS로 찾은 내 동네' : '내 동네';
+
+    var rooms = allRooms(a.key);
+    $('#stat-strip').innerHTML = '지금 <b>' + a.online + '명</b> 접속 중 · <b>' + rooms.length + '개</b> 방 열려 있어요';
+
+    $('#lounge-title').textContent = a.city + ' ' + a.district + ' 전체 라운지';
+    $('#lounge-count').textContent = (a.online * 2 + 14) + '명';
+    var faces = $('#lounge-faces');
+    var names = rooms.slice(0, 3).map(function (r) { return r.dong; });
+    faces.innerHTML = names.map(function (n) {
+      return '<span title="' + esc(n) + '">' + esc(n.charAt(0)) + '</span>';
+    }).join('') + '<span class="more">+' + Math.max(0, a.online - 3) + '</span>';
+
+    renderRoomList(rooms);
+  }
+
+  function renderRoomList(rooms) {
+    var list = $('#room-list');
+    var max = filters.radius === 'all' ? Infinity : Number(filters.radius);
+    var shown = rooms.filter(function (r) {
+      if (r.d > max) return false;
+      if (filters.cat !== '전체' && r.cat !== filters.cat) return false;
+      return true;
+    }).sort(function (a, b) { return a.d - b.d; });
+
+    list.innerHTML = shown.map(function (r) {
+      var msgs = visibleMessages(r);
+      var last = msgs[msgs.length - 1];
+      var preview = last ? (last.img && !last.text ? '사진을 보냈어요' : last.text) : (r.intro || '아직 대화가 없어요');
+      var ago = last ? relTime(last.ts) : '방금 전';
+      var members = r.members + (state.joined[r.id] && r.demo ? 1 : 0);
+      return '' +
+        '<button class="room" type="button" data-room-id="' + esc(r.id) + '">' +
+          '<span class="room-top">' +
+            '<span class="tag" data-cat="' + esc(r.cat) + '">' + esc(r.cat) + '</span>' +
+            (r.demo ? '<span class="badge-demo">데모 체험</span>' : '') +
+            '<span class="dist">' + esc(distLabel(r)) + '</span>' +
+          '</span>' +
+          '<h3>' + esc(r.title) + '</h3>' +
+          '<p class="prev">' + esc(preview) + '</p>' +
+          '<span class="room-foot">' +
+            '<span class="meta">' +
+              '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="7.4" r="2.6" stroke="currentColor" stroke-width="1.4"/><path d="M3.4 15.4c.7-2.1 2.5-3.2 4.6-3.2s3.9 1.1 4.6 3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M14 6.2a2.2 2.2 0 0 1 0 4.2M15.6 15.2c-.3-.9-.9-1.6-1.6-2.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>' +
+              members + '명' +
+            '</span>' +
+            '<span class="sepdot" aria-hidden="true"></span>' +
+            '<span class="meta">' + esc(ago) + '</span>' +
+            '<span class="go">입장' +
+              '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+            '</span>' +
+          '</span>' +
+        '</button>';
+    }).join('');
+
+    $('#room-empty').hidden = shown.length !== 0;
+    $$('.room', list).forEach(function (el) {
+      el.addEventListener('click', function () { openRoom(el.getAttribute('data-room-id')); });
+    });
+  }
+
+  /* ── 내 채팅 ──────────────────────────────────────────── */
+  function renderJoined() {
+    var ids = Object.keys(state.joined).sort(function (a, b) { return state.joined[b] - state.joined[a]; });
+    var rows = [];
+    ids.forEach(function (id) {
+      var r = findRoom(id);
+      if (r) rows.push(r);
+    });
+    var box = $('#joined-list');
+    box.innerHTML = rows.map(function (r) {
+      var msgs = visibleMessages(r);
+      var last = msgs[msgs.length - 1];
+      return '' +
+        '<button class="joined" type="button" data-room-id="' + esc(r.id) + '">' +
+          '<span class="avatar" aria-hidden="true">' + esc(initial(r.title)) + '</span>' +
+          '<span class="joined-main">' +
+            '<span class="joined-title">' + esc(r.title) + '</span>' +
+            '<span class="joined-sub">' + esc((last ? last.text : (r.intro || '대화를 시작해 보세요')).slice(0, 40)) + ' · ' + esc(relTime(last ? last.ts : (state.joined[r.id] || Date.now()))) + '</span>' +
+          '</span>' +
+          '<span class="joined-go" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>' +
+        '</button>';
+    }).join('');
+    $('#joined-empty').hidden = rows.length !== 0;
+    $$('.joined', box).forEach(function (el) {
+      el.addEventListener('click', function () { openRoom(el.getAttribute('data-room-id')); });
+    });
+    var dot = $('#chat-dot');
+    if (dot) dot.hidden = rows.length === 0;
+  }
+
+  /* ── 내 정보 ──────────────────────────────────────────── */
+  function renderProfile() {
+    var a = curArea();
+    $('#profile-nick').textContent = state.profile.nick;
+    $('#profile-avatar').textContent = initial(state.profile.nick);
+    $('#me-initial').textContent = initial(state.profile.nick);
+    $('#profile-area').textContent = a.city + ' ' + a.district + ' ' + a.dong;
+    if (document.activeElement !== $('#nick-input')) $('#nick-input').value = state.profile.nick;
+
+    var blocked = state.blocked;
+    $('#block-count').textContent = blocked.length;
+    $('#block-rows').innerHTML = blocked.map(function (b) {
+      return '' +
+        '<div class="row" data-uid="' + esc(b.uid) + '">' +
+          '<span class="avatar" aria-hidden="true">' + esc(initial(b.nick)) + '</span>' +
+          '<span class="row-main">' +
+            '<span class="row-name">' + esc(b.nick) + '</span>' +
+            '<span class="row-sub">' + esc(relTime(b.at)) + ' 차단</span>' +
+          '</span>' +
+          '<button class="row-btn" type="button" data-unblock="' + esc(b.uid) + '">차단 해제</button>' +
+        '</div>';
+    }).join('');
+    $('#block-empty').hidden = blocked.length !== 0;
+
+    var reports = state.reports.slice().reverse();
+    $('#report-count').textContent = reports.length;
+    $('#report-rows').innerHTML = reports.map(function (r) {
+      return '' +
+        '<div class="row">' +
+          '<span class="avatar" aria-hidden="true">!</span>' +
+          '<span class="row-main">' +
+            '<span class="row-name">' + esc(r.reason) + '</span>' +
+            '<span class="row-sub">' + esc(r.nick) + ' · ' + esc(r.roomTitle || '채팅방') + ' · ' + esc(relTime(r.at)) + '</span>' +
+          '</span>' +
+        '</div>';
+    }).join('');
+    $('#report-empty').hidden = reports.length !== 0;
+
+    $$('[data-unblock]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var u = btn.getAttribute('data-unblock');
+        var target = state.blocked.filter(function (b) { return b.uid === u; })[0];
+        state.blocked = state.blocked.filter(function (b) { return b.uid !== u; });
+        save();
+        renderProfile();
+        if (currentRoom) renderRoomMessages();
+        toast((target ? target.nick : '이 사용자') + '님 차단을 해제했어요');
+      });
+    });
+  }
+
+  /* ── 뷰 전환 ──────────────────────────────────────────── */
+  function setTab(name) {
+    ['home', 'chats', 'profile'].forEach(function (t) {
+      $('#view-' + t).classList.toggle('is-active', t === name);
+    });
+    $$('.tab').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-tab') === name);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ── 채팅방 ───────────────────────────────────────────── */
+  function openRoom(id) {
+    var room = findRoom(id);
+    if (!room) return;
+    currentRoom = room;
+    state.joined[room.id] = Date.now();
+    save();
+
+    var a = areaByKey(room.areaKey || state.areaKey);
+    $('#room-title').textContent = room.title;
+    var members = room.demo ? room.members + 1 : room.members;
+    var isLounge = room.id.indexOf('lounge-') === 0;
+    $('#room-sub').textContent = isLounge
+      ? '광역 라운지 · ' + members + '명'
+      : distLabel(room) + ' · ' + members + '명';
+    $('#room-notice-text').textContent = isLounge
+      ? '광역 라운지예요 · 위치는 동네 이름과 거리대만 표시돼요'
+      : room.demo
+        ? '데모 체험 방이에요 · 위치는 동네 이름과 거리대만 표시돼요'
+        : '내가 만든 방이에요 · 이웃 응답은 데모로 표시돼요';
+
+    var panel = $('#room-panel');
+    panel.classList.add('is-open');
+    panel.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+
+    renderRoomMessages();
+    renderJoined();
+    maybeSeedGuest(room);
+
+    if (!roomPushed) {
+      try { history.pushState({ room: room.id }, ''); roomPushed = true; } catch (e) { roomPushed = false; }
+    }
+    setTimeout(function () { $('#msg-input').focus({ preventScroll: true }); scrollBottom(); }, 320);
+  }
+
+  function closeRoom(fromPop) {
+    if (!fromPop && roomPushed) { history.back(); return; }
+    clearReplyTimers();
+    var panel = $('#room-panel');
+    panel.classList.remove('is-open');
+    panel.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    currentRoom = null;
+    roomPushed = false;
+    renderHome();
+    renderJoined();
+    renderProfile();
+  }
+
+  function clearReplyTimers() {
+    replyTimers.forEach(function (t) { clearTimeout(t); });
+    replyTimers = [];
+  }
+
+  function scrollBottom() {
+    var box = $('#msgs');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function renderRoomMessages() {
+    var room = currentRoom;
+    if (!room) return;
+    var box = $('#msgs');
+    var hide = hiddenUids(room.id);
+    var all = messagesOf(room);
+    var shown = all.filter(function (m) { return hide.indexOf(m.uid) === -1; });
+
+    var html = '<div class="day-sep">오늘</div>';
+    html += shown.map(function (m) {
+      var mine = m.uid === 'me';
+      var who = mine ? state.profile.nick : m.nick;
+      var body = m.img
+        ? '<span class="bubble-photo"><img src="' + esc(m.img) + '" alt="첨부 사진"></span>'
+        : '<div class="bubble">' + esc(m.text) + '</div>';
+      var textBubble = m.img && m.text ? '<div class="bubble bubble-follow">' + esc(m.text) + '</div>' : '';
+      return '' +
+        '<div class="msg' + (mine ? ' mine' : '') + '" data-mid="' + esc(m.id) + '" data-uid="' + esc(m.uid) + '">' +
+          '<span class="avatar" aria-hidden="true">' + esc(initial(who)) + '</span>' +
+          '<div class="msg-body">' +
+            '<div class="msg-meta">' +
+              '<span class="msg-nick">' + esc(who) + '</span>' +
+              (m.demo ? '<span class="msg-demo">데모</span>' : '') +
+              '<span class="msg-time">' + esc(clockTime(m.ts)) + '</span>' +
+              '<button class="msg-more" type="button" data-more="' + esc(m.id) + '" aria-label="' + esc(who) + ' 메시지 관리"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button>' +
+            '</div>' +
+            body + textBubble +
+          '</div>' +
+        '</div>';
+    }).join('');
+
+    if (!shown.length) {
+      html += '<div class="day-sep">첫 대화를 남겨 보세요</div>';
+    }
+    box.innerHTML = html;
+
+    // 메시지 관리
+    $$('.msg-more', box).forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        openActions(b.getAttribute('data-more'));
+      });
+    });
+    // 길게 눌러도 열림
+    $$('.msg', box).forEach(function (el) {
+      var t = null;
+      el.addEventListener('pointerdown', function () {
+        t = setTimeout(function () { openActions(el.getAttribute('data-mid')); }, 480);
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+        el.addEventListener(ev, function () { if (t) { clearTimeout(t); t = null; } });
+      });
+    });
+
+    var hiddenCount = all.length - shown.length;
+    var note = $('#hidden-note');
+    note.hidden = hiddenCount === 0;
+    if (hiddenCount) {
+      $('#hidden-note-btn').innerHTML = '차단·강퇴한 사용자의 메시지 <b>' + hiddenCount + '</b>개를 숨겼어요 · 관리';
+    }
+    scrollBottom();
+  }
+
+  function myMessage(room, text, img) {
+    var m = {
+      id: uid('m'), uid: 'me', nick: state.profile.nick, text: text || '',
+      ts: Date.now(), mine: true, demo: false, img: img || null
+    };
+    if (!state.msgs[room.id]) state.msgs[room.id] = [];
+    state.msgs[room.id].push(m);
+    save();
+    return m;
+  }
+
+  /** 내가 만든 방에 이웃이 인사하는 장면(데모)을 한 번 붙여 방장 기능을 확인할 수 있게 함 */
+  function maybeSeedGuest(room) {
+    if (!room.ownerMe) return;
+    if (room._guestScheduled) return;
+    var saved = state.msgs[room.id] || [];
+    var hasOther = saved.some(function (m) { return m.uid !== 'me'; });
+    room._guestScheduled = true;
+    if (hasOther) return;
+    var nick = pick(['새로온이웃', '옆집주민', '동네친구']);
+    var t = setTimeout(function () {
+      var m = {
+        id: uid('g'), uid: 'u-guest-' + room.id, nick: nick,
+        text: '안녕하세요! 방 잘 볼게요 :) 이웃 몇 분 더 오시면 좋겠네요',
+        ts: Date.now(), demo: true, mine: false
+      };
+      if (!state.msgs[room.id]) state.msgs[room.id] = [];
+      state.msgs[room.id].push(m);
+      save();
+      if (currentRoom && currentRoom.id === room.id) renderRoomMessages();
+    }, 1800);
+    replyTimers.push(t);
+  }
+
+  function scheduleDemoReply(room) {
+    if (!room.demo) return;
+    var seed = messagesOf(room).filter(function (m) { return m.demo; });
+    var candidates = {};
+    seed.forEach(function (m) { if (!isBlocked(m.uid) && !isKicked(room.id, m.uid)) candidates[m.uid] = m.nick; });
+    var uids = Object.keys(candidates);
+    if (!uids.length) return;
+
+    var u = pick(uids);
+    var nick = candidates[u];
+    var timer = setTimeout(function () {
+      var box = $('#msgs');
+      var typingId = uid('typing');
+      if (box && currentRoom && currentRoom.id === room.id) {
+        var el = document.createElement('div');
+        el.className = 'msg';
+        el.setAttribute('data-typing', typingId);
+        el.innerHTML = '<span class="avatar" aria-hidden="true">' + esc(initial(nick)) + '</span>' +
+          '<div class="msg-body"><div class="msg-meta"><span class="msg-nick">' + esc(nick) + '</span></div>' +
+          '<div class="typing"><i></i><i></i><i></i></div></div>';
+        box.appendChild(el);
+        scrollBottom();
+      }
+      var replyTimer = setTimeout(function () {
+        var t = document.querySelector('[data-typing="' + typingId + '"]');
+        if (t) t.remove();
+        var m = {
+          id: uid('sim'), uid: u, nick: nick, text: pick(DEMO_REPLIES[room.cat] || DEMO_REPLIES['동네수다']),
+          ts: Date.now(), demo: true, mine: false
+        };
+        if (!state.msgs[room.id]) state.msgs[room.id] = [];
+        state.msgs[room.id].push(m);
+        save();
+        if (currentRoom && currentRoom.id === room.id) {
+          renderRoomMessages();
+        } else {
+          renderJoined();
+        }
+      }, rnd(900, 1700));
+      replyTimers.push(replyTimer);
+    }, rnd(700, 1300));
+    replyTimers.push(timer);
+  }
+
+  /* ── 메시지 액션 ──────────────────────────────────────── */
+  function openActions(mid) {
+    if (!currentRoom) return;
+    var room = currentRoom;
+    var m = messagesOf(room).filter(function (x) { return x.id === mid; })[0];
+    if (!m) return;
+    editingMsg = m;
+
+    var isMine = m.uid === 'me';
+    var canKick = !!room.ownerMe && !isMine;
+    $('#actions-target').textContent = isMine
+      ? '내가 보낸 메시지'
+      : (m.nick + ' · ' + clockTime(m.ts));
+
+    var items = '';
+    if (isMine) {
+      items += '<button class="action-item danger" type="button" data-act="delete">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.8 6.4h10.4M8 6.4V4.6h4v1.8M6.4 6.4l.6 8.6a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<span>메시지 삭제<small>이 기기에서만 지워져요</small></span></button>';
+    } else {
+      items += '<button class="action-item danger" type="button" data-act="report">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.4 17.4 16H2.6L10 3.4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8.2v3.4M10 13.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>' +
+        '<span>신고하기<small>스팸·욕설 등 운영팀에 알려요</small></span></button>';
+      items += '<button class="action-item danger" type="button" data-act="block">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5"/><path d="M5.7 14.3 14.3 5.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+        '<span>' + esc(m.nick) + ' 차단하기<small>모든 방에서 이 사람 메시지가 숨겨져요</small></span></button>';
+      if (canKick) {
+        items += '<button class="action-item danger" type="button" data-act="kick">' +
+          '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.6 10h7.2M9.4 7 12.8 10l-3.4 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.6 4.6v10.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+          '<span>방장 권한으로 내보내기<small>이 방에서만 메시지가 숨겨져요</small></span></button>';
+      }
+    }
+    $('#action-list').innerHTML = items;
+    $$('#action-list [data-act]').forEach(function (b) {
+      b.addEventListener('click', function () { runAction(b.getAttribute('data-act')); });
+    });
+    openSheet('sheet-actions');
+  }
+
+  function runAction(act) {
+    var room = currentRoom, m = editingMsg;
+    if (!room || !m) return;
+
+    if (act === 'delete') {
+      closeSheet('sheet-actions');
+      askConfirm({
+        title: '메시지를 삭제할까요?',
+        desc: '이 기기에 저장된 기록에서 지워집니다.',
+        yes: '삭제'
+      }).then(function (ok) {
+        if (!ok) return;
+        state.msgs[room.id] = (state.msgs[room.id] || []).filter(function (x) { return x.id !== m.id; });
+        save();
+        renderRoomMessages();
+        toast('메시지를 삭제했어요');
+      });
+      return;
+    }
+
+    if (act === 'report') {
+      closeSheet('sheet-actions');
+      openReport(m);
+      return;
+    }
+
+    if (act === 'block') {
+      closeSheet('sheet-actions');
+      askConfirm({
+        title: m.nick + '님을 차단할까요?',
+        desc: '차단하면 이 사람의 메시지가 모든 방에서 바로 보이지 않아요. 내 정보에서 해제할 수 있어요.',
+        yes: '차단하기'
+      }).then(function (ok) {
+        if (!ok) return;
+        if (!isBlocked(m.uid)) state.blocked.push({ uid: m.uid, nick: m.nick, at: Date.now() });
+        save();
+        renderRoomMessages();
+        renderProfile();
+        renderHome();
+        toast(m.nick + '님을 차단했어요');
+      });
+      return;
+    }
+
+    if (act === 'kick') {
+      closeSheet('sheet-actions');
+      askConfirm({
+        title: m.nick + '님을 내보낼까요?',
+        desc: '방장 권한으로 이 방에서만 메시지가 숨겨져요. 프로토타입에서는 시뮬레이션입니다.',
+        yes: '내보내기'
+      }).then(function (ok) {
+        if (!ok) return;
+        if (!state.kicked[room.id]) state.kicked[room.id] = [];
+        if (state.kicked[room.id].indexOf(m.uid) === -1) state.kicked[room.id].push(m.uid);
+        save();
+        renderRoomMessages();
+        toast(m.nick + '님을 내보냈어요');
+      });
+    }
+  }
+
+  /* ── 신고 ─────────────────────────────────────────────── */
+  var REASONS = ['스팸·광고', '욕설·비방', '음란·부적절한 내용', '사기·거래 유도', '기타'];
+  var pickedReason = null;
+
+  function openReport(m) {
+    reportMsg = m;
+    pickedReason = null;
+    $('#report-target').textContent = m.nick + '님의 메시지를 신고합니다';
+    $('#reason-list').innerHTML = REASONS.map(function (r, i) {
+      return '<button type="button" class="reason" data-reason="' + esc(r) + '" role="radio" aria-checked="false">' +
+        '<span class="radio" aria-hidden="true"></span><span>' + esc(r) + '</span></button>';
+    }).join('');
+    $('#btn-send-report').disabled = true;
+    $$('#reason-list .reason').forEach(function (b) {
+      b.addEventListener('click', function () {
+        pickedReason = b.getAttribute('data-reason');
+        $$('#reason-list .reason').forEach(function (x) {
+          var on = x === b;
+          x.classList.toggle('is-on', on);
+          x.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        $('#btn-send-report').disabled = false;
+      });
+    });
+    openSheet('sheet-report');
+  }
+
+  function submitReport() {
+    if (!reportMsg || !pickedReason || !currentRoom) return;
+    state.reports.push({
+      id: uid('rep'), uid: reportMsg.uid, nick: reportMsg.nick, reason: pickedReason,
+      roomId: currentRoom.id, roomTitle: currentRoom.title, at: Date.now()
+    });
+    save();
+    closeSheet('sheet-report');
+    renderProfile();
+    toast('신고가 접수됐어요. 운영팀이 확인할게요.');
+  }
+
+  /* ── 방 메뉴 ──────────────────────────────────────────── */
+  function openRoomMenu() {
+    var room = currentRoom;
+    if (!room) return;
+    $('#roommenu-sub').textContent = room.title + ' · ' + (room.demo ? '데모 체험 방' : '내가 만든 방');
+    var items = '';
+    if (room.ownerMe) {
+      items += '<button class="action-item danger" type="button" data-room-act="delete">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.8 6.4h10.4M8 6.4V4.6h4v1.8M6.4 6.4l.6 8.6a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<span>방 삭제<small>방장인 내가 만든 방이에요</small></span></button>';
+    }
+    items += '<button class="action-item" type="button" data-room-act="leave">' +
+      '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.4 4.6H5.6a1 1 0 0 0-1 1v8.8a1 1 0 0 0 1 1h5.8M12.8 7.4 15.4 10l-2.6 2.6M8.6 10h6.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+      '<span>방 나가기<small>내 채팅 목록에서 빠져요</small></span></button>';
+    items += '<button class="action-item" type="button" data-room-act="info">' +
+      '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v4M10 7.2v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>' +
+      '<span>이 방 정보<small>위치는 동네 이름과 거리대만 공개돼요</small></span></button>';
+    $('#roommenu-list').innerHTML = items;
+    $$('#roommenu-list [data-room-act]').forEach(function (b) {
+      b.addEventListener('click', function () { runRoomAct(b.getAttribute('data-room-act')); });
+    });
+    openSheet('sheet-roommenu');
+  }
+
+  function runRoomAct(act) {
+    var room = currentRoom;
+    if (!room) return;
+    if (act === 'info') {
+      closeSheet('sheet-roommenu');
+      toast(distLabel(room) + ' · ' + room.cat + ' · ' + (room.demo ? '데모 체험 방' : '내가 만든 방'));
+      return;
+    }
+    if (act === 'leave') {
+      closeSheet('sheet-roommenu');
+      askConfirm({ title: '방을 나갈까요?', desc: '내 채팅 목록에서 사라집니다. 대화 기록은 이 기기에 남아요.', yes: '나가기' })
+        .then(function (ok) {
+          if (!ok) return;
+          delete state.joined[room.id];
+          save();
+          closeRoom();
+          renderJoined();
+          toast('방에서 나왔어요');
+        });
+      return;
+    }
+    if (act === 'delete') {
+      closeSheet('sheet-roommenu');
+      askConfirm({ title: '방을 삭제할까요?', desc: '방과 대화가 이 기기에서 지워집니다. 되돌릴 수 없어요.', yes: '삭제' })
+        .then(function (ok) {
+          if (!ok) return;
+          state.rooms = state.rooms.filter(function (r) { return r.id !== room.id; });
+          delete state.msgs[room.id];
+          delete state.joined[room.id];
+          save();
+          closeRoom();
+          renderHome();
+          renderJoined();
+          toast('방을 삭제했어요');
+        });
+    }
+  }
+
+  /* ── 방 만들기 ────────────────────────────────────────── */
+  var createCat = '동네수다';
+  var createRadius = 1000;
+
+  function openCreate() {
+    $('#room-title-input').value = '';
+    $('#room-intro').value = '';
+    createCat = '동네수다';
+    createRadius = 1000;
+    $$('#create-cats .chip').forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-cat') === '동네수다'); });
+    $$('#create-radius .seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-radius') === '1000'); });
+    $('#btn-submit-room').disabled = true;
+    openSheet('sheet-create');
+    setTimeout(function () { $('#room-title-input').focus({ preventScroll: true }); }, 200);
+  }
+
+  function createRoom(title, intro) {
+    var a = curArea();
+    var room = {
+      id: 'r' + Date.now().toString(36),
+      areaKey: a.key,
+      cat: createCat,
+      title: title,
+      intro: intro || '',
+      radius: createRadius,
+      d: rnd(120, Math.max(260, Math.round(createRadius * 0.85))),
+      dong: a.dong,
+      members: 1,
+      demo: false,
+      ownerMe: true,
+      created: Date.now()
+    };
+    state.rooms.push(room);
+    state.joined[room.id] = Date.now();
+    save();
+    filters.radius = 'all';
+    filters.cat = '전체';
+    $$('#radius-seg .seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-radius') === 'all'); });
+    $$('#cat-chips .chip').forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-cat') === '전체'); });
+    renderHome();
+    renderJoined();
+    toast('방을 만들었어요 · ' + a.dong + ' ' + (createRadius / 1000) + 'km 반경');
+    setTimeout(function () {
+      var el = document.querySelector('[data-room-id="' + room.id + '"]');
+      if (el) { el.classList.add('is-new'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    }, 120);
+    return room;
+  }
+
+  /* ── 시트 공통 ────────────────────────────────────────── */
+  function openSheet(id) {
+    var w = document.getElementById(id);
+    if (!w) return;
+    w.hidden = false;
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () { if (w.querySelector('.sheet')) w.querySelector('.sheet').scrollTop = 0; }, 10);
+  }
+  function closeSheet(id) {
+    var w = document.getElementById(id);
+    if (!w) return;
+    w.hidden = true;
+    if (!document.querySelector('.sheet-wrap:not([hidden])') && !document.querySelector('.room-panel.is-open')) {
+      document.body.style.overflow = '';
+    }
+    if (id === 'sheet-confirm' && confirmCb) {
+      var cb = confirmCb; confirmCb = null; cb(false);
+    }
+  }
+  function closeTopSheet() {
+    var open = Array.prototype.slice.call(document.querySelectorAll('.sheet-wrap:not([hidden])'));
+    if (!open.length) return false;
+    closeSheet(open[open.length - 1].id);
+    return true;
+  }
+  function askConfirm(opts) {
+    $('#confirm-title').textContent = opts.title || '확인';
+    $('#confirm-desc').textContent = opts.desc || '';
+    var yes = $('#confirm-yes');
+    yes.textContent = opts.yes || '확인';
+    return new Promise(function (resolve) {
+      confirmCb = resolve;
+      openSheet('sheet-confirm');
+    });
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('is-on');
+    t.classList.toggle('is-over-panel', !!document.querySelector('.room-panel.is-open'));
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2400);
+  }
+
+  /* ── 지역 이동 ────────────────────────────────────────── */
+  function openAreaSheet() {
+    var rows = '';
+    rows += '<button class="area-item' + (state.areaMode === 'gps' ? ' is-on' : '') + '" type="button" data-area="__gps">' +
+      '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.4 2.4"/><path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+      '<span class="area-main"><span class="area-name">현재 GPS 위치 <span class="area-tag">자동</span></span>' +
+      '<span class="area-sub">권한을 허용하면 가장 가까운 동네로 바뀌어요</span></span>' +
+      '<span class="area-check"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.4 8.4 14 15 6.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+    '</button>';
+
+    rows += AREAS.map(function (a) {
+      var on = state.areaMode === 'manual' && state.areaKey === a.key;
+      return '<button class="area-item' + (on ? ' is-on' : '') + '" type="button" data-area="' + esc(a.key) + '">' +
+        '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.6s5.4-4.7 5.4-8.7A5.4 5.4 0 0 0 4.6 8.9c0 4 5.4 8.7 5.4 8.7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="10" cy="8.7" r="1.9" stroke="currentColor" stroke-width="1.5"/></svg></span>' +
+        '<span class="area-main"><span class="area-name">' + esc(a.dong) + '</span>' +
+        '<span class="area-sub">' + esc(a.city + ' ' + a.district) + ' · ' + a.online + '명 접속 중</span></span>' +
+        '<span class="area-check"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.4 8.4 14 15 6.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+      '</button>';
+    }).join('');
+
+    $('#area-list').innerHTML = rows;
+    $$('#area-list .area-item').forEach(function (b) {
+      b.addEventListener('click', function () { selectArea(b.getAttribute('data-area')); });
+    });
+    openSheet('sheet-area');
+  }
+
+  function selectArea(key) {
+    if (key === '__gps') { useGps(); return; }
+    var a = areaByKey(key);
+    state.areaKey = a.key;
+    state.areaMode = 'manual';
+    save();
+    closeSheet('sheet-area');
+    renderHome();
+    renderProfile();
+    toast(a.city + ' ' + a.district + ' ' + a.dong + '으로 이동했어요');
+  }
+
+  function useGps() {
+    if (!navigator.geolocation) {
+      toast('이 브라우저에서는 위치를 쓸 수 없어요. 지역 목록에서 골라 주세요.');
+      return;
+    }
+    toast('현재 위치를 확인하고 있어요…');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var best = null, bestD = Infinity;
+      AREAS.forEach(function (a) {
+        var d = haversine(pos.coords.latitude, pos.coords.longitude, a.lat, a.lng);
+        if (d < bestD) { bestD = d; best = a; }
+      });
+      if (best && bestD <= 25000) {
+        state.areaKey = best.key;
+        state.areaMode = 'gps';
+        save();
+        closeSheet('sheet-area');
+        renderHome();
+        renderProfile();
+        toast('GPS로 ' + best.dong + '을(를) 찾았어요');
+      } else {
+        closeSheet('sheet-area');
+        toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.');
+      }
+    }, function (err) {
+      var msg = (err && err.code === 1)
+        ? '위치 권한이 꺼져 있어요. 지역 목록에서 골라 주세요.'
+        : '위치를 확인하지 못했어요. 지역 목록에서 골라 주세요.';
+      toast(msg);
+    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+  }
+
+  /* ── 이벤트 바인딩 ────────────────────────────────────── */
+  function bind() {
+    // 탭
+    $$('.tab').forEach(function (b) {
+      b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
+    });
+    $('#btn-me').addEventListener('click', function () { setTab('profile'); });
+    $('#go-home').addEventListener('click', function () { setTab('home'); });
+
+    // 필터
+    $$('#radius-seg .seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        filters.radius = b.getAttribute('data-radius');
+        $$('#radius-seg .seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        renderRoomList(allRooms(state.areaKey));
+      });
+    });
+    $$('#cat-chips .chip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        filters.cat = c.getAttribute('data-cat');
+        $$('#cat-chips .chip').forEach(function (x) { x.classList.toggle('is-on', x === c); });
+        renderRoomList(allRooms(state.areaKey));
+      });
+    });
+
+    // 지역 / 라운지
+    $('#btn-area').addEventListener('click', openAreaSheet);
+    $('#lounge-card').addEventListener('click', function () {
+      var a = curArea();
+      openRoom('lounge-' + a.key);
+    });
+
+    // 방 만들기
+    $('#btn-create').addEventListener('click', openCreate);
+    $('#btn-create-empty').addEventListener('click', openCreate);
+    $('#room-title-input').addEventListener('input', function () {
+      $('#btn-submit-room').disabled = $('#room-title-input').value.trim().length === 0;
+    });
+    $$('#create-cats .chip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        createCat = c.getAttribute('data-cat');
+        $$('#create-cats .chip').forEach(function (x) { x.classList.toggle('is-on', x === c); });
+      });
+    });
+    $$('#create-radius .seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        createRadius = Number(b.getAttribute('data-radius'));
+        $$('#create-radius .seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+      });
+    });
+    $('#create-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var title = $('#room-title-input').value.trim();
+      if (!title) return;
+      var room = createRoom(title, $('#room-intro').value.trim());
+      closeSheet('sheet-create');
+      setTimeout(function () { openRoom(room.id); }, 220);
+    });
+
+    // 시트 닫기
+    document.addEventListener('click', function (e) {
+      var closer = e.target.closest ? e.target.closest('[data-close]') : null;
+      if (closer) {
+        var wrap = closer.closest('.sheet-wrap');
+        if (wrap) closeSheet(wrap.id);
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        if (!closeTopSheet() && currentRoom) closeRoom();
+      }
+    });
+
+    // 채팅방
+    $('#room-back').addEventListener('click', function () { closeRoom(); });
+    $('#room-menu').addEventListener('click', openRoomMenu);
+    $('#hidden-note-btn').addEventListener('click', function () { setTab('profile'); toast('차단 목록은 내 정보에서 관리할 수 있어요'); });
+
+    $('#composer').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!currentRoom) return;
+      var input = $('#msg-input');
+      var text = input.value.trim();
+      if (!text && !pendingImage) return;
+      var room = currentRoom;
+      myMessage(room, text, pendingImage);
+      input.value = '';
+      pendingImage = null;
+      $('#attach-preview').hidden = true;
+      $('#emoji-row').hidden = true;
+      renderRoomMessages();
+      scheduleDemoReply(room);
+    });
+
+    $('#btn-photo').addEventListener('click', function () { $('#file-input').click(); });
+    $('#file-input').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      if (!/^image\//.test(f.type)) { toast('사진 파일만 첨부할 수 있어요'); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var max = 640;
+          var w = img.width, h = img.height;
+          if (w > max || h > max) {
+            var r = Math.min(max / w, max / h);
+            w = Math.round(w * r); h = Math.round(h * r);
+          }
+          var c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          try {
+            pendingImage = c.toDataURL('image/jpeg', 0.72);
+          } catch (err) {
+            pendingImage = reader.result;
+          }
+          $('#attach-img').src = pendingImage;
+          $('#attach-preview').hidden = false;
+        };
+        img.onerror = function () { toast('사진을 읽지 못했어요'); };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(f);
+      e.target.value = '';
+    });
+    $('#attach-x').addEventListener('click', function () {
+      pendingImage = null;
+      $('#attach-preview').hidden = true;
+    });
+
+    $('#btn-emoji').addEventListener('click', function () {
+      var row = $('#emoji-row');
+      if (row.hidden) {
+        row.innerHTML = EMOJIS.map(function (e) { return '<button type="button" data-emoji="' + e + '">' + e + '</button>'; }).join('');
+        row.hidden = false;
+        $$('#emoji-row button').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var i = $('#msg-input');
+            i.value += b.getAttribute('data-emoji');
+            i.focus();
+          });
+        });
+      } else {
+        row.hidden = true;
+      }
+    });
+
+    $('#btn-send-report').addEventListener('click', submitReport);
+
+    // 내 정보
+    $('#btn-save-nick').addEventListener('click', function () {
+      var v = $('#nick-input').value.trim();
+      if (v.length < 1) { toast('닉네임을 입력해 주세요'); return; }
+      state.profile.nick = v.slice(0, 12);
+      save();
+      renderProfile();
+      renderRoomMessages();
+      toast('닉네임을 저장했어요');
+    });
+    $('#nick-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('#btn-save-nick').click(); }
+    });
+    $('#btn-reset').addEventListener('click', function () {
+      askConfirm({
+        title: '모든 기록을 초기화할까요?',
+        desc: '내가 만든 방, 대화, 차단·신고 기록이 이 기기에서 모두 지워집니다.',
+        yes: '초기화'
+      }).then(function (ok) {
+        if (!ok) return;
+        try { localStorage.removeItem(LS_KEY); } catch (e) {}
+        state = defaults();
+        filters = { radius: 'all', cat: '전체' };
+        $$('#radius-seg .seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-radius') === 'all'); });
+        $$('#cat-chips .chip').forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-cat') === '전체'); });
+        renderHome(); renderProfile(); renderJoined();
+        toast('기록을 초기화했어요');
+      });
+    });
+
+    // 확인 시트
+    $('#confirm-yes').addEventListener('click', function () {
+      var cb = confirmCb;
+      confirmCb = null;
+      closeSheet('sheet-confirm');
+      if (cb) cb(true);
+    });
+
+    window.addEventListener('popstate', function () {
+      var panel = $('#room-panel');
+      if (panel && panel.classList.contains('is-open')) closeRoom(true);
+    });
+  }
+
+  /* ── 라운지 방 ────────────────────────────────────────── */
+  function loungeRoom(key) {
+    var a = areaByKey(key);
+    return {
+      id: 'lounge-' + key,
+      areaKey: key,
+      cat: '동네수다',
+      title: a.city + ' ' + a.district + ' 전체 라운지',
+      intro: '동네 방이 조용해도 여기선 대화가 이어져요',
+      dong: a.district,
+      d: 0,
+      members: a.online,
+      demo: true,
+      ownerMe: false,
+      seedMsgs: [
+        ['u-lg1', '라운지지기', 12, '라운지에 오신 걸 환영해요. 서로 존중하는 말로 인사 나눠 주세요 :)'],
+        ['u-lg2', '이웃사촌', 8, '동네 방에 사람이 없을 때 여기 오면 좋아요'],
+        ['u-lg3', '초코라떼', 4, '오늘 날씨 좋네요. 다들 좋은 하루 보내세요!']
+      ]
+    };
+  }
+
+  // findRoom 이 라운지도 찾도록 확장
+  var _findRoom = findRoom;
+  findRoom = function (id) {
+    if (id && id.indexOf('lounge-') === 0) return loungeRoom(id.slice(7));
+    return _findRoom(id);
+  };
+
+  /* ── 시작 ─────────────────────────────────────────────── */
+  function init() {
+    bind();
+    renderHome();
+    renderJoined();
+    renderProfile();
+
+    // 서비스워커 (PWA 설치 지원)
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
