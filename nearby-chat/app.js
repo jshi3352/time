@@ -8,6 +8,99 @@
 
   var LS_KEY = 'dongnetalk.v1';
   var CATS = ['동네수다', '맛집/카페', '운동/산책', '정보/나눔', '번개모임'];
+  /* 관심사 태그 — 내 정보·방 만들기·토크 작성·필터에서 공통으로 사용 */
+  var TAGS = ['산책', '맛집', '운동', '동네소식', '취미', '반려동물'];
+  var CAT_TAGS = {
+    '동네수다': ['동네소식'],
+    '맛집/카페': ['맛집'],
+    '운동/산책': ['산책', '운동'],
+    '정보/나눔': ['동네소식', '취미'],
+    '번개모임': ['취미']
+  };
+  /* 데모 방 제목별 관심사 태그(카테고리 기본값을 덮어씀) */
+  var DEMO_ROOM_TAGS = {
+    '성정동 저녁 같이 먹을 사람': ['맛집', '동네소식'],
+    '불당동 아침 산책 메이트': ['산책', '반려동물'],
+    '천안 주말 번개 모임': ['취미', '운동'],
+    '백석동 나눔·정보 공유방': ['취미', '동네소식'],
+    '우동 동네 수다': ['반려동물', '동네소식'],
+    '해운대 새벽 러닝': ['운동', '산책'],
+    '서교동 골목 수다방': ['반려동물', '동네소식'],
+    '연남동 카페·베이커리': ['맛집', '취미'],
+    '강남 러닝크루 (평일 저녁)': ['운동', '산책'],
+    '둔산 맛집 탐방': ['맛집', '취미'],
+    '역삼동 점심 같이 드실 분': ['맛집', '동네소식']
+  };
+
+  /* 사기·외부 메신저 유도 패턴 (데모 1차 필터 — 실서버에서도 같은 규칙 검사) */
+  var SCAM_PATTERNS = [
+    { label: '텔레그램', re: /텔레그램|텔레그람|텔레그렘|telegram|t\.me\//i },
+    { label: '카톡 아이디', re: /카톡\s*(?:아이디|id|ID|주소|오픈)?|카카오톡\s*(?:아이디|id|ID)?|오픈채팅\s*(?:주소|링크)|kakao\s*(?:talk|id|아이디)?/i },
+    { label: '선입금', re: /선\s*입금|먼저\s*입금|입금\s*후/ },
+    { label: '계좌', re: /계좌|송금|이체\s*해|현금\s*거래/ },
+    { label: '입금', re: /입금/ },
+    { label: '조건', re: /조건/ },
+    { label: '외부 메신저 유도', re: /외부\s*메신저|다른\s*앱|디엠|DM\s*주|쪽지\s*주/i },
+    { label: '금전 유도', re: /고수익|리딩방|단기\s*알바|대환대출|선불\s*결제|상품권\s*결제/ },
+    { label: '외부 링크', re: /https?:\/\/|www\.|bit\.ly/i }
+  ];
+
+  /* ── 동네 토크 시드 ───────────────────────────────────── */
+  /* [태그, 제목, 내용, 동네, 거리(m), 몇분전, uid, 닉네임, [[닉네임, 몇분전, 댓글], ...]] */
+  var DEMO_TALKS = {
+    'cheonan-seobuk': [
+      ['맛집', '성정동 국수집 추천', '퇴근하고 혼자 먹기 좋은 국수집 아세요?', '성정동', 210, 18, 'u-dn', '동네지기', [['초코라떼', 9, '성정 사거리 쪽 국수집 괜찮아요!']]],
+      ['산책', '저녁 산책 코스 공유', '성정공원 한 바퀴 도는 코스 좋아요', '성정동', 380, 42, 'u-bm', '밤산책', []],
+      ['반려동물', '강아지 산책 친구 찾아요', '오후 7시쯤 같이 산책하실 분 계세요?', '성정동', 460, 64, 'u-sh', '성정동주민', [['밤산책', 28, '저도 그 시간에 매일 산책해요']]],
+      ['동네소식', '재활용 수거일 바뀐 거 아세요?', '이번 주부터 목요일로 바뀌었대요', '성정동', 320, 95, 'u-ch', '초코라떼', []],
+      ['운동', '헬스장 같이 다니실 분', '성정동 헬스장 3개월 같이 끊어요', '성정동', 780, 134, 'u-rk', '러너김', []],
+      ['취미', '사진 찍기 좋은 카페 추천', '주말에 사진 연습할 만한 동네 카페 있나요?', '두정동', 1450, 210, 'u-mj', '민지', []],
+      ['맛집', '두정동 신상 베이커리', '소금빵 진짜 맛있어요', '두정동', 1600, 300, 'u-ch', '초코라떼', [['민지', 150, '저도 가 봤어요!']]],
+      ['동네소식', '천안 버스 노선 변경 안내', '성정동 지나는 노선이 바뀐대요', '성정동', 250, 380, 'u-dn', '동네지기', []],
+      ['산책', '불당 중앙공원 이번 주말', '산책하기 딱 좋은 날씨래요', '불당동', 2400, 460, 'u-bm', '밤산책', []],
+      ['반려동물', '유기견 봉사 같이 가실 분', '토요일 오전에 같이 가요', '백석동', 2800, 520, 'u-mj', '민지', []]
+    ],
+    'cheonan-dongnam': [
+      ['동네소식', '청수동 신입 인사', '청수동에 이사 왔어요 잘 부탁드려요', '청수동', 180, 24, 'u-cd', '청수주민', [['행복한하루', 12, '환영해요!']]],
+      ['산책', '청수천 산책로 어때요?', '아침에 걷기 좋은 코스 추천해 주세요', '청수동', 240, 58, 'u-hs', '행복한하루', []],
+      ['맛집', '청수역 근처 디저트 맛집', '케이크 맛있는 곳 아세요?', '청수동', 620, 88, 'u-hs', '행복한하루', []],
+      ['반려동물', '고양이 키우시는 분 계세요?', '동네 병원 추천 부탁드려요', '청수동', 450, 130, 'u-cd', '청수주민', []],
+      ['취미', '주말 보드게임 모임 있어요?', '청수 쪽에 같이 하실 분', '청수동', 1200, 220, 'u-cd', '청수주민', []],
+      ['운동', '청수 배드민턴 같이 쳐요', '수요일 저녁에 하실 분', '청수동', 2900, 330, 'u-hs', '행복한하루', []]
+    ],
+    'seoul-gangnam': [
+      ['맛집', '역삼 점심 맛집 공유', '1만원 이하 점심 추천해 주세요', '역삼동', 320, 15, 'u-ys', '역삼직장인', [['이웃사촌', 7, '2번 출구 곰탕집 괜찮아요']]],
+      ['운동', '퇴근 후 러닝크루 같이 뛰어요', '저녁 8시에 같이 뛰실 분', '역삼동', 480, 50, 'u-rn', '런런', []],
+      ['취미', '선릉 조용한 카페 추천', '노트북 하기 좋은 곳 있나요?', '선릉', 780, 90, 'u-lk', '이웃사촌', []],
+      ['동네소식', '역삼역 엘리베이터 공사', '이번 주까지 운행 중단이래요', '역삼동', 260, 140, 'u-ys', '역삼직장인', []],
+      ['반려동물', '강아지 유치원 추천', '역삼 쪽에 좋은 곳 아세요?', '역삼동', 1500, 260, 'u-hj', '지우', []],
+      ['산책', '양재천 저녁 산책', '퇴근 후 걷기 좋은 코스예요', '역삼동', 2600, 400, 'u-rn', '런런', []]
+    ],
+    'seoul-mapo': [
+      ['산책', '연남동 골목 산책 추천', '경의선숲길 저녁이 정말 좋아요', '서교동', 280, 20, 'u-sk', '서교주민', []],
+      ['맛집', '연남동 빵집 목록', '베이커리 좋은 곳 공유해요', '연남동', 620, 55, 'u-yn', '연남아저씨', [['서교주민', 33, '감사해요! 주말에 가 볼게요']]],
+      ['반려동물', '반려견 동반 카페', '망원 쪽에 괜찮은 곳 있나요?', '서교동', 420, 100, 'u-sk', '서교주민', []],
+      ['동네소식', '합정 공영주차장 요금', '다음 주부터 바뀐대요', '합정동', 2400, 170, 'u-yn', '연남아저씨', []],
+      ['취미', '주말 사진 산책 모임', '홍대 근처 같이 사진 찍으실 분', '서교동', 900, 260, 'u-sk', '서교주민', []],
+      ['운동', '필라테스 같이 배워요', '합정 쪽 아침반 있으신 분', '합정동', 1800, 360, 'u-yn', '연남아저씨', []]
+    ],
+    'busan-haeundae': [
+      ['동네소식', '우동 바다 안개가 엄청나요', '오늘 풍경 사진 찍기 좋아요', '우동', 300, 16, 'u-hd', '해운대푸들', [['바다사랑', 8, '오 저도 방금 봤어요 ㅎㅎ']]],
+      ['산책', '해운대 해변 새벽 산책', '5시 30분에 같이 걸으실 분', '우동', 480, 45, 'u-sj', '바다사랑', []],
+      ['반려동물', '해운대 강아지 산책 모임', '주말 아침에 해변에서 만나요', '우동', 360, 80, 'u-hd', '해운대푸들', []],
+      ['맛집', '광안리 뷰 좋은 카페', '노을 보기 좋은 곳 추천해요', '광안동', 1200, 150, 'u-hd', '해운대푸들', []],
+      ['운동', '해변 러닝 함께해요', '주 3회 저녁 러닝', '우동', 900, 240, 'u-sj', '바다사랑', []],
+      ['취미', '센텀 야간 진료 정보', '혹시 야간 진료하는 병원 아세요?', '우동', 3800, 320, 'u-sj', '바다사랑', []]
+    ],
+    'daejeon-seogu': [
+      ['맛집', '둔산 국수 맛집 알려드려요', '점심에 줄 서도 먹을 만해요', '둔산동', 340, 22, 'u-mn', '민들레', []],
+      ['동네소식', '주차 요금 인상됐대요', '둔산동 공영주차장 요금 올랐어요', '둔산동', 420, 60, 'u-dj', '둔산직장인', []],
+      ['운동', '둔산 저녁 러닝 같이 해요', '8시에 중앙로 공원에서 뛰어요', '둔산동', 700, 110, 'u-dj', '둔산직장인', []],
+      ['산책', '새벽 산책 코스 추천', '한밭수목원 쪽 어때요?', '둔산동', 1500, 180, 'u-mn', '민들레', []],
+      ['취미', '주말 등산 모임', '계룡산 가실 분 계세요?', '둔산동', 3100, 270, 'u-dj', '둔산직장인', []],
+      ['반려동물', '둔산 소형견 산책 모임', '저녁마다 공원에서 만나요', '둔산동', 450, 350, 'u-mn', '민들레', []]
+    ]
+  };
 
   /* ── 지역(동 단위) ─────────────────────────────────────── */
   var AREAS = [
@@ -137,8 +230,10 @@
 
   /* ── 상태 ─────────────────────────────────────────────── */
   var state = load();
-  var filters = { radius: 'all', cat: '전체' };
+  var filters = { radius: 'all', cat: '전체', tag: '전체', sort: 'near' };
+  var homeMode = 'rooms';
   var currentRoom = null;
+  var currentTalk = null;
   var editingMsg = null;
   var reportMsg = null;
   var pendingImage = null;
@@ -152,13 +247,16 @@
 
   function defaults() {
     return {
-      profile: { nick: '동네주민', photo: null, onboarded: false, google: null },
+      profile: { nick: '동네주민', photo: null, onboarded: false, google: null, tags: [] },
       areaKey: 'cheonan-seobuk',
       areaMode: 'manual',
       rooms: [],        // 사용자가 만든 방
       msgs: {},         // 방별 메시지 (내가 보낸 것 + 시뮬레이션 응답)
       blocked: [],      // [{uid,nick,at}]
-      reports: [],      // [{id,uid,nick,reason,roomId,roomTitle,at,msgId,msgText,status,result,resolvedAt}]
+      reports: [],      // [{id,uid,nick,reason,roomId,roomTitle,at,msgId,msgText,contextMsgs,status,result,resolvedAt}]
+      talks: [],        // 내가 올린 동네 토크 [{id,areaKey,title,text,tags,dong,d,ts,uid,nick}]
+      talkComments: {}, // {talkId: [{id,uid,nick,text,ts}]}
+      talkRooms: {},    // {talkId: roomId} — 토크에서 연 대화방 연결
       joined: {},       // {roomId: ts}
       kicked: {},       // {roomId:[uid]}
       demoBase: {},     // {roomId: ts} — 데모 메시지 기준 시각
@@ -172,6 +270,29 @@
         log: []           // [{id, at, kind, text}] 관리자 조치 기록
       }
     };
+  }
+
+  function cleanTags(arr) {
+    if (!Array.isArray(arr)) return [];
+    var out = [];
+    arr.forEach(function (t) {
+      if (typeof t === 'string' && TAGS.indexOf(t) !== -1 && out.indexOf(t) === -1) out.push(t);
+    });
+    return out.slice(0, 3);
+  }
+  function cleanContext(arr) {
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) {
+      return {
+        id: typeof c.id === 'string' ? c.id : null,
+        uid: typeof c.uid === 'string' ? c.uid : null,
+        nick: typeof c.nick === 'string' ? c.nick : '이웃',
+        text: typeof c.text === 'string' ? c.text : '',
+        ts: typeof c.ts === 'number' ? c.ts : 0,
+        mine: c.mine === true,
+        target: c.target === true
+      };
+    }).slice(0, 5);
   }
 
   function load() {
@@ -188,6 +309,7 @@
       if (!parsed.profile.nick) parsed.profile.nick = base.profile.nick;
       if (typeof parsed.profile.photo !== 'string' || parsed.profile.photo.indexOf('data:image/') !== 0) parsed.profile.photo = null;
       parsed.profile.onboarded = parsed.profile.onboarded === true;
+      parsed.profile.tags = cleanTags(parsed.profile.tags);
       if (!parsed.profile.google || typeof parsed.profile.google !== 'object' || typeof parsed.profile.google.email !== 'string' || !parsed.profile.google.email.trim()) {
         parsed.profile.google = null;
       }
@@ -195,7 +317,23 @@
       parsed.rooms.forEach(function (r) {
         var n = Number(r.maxMembers);
         r.maxMembers = validMax(n) ? n : null;
+        r.tags = cleanTags(r.tags);
       });
+      if (!Array.isArray(parsed.talks)) parsed.talks = [];
+      parsed.talks = parsed.talks.filter(function (t) { return t && typeof t === 'object'; }).map(function (t) {
+        t.tags = cleanTags(t.tags);
+        if (t.tags.length === 0 && TAGS.indexOf(t.tag) !== -1) t.tags = [t.tag];
+        if (typeof t.title !== 'string') t.title = '';
+        if (typeof t.text !== 'string') t.text = '';
+        if (typeof t.d !== 'number') t.d = 0;
+        if (typeof t.ts !== 'number') t.ts = Date.now();
+        return t;
+      }).filter(function (t) { return t.id && t.text; });
+      if (!parsed.talkComments || typeof parsed.talkComments !== 'object') parsed.talkComments = {};
+      Object.keys(parsed.talkComments).forEach(function (k) {
+        if (!Array.isArray(parsed.talkComments[k])) parsed.talkComments[k] = [];
+      });
+      if (!parsed.talkRooms || typeof parsed.talkRooms !== 'object') parsed.talkRooms = {};
       if (!Array.isArray(parsed.blocked)) parsed.blocked = [];
       if (!Array.isArray(parsed.reports)) parsed.reports = [];
       parsed.reports.forEach(function (r) {
@@ -203,6 +341,7 @@
         if (r.status !== 'resolved') r.status = 'pending';
         if (typeof r.msgId !== 'string') r.msgId = null;
         if (typeof r.msgText !== 'string') r.msgText = '';
+        r.contextMsgs = cleanContext(r.contextMsgs);
       });
       if (typeof parsed.notice !== 'string') parsed.notice = '';
       if (!Array.isArray(parsed.bannedWords)) parsed.bannedWords = [];
@@ -317,6 +456,116 @@
   }
   function curArea() { return areaByKey(state.areaKey); }
 
+  /* ── 관심사 태그 도우미 ───────────────────────────────── */
+  function roomTags(room) {
+    if (!room) return [];
+    if (Array.isArray(room.tags) && room.tags.length) {
+      var own = room.tags.filter(function (t) { return TAGS.indexOf(t) !== -1; });
+      if (own.length) return own.slice(0, 3);
+    }
+    if (DEMO_ROOM_TAGS[room.title]) return DEMO_ROOM_TAGS[room.title];
+    return CAT_TAGS[room.cat] || [];
+  }
+  function tagPills(tags, max) {
+    return (tags || []).slice(0, max || 2).map(function (t) {
+      return '<span class="itag" data-tag="' + esc(t) + '">#' + esc(t) + '</span>';
+    }).join('');
+  }
+  function tagChipsHtml(selected, attr) {
+    return TAGS.map(function (t) {
+      var on = selected.indexOf(t) !== -1;
+      return '<button type="button" class="chip tag-chip' + (on ? ' is-on' : '') + '" ' + attr + '="' + esc(t) + '" aria-pressed="' + (on ? 'true' : 'false') + '">#' + esc(t) + '</button>';
+    }).join('');
+  }
+  function toggleInTags(arr, t, max) {
+    var i = arr.indexOf(t);
+    if (i !== -1) { arr.splice(i, 1); return true; }
+    if (arr.length >= (max || 3)) { toast('관심사 태그는 최대 ' + (max || 3) + '개까지 고를 수 있어요'); return false; }
+    arr.push(t);
+    return true;
+  }
+  function tagToCat(tag) {
+    if (tag === '맛집') return '맛집/카페';
+    if (tag === '산책' || tag === '운동') return '운동/산책';
+    if (tag === '취미') return '번개모임';
+    return '동네수다';
+  }
+
+  /* ── 사기·외부 메신저 유도 패턴 감지 ─────────────────── */
+  /* '라인'은 '온라인·오프라인·타임라인' 같은 일반 단어를 피해서 따로 본다 */
+  function detectScam(text) {
+    var s = String(text || '');
+    for (var i = 0; i < SCAM_PATTERNS.length; i++) {
+      if (SCAM_PATTERNS[i].re.test(s)) return SCAM_PATTERNS[i].label;
+    }
+    var idx = -1;
+    while ((idx = s.indexOf('라인', idx + 1)) !== -1) {
+      var prev = s.charAt(idx - 1);
+      if (prev !== '온' && prev !== '프' && prev !== '임') return '라인';
+    }
+    return null;
+  }
+
+  /* ── 동네 토크 도우미 ─────────────────────────────────── */
+  function talkBase(areaKey) {
+    var key = 'talk-' + areaKey;
+    if (!state.demoBase[key]) {
+      state.demoBase[key] = Date.now();
+      save();
+    }
+    return state.demoBase[key];
+  }
+  function demoTalksFor(areaKey) {
+    var base = talkBase(areaKey);
+    return (DEMO_TALKS[areaKey] || []).map(function (t, i) {
+      return {
+        id: 'dtalk-' + areaKey + '-' + (i + 1),
+        tag: t[0], tags: [t[0]], title: t[1], text: t[2], dong: t[3], d: t[4],
+        ts: base - t[5] * 60000, uid: t[6], nick: t[7], demo: true, areaKey: areaKey,
+        seedComments: (t[8] || []).map(function (c) {
+          return { nick: c[0], text: c[2], ts: base - c[1] * 60000, demo: true };
+        })
+      };
+    });
+  }
+  function allTalks(areaKey) {
+    var mine = state.talks.filter(function (t) { return t.areaKey === areaKey; });
+    return demoTalksFor(areaKey).concat(mine);
+  }
+  function findTalk(id) {
+    for (var i = 0; i < state.talks.length; i++) if (state.talks[i].id === id) return state.talks[i];
+    var keys = Object.keys(DEMO_TALKS);
+    if (keys.indexOf(state.areaKey) === -1) keys.unshift(state.areaKey);
+    for (var k = 0; k < keys.length; k++) {
+      var all = demoTalksFor(keys[k]);
+      for (var j = 0; j < all.length; j++) if (all[j].id === id) return all[j];
+    }
+    return null;
+  }
+  function talkCommentsOf(talk) {
+    var out = [];
+    (talk.seedComments || []).forEach(function (c, i) {
+      out.push({ id: talk.id + '-sc' + i, uid: null, nick: c.nick, text: c.text, ts: c.ts, demo: true });
+    });
+    (state.talkComments[talk.id] || []).forEach(function (c) { out.push(c); });
+    out.sort(function (a, b) { return a.ts - b.ts; });
+    return out;
+  }
+  function talkAuthor(talk) {
+    return talk.uid === 'me' ? state.profile.nick : (talk.nick || '이웃');
+  }
+  function talkLastActivity(talk) {
+    var cs = talkCommentsOf(talk);
+    var last = cs.length ? cs[cs.length - 1].ts : 0;
+    return Math.max(talk.ts || 0, last);
+  }
+  function talkDistLabel(talk) {
+    if (!talk.d) return talk.dong + ' · 내 동네';
+    if (talk.d < 500) return talk.dong + ' · 500m 이내';
+    if (talk.d < 1000) return talk.dong + ' · ' + (Math.round(talk.d / 100) * 100) + 'm';
+    return talk.dong + ' · ' + (talk.d / 1000).toFixed(1) + 'km';
+  }
+
   /* ── 정원(최대 인원) ────────────────────────────────── */
   var MAX_MIN = 2;
   var MAX_MAX = 100;
@@ -360,6 +609,7 @@
         id: 'demo-' + areaKey + '-' + (i + 1),
         cat: r[0], title: r[1], dong: r[2], d: r[3], members: r[4], intro: r[5],
         maxMembers: r[7] ? Number(r[7]) : null,
+        tags: (DEMO_ROOM_TAGS[r[1]] || CAT_TAGS[r[0]] || []).slice(),
         demo: true, ownerMe: false, areaKey: areaKey,
         host: { uid: hp[0], nick: hp[1] },
         seedMsgs: msgs
@@ -478,7 +728,8 @@
     }
 
     var rooms = allRooms(a.key);
-    $('#stat-strip').innerHTML = '지금 <b>' + a.online + '명</b> 접속 중 · <b>' + rooms.length + '개</b> 방 열려 있어요';
+    var talks = allTalks(a.key);
+    $('#stat-strip').innerHTML = '지금 <b>' + a.online + '명</b> 접속 중 · <b>' + rooms.length + '개</b> 빙 · <b>' + talks.length + '개</b> 토크 열려 있어요';
 
     $('#lounge-title').textContent = a.city + ' ' + a.district + ' 전체 라운지';
     $('#lounge-count').textContent = (a.online * 2 + 14) + '명';
@@ -490,7 +741,62 @@
       return '<span title="' + esc(n) + '">' + esc(n.charAt(0)) + '</span>';
     }).join('') + '<span class="more">+' + Math.max(0, a.online - 3) + '</span>';
 
-    renderRoomList(rooms);
+    renderHomeMode();
+  }
+
+  /** 홈 상단 세그먼트(오픈채팅방 / 동네 토크)에 따라 보이는 섹션과 필터를 동기화 */
+  function renderHomeMode() {
+    var talksMode = homeMode === 'talks';
+    var roomSec = $('#room-section');
+    var talkSec = $('#talk-section');
+    var lounge = $('#lounge-card');
+    var cats = $('#cat-chips');
+    if (roomSec) roomSec.hidden = talksMode;
+    if (talkSec) talkSec.hidden = !talksMode;
+    if (lounge) lounge.hidden = talksMode;
+    if (cats) cats.hidden = talksMode;
+    $$('#home-mode .seg-btn').forEach(function (b) {
+      var on = b.getAttribute('data-mode') === homeMode;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (talksMode) renderTalkList();
+    else renderRoomList(allRooms(state.areaKey));
+  }
+
+  /** 홈 필터(반경·정렬·카테고리·관심사 태그) 버튼 상태를 한 번에 맞춤 */
+  function syncFilterChips() {
+    $$('#radius-seg .seg-btn').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-radius') === String(filters.radius));
+    });
+    $$('#cat-chips .chip').forEach(function (c) {
+      c.classList.toggle('is-on', c.getAttribute('data-cat') === filters.cat);
+    });
+    $$('#sort-chips .sort-chip').forEach(function (c) {
+      var on = c.getAttribute('data-sort') === filters.sort;
+      c.classList.toggle('is-on', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var tc = $('#tag-chips');
+    if (tc) {
+      tc.innerHTML = ['전체'].concat(TAGS).map(function (t) {
+        var on = filters.tag === t;
+        return '<button type="button" class="chip tag-chip' + (on ? ' is-on' : '') + '" data-tag="' + esc(t) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+          (t === '전체' ? '관심사 전체' : '#' + esc(t)) + '</button>';
+      }).join('');
+    }
+  }
+  function refreshFilteredLists() {
+    if (homeMode === 'talks') renderTalkList();
+    else renderRoomList(allRooms(state.areaKey));
+  }
+  function syncCreateTagChips() {
+    var box = $('#create-tags');
+    if (box) box.innerHTML = tagChipsHtml(createTags, 'data-ctag');
+  }
+  function syncWelcomeTagChips() {
+    var box = $('#welcome-tags');
+    if (box) box.innerHTML = tagChipsHtml(pendingTags, 'data-wtag');
   }
 
   function renderRoomList(rooms) {
@@ -499,8 +805,22 @@
     var shown = rooms.filter(function (r) {
       if (r.d > max) return false;
       if (filters.cat !== '전체' && r.cat !== filters.cat) return false;
+      if (filters.tag !== '전체' && roomTags(r).indexOf(filters.tag) === -1) return false;
       return true;
-    }).sort(function (a, b) { return a.d - b.d; });
+    });
+    var acts = {};
+    shown.forEach(function (r) {
+      var ms = visibleMessages(r);
+      var last = ms[ms.length - 1];
+      acts[r.id] = last ? last.ts : (r.created || 0);
+    });
+    shown.sort(function (a, b) {
+      if (filters.sort === 'active') {
+        var diff = (acts[b.id] || 0) - (acts[a.id] || 0);
+        if (diff) return diff;
+      }
+      return a.d - b.d;
+    });
 
     list.innerHTML = shown.map(function (r) {
       var msgs = visibleMessages(r);
@@ -520,6 +840,7 @@
             '<span class="dist">' + esc(distLabel(r)) + '</span>' +
           '</span>' +
           '<h3>' + esc(r.title) + '</h3>' +
+          (roomTags(r).length ? '<div class="tagrow room-tagrow">' + tagPills(roomTags(r), 3) + '</div>' : '') +
           '<p class="prev">' + esc(preview) + '</p>' +
           '<span class="room-foot">' +
             '<span class="hostchip" title="방장 ' + esc(host.nick) + '">' +
@@ -545,6 +866,280 @@
     $$('.room', list).forEach(function (el) {
       el.addEventListener('click', function () { openRoom(el.getAttribute('data-room-id')); });
     });
+  }
+
+  /* ── 동네 토크 피드 ──────────────────────────────────── */
+  function renderTalkList() {
+    var list = $('#talk-list');
+    if (!list) return;
+    var a = curArea();
+    var max = filters.radius === 'all' ? Infinity : Number(filters.radius);
+    var shown = allTalks(a.key).filter(function (t) {
+      if (t.d > max) return false;
+      if (filters.tag !== '전체' && (t.tags || []).indexOf(filters.tag) === -1) return false;
+      return true;
+    }).sort(function (x, y) {
+      if (filters.sort === 'active') {
+        var diff = talkLastActivity(y) - talkLastActivity(x);
+        if (diff) return diff;
+      }
+      return (x.d - y.d) || (y.ts - x.ts);
+    });
+
+    list.innerHTML = shown.map(function (t) {
+      var cs = talkCommentsOf(t);
+      var nick = talkAuthor(t);
+      var mine = t.uid === 'me';
+      var tags = (t.tags || []).map(function (tg) {
+        return '<span class="itag" data-tag="' + esc(tg) + '">#' + esc(tg) + '</span>';
+      }).join('');
+      return '' +
+        '<article class="talk' + (mine ? ' is-mine' : '') + '" data-talk-id="' + esc(t.id) + '" tabindex="0" role="button" aria-label="' + esc(t.title || t.text) + ' 토크 열기">' +
+          '<div class="talk-top">' +
+            '<span class="tagrow">' + tags + '</span>' +
+            (t.demo ? '<span class="badge-demo">데모</span>' : '') +
+            '<span class="dist">' + esc(talkDistLabel(t)) + '</span>' +
+          '</div>' +
+          '<h3>' + esc(t.title || t.text) + '</h3>' +
+          (t.title ? '<p class="talk-text">' + esc(t.text) + '</p>' : '') +
+          '<div class="talk-foot">' +
+            '<span class="hostchip" title="' + esc(nick) + '">' +
+              avatarTag(nick, mine ? state.profile.photo : null, 'avatar', true) +
+              '<span class="hostchip-nick">' + esc(nick) + '</span>' +
+            '</span>' +
+            '<span class="sepdot" aria-hidden="true"></span>' +
+            '<span class="meta">' + esc(relTime(t.ts)) + '</span>' +
+            '<span class="talk-comment-pill">댓글 ' + cs.length + '</span>' +
+          '</div>' +
+        '</article>';
+    }).join('');
+
+    $('#talk-empty').hidden = shown.length !== 0;
+    $$('.talk', list).forEach(function (el) {
+      el.addEventListener('click', function () { openTalkDetail(el.getAttribute('data-talk-id')); });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTalkDetail(el.getAttribute('data-talk-id')); }
+      });
+    });
+  }
+
+  function openTalkDetail(id) {
+    if (needsSignup()) return;
+    var t = findTalk(id);
+    if (!t) return;
+    currentTalk = t;
+    hideTalkAlert('#talk-comment-alert');
+    var input = $('#talk-comment-input');
+    if (input) input.value = '';
+    renderTalkDetail();
+    openSheet('sheet-talk-detail');
+  }
+
+  function renderTalkDetail() {
+    var t = currentTalk;
+    if (!t) return;
+    var mine = t.uid === 'me';
+    var nick = talkAuthor(t);
+    var tags = (t.tags || []).map(function (tg) {
+      return '<span class="itag" data-tag="' + esc(tg) + '">#' + esc(tg) + '</span>';
+    }).join('');
+    $('#talk-detail-meta').innerHTML = tags +
+      '<span class="dist">' + esc(talkDistLabel(t)) + '</span>';
+    $('#talk-detail-title').textContent = t.title || t.text;
+    $('#talk-detail-title').classList.toggle('is-single', !t.title);
+    $('#talk-detail-text').textContent = t.text;
+    $('#talk-detail-text').hidden = !t.title;
+
+    var who = $('#talk-detail-meta');
+    if (who && !who.querySelector('.talk-detail-author')) {
+      var a = document.createElement('span');
+      a.className = 'talk-detail-author';
+      who.insertBefore(a, who.firstChild);
+    }
+    var authorEl = who ? who.querySelector('.talk-detail-author') : null;
+    if (authorEl) {
+      authorEl.innerHTML = avatarTag(nick, mine ? state.profile.photo : null, 'avatar', true) +
+        '<b>' + esc(nick) + '</b><span class="meta">' + esc(relTime(t.ts)) + '</span>';
+    }
+
+    var cs = talkCommentsOf(t);
+    $('#talk-comment-count').textContent = cs.length;
+    var box = $('#talk-comments');
+    if (!cs.length) {
+      box.innerHTML = '<p class="talk-comments-empty">아직 댓글이 없어요 · 첫 댓글을 남겨 보세요</p>';
+    } else {
+      box.innerHTML = cs.map(function (c) {
+        var cMine = c.uid === 'me';
+        var cNick = cMine ? state.profile.nick : c.nick;
+        return '' +
+          '<div class="talk-comment' + (cMine ? ' is-mine' : '') + '">' +
+            avatarTag(cNick, cMine ? state.profile.photo : null, 'avatar', true) +
+            '<div class="talk-comment-body">' +
+              '<div class="talk-comment-meta">' +
+                '<b>' + esc(cNick) + '</b>' +
+                (c.demo ? '<span class="msg-demo">데모</span>' : '') +
+                '<span class="msg-time">' + esc(relTime(c.ts)) + '</span>' +
+              '</div>' +
+              '<p>' + esc(c.text) + '</p>' +
+            '</div>' +
+          '</div>';
+      }).join('');
+    }
+
+    var linked = state.talkRooms[t.id] && findRoom(state.talkRooms[t.id]);
+    $('#btn-talk-to-room').textContent = linked ? '대화방 다시 열기' : '이 주제로 대화방 열기';
+    $('#talk-detail-roomnote').textContent = linked
+      ? '이 토크로 연 대화방이 있어요 · 누르면 바로 들어가요'
+      : '댓글로 이어가거나, 이 주제로 대화방을 바로 열 수 있어요';
+  }
+
+  function submitTalkComment() {
+    if (!currentTalk || needsSignup()) return;
+    var input = $('#talk-comment-input');
+    var text = input.value.trim();
+    if (!text) { toast('댓글 내용을 입력해 주세요'); return; }
+    if (bannedWordIn(text)) {
+      showAlert('#talk-comment-alert', '사용할 수 없는 표현이 들어 있어 등록할 수 없어요');
+      return;
+    }
+    var hit = detectScam(text);
+    if (hit) {
+      showAlert('#talk-comment-alert', '사기·외부 유도 표현이 감지돼 댓글을 막았어요 · “' + hit + '” — 선입금·외부 메신저 유도는 사기 위험');
+      toast('사기·외부 유도 표현이 감지돼 댓글을 막았어요');
+      return;
+    }
+    hideTalkAlert('#talk-comment-alert');
+    var t = currentTalk;
+    if (!state.talkComments[t.id]) state.talkComments[t.id] = [];
+    state.talkComments[t.id].push({
+      id: uid('tc'), uid: 'me', nick: state.profile.nick,
+      text: text.slice(0, 120), ts: Date.now()
+    });
+    save();
+    input.value = '';
+    renderTalkDetail();
+    renderTalkList();
+    toast('댓글을 남겼어요');
+  }
+
+  function talkToRoom() {
+    var t = currentTalk;
+    if (!t || needsSignup()) return;
+    var linkedId = state.talkRooms[t.id];
+    var existing = linkedId ? findRoom(linkedId) : null;
+    if (existing) {
+      closeSheet('sheet-talk-detail');
+      openRoom(existing.id);
+      return;
+    }
+    var a = areaByKey(t.areaKey || state.areaKey);
+    var cat = tagToCat((t.tags || [])[0]);
+    var room = {
+      id: 'r' + Date.now().toString(36),
+      areaKey: a.key,
+      cat: cat,
+      title: (t.title || t.text).slice(0, 30),
+      intro: t.text.slice(0, 60),
+      radius: 3000,
+      d: t.d || 0,
+      dong: t.dong || a.dong,
+      members: 1,
+      maxMembers: null,
+      tags: (t.tags || []).slice(),
+      demo: false,
+      ownerMe: true,
+      host: { uid: 'me', nick: state.profile.nick, photo: state.profile.photo },
+      created: Date.now(),
+      fromTalk: t.id
+    };
+    state.rooms.push(room);
+    state.talkRooms[t.id] = room.id;
+    state.joined[room.id] = Date.now();
+    save();
+    closeSheet('sheet-talk-detail');
+    renderHome();
+    renderJoined();
+    toast('토크 주제로 대화방을 열었어요');
+    openRoom(room.id);
+  }
+
+  /* ── 동네 토크 쓰기 ──────────────────────────────────── */
+  var talkTags = [];
+  var pendingTags = [];   // 시작하기(회원가입)에서 고른 관심사 태그
+  var createTags = [];    // 방 만들기에서 고른 관심사 태그
+
+  function syncTalkTagChips() {
+    var box = $('#talk-tags');
+    if (box) box.innerHTML = tagChipsHtml(talkTags, 'data-ttag');
+  }
+  function openTalkSheet() {
+    if (needsSignup()) return;
+    $('#talk-title-input').value = '';
+    $('#talk-input').value = '';
+    talkTags = (state.profile.tags || []).slice(0, 1);
+    syncTalkTagChips();
+    hideTalkAlert('#talk-safety-alert');
+    openSheet('sheet-talk');
+    setTimeout(function () { $('#talk-input').focus({ preventScroll: true }); }, 220);
+  }
+  function submitTalk() {
+    if (needsSignup()) return;
+    var title = $('#talk-title-input').value.trim();
+    var text = $('#talk-input').value.trim();
+    if (!text) { toast('한 줄 내용을 입력해 주세요'); return; }
+    if (talkTags.length === 0) { toast('관심사 태그를 하나 이상 골라 주세요'); return; }
+    var joined = title + ' ' + text;
+    if (bannedWordIn(joined)) {
+      showAlert('#talk-safety-alert', '사용할 수 없는 표현이 들어 있어 올릴 수 없어요');
+      return;
+    }
+    var hit = detectScam(joined);
+    if (hit) {
+      showAlert('#talk-safety-alert', '사기·외부 유도 표현이 감지돼 올리지 못했어요 · “' + hit + '” — 선입금·외부 메신저 유도는 사기 위험');
+      toast('사기·외부 유도 표현이 감지돼 토크를 막았어요');
+      return;
+    }
+    hideTalkAlert('#talk-safety-alert');
+    var a = curArea();
+    var t = {
+      id: 'tk' + Date.now().toString(36),
+      areaKey: a.key,
+      title: title.slice(0, 40),
+      text: text.slice(0, 160),
+      tags: talkTags.slice(),
+      dong: a.dong,
+      d: 0,
+      ts: Date.now(),
+      uid: 'me',
+      nick: state.profile.nick,
+      demo: false
+    };
+    state.talks.unshift(t);
+    if (filters.tag !== '전체' && t.tags.indexOf(filters.tag) === -1) filters.tag = '전체';
+    save();
+    syncFilterChips();
+    closeSheet('sheet-talk');
+    renderHome();
+    toast('동네 토크에 올렸어요');
+  }
+
+  /* ── 안전 경고 표시 ─────────────────────────────────── */
+  function showAlert(sel, msg) {
+    var el = $(sel);
+    if (!el) return;
+    el.hidden = false;
+    el.innerHTML = '<span class="safety-alert-ic" aria-hidden="true">!</span><span>' + esc(msg) + '</span>';
+  }
+  function hideTalkAlert(sel) {
+    var el = $(sel);
+    if (el) el.hidden = true;
+  }
+  function showRoomSafetyAlert(label) {
+    showAlert('#room-safety-alert', '사기 의심 표현이 감지돼 전송을 막았어요 · “' + label + '” — 선입금·계좌 이체·외부 메신저(텔레그램·라인·카톡) 유도는 사기 위험이에요.');
+  }
+  function hideRoomSafetyAlert() {
+    var el = $('#room-safety-alert');
+    if (el) el.hidden = true;
   }
 
   /* ── 내 채팅 ──────────────────────────────────────────── */
@@ -665,6 +1260,19 @@
   }
 
   /* ── 내 정보 ──────────────────────────────────────────── */
+  function renderProfileTags() {
+    var box = $('#profile-tags');
+    var tags = state.profile.tags || [];
+    if (box) box.innerHTML = tagChipsHtml(tags, 'data-ptag');
+    var view = $('#profile-tags-view');
+    if (view) {
+      view.hidden = tags.length === 0;
+      view.innerHTML = tags.map(function (t) {
+        return '<span class="itag" data-tag="' + esc(t) + '">#' + esc(t) + '</span>';
+      }).join('');
+    }
+  }
+
   function renderProfile() {
     var a = curArea();
     $('#profile-nick').textContent = state.profile.nick;
@@ -673,6 +1281,7 @@
     $('#btn-avatar-pick').textContent = state.profile.photo ? '사진 변경' : '사진 등록';
     $('#btn-avatar-clear').hidden = !state.profile.photo;
     $('#profile-area').textContent = a.city + ' ' + a.district + ' ' + a.dong;
+    renderProfileTags();
     if (document.activeElement !== $('#nick-input')) $('#nick-input').value = state.profile.nick;
 
     var blocked = state.blocked;
@@ -744,6 +1353,7 @@
       return;
     }
     currentRoom = room;
+    hideRoomSafetyAlert();
     state.joined[room.id] = Date.now();
     save();
 
@@ -1097,6 +1707,29 @@
     openSheet('sheet-report');
   }
 
+  function reportContext(room, m) {
+    var all = visibleMessages(room);
+    var idx = -1;
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].id === m.id) { idx = i; break; }
+    }
+    if (idx === -1) return [];
+    var len = all.length;
+    var start = Math.max(0, Math.min(idx - 2, len - 5));
+    var end = Math.min(len, start + 5);
+    return all.slice(start, end).map(function (x) {
+      return {
+        id: x.id,
+        uid: x.uid,
+        nick: x.uid === 'me' ? state.profile.nick : x.nick,
+        text: String(x.text || (x.img ? '사진' : '')).slice(0, 200),
+        ts: x.ts,
+        mine: x.uid === 'me',
+        target: x.id === m.id
+      };
+    });
+  }
+
   function submitReport() {
     if (!reportMsg || !pickedReason || !currentRoom) return;
     state.reports.push({
@@ -1104,6 +1737,7 @@
       roomId: currentRoom.id, roomTitle: currentRoom.title, at: Date.now(),
       msgId: reportMsg.id || null,
       msgText: String(reportMsg.text || (reportMsg.img ? '사진' : '')).slice(0, 80),
+      contextMsgs: reportContext(currentRoom, reportMsg),
       status: 'pending'
     });
     save();
@@ -1220,6 +1854,8 @@
     createRadius = 1000;
     createMax = null;
     createMaxCustom = false;
+    createTags = [];
+    syncCreateTagChips();
     $('#room-max-input').value = '';
     $('#create-max-custom').hidden = true;
     syncMaxChips();
@@ -1248,6 +1884,7 @@
       demo: false,
       ownerMe: true,
       host: { uid: 'me', nick: state.profile.nick, photo: state.profile.photo },
+      tags: createTags.length ? createTags.slice() : (CAT_TAGS[createCat] || []).slice(),
       created: Date.now()
     };
     state.rooms.push(room);
@@ -1255,8 +1892,8 @@
     save();
     filters.radius = 'all';
     filters.cat = '전체';
-    $$('#radius-seg .seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-radius') === 'all'); });
-    $$('#cat-chips .chip').forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-cat') === '전체'); });
+    if (filters.tag !== '전체' && room.tags.indexOf(filters.tag) === -1) filters.tag = '전체';
+    syncFilterChips();
     renderHome();
     renderJoined();
     toast('방을 만들었어요 · ' + (max ? '최대 ' + max + '명' : '인원 제한 없음'));
@@ -1493,6 +2130,8 @@
   /* ── 시작하기 (회원가입) 시트 ─────────────────────── */
   function openWelcome() {
     pendingAvatar = state.profile.photo || null;
+    pendingTags = (state.profile.tags || []).slice();
+    syncWelcomeTagChips();
     var nickIn = $('#welcome-nick');
     nickIn.value = state.profile.nick === '동네주민' ? '' : state.profile.nick;
     paintWelcomeAvatar();
@@ -1514,6 +2153,7 @@
     var v = $('#welcome-nick').value.trim() || '동네주민';
     state.profile.nick = v.slice(0, 12);
     state.profile.photo = pendingAvatar;
+    state.profile.tags = pendingTags.slice();
     state.profile.onboarded = true;
     if (!save()) { state.profile.onboarded = false; return; }
     closeSheet('sheet-welcome');
@@ -1530,19 +2170,42 @@
     $('#btn-me').addEventListener('click', function () { setTab('profile'); });
     $('#go-home').addEventListener('click', function () { setTab('home'); });
 
-    // 필터
+    // 필터 (반경 · 정렬 · 카테고리 · 관심사 태그)
     $$('#radius-seg .seg-btn').forEach(function (b) {
       b.addEventListener('click', function () {
         filters.radius = b.getAttribute('data-radius');
-        $$('#radius-seg .seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
-        renderRoomList(allRooms(state.areaKey));
+        syncFilterChips();
+        refreshFilteredLists();
       });
     });
     $$('#cat-chips .chip').forEach(function (c) {
       c.addEventListener('click', function () {
         filters.cat = c.getAttribute('data-cat');
-        $$('#cat-chips .chip').forEach(function (x) { x.classList.toggle('is-on', x === c); });
-        renderRoomList(allRooms(state.areaKey));
+        syncFilterChips();
+        refreshFilteredLists();
+      });
+    });
+    $$('#sort-chips .sort-chip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        filters.sort = c.getAttribute('data-sort');
+        syncFilterChips();
+        refreshFilteredLists();
+      });
+    });
+    $('#tag-chips').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-tag]') : null;
+      if (!b) return;
+      filters.tag = b.getAttribute('data-tag');
+      syncFilterChips();
+      refreshFilteredLists();
+    });
+
+    // 홈 상단 세그먼트: 오픈채팅방 / 동네 토크
+    $$('#home-mode .seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (needsSignup()) return;
+        homeMode = b.getAttribute('data-mode') === 'talks' ? 'talks' : 'rooms';
+        renderHomeMode();
       });
     });
 
@@ -1636,6 +2299,15 @@
       var text = input.value.trim();
       if (!text && !pendingImage) return;
       if (text && bannedWordIn(text)) { toast('사용할 수 없는 표현이 들어 있어 보낼 수 없어요'); return; }
+      if (text) {
+        var scamHit = detectScam(text);
+        if (scamHit) {
+          showRoomSafetyAlert(scamHit);
+          toast('사기·외부 유도 표현이 감지돼 보낼 수 없어요');
+          return;
+        }
+      }
+      hideRoomSafetyAlert();
       var room = currentRoom;
       myMessage(room, text, pendingImage);
       input.value = '';
@@ -1723,9 +2395,9 @@
         if (!ok) return;
         try { localStorage.removeItem(LS_KEY); } catch (e) {}
         state = defaults();
-        filters = { radius: 'all', cat: '전체' };
-        $$('#radius-seg .seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-radius') === 'all'); });
-        $$('#cat-chips .chip').forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-cat') === '전체'); });
+        filters = { radius: 'all', cat: '전체', tag: '전체', sort: 'near' };
+        homeMode = 'rooms';
+        syncFilterChips();
         if (currentRoom) closeRoom(true);
         renderHome(); renderProfile(); renderJoined();
         // 초기화 후에는 회원가입(시작하기) 시트가 다시 뜬다
@@ -1773,6 +2445,53 @@
       if (cb) cb(true);
     });
 
+    // 관심사 태그 — 내 정보 · 시작하기 · 방 만들기 · 토크 작성
+    $('#profile-tags').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-ptag]') : null;
+      if (!b) return;
+      var arr = (state.profile.tags || []).slice();
+      if (!toggleInTags(arr, b.getAttribute('data-ptag'), 3)) return;
+      state.profile.tags = arr;
+      save();
+      renderProfileTags();
+      toast('관심사 태그를 저장했어요');
+    });
+    $('#welcome-tags').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-wtag]') : null;
+      if (!b) return;
+      if (!toggleInTags(pendingTags, b.getAttribute('data-wtag'), 3)) return;
+      syncWelcomeTagChips();
+    });
+    $('#create-tags').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-ctag]') : null;
+      if (!b) return;
+      if (!toggleInTags(createTags, b.getAttribute('data-ctag'), 3)) return;
+      syncCreateTagChips();
+    });
+    $('#talk-tags').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-ttag]') : null;
+      if (!b) return;
+      if (!toggleInTags(talkTags, b.getAttribute('data-ttag'), 3)) return;
+      syncTalkTagChips();
+      hideTalkAlert('#talk-safety-alert');
+    });
+
+    // 동네 토크
+    $('#btn-talk-write').addEventListener('click', openTalkSheet);
+    $('#btn-talk-empty').addEventListener('click', openTalkSheet);
+    $('#talk-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      submitTalk();
+    });
+    $('#talk-input').addEventListener('input', function () { hideTalkAlert('#talk-safety-alert'); });
+    $('#talk-title-input').addEventListener('input', function () { hideTalkAlert('#talk-safety-alert'); });
+    $('#btn-talk-to-room').addEventListener('click', talkToRoom);
+    $('#talk-comment-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      submitTalkComment();
+    });
+    $('#talk-comment-input').addEventListener('input', function () { hideTalkAlert('#talk-comment-alert'); });
+
     window.addEventListener('popstate', function () {
       var panel = $('#room-panel');
       if (panel && panel.classList.contains('is-open')) closeRoom(true);
@@ -1813,6 +2532,7 @@
   /* ── 시작 ─────────────────────────────────────────────── */
   function init() {
     bind();
+    syncFilterChips();
     renderHome();
     renderJoined();
     renderProfile();
@@ -1844,6 +2564,11 @@
       if (currentRoom) {
         renderRoomHost(currentRoom);
         renderRoomMessages();
+      }
+      var detailSheet = document.getElementById('sheet-talk-detail');
+      if (currentTalk && detailSheet && !detailSheet.hidden) {
+        var refreshedTalk = findTalk(currentTalk.id);
+        if (refreshedTalk) { currentTalk = refreshedTalk; renderTalkDetail(); }
       }
       var googleNowOn = googleLoginAvailable();
       if (googleWasOn !== googleNowOn || (googleNowOn && googleClientBefore !== googleConfig().clientId)) {

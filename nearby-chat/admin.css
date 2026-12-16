@@ -211,6 +211,34 @@
   font-size:12.5px;font-weight:500;color:var(--ink-2);line-height:1.5;word-break:break-word;overflow-wrap:anywhere;
 }
 .ad-quote.is-empty{color:var(--muted)}
+/* ── 신고 맥락 대화 스냅샷 (최근 최대 5건) ─────────────── */
+.ad-snapshot{
+  margin-top:9px;border:1px solid var(--line);border-radius:12px;background:#FCFCFE;overflow:hidden;
+}
+.ad-snapshot summary{
+  display:flex;align-items:center;gap:6px;padding:9px 12px;cursor:pointer;list-style:none;
+  font-size:11.5px;font-weight:800;color:var(--ink-2);letter-spacing:-.015em;user-select:none;
+}
+.ad-snapshot summary::-webkit-details-marker{display:none}
+.ad-snapshot summary::before{
+  content:"";width:6px;height:6px;border-right:1.6px solid var(--muted);border-bottom:1.6px solid var(--muted);
+  transform:rotate(-45deg);transition:transform .18s var(--ease);flex:0 0 6px;
+}
+.ad-snapshot[open] summary::before{transform:rotate(45deg)}
+.ad-snapshot summary small{margin-left:auto;font-size:10px;font-weight:600;color:var(--muted)}
+.ad-snapshot-list{list-style:none;margin:0;padding:4px 10px 10px;display:flex;flex-direction:column;gap:5px}
+.ad-snapshot-msg{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 8px;padding:7px 9px;border-radius:9px;
+  background:#fff;border:1px solid var(--line);font-size:11.5px;line-height:1.45;
+}
+.ad-snapshot-msg.is-target{background:#FFF6F6;border-color:#F6C9CD}
+.ad-snapshot-msg.is-mine{background:#F7F8FF;border-color:#DDE1FB}
+.ad-snapshot-who{display:flex;align-items:center;gap:5px;font-weight:800;color:var(--ink-2);font-size:11px;letter-spacing:-.015em;min-width:0}
+.ad-snapshot-who em{font-style:normal;font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px;background:var(--danger);color:#fff;letter-spacing:.01em}
+.ad-snapshot-who i{font-style:normal;font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px;background:var(--brand-soft);color:var(--brand-ink);letter-spacing:.01em}
+.ad-snapshot-text{grid-column:1;color:var(--ink);word-break:break-word;overflow-wrap:anywhere}
+.ad-snapshot-time{grid-column:2;grid-row:1;font-size:9.5px;font-weight:600;color:var(--muted);white-space:nowrap;align-self:center}
+.ad-snapshot-empty{margin-top:8px;font-size:10.5px;font-weight:600;color:var(--muted)}
 .ad-rep-result{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:11px;font-weight:700;color:#0A7A55;word-break:keep-all}
 .ad-rep-result.is-pending{color:#A15C07}
 .ad-rep-result b{font-weight:800}

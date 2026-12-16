@@ -75,13 +75,16 @@
   /* ── 상태 저장 (app.js 와 같은 키·같은 모양) ─────────── */
   function defaults() {
     return {
-      profile: { nick: '동네주민', photo: null, onboarded: false },
+      profile: { nick: '동네주민', photo: null, onboarded: false, tags: [] },
       areaKey: 'cheonan-seobuk',
       areaMode: 'manual',
       rooms: [],
       msgs: {},
       blocked: [],
       reports: [],
+      talks: [],
+      talkComments: {},
+      talkRooms: {},
       joined: {},
       kicked: {},
       demoBase: {},
@@ -132,6 +135,19 @@
       if (r.status !== 'resolved') r.status = 'pending';
       if (typeof r.msgId !== 'string') r.msgId = null;
       if (typeof r.msgText !== 'string') r.msgText = '';
+      /* 신고 시 자동 첨부된 맥락 대화 스냅샷 (최대 5건) */
+      var ctx = Array.isArray(r.contextMsgs) ? r.contextMsgs : [];
+      r.contextMsgs = ctx.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) {
+        return {
+          id: typeof c.id === 'string' ? c.id : null,
+          uid: typeof c.uid === 'string' ? c.uid : null,
+          nick: typeof c.nick === 'string' ? c.nick : '이웃',
+          text: typeof c.text === 'string' ? c.text : '',
+          ts: typeof c.ts === 'number' ? c.ts : 0,
+          mine: c.mine === true,
+          target: c.target === true
+        };
+      }).slice(0, 5);
     });
     if (typeof parsed.notice !== 'string') parsed.notice = '';
     if (!Array.isArray(parsed.bannedWords)) parsed.bannedWords = [];
@@ -410,6 +426,29 @@
     report.resolvedAt = Date.now();
   }
 
+  function snapshotHtml(r) {
+    var list = Array.isArray(r.contextMsgs) ? r.contextMsgs : [];
+    if (!list.length) {
+      return '<p class="ad-snapshot-empty">신고 시점의 맥락 대화 스냅샷이 없어요.</p>';
+    }
+    var rows = list.map(function (c) {
+      return '' +
+        '<li class="ad-snapshot-msg' + (c.target ? ' is-target' : '') + (c.mine ? ' is-mine' : '') + '">' +
+          '<span class="ad-snapshot-who">' + esc(c.nick || '이웃') +
+            (c.target ? '<em>신고 메시지</em>' : '') +
+            (c.mine ? '<i>내 메시지</i>' : '') +
+          '</span>' +
+          '<span class="ad-snapshot-text">' + esc(c.text || '내용 없음') + '</span>' +
+          '<span class="ad-snapshot-time">' + esc(c.ts ? fullTime(c.ts) : '') + '</span>' +
+        '</li>';
+    }).join('');
+    return '' +
+      '<details class="ad-snapshot" open>' +
+        '<summary>최근 대화 스냅샷 ' + list.length + '건 <small>신고 메시지 앞뒤 맥락</small></summary>' +
+        '<ol class="ad-snapshot-list">' + rows + '</ol>' +
+      '</details>';
+  }
+
   function renderReports() {
     var m = mod();
     var all = state.reports.slice().sort(function (a, b) { return b.at - a.at; });
@@ -463,6 +502,7 @@
             '</div>' +
           '</div>' +
           '<p class="ad-quote' + (r.msgText ? '' : ' is-empty') + '">' + (r.msgText ? esc(r.msgText) : '신고 당시 메시지 내용이 저장되지 않았어요.') + '</p>' +
+          snapshotHtml(r) +
           '<p class="ad-rep-result' + (done ? '' : ' is-pending') + '">' +
             (done
               ? '✓ <b>' + esc(r.result || '처리 완료') + '</b> · ' + esc(relTime(r.resolvedAt || r.at))

@@ -12,14 +12,14 @@
 
 ```
 nearby-chat/
-  index.html            한 화면짜리 앱 셸 (홈 / 내 채팅 / 내 정보 / 채팅방 오버레이 + 시트 8종)
+  index.html            한 화면짜리 앱 셸 (홈 / 내 채팅 / 내 정보 / 채팅방 오버레이 + 시트 10종)
   styles.css            디자인 토큰과 전체 스타일 (모바일 우선, max-width 430px)
   app.js                상태·저장·렌더·이벤트 (프레임워크 없음, 의존성 0)
   admin.html            운영 관리자 페이지 (대시보드·신고·방·회원·공지/금칙어·구글 로그인 설정, 별도 경로)
   admin.css             관리자 페이지 레이아웃 (PC 사이드바 / 모바일 상단 탭)
   admin.js              관리자 페이지 로직 (같은 localStorage 를 읽고 씀)
   manifest.webmanifest  PWA 설치 정보 (standalone, 테마 컬러)
-  sw.js                 서비스워커 (정적 자산 네트워크 우선 + 오프라인 폴백, 캐시 v4)
+  sw.js                 서비스워커 (정적 자산 네트워크 우선 + 오프라인 폴백, 캐시 v6)
   icon.svg / icon-*.png 앱 아이콘 (maskable 포함)
 ```
 
@@ -31,12 +31,16 @@ nearby-chat/
 | `profile.photo` | 내 프로필 사진 (`data:image/jpeg;base64,…`, 160×160) 또는 `null`(기본 아바타) |
 | `profile.onboarded` | 시작하기(회원가입) 완료 여부 — `true`여야 앱 이용 가능(방 입장·방 만들기·채팅 전송). `false`면 시작하기 시트가 뜨고 닫을 수 없음(배경 클릭·ESC 막힘) |
 | `profile.google` | 데모 Google 계정 연결 정보 `{email, name, at, demo}` 또는 `null` |
+| `profile.tags[]` | 내 관심사 태그 (최대 3개, `산책`·`맛집`·`운동`·`동네소식`·`취미`·`반려동물` 중) — 내 정보와 방·토크 카드에 표시 |
 | `areaKey`, `areaMode` | 현재 동네(`cheonan-seobuk` 등) / `gps`·`manual` |
-| `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, maxMembers, ownerMe, host, created}` — `maxMembers`는 `null`(제한 없음) 또는 2~100 정수, `host`는 `{uid, nick, photo}` |
+| `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, maxMembers, tags, ownerMe, host, created}` — `maxMembers`는 `null`(제한 없음) 또는 2~100 정수, `tags`는 관심사 태그 배열(최대 3개), `host`는 `{uid, nick, photo}` |
 | `msgs{roomId:[]}` | 내가 보낸 메시지 + 시뮬레이션 응답 `{id, uid, nick, text, img, ts, demo}` |
 | `blocked[]` | 차단 목록 `{uid, nick, at}` — 모든 방에서 즉시 숨김 |
 | `kicked{roomId:[]}` | 방장이 내보낸 사용자 — 그 방에서만 숨김 |
-| `reports[]` | 신고 기록 `{id, uid, nick, reason, roomId, roomTitle, at, msgId, msgText, status, result, resolvedAt}` — `status`는 `pending`/`resolved` |
+| `reports[]` | 신고 기록 `{id, uid, nick, reason, roomId, roomTitle, at, msgId, msgText, contextMsgs, status, result, resolvedAt}` — `contextMsgs`는 신고 시 자동 첨부된 맥락 대화 최대 5건 `[{id, uid, nick, text, ts, mine, target}]`, `status`는 `pending`/`resolved` |
+| `talks[]` | 내가 올린 동네 토크 `{id, areaKey, title, text, tags, dong, d, ts, uid:'me', nick}` — `d:0`은 내 동네(내 위치) |
+| `talkComments{talkId:[]}` | 토크 댓글 `{id, uid, nick, text, ts}` |
+| `talkRooms{talkId}` | 토크에서 연 대화방 id 연결 (다시 누르면 같은 방을 엶) |
 | `joined{}` | 참여한 방 (내 채팅 탭) |
 | `demoBase{}` | 데모 메시지의 기준 시각 |
 | `notice` | 라운지 공지 문구 (관리자 페이지에서 설정, 홈 상단·광역 라운지에 표시) |
@@ -49,7 +53,7 @@ nearby-chat/
 
 같은 브라우저에서 `index.html`과 `admin.html`을 함께 열면, 한쪽에서 바꾼 내용이 `storage` 이벤트로 다른 쪽에 새로고침 없이 바로 반영됩니다. 관리자 페이지에서 구글 로그인 설정을 저장하면 열려 있는 `index.html`의 시작하기 시트와 내 정보에 `Google 계정으로 계속하기` 버튼이 새로고침 없이 바로 나타나거나 사라집니다.
 
-데모 방·데모 메시지는 코드 안의 시드 데이터(`DEMO_ROOMS`)이고, 시드 자체는 저장하지 않습니다. 실제로 저장되는 것은 내가 쓴 메시지와 시뮬레이션 응답, 그리고 차단·신고·강퇴·참여 기록입니다.
+데모 방·데모 메시지·데모 토크는 코드 안의 시드 데이터(`DEMO_ROOMS`, `DEMO_TALKS`)이고, 시드 자체는 저장하지 않습니다. 실제로 저장되는 것은 내가 쓴 메시지와 시뮬레이션 응답, 내가 올린 토크·댓글, 그리고 차단·신고·강퇴·참여 기록입니다.
 
 ### 정원(최대 인원)
 
@@ -74,6 +78,19 @@ nearby-chat/
 | 방 목록·내 채팅 | 카드마다 방장 아바타 + 닉네임을 보여 주고, 내가 만든 방은 내 사진이 그대로 반영 |
 | 데모 방 | 시드 첫 메시지 작성자를 방장으로 보고, 사진이 없으면 닉네임 해시 색의 그라데이션 아바타로 채움(빈 이미지 없음) |
 
+### 동네 토크 · 관심사 태그 · 거리/정렬
+
+| 기능 | 동작 | 저장 |
+| --- | --- | --- |
+| 홈 모드 세그먼트 | 홈 상단 `오픈채팅방` / `동네 토크` 세그먼트로 전환. 토크 모드에서는 방 목록·라운지·카테고리 필터를 숨기고 토크 피드를 보여 줌 | 화면 상태(`homeMode`) |
+| 동네 토크 피드 | 방을 새로 파지 않아도 짧은 한 줄 글(제목 선택 + 내용 + 관심사 태그 + 동네·거리대 + 작성 시각 + 댓글 수)을 올림. 동네마다 데모 토크를 시드로 넣어 자연스럽게 보임(`DEMO_TALKS`) | `talks[]` (내 글), 시드는 코드 |
+| 토크 상세 · 댓글 | 토크 카드를 누르면 상세 시트가 열려 내용·태그·거리대·댓글을 보고 댓글을 달 수 있음. 댓글도 사기 패턴·금칙어 검사를 거침 | `talkComments{talkId}` |
+| 토크 → 대화방 | 상세 시트의 `이 주제로 대화방 열기`로 해당 주제·태그·거리대의 대화방을 바로 만들어 열어 줌(이미 있으면 같은 방을 다시 엶). 태그를 카테고리로 매핑 | `talkRooms{talkId}` → `rooms[]` |
+| 관심사 태그 | `산책`·`맛집`·`운동`·`동네소식`·`취미`·`반려동물` 칩을 시작하기(회원가입)·방 만들기·토크 작성·내 정보에서 최대 3개까지 선택. 방 카드·토크 카드·내 정보에 `#태그` 표시. 비어 있는 방은 카테고리 기본 태그를 사용 | `profile.tags`, `rooms[].tags`, `talks[].tags` |
+| 반경 필터 | 홈 필터 `전체` / `500m 이내` / `1km 이내` / `3km 이내` — 방 목록과 토크 피드 모두에 적용 | 화면 상태(`filters.radius`) |
+| 정렬 | `가까운 순`(거리 오름차순, 동거리면 최신순) / `최근 활동순`(방=마지막 메시지 시각, 토크=글·댓글 중 최신 시각) | 화면 상태(`filters.sort`) |
+| 관심사 필터 | `관심사 전체` + 태그 칩으로 방·토크를 태그로 걸러 봄. 카테고리 필터는 방 목록 전용 | 화면 상태(`filters.tag`) |
+
 ### 위치 처리 (프라이버시 우선)
 
 1. **GPS** — `navigator.geolocation`으로 현재 좌표를 받습니다. 권한 거부·시간 초과면 조용히 실패하고 기존 동네를 유지하며 안내 문구만 띄웁니다.
@@ -85,7 +102,10 @@ nearby-chat/
 
 | 기능 | 동작 | 저장 |
 | --- | --- | --- |
-| 신고 | 메시지 `⋮`(또는 길게 누르기) → 사유 5종 선택 → 접수. 관리자 페이지에서 처리하면 내 정보의 신고 내역에 `검토 대기`/`처리 완료(… )` 배지로 표시 | `reports[]` |
+| 신고 | 메시지 `⋮`(또는 길게 누르기) → 사유 5종 선택 → 접수. 접수 시 신고 메시지 앞뒤 맥락(최근 대화 최대 5건)을 `contextMsgs`로 자동 저장. 관리자 페이지에서 처리하면 내 정보의 신고 내역에 `검토 대기`/`처리 완료(… )` 배지로 표시 | `reports[]` (`contextMsgs` 포함) |
+| 사기 패턴 자동 차단 | 메시지·토크·토크 댓글에 `텔레그램`, `라인`, `선입금`, `계좌`, `입금`, `조건`, `카톡 아이디/카톡ID`, `외부 메신저 유도`, `금전 유도`, `외부 링크` 패턴이 있으면 전송/등록을 막고 빨간 경고(`사기 의심 표현이 감지돼 전송을 막았어요 · “…” — 선입금·계좌 이체·외부 메신저 유도는 사기 위험이에요.`)를 띄움. `온라인·오프라인·타임라인` 같은 일반 단어의 ‘라인’은 제외 | 없음(차단만) |
+| 안전 배너 | 채팅방 상단·동네 토크 상단에 `선입금·외부 메신저 유도는 사기 위험` 배너를 배치(닫히지 않는 안내) | 없음 |
+| 관리자 신고 스냅샷 | 관리자 신고 관리 카드의 `최근 대화 스냅샷 N건`을 펼쳐서 신고 메시지 앞뒤 맥락(닉네임·본문·시각, 신고 메시지 강조)을 확인 | `reports[].contextMsgs` |
 | 관리자 숨김·종료·정지 | `admin.html`에서 메시지 숨김(방에서 사라짐), 방 강제 종료(목록·내 채팅에서 사라짐, 열려 있던 방은 닫힘), 회원 정지(모든 방에서 메시지 숨김) | `moderation.*` |
 | 운영 공지 | `admin.html` 공지·안전 설정에서 저장 → 홈 상단 공지 배너와 광역 라운지 상단 문구에 반영 | `notice` |
 | 금칙어 | `admin.html`에서 등록한 금칙어가 메시지에 들어가면 전송 시 "사용할 수 없는 표현이 들어 있어 보낼 수 없어요" 안내 후 차단 | `bannedWords[]` |
@@ -103,7 +123,7 @@ nearby-chat/
 | 탭 | 내용 |
 | --- | --- |
 | 대시보드 | 열린 방 수, 신고 대기 건수, 등록 회원(데모) 수, 숨긴 메시지 수 / 최근 활동 요약(신고·방 생성·관리자 조치) / 안전 설정 요약 |
-| 신고 관리 | `index.html`에서 접수된 신고가 상태 필터(전체·대기·처리 완료)로 표시. `처리 완료(무혐의)`·`메시지 숨김`·`방 강제 종료`·`작성자 이용 정지`·`대기로 되돌리기` 실행 → `index.html`에 즉시 반영 |
+| 신고 관리 | `index.html`에서 접수된 신고가 상태 필터(전체·대기·처리 완료)로 표시. 신고 카드에 `최근 대화 스냅샷 N건`(접수 시 자동 첨부된 앞뒤 맥락 최대 5건, 신고 메시지 강조)을 펼쳐 볼 수 있음. `처리 완료(무혐의)`·`메시지 숨김`·`방 강제 종료`·`작성자 이용 정지`·`대기로 되돌리기` 실행 → `index.html`에 즉시 반영 |
 | 채팅방 관리 | 내가 만든 방 + 데모 방 전체 목록(방장 사진·닉네임·동네·인원·정원). `강제 종료`/`종료 해제`, 내 방은 `방 삭제` |
 | 회원 관리 | 내 프로필 + 데모/참여 회원 목록(구글 연동 예정 배지, 아바타·닉네임·아이디), 검색·상태 필터, `이용 정지`/`정지 해제` |
 | 공지·안전 설정 | 라운지 공지 문구 저장/지우기, 금칙어 추가·삭제(쉼표로 여러 개 추가) |
@@ -317,7 +337,7 @@ app.register(async (admin) => {
 | --- | --- |
 | `GET /api/auth/me` | 로그인 사용자 `{id, email, nickname, avatar_url, role}` — 관리자 화면 접근 판단 |
 | `GET /api/admin/dashboard` | 열린 방 수, 신고 대기 건수, 회원 수(정지 포함), 숨긴 메시지 수, 최근 활동 로그 |
-| `GET /api/admin/reports?status=pending\|resolved` | 신고 큐(사유·신고자·대상·방·메시지·시각) |
+| `GET /api/admin/reports?status=pending\|resolved` | 신고 큐(사유·신고자·대상·방·메시지·시각·`context_msgs` 맥락 대화 스냅샷) |
 | `POST /api/admin/reports/:id/resolve` | `{action: 'dismiss' \| 'hide_message' \| 'close_room' \| 'suspend_user', note}` — 신고 처리 + 해당 조치를 한 트랜잭션으로 실행 |
 | `POST /api/admin/reports/:id/reopen` | 신고를 다시 대기 상태로(이미 실행한 조치는 유지) |
 | `GET /api/admin/rooms?filter=all\|open\|closed` | 방 목록(방장·동네·인원·정원·상태) |
@@ -333,6 +353,9 @@ app.register(async (admin) => {
 - 공통 에러: `401 login_required`, `403 forbidden`(관리자 아님)/`suspended`, `409 profile_required`(가입 미완료), `404 not_found`. 모든 변경 요청은 CSRF 토큰(또는 `SameSite=Lax` + Origin 검사) 검증.
 - 실행 즉시 WebSocket `moderation` 이벤트로 접속 중인 클라이언트에 전파: `{type:'message_hidden', roomId, messageId}`, `{type:'room_closed', roomId}`, `{type:'user_suspended', userId}`, `{type:'notice_updated', text}`, `{type:'banned_words_updated'}`, `{type:'auth_config_updated'}`.
 - 금칙어는 `POST /api/rooms/:id/messages`에서 서버가 한 번 더 검사해 `400 banned_word`로 거절(클라이언트 1차 검사는 지금 데모와 같은 즉시 안내용).
+- **사기 패턴 필터(서버 2차 검사)** — 같은 `SCAM_PATTERNS`(텔레그램·라인·선입금·계좌·입금·조건·카톡 아이디·외부 메신저/금전 유도·외부 링크)를 `POST /api/rooms/:id/messages`, `POST /api/talks`, `POST /api/talks/:id/comments`에서 검사해 `400 scam_suspected`(감지 라벨 포함)로 거절하고, `moderation.log`에 자동 차단 기록을 남깁니다. 클라이언트 1차 차단은 즉시 안내용입니다.
+- **신고 맥락 스냅샷** — `POST /api/reports` 접수 시 서버가 `messages`에서 신고 메시지 앞뒤 최대 5건을 읽어 `reports.context_msgs`(jsonb)에 복사 저장합니다(이후 원 메시지가 숨겨져도 증거 보존). `GET /api/admin/reports`가 이 스냅샷을 함께 내려주고 `admin.html`이 펼쳐서 표시합니다.
+- **동네 토크 API** — `GET /api/talks?area=&radius=&tag=&sort=near\|active`, `POST /api/talks`, `GET /api/talks/:id/comments`, `POST /api/talks/:id/comments`, `POST /api/talks/:id/room`(토크 주제로 방 생성·연결). 반경 필터는 방 목록과 같은 `earthdistance`/PostGIS 반경 조회, `최근 활동순`은 `greatest(talks.updated_at, 마지막 댓글 시각)` 정렬입니다.
 
 ### 모더레이션용 DB 추가
 
@@ -414,6 +437,25 @@ create table room_kicks (room_id uuid, user_id uuid, by_user uuid, created_at ti
 create table settings (key text primary key, value jsonb not null, updated_at timestamptz default now(), updated_by uuid references users(id));
 create table banned_words (id bigserial primary key, word text unique not null, created_at timestamptz default now());
 create table audit_logs (id bigserial primary key, admin_id uuid references users(id), action text not null, target_type text, target_id text, detail jsonb, created_at timestamptz default now());
+
+-- 관심사 태그 · 동네 토크 · 신고 맥락 스냅샷 · 사기 패턴 차단
+alter table users add column interest_tags text[] not null default '{}';   -- 최대 3개: 산책·맛집·운동·동네소식·취미·반려동물
+alter table rooms add column tags text[] not null default '{}';
+alter table reports add column context_msgs jsonb not null default '[]';   -- 신고 시점 앞뒤 대화 최대 5건
+create table talks (
+  id bigserial primary key, area_code text references areas(code), user_id uuid references users(id),
+  title text, body text not null, tags text[] not null default '{}',
+  dong text, distance_m int not null default 0, hidden_at timestamptz, deleted_at timestamptz,
+  created_at timestamptz default now()
+);
+create table talk_comments (
+  id bigserial primary key, talk_id bigint references talks(id) on delete cascade, user_id uuid references users(id),
+  body text not null, created_at timestamptz default now(), hidden_at timestamptz, deleted_at timestamptz
+);
+alter table rooms add column from_talk_id bigint references talks(id);
+create index talks_area_created_idx on talks (area_code, created_at desc);
+create index talk_comments_talk_created_idx on talk_comments (talk_id, created_at desc);
+-- 사기 패턴 필터: 코드 상수(SCAM_PATTERNS)로 서버에서 검사하고, 자동 차단은 audit_logs(action='scam_blocked', detail={label, surface, user_id})에 기록
 ```
 
 - **거리 계산**: `earthdistance`/`cube` 확장 또는 `ST_DWithin`(PostGIS)로 반경 조회.
