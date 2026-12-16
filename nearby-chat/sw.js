@@ -1,7 +1,7 @@
 /* 동네톡 · 서비스워커 (프로토타입)
    정적 자산만 캐시하고, 네트워크를 우선으로 두어 새 배포가 바로 반영되게 합니다. */
-const CACHE = 'dongnetalk-v2';
-const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'dongnetalk-v3';
+const ASSETS = ['./', './index.html', './styles.css', './app.js', './admin.html', './admin.css', './admin.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()).catch(() => {}));

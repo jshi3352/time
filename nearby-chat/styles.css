@@ -97,6 +97,28 @@ h1,h2,h3,h4,p{margin:0}
 .stat-strip{font-size:12.5px;font-weight:600;color:var(--body);padding:12px 4px 10px;letter-spacing:-.01em}
 .stat-strip b{font-weight:800;color:var(--ink)}
 
+/* ── 운영 공지 (관리자 페이지에서 설정) ───────────────── */
+.home-notice{
+  display:flex;align-items:flex-start;gap:9px;margin:0 0 12px;padding:11px 13px;border-radius:14px;
+  background:linear-gradient(120deg,#F4F6FF,#EDF0FE);border:1px solid #DFE3FC;
+  animation:viewIn .3s var(--ease) both;
+}
+.home-notice-ic{
+  width:26px;height:26px;flex:0 0 26px;border-radius:9px;background:#fff;display:grid;place-items:center;
+  color:var(--brand);box-shadow:0 2px 6px -2px rgba(76,91,240,.35);
+}
+.home-notice-ic svg{width:15px;height:15px;fill:none}
+.home-notice-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px;padding-top:3px;word-break:keep-all;overflow-wrap:anywhere}
+.home-notice-body b{font-size:10px;font-weight:800;letter-spacing:.04em;color:var(--brand);opacity:.85}
+#home-notice-text{color:var(--ink-2);font-size:12px;font-weight:600;letter-spacing:-.01em;line-height:1.45}
+
+/* 신고 내역 상태 배지 (관리자 처리 결과) */
+.rep-state{
+  flex:0 0 auto;display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;
+  background:#F1F2F7;color:#7C8496;font-size:10px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;
+}
+.rep-state.is-done{background:#E7F7F0;color:#0A7A55}
+
 /* ── lounge ────────────────────────────────────────────── */
 .lounge{
   position:relative;display:block;width:100%;text-align:left;overflow:hidden;

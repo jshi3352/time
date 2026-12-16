@@ -39,6 +39,17 @@
       </button>
     </header>
 
+    <!-- 관리자 페이지에서 설정한 운영 공지 (없으면 숨김) -->
+    <div class="home-notice" id="home-notice" hidden role="note" aria-label="운영 공지">
+      <span class="home-notice-ic" aria-hidden="true">
+        <svg viewBox="0 0 20 20"><path d="M3.6 8.4h2.2L10.6 5v10l-4.8-3.4H3.6a1 1 0 0 1-1-1V9.4a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M13.4 7.4a3.6 3.6 0 0 1 0 5.2M15.3 5.4a6.3 6.3 0 0 1 0 9.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </span>
+      <span class="home-notice-body">
+        <b>공지</b>
+        <span id="home-notice-text"></span>
+      </span>
+    </div>
+
     <section class="loc-card" aria-label="현재 동네">
       <div class="loc-row">
         <div class="loc-main">
@@ -172,7 +183,7 @@
     <section class="card">
       <div class="card-head">
         <h2>신고 내역 <span class="count" id="report-count">0</span></h2>
-        <p>신고는 이 기기에 기록돼요. 운영팀 연결은 서버 단계에서 붙습니다.</p>
+        <p>신고는 이 기기에 기록되고, 관리자 페이지에서 처리하면 결과가 여기에 표시돼요.</p>
       </div>
       <div class="rows" id="report-rows"></div>
       <p class="rows-empty" id="report-empty">신고한 내역이 없어요</p>
@@ -186,7 +197,7 @@
       <button class="btn-line danger" id="btn-reset" type="button">모든 기록 초기화</button>
     </section>
 
-    <p class="version">동네톡 · 프로토타입 v1.1 · 위치는 동네 이름과 거리대만 표시</p>
+    <p class="version">동네톡 · 프로토타입 v1.2 · 위치는 동네 이름과 거리대만 표시</p>
   </main>
 
   <!-- ═══════════════ 채팅방 (오버레이) ═══════════════ -->

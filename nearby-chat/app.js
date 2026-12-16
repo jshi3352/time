@@ -154,10 +154,18 @@
       rooms: [],        // 사용자가 만든 방
       msgs: {},         // 방별 메시지 (내가 보낸 것 + 시뮬레이션 응답)
       blocked: [],      // [{uid,nick,at}]
-      reports: [],      // [{id,uid,nick,reason,roomId,roomTitle,at}]
+      reports: [],      // [{id,uid,nick,reason,roomId,roomTitle,at,msgId,msgText,status,result,resolvedAt}]
       joined: {},       // {roomId: ts}
       kicked: {},       // {roomId:[uid]}
-      demoBase: {}      // {roomId: ts} — 데모 메시지 기준 시각
+      demoBase: {},     // {roomId: ts} — 데모 메시지 기준 시각
+      notice: '',       // 관리자 공지 문구 (홈 상단·라운지에 표시)
+      bannedWords: [],  // 금칙어 목록 (메시지 전송 시 검사)
+      moderation: {     // 관리자 페이지(admin.html)가 쓰는 조치 기록
+        hiddenMsgs: [],   // [messageId] 관리자가 숨김/삭제한 메시지
+        suspended: {},    // {uid: {nick, at}} 이용 정지 회원
+        closedRooms: {},  // {roomId: {at, title}} 강제 종료한 방
+        log: []           // [{id, at, kind, text}] 관리자 조치 기록
+      }
     };
   }
 
@@ -182,6 +190,21 @@
       });
       if (!Array.isArray(parsed.blocked)) parsed.blocked = [];
       if (!Array.isArray(parsed.reports)) parsed.reports = [];
+      parsed.reports.forEach(function (r) {
+        if (!r || typeof r !== 'object') return;
+        if (r.status !== 'resolved') r.status = 'pending';
+        if (typeof r.msgId !== 'string') r.msgId = null;
+        if (typeof r.msgText !== 'string') r.msgText = '';
+      });
+      if (typeof parsed.notice !== 'string') parsed.notice = '';
+      if (!Array.isArray(parsed.bannedWords)) parsed.bannedWords = [];
+      parsed.bannedWords = parsed.bannedWords.filter(function (w) { return typeof w === 'string' && w.trim(); });
+      if (!parsed.moderation || typeof parsed.moderation !== 'object') parsed.moderation = base.moderation;
+      var mod = parsed.moderation;
+      if (!Array.isArray(mod.hiddenMsgs)) mod.hiddenMsgs = [];
+      if (!mod.suspended || typeof mod.suspended !== 'object') mod.suspended = {};
+      if (!mod.closedRooms || typeof mod.closedRooms !== 'object') mod.closedRooms = {};
+      if (!Array.isArray(mod.log)) mod.log = [];
       return parsed;
     } catch (e) {
       return defaults();
@@ -329,8 +352,8 @@
   }
 
   function allRooms(areaKey) {
-    var mine = state.rooms.filter(function (r) { return r.areaKey === areaKey; });
-    return demoRoomsFor(areaKey).concat(mine);
+    var mine = state.rooms.filter(function (r) { return r.areaKey === areaKey && !isRoomClosed(r.id); });
+    return demoRoomsFor(areaKey).filter(function (r) { return !isRoomClosed(r.id); }).concat(mine);
   }
   function findRoom(id) {
     var d = demoRoomsFor(state.areaKey).filter(function (r) { return r.id === id; });
@@ -370,14 +393,35 @@
     return out;
   }
 
+  function isRoomClosed(roomId) {
+    return !!(state.moderation && state.moderation.closedRooms && state.moderation.closedRooms[roomId]);
+  }
+  function hiddenMsgIds() {
+    return (state.moderation && state.moderation.hiddenMsgs) || [];
+  }
   function hiddenUids(roomId) {
     var blocked = state.blocked.map(function (b) { return b.uid; });
     var kicked = state.kicked[roomId] || [];
-    return blocked.concat(kicked);
+    var suspended = Object.keys((state.moderation && state.moderation.suspended) || {});
+    return blocked.concat(kicked, suspended);
+  }
+  function isSuspended(uidv) {
+    return !!(state.moderation && state.moderation.suspended && state.moderation.suspended[uidv]);
   }
   function visibleMessages(room) {
     var hide = hiddenUids(room.id);
-    return messagesOf(room).filter(function (m) { return hide.indexOf(m.uid) === -1; });
+    var hiddenIds = hiddenMsgIds();
+    return messagesOf(room).filter(function (m) { return hide.indexOf(m.uid) === -1 && hiddenIds.indexOf(m.id) === -1; });
+  }
+  /** 금칙어(관리자 페이지에서 설정)가 들어 있는지 */
+  function bannedWordIn(text) {
+    var words = state.bannedWords || [];
+    var low = String(text || '').toLowerCase();
+    for (var i = 0; i < words.length; i++) {
+      var w = String(words[i] || '').trim().toLowerCase();
+      if (w && low.indexOf(w) !== -1) return words[i];
+    }
+    return null;
   }
   function isBlocked(uidv) {
     return state.blocked.some(function (b) { return b.uid === uidv; });
@@ -408,6 +452,14 @@
     $('#loc-dong').textContent = a.dong;
     $('#loc-city').textContent = a.city + ' ' + a.district;
     $('#loc-mode').textContent = state.areaMode === 'gps' ? 'GPS로 찾은 내 동네' : '내 동네';
+
+    // 관리자 공지 (admin.html 공지·안전 설정에서 저장)
+    var notice = String(state.notice || '').trim();
+    var noticeEl = $('#home-notice');
+    if (noticeEl) {
+      noticeEl.hidden = !notice;
+      if (notice) $('#home-notice-text').textContent = notice;
+    }
 
     var rooms = allRooms(a.key);
     $('#stat-strip').innerHTML = '지금 <b>' + a.online + '명</b> 접속 중 · <b>' + rooms.length + '개</b> 방 열려 있어요';
@@ -539,6 +591,8 @@
     var reports = state.reports.slice().reverse();
     $('#report-count').textContent = reports.length;
     $('#report-rows').innerHTML = reports.map(function (r) {
+      var done = r.status === 'resolved';
+      var result = done ? (r.result || '처리 완료') : '검토 대기';
       return '' +
         '<div class="row">' +
           '<span class="avatar" aria-hidden="true">!</span>' +
@@ -546,6 +600,7 @@
             '<span class="row-name">' + esc(r.reason) + '</span>' +
             '<span class="row-sub">' + esc(r.nick) + ' · ' + esc(r.roomTitle || '채팅방') + ' · ' + esc(relTime(r.at)) + '</span>' +
           '</span>' +
+          '<span class="rep-state' + (done ? ' is-done' : '') + '">' + esc(result) + '</span>' +
         '</div>';
     }).join('');
     $('#report-empty').hidden = reports.length !== 0;
@@ -592,8 +647,9 @@
     $('#room-sub').textContent = isLounge
       ? '광역 라운지 · ' + memberLabel(room)
       : distLabel(room) + ' · ' + memberLabel(room);
+    var roomNotice = String(state.notice || '').trim();
     $('#room-notice-text').textContent = isLounge
-      ? '광역 라운지예요 · 위치는 동네 이름과 거리대만 표시돼요'
+      ? (roomNotice ? '공지 · ' + roomNotice : '광역 라운지예요 · 위치는 동네 이름과 거리대만 표시돼요')
       : room.demo
         ? '데모 체험 방이에요 · 위치는 동네 이름과 거리대만 표시돼요'
         : '내가 만든 방이에요 · 이웃 응답은 데모로 표시돼요';
@@ -667,8 +723,9 @@
     if (!room) return;
     var box = $('#msgs');
     var hide = hiddenUids(room.id);
+    var hiddenIds = hiddenMsgIds();
     var all = messagesOf(room);
-    var shown = all.filter(function (m) { return hide.indexOf(m.uid) === -1; });
+    var shown = all.filter(function (m) { return hide.indexOf(m.uid) === -1 && hiddenIds.indexOf(m.id) === -1; });
 
     var html = '<div class="day-sep">오늘</div>';
     var host = hostOf(room);
@@ -724,7 +781,7 @@
     var note = $('#hidden-note');
     note.hidden = hiddenCount === 0;
     if (hiddenCount) {
-      $('#hidden-note-btn').innerHTML = '차단·강퇴한 사용자의 메시지 <b>' + hiddenCount + '</b>개를 숨겼어요 · 관리';
+      $('#hidden-note-btn').innerHTML = '숨겨진 메시지 <b>' + hiddenCount + '</b>개 · 관리';
     }
     scrollBottom();
   }
@@ -767,7 +824,7 @@
     if (!room.demo) return;
     var seed = messagesOf(room).filter(function (m) { return m.demo; });
     var candidates = {};
-    seed.forEach(function (m) { if (!isBlocked(m.uid) && !isKicked(room.id, m.uid)) candidates[m.uid] = m.nick; });
+    seed.forEach(function (m) { if (!isBlocked(m.uid) && !isKicked(room.id, m.uid) && !isSuspended(m.uid)) candidates[m.uid] = m.nick; });
     var uids = Object.keys(candidates);
     if (!uids.length) return;
 
@@ -938,7 +995,10 @@
     if (!reportMsg || !pickedReason || !currentRoom) return;
     state.reports.push({
       id: uid('rep'), uid: reportMsg.uid, nick: reportMsg.nick, reason: pickedReason,
-      roomId: currentRoom.id, roomTitle: currentRoom.title, at: Date.now()
+      roomId: currentRoom.id, roomTitle: currentRoom.title, at: Date.now(),
+      msgId: reportMsg.id || null,
+      msgText: String(reportMsg.text || (reportMsg.img ? '사진' : '')).slice(0, 80),
+      status: 'pending'
     });
     save();
     closeSheet('sheet-report');
@@ -1456,6 +1516,7 @@
       var input = $('#msg-input');
       var text = input.value.trim();
       if (!text && !pendingImage) return;
+      if (text && bannedWordIn(text)) { toast('사용할 수 없는 표현이 들어 있어 보낼 수 없어요'); return; }
       var room = currentRoom;
       myMessage(room, text, pendingImage);
       input.value = '';
@@ -1617,8 +1678,9 @@
   // findRoom 이 라운지도 찾도록 확장
   var _findRoom = findRoom;
   findRoom = function (id) {
-    if (id && id.indexOf('lounge-') === 0) return loungeRoom(id.slice(7));
-    return _findRoom(id);
+    var room = (id && id.indexOf('lounge-') === 0) ? loungeRoom(id.slice(7)) : _findRoom(id);
+    if (room && isRoomClosed(room.id)) return null;
+    return room;
   };
 
   /* ── 시작 ─────────────────────────────────────────────── */
@@ -1630,6 +1692,25 @@
 
     // 처음 들어오면 시작하기(회원가입) — 닉네임과 프로필 사진 등록
     if (!state.profile.onboarded) openWelcome();
+
+    // 관리자 페이지(admin.html)·다른 탭에서 바꾼 내용을 새로고침 없이 반영
+    window.addEventListener('storage', function (e) {
+      if (e.key !== LS_KEY) return;
+      var openId = currentRoom ? currentRoom.id : null;
+      state = load();
+      if (openId && !findRoom(openId)) {
+        closeRoom(true);
+        toast('관리자가 이 방을 종료했어요');
+        return;
+      }
+      renderHome();
+      renderJoined();
+      renderProfile();
+      if (currentRoom) {
+        renderRoomHost(currentRoom);
+        renderRoomMessages();
+      }
+    });
 
 
     // 서비스워커 (PWA 설치 지원)
