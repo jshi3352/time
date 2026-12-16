@@ -136,10 +136,19 @@
 
     <section class="card">
       <div class="profile-top">
-        <span class="avatar avatar-lg" id="profile-avatar" aria-hidden="true">성</span>
+        <button class="avatar-btn" id="profile-avatar-btn" type="button" aria-label="프로필 사진 등록 또는 변경">
+          <span class="avatar avatar-lg" id="profile-avatar" aria-hidden="true">성</span>
+          <span class="avatar-cam" aria-hidden="true">
+            <svg viewBox="0 0 20 20"><path d="M7.4 6.3 8.2 4.7h3.6l.8 1.6h1.6a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5H5.3a1.5 1.5 0 0 1-1.5-1.5V7.8a1.5 1.5 0 0 1 1.5-1.5h2.1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="10.5" r="2.1" stroke="currentColor" stroke-width="1.4"/></svg>
+          </span>
+        </button>
         <div class="profile-id">
           <p class="profile-nick" id="profile-nick">동네주민</p>
           <p class="profile-sub" id="profile-area">천안시 서북구 성정동</p>
+          <div class="avatar-actions">
+            <button class="btn-line sm" id="btn-avatar-pick" type="button">사진 등록</button>
+            <button class="btn-line sm" id="btn-avatar-clear" type="button" hidden>기본 아바타</button>
+          </div>
         </div>
       </div>
       <label class="field-label" for="nick-input">닉네임</label>
@@ -148,6 +157,7 @@
         <button class="btn-solid sm" id="btn-save-nick" type="button">저장</button>
       </div>
       <p class="hint">동네 이름은 닉네임에 표시되지 않아요 · 실명 대신 별명을 권해요</p>
+      <p class="hint">프로필 사진은 160×160으로 줄여 이 기기에만 저장돼요 · 내가 만든 방의 방장 사진으로도 쓰여요</p>
     </section>
 
     <section class="card">
@@ -176,7 +186,7 @@
       <button class="btn-line danger" id="btn-reset" type="button">모든 기록 초기화</button>
     </section>
 
-    <p class="version">동네톡 · 프로토타입 v1.0 · 위치는 동네 이름과 거리대만 표시</p>
+    <p class="version">동네톡 · 프로토타입 v1.1 · 위치는 동네 이름과 거리대만 표시</p>
   </main>
 
   <!-- ═══════════════ 채팅방 (오버레이) ═══════════════ -->
@@ -197,6 +207,17 @@
     <div class="room-notice" id="room-notice">
       <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.6" y="8.6" width="10.8" height="7.8" rx="2.2" stroke="currentColor" stroke-width="1.5"/><path d="M7.4 8.6V7a2.6 2.6 0 0 1 5.2 0v1.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
       <span id="room-notice-text">위치는 동네 이름과 거리대만 표시돼요</span>
+    </div>
+
+    <div class="room-host" id="room-host">
+      <span class="avatar avatar-host" id="room-host-avatar" aria-hidden="true">방</span>
+      <span class="host-main">
+        <span class="host-line">
+          <span class="host-name" id="room-host-name">방장</span>
+          <span class="host-badge">방장</span>
+        </span>
+        <span class="host-sub" id="room-host-sub">이 방을 만든 이웃</span>
+      </span>
     </div>
 
     <div class="msgs" id="msgs" role="log" aria-live="polite"></div>
@@ -246,6 +267,39 @@
       <span>내 정보</span>
     </button>
   </nav>
+
+  <!-- ═══════════════ 시트: 시작하기 (회원가입) ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-welcome" hidden>
+    <div class="sheet-backdrop"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="welcome-title">동네톡 시작하기</h2>
+        <p>닉네임과 프로필 사진을 등록하면 이웃에게 보여요. 사진은 이 기기에만 저장되고 서버로 보내지 않아요.</p>
+      </div>
+      <div class="signup-photo">
+        <button class="avatar-btn" id="welcome-avatar-btn" type="button" aria-label="프로필 사진 등록">
+          <span class="avatar avatar-xl" id="welcome-avatar" aria-hidden="true">동</span>
+          <span class="avatar-cam" aria-hidden="true">
+            <svg viewBox="0 0 20 20"><path d="M7.4 6.3 8.2 4.7h3.6l.8 1.6h1.6a1.5 1.5 0 0 1 1.5 1.5v5.5a1.5 1.5 0 0 1-1.5 1.5H5.3a1.5 1.5 0 0 1-1.5-1.5V7.8a1.5 1.5 0 0 1 1.5-1.5h2.1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="10.5" r="2.1" stroke="currentColor" stroke-width="1.4"/></svg>
+          </span>
+        </button>
+        <div class="signup-copy">
+          <p class="signup-title">프로필 사진 <span class="opt">선택</span></p>
+          <p class="signup-desc">내가 만든 방에는 이 사진이 방장 사진으로 보여요</p>
+          <div class="avatar-actions">
+            <button class="btn-line sm" id="welcome-photo-pick" type="button">사진 등록</button>
+            <button class="btn-line sm" id="welcome-photo-clear" type="button" hidden>기본 아바타</button>
+          </div>
+        </div>
+      </div>
+      <label class="field-label" for="welcome-nick">닉네임</label>
+      <input class="input" id="welcome-nick" type="text" maxlength="12" placeholder="예) 성정동주민" autocomplete="off">
+      <button class="btn-solid block" id="btn-welcome-done" type="button">동네톡 시작하기</button>
+      <button class="btn-line block" id="btn-welcome-skip" type="button">나중에 할게요</button>
+      <p class="sheet-note">사진은 160×160으로 줄여 저장해요 · 언제든 내 정보에서 바꿀 수 있어요</p>
+    </div>
+  </div>
 
   <!-- ═══════════════ 시트: 지역 이동 ═══════════════ -->
   <div class="sheet-wrap" id="sheet-area" hidden>
@@ -373,6 +427,8 @@
       <button class="btn-line block" type="button" data-close>닫기</button>
     </div>
   </div>
+
+  <input type="file" id="avatar-input" accept="image/*" hidden>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>

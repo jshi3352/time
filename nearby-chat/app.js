@@ -148,7 +148,7 @@
 
   function defaults() {
     return {
-      profile: { nick: '동네주민' },
+      profile: { nick: '동네주민', photo: null, onboarded: false },
       areaKey: 'cheonan-seobuk',
       areaMode: 'manual',
       rooms: [],        // 사용자가 만든 방
@@ -171,7 +171,10 @@
       Object.keys(base).forEach(function (k) {
         if (parsed[k] === undefined || parsed[k] === null) parsed[k] = base[k];
       });
-      if (!parsed.profile || !parsed.profile.nick) parsed.profile = base.profile;
+      if (!parsed.profile || typeof parsed.profile !== 'object') parsed.profile = base.profile;
+      if (!parsed.profile.nick) parsed.profile.nick = base.profile.nick;
+      if (typeof parsed.profile.photo !== 'string' || parsed.profile.photo.indexOf('data:image/') !== 0) parsed.profile.photo = null;
+      parsed.profile.onboarded = parsed.profile.onboarded === true;
       if (!Array.isArray(parsed.rooms)) parsed.rooms = [];
       parsed.rooms.forEach(function (r) {
         var n = Number(r.maxMembers);
@@ -207,6 +210,42 @@
   function rnd(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function initial(nick) { return (String(nick || '?').trim().charAt(0) || '?').toUpperCase(); }
+
+  /* ── 아바타 (사진 · 기본 아바타) ─────────────────────── */
+  /* 닉네임을 해시해 정해지는 색 — 데모 방장도 빈 아바타 없이 보이게 */
+  var AVATAR_TONES = [
+    ['#6A78FF', '#3D48DE'], ['#FF9A6C', '#E4572E'], ['#3FCBA6', '#0E8A6C'],
+    ['#A47CFF', '#6D28D9'], ['#F5C24C', '#D98800'], ['#5AB4FF', '#1F6FD0']
+  ];
+  function toneOf(nick) {
+    var s = String(nick || '?'), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+    return AVATAR_TONES[h % AVATAR_TONES.length];
+  }
+  function toneStyle(nick) {
+    var t = toneOf(nick);
+    return ' style="background:linear-gradient(150deg,' + t[0] + ',' + t[1] + ');color:#fff"';
+  }
+  /** 아바타 안쪽 — 등록한 사진이 있으면 사진, 없으면 이니셜 */
+  function avatarInner(nick, photo) {
+    if (photo) return '<img src="' + esc(photo) + '" alt="">';
+    return esc(initial(nick));
+  }
+  /** 아바타 한 덩어리. tone=true 면 닉네임 색 그라데이션(사진이 없을 때만) */
+  function avatarTag(nick, photo, cls, tone) {
+    return '<span class="' + cls + '"' + (!photo && tone ? toneStyle(nick) : '') + ' aria-hidden="true">' +
+      avatarInner(nick, photo) + '</span>';
+  }
+  function paintAvatar(el, nick, photo) {
+    if (!el) return;
+    if (photo) {
+      el.innerHTML = '<img src="' + esc(photo) + '" alt="">';
+      el.style.background = '';
+    } else {
+      el.innerHTML = esc(initial(nick));
+      el.style.background = '';
+    }
+  }
 
   function relTime(ts) {
     var d = Math.max(0, Date.now() - ts);
@@ -276,12 +315,15 @@
   function demoRoomsFor(areaKey) {
     var seed = DEMO_ROOMS[areaKey] || [];
     return seed.map(function (r, i) {
+      var msgs = r[6] || [];
+      var hp = msgs[0] || ['u-host', '동네지기'];
       return {
         id: 'demo-' + areaKey + '-' + (i + 1),
         cat: r[0], title: r[1], dong: r[2], d: r[3], members: r[4], intro: r[5],
         maxMembers: r[7] ? Number(r[7]) : null,
         demo: true, ownerMe: false, areaKey: areaKey,
-        seedMsgs: r[6] || []
+        host: { uid: hp[0], nick: hp[1] },
+        seedMsgs: msgs
       };
     });
   }
@@ -344,6 +386,22 @@
     return (state.kicked[roomId] || []).indexOf(uidv) !== -1;
   }
 
+  /** 방을 만든 사람(방장) — 내가 만든 방에는 지금 내 프로필 사진이 그대로 쓰임 */
+  function hostOf(room) {
+    if (!room) return null;
+    if (room.ownerMe) return { uid: 'me', nick: state.profile.nick, photo: state.profile.photo, me: true };
+    if (room.host && room.host.nick) {
+      return { uid: room.host.uid || null, nick: room.host.nick, photo: room.host.photo || null, me: false };
+    }
+    if (room.demo) {
+      var first = (room.seedMsgs || [])[0];
+      return first
+        ? { uid: first[0], nick: first[1], photo: null, me: false }
+        : { uid: null, nick: '동네지기', photo: null, me: false };
+    }
+    return { uid: 'me', nick: state.profile.nick, photo: state.profile.photo, me: true };
+  }
+
   /* ── 홈 렌더 ──────────────────────────────────────────── */
   function renderHome() {
     var a = curArea();
@@ -383,6 +441,7 @@
       var ago = last ? relTime(last.ts) : '방금 전';
       var full = isRoomFull(r);
       var metaCls = 'meta' + (full ? ' is-full' : (r.maxMembers ? ' is-cap' : ''));
+      var host = hostOf(r);
       return '' +
         '<button class="room' + (full ? ' is-full' : '') + '" type="button" data-room-id="' + esc(r.id) + '"' +
           (full ? ' aria-disabled="true"' : '') + '>' +
@@ -395,6 +454,10 @@
           '<h3>' + esc(r.title) + '</h3>' +
           '<p class="prev">' + esc(preview) + '</p>' +
           '<span class="room-foot">' +
+            '<span class="hostchip" title="방장 ' + esc(host.nick) + '">' +
+              avatarTag(host.nick, host.photo, 'avatar', true) +
+              '<span class="hostchip-nick">' + esc(host.nick) + '</span>' +
+            '</span>' +
             '<span class="' + metaCls + '">' +
               '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="7.4" r="2.6" stroke="currentColor" stroke-width="1.4"/><path d="M3.4 15.4c.7-2.1 2.5-3.2 4.6-3.2s3.9 1.1 4.6 3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M14 6.2a2.2 2.2 0 0 1 0 4.2M15.6 15.2c-.3-.9-.9-1.6-1.6-2.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>' +
               esc(memberLabel(r)) +
@@ -428,9 +491,10 @@
     box.innerHTML = rows.map(function (r) {
       var msgs = visibleMessages(r);
       var last = msgs[msgs.length - 1];
+      var host = hostOf(r);
       return '' +
         '<button class="joined" type="button" data-room-id="' + esc(r.id) + '">' +
-          '<span class="avatar" aria-hidden="true">' + esc(initial(r.title)) + '</span>' +
+          avatarTag(host.nick, host.photo, 'avatar', true) +
           '<span class="joined-main">' +
             '<span class="joined-title">' + esc(r.title) + '</span>' +
             '<span class="joined-sub">' + esc((last ? last.text : (r.intro || '대화를 시작해 보세요')).slice(0, 40)) + ' · ' + esc(relTime(last ? last.ts : (state.joined[r.id] || Date.now()))) + '</span>' +
@@ -450,8 +514,10 @@
   function renderProfile() {
     var a = curArea();
     $('#profile-nick').textContent = state.profile.nick;
-    $('#profile-avatar').textContent = initial(state.profile.nick);
-    $('#me-initial').textContent = initial(state.profile.nick);
+    paintAvatar($('#profile-avatar'), state.profile.nick, state.profile.photo);
+    paintAvatar($('#me-initial'), state.profile.nick, state.profile.photo);
+    $('#btn-avatar-pick').textContent = state.profile.photo ? '사진 변경' : '사진 등록';
+    $('#btn-avatar-clear').hidden = !state.profile.photo;
     $('#profile-area').textContent = a.city + ' ' + a.district + ' ' + a.dong;
     if (document.activeElement !== $('#nick-input')) $('#nick-input').value = state.profile.nick;
 
@@ -531,6 +597,7 @@
       : room.demo
         ? '데모 체험 방이에요 · 위치는 동네 이름과 거리대만 표시돼요'
         : '내가 만든 방이에요 · 이웃 응답은 데모로 표시돼요';
+    renderRoomHost(room);
 
     var panel = $('#room-panel');
     panel.classList.add('is-open');
@@ -540,6 +607,7 @@
     renderRoomMessages();
     renderJoined();
     maybeSeedGuest(room);
+    syncToastLayer();
 
     if (!roomPushed) {
       try { history.pushState({ room: room.id }, ''); roomPushed = true; } catch (e) { roomPushed = false; }
@@ -559,11 +627,34 @@
     renderHome();
     renderJoined();
     renderProfile();
+    syncToastLayer();
   }
 
   function clearReplyTimers() {
     replyTimers.forEach(function (t) { clearTimeout(t); });
     replyTimers = [];
+  }
+
+  /** 채팅방 안 방장 바 — 방장 프로필 사진 + `방장` 표시 */
+  function renderRoomHost(room) {
+    var bar = $('#room-host');
+    if (!bar) return;
+    var host = hostOf(room);
+    if (!host) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.classList.toggle('is-me', !!host.me);
+
+    var av = $('#room-host-avatar');
+    av.className = 'avatar' + (host.photo ? '' : ' avatar-host');
+    av.innerHTML = avatarInner(host.nick, host.photo);
+    if (host.photo) {
+      av.removeAttribute('style');
+    } else {
+      var t = toneOf(host.nick);
+      av.setAttribute('style', 'background:linear-gradient(150deg,' + t[0] + ',' + t[1] + ')');
+    }
+    $('#room-host-name').textContent = host.nick;
+    $('#room-host-sub').textContent = host.me ? '내가 만든 방' : '이 방을 만든 이웃';
   }
 
   function scrollBottom() {
@@ -580,19 +671,23 @@
     var shown = all.filter(function (m) { return hide.indexOf(m.uid) === -1; });
 
     var html = '<div class="day-sep">오늘</div>';
+    var host = hostOf(room);
     html += shown.map(function (m) {
       var mine = m.uid === 'me';
       var who = mine ? state.profile.nick : m.nick;
+      var isHost = !mine && !!host && !!host.uid && host.uid === m.uid;
+      var photo = mine ? state.profile.photo : (isHost ? host.photo : null);
       var body = m.img
         ? '<span class="bubble-photo"><img src="' + esc(m.img) + '" alt="첨부 사진"></span>'
         : '<div class="bubble">' + esc(m.text) + '</div>';
       var textBubble = m.img && m.text ? '<div class="bubble bubble-follow">' + esc(m.text) + '</div>' : '';
       return '' +
         '<div class="msg' + (mine ? ' mine' : '') + '" data-mid="' + esc(m.id) + '" data-uid="' + esc(m.uid) + '">' +
-          '<span class="avatar" aria-hidden="true">' + esc(initial(who)) + '</span>' +
+          avatarTag(who, photo, 'avatar' + (isHost ? ' avatar-host' : ''), isHost) +
           '<div class="msg-body">' +
             '<div class="msg-meta">' +
               '<span class="msg-nick">' + esc(who) + '</span>' +
+              (isHost ? '<span class="msg-host">방장</span>' : '') +
               (m.demo ? '<span class="msg-demo">데모</span>' : '') +
               '<span class="msg-time">' + esc(clockTime(m.ts)) + '</span>' +
               '<button class="msg-more" type="button" data-more="' + esc(m.id) + '" aria-label="' + esc(who) + ' 메시지 관리"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button>' +
@@ -880,7 +975,8 @@
     if (!room) return;
     if (act === 'info') {
       closeSheet('sheet-roommenu');
-      toast(distLabel(room) + ' · ' + room.cat + ' · ' + memberLabel(room) + (room.demo ? ' · 데모 체험 방' : ' · 내가 만든 방'));
+      var host = hostOf(room);
+      toast('방장 ' + host.nick + ' · ' + distLabel(room) + ' · ' + room.cat + ' · ' + memberLabel(room));
       return;
     }
     if (act === 'leave') {
@@ -984,6 +1080,7 @@
       maxMembers: max || null,
       demo: false,
       ownerMe: true,
+      host: { uid: 'me', nick: state.profile.nick, photo: state.profile.photo },
       created: Date.now()
     };
     state.rooms.push(room);
@@ -1010,6 +1107,7 @@
     w.hidden = false;
     document.body.style.overflow = 'hidden';
     setTimeout(function () { if (w.querySelector('.sheet')) w.querySelector('.sheet').scrollTop = 0; }, 10);
+    syncToastLayer();
   }
   function closeSheet(id) {
     var w = document.getElementById(id);
@@ -1021,6 +1119,7 @@
     if (id === 'sheet-confirm' && confirmCb) {
       var cb = confirmCb; confirmCb = null; cb(false);
     }
+    syncToastLayer();
   }
   function closeTopSheet() {
     var open = Array.prototype.slice.call(document.querySelectorAll('.sheet-wrap:not([hidden])'));
@@ -1040,11 +1139,18 @@
   }
 
   var toastTimer = null;
+  /** 열린 시트/채팅방에 따라 토스트 위치를 다시 정함 (시트 버튼을 가리지 않게) */
+  function syncToastLayer() {
+    var t = $('#toast');
+    if (!t) return;
+    t.classList.toggle('is-over-panel', !!document.querySelector('.room-panel.is-open'));
+    t.classList.toggle('is-over-sheet', !!document.querySelector('.sheet-wrap:not([hidden])'));
+  }
   function toast(msg) {
     var t = $('#toast');
     t.textContent = msg;
     t.classList.add('is-on');
-    t.classList.toggle('is-over-panel', !!document.querySelector('.room-panel.is-open'));
+    syncToastLayer();
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2400);
   }
@@ -1118,6 +1224,124 @@
         : '위치를 확인하지 못했어요. 지역 목록에서 골라 주세요.';
       toast(msg);
     }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+  }
+
+  /* ── 프로필 사진 (등록·변경·초기화) ─────────────── */
+  var AVATAR_SIZE = 160;
+  var pendingAvatar = null;      // 시작하기(회원가입)에서 고른 사진 — 저장 전
+  var avatarTarget = 'profile';  // 'welcome' | 'profile'
+
+  function openAvatarPicker(target) {
+    avatarTarget = target;
+    var inp = $('#avatar-input');
+    if (!inp) return;
+    inp.value = '';
+    inp.click();
+  }
+
+  /** 고른 사진을 정사각형으로 가운데 크롭하고 160×160 JPEG 로 줄여 DataURL 로 */
+  function handleAvatarFile(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type || '')) { toast('사진 파일만 등록할 수 있어요'); return; }
+    if (file.size > 12 * 1024 * 1024) { toast('사진이 너무 커요 · 12MB 이하 사진을 골라 주세요'); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var side = Math.min(img.width, img.height);
+        if (!side) { toast('사진을 읽지 못했어요'); return; }
+        var sx = Math.round((img.width - side) / 2);
+        var sy = Math.round((img.height - side) / 2);
+        var c = document.createElement('canvas');
+        c.width = AVATAR_SIZE; c.height = AVATAR_SIZE;
+        var ctx = c.getContext('2d');
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
+        var url = null;
+        try { url = c.toDataURL('image/jpeg', 0.82); } catch (err) { url = null; }
+        if (!url) { toast('사진을 처리하지 못했어요 · 다른 사진으로 해 보세요'); return; }
+        applyPickedAvatar(url);
+      };
+      img.onerror = function () { toast('사진을 읽지 못했어요'); };
+      img.src = reader.result;
+    };
+    reader.onerror = function () { toast('사진을 읽지 못했어요'); };
+    reader.readAsDataURL(file);
+  }
+
+  function applyPickedAvatar(url) {
+    if (avatarTarget === 'welcome') {
+      pendingAvatar = url;
+      paintWelcomeAvatar();
+      toast('사진을 골랐어요 · 시작하기를 누르면 저장돼요');
+      return;
+    }
+    var prev = state.profile.photo;
+    state.profile.photo = url;
+    if (!save()) { state.profile.photo = prev; return; }
+    refreshProfileViews();
+    toast('프로필 사진을 등록했어요');
+  }
+
+  function clearProfilePhoto() {
+    if (!state.profile.photo) return;
+    askConfirm({
+      title: '기본 아바타로 바꿀까요?',
+      desc: '등록한 사진이 이 기기에서 지워져요. 같은 사진을 다시 등록할 수 있어요.',
+      yes: '기본 아바타'
+    }).then(function (ok) {
+      if (!ok) return;
+      state.profile.photo = null;
+      save();
+      refreshProfileViews();
+      toast('기본 아바타로 바꿨어요');
+    });
+  }
+
+  /** 프로필 사진·닉네임이 바뀌면 보이는 곳을 한 번에 다시 그림 */
+  function refreshProfileViews() {
+    renderProfile();
+    renderHome();
+    renderJoined();
+    if (currentRoom) {
+      renderRoomHost(currentRoom);
+      renderRoomMessages();
+    }
+  }
+
+  /* ── 시작하기 (회원가입) 시트 ─────────────────────── */
+  function openWelcome() {
+    pendingAvatar = state.profile.photo || null;
+    var nickIn = $('#welcome-nick');
+    nickIn.value = state.profile.nick === '동네주민' ? '' : state.profile.nick;
+    paintWelcomeAvatar();
+    openSheet('sheet-welcome');
+    setTimeout(function () { nickIn.focus({ preventScroll: true }); }, 260);
+  }
+
+  function paintWelcomeAvatar() {
+    var nickIn = $('#welcome-nick');
+    var nick = (nickIn && nickIn.value.trim()) || state.profile.nick || '동네주민';
+    paintAvatar($('#welcome-avatar'), nick, pendingAvatar);
+    $('#welcome-photo-pick').textContent = pendingAvatar ? '사진 변경' : '사진 등록';
+    $('#welcome-photo-clear').hidden = !pendingAvatar;
+  }
+
+  function finishWelcome(saveProfile) {
+    if (saveProfile) {
+      var v = $('#welcome-nick').value.trim() || '동네주민';
+      state.profile.nick = v.slice(0, 12);
+      state.profile.photo = pendingAvatar;
+      state.profile.onboarded = true;
+      save();
+      closeSheet('sheet-welcome');
+      refreshProfileViews();
+      toast(pendingAvatar ? '프로필 사진을 등록하고 시작했어요' : '동네톡을 시작해요');
+    } else {
+      state.profile.onboarded = true;
+      save();
+      closeSheet('sheet-welcome');
+      toast('내 정보에서 언제든 사진과 닉네임을 바꿀 수 있어요');
+    }
   }
 
   /* ── 이벤트 바인딩 ────────────────────────────────────── */
@@ -1304,8 +1528,7 @@
       if (v.length < 1) { toast('닉네임을 입력해 주세요'); return; }
       state.profile.nick = v.slice(0, 12);
       save();
-      renderProfile();
-      renderRoomMessages();
+      refreshProfileViews();
       toast('닉네임을 저장했어요');
     });
     $('#nick-input').addEventListener('keydown', function (e) {
@@ -1326,6 +1549,32 @@
         renderHome(); renderProfile(); renderJoined();
         toast('기록을 초기화했어요');
       });
+    });
+
+    // 프로필 사진
+    $('#profile-avatar-btn').addEventListener('click', function () { openAvatarPicker('profile'); });
+    $('#btn-avatar-pick').addEventListener('click', function () { openAvatarPicker('profile'); });
+    $('#btn-avatar-clear').addEventListener('click', clearProfilePhoto);
+    $('#avatar-input').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      handleAvatarFile(f);
+    });
+
+    // 시작하기 (회원가입)
+    $('#welcome-avatar-btn').addEventListener('click', function () { openAvatarPicker('welcome'); });
+    $('#welcome-photo-pick').addEventListener('click', function () { openAvatarPicker('welcome'); });
+    $('#welcome-photo-clear').addEventListener('click', function () {
+      pendingAvatar = null;
+      paintWelcomeAvatar();
+    });
+    $('#welcome-nick').addEventListener('input', function () {
+      if (!pendingAvatar) paintWelcomeAvatar();
+    });
+    $('#btn-welcome-done').addEventListener('click', function () { finishWelcome(true); });
+    $('#btn-welcome-skip').addEventListener('click', function () { finishWelcome(false); });
+    $('#welcome-nick').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); finishWelcome(true); }
     });
 
     // 확인 시트
@@ -1356,6 +1605,7 @@
       members: a.online,
       demo: true,
       ownerMe: false,
+      host: { uid: 'u-lg1', nick: '라운지지기' },
       seedMsgs: [
         ['u-lg1', '라운지지기', 12, '라운지에 오신 걸 환영해요. 서로 존중하는 말로 인사 나눠 주세요 :)'],
         ['u-lg2', '이웃사촌', 8, '동네 방에 사람이 없을 때 여기 오면 좋아요'],
@@ -1377,6 +1627,10 @@
     renderHome();
     renderJoined();
     renderProfile();
+
+    // 처음 들어오면 시작하기(회원가입) — 닉네임과 프로필 사진 등록
+    if (!state.profile.onboarded) openWelcome();
+
 
     // 서비스워커 (PWA 설치 지원)
     if ('serviceWorker' in navigator && location.protocol === 'https:') {

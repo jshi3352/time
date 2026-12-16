@@ -24,8 +24,10 @@ nearby-chat/
 | 키 | 내용 |
 | --- | --- |
 | `profile.nick` | 내 닉네임 (기본 `동네주민`) |
+| `profile.photo` | 내 프로필 사진 (`data:image/jpeg;base64,…`, 160×160) 또는 `null`(기본 아바타) |
+| `profile.onboarded` | 시작하기(회원가입) 시트를 마쳤는지 (`true`면 다시 뜨지 않음) |
 | `areaKey`, `areaMode` | 현재 동네(`cheonan-seobuk` 등) / `gps`·`manual` |
-| `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, maxMembers, ownerMe, created}` — `maxMembers`는 `null`(제한 없음) 또는 2~100 정수 |
+| `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, maxMembers, ownerMe, host, created}` — `maxMembers`는 `null`(제한 없음) 또는 2~100 정수, `host`는 `{uid, nick, photo}` |
 | `msgs{roomId:[]}` | 내가 보낸 메시지 + 시뮬레이션 응답 `{id, uid, nick, text, img, ts, demo}` |
 | `blocked[]` | 차단 목록 `{uid, nick, at}` — 모든 방에서 즉시 숨김 |
 | `kicked{roomId:[]}` | 방장이 내보낸 사용자 — 그 방에서만 숨김 |
@@ -44,6 +46,19 @@ nearby-chat/
 | 표시 | 정원이 있으면 `현재/최대명`(예: `1/8명`, `12/15명`), 없으면 `N명`. 홈 방 카드와 채팅방 헤더가 같은 규칙 |
 | 정원 마감 | `members >= maxMembers`이고 아직 들어가지 않은 방은 카드에 `정원 마감` 배지 + `마감` 상태로 보이고, 누르면 "정원이 찼어요" 안내만 뜨고 들어가지지 않음 |
 | 데모 | 데모 방 일부에 시드 정원을 넣어 마감 상태를 바로 볼 수 있게 함(예: `불당동 아침 산책 메이트` 6/6) |
+
+### 프로필 사진 · 방장(방을 만든 사람) 표시
+
+| 단계 | 동작 |
+| --- | --- |
+| 시작하기(회원가입) | 첫 진입 시 시트가 뜹니다. 닉네임 + `사진 등록`(`<input type="file" accept="image/*">`)으로 기기 사진 선택, 미리보기·`사진 변경`·`기본 아바타` 되돌리기, `동네톡 시작하기` 또는 `나중에 할게요` |
+| 사진 줄이기 | 고른 사진을 **가운데 정사각형 크롭** 후 Canvas로 **160×160 JPEG(0.82)** DataURL로 만들어 저장 (12MB 초과·이미지 아닌 파일은 안내 후 거절) |
+| 저장 위치 | `profile.photo` — 브라우저 `localStorage`에만. 서버로 보내지 않음 |
+| 내 정보 | 프로필 사진을 눌러도 등록·변경 가능. 사진이 있으면 `사진 변경`·`기본 아바타` 버튼이 보이고, 기본 아바타로 바꿀 때는 확인을 받습니다 |
+| 방 만들기 | 새 방은 만든 사람의 닉네임·사진을 `host`로 함께 저장. 내가 만든 방은 나중에 사진을 바꾸면 방장 사진도 함께 바뀜 |
+| 채팅방 | 헤더 아래 **방장 바**에 방장 프로필 사진 + 닉네임 + `방장` 배지(내 방은 초록, 남의 방·데모는 인디고)·`내가 만든 방`/`이 방을 만든 이웃`. 방장이 쓴 말풍선에는 `방장` 태그와 같은 사진 |
+| 방 목록·내 채팅 | 카드마다 방장 아바타 + 닉네임을 보여 주고, 내가 만든 방은 내 사진이 그대로 반영 |
+| 데모 방 | 시드 첫 메시지 작성자를 방장으로 보고, 사진이 없으면 닉네임 해시 색의 그라데이션 아바타로 채움(빈 이미지 없음) |
 
 ### 위치 처리 (프라이버시 우선)
 
@@ -68,7 +83,8 @@ nearby-chat/
 
 - 실시간이 아닙니다. 다른 기기와 대화가 오가지 않고, 새 메시지는 그 기기의 `localStorage`에만 남습니다.
 - 신고는 **기록만** 됩니다. 운영팀 검토·자동 제재는 서버 단계에서 붙습니다.
-- 사진은 640px·JPEG 0.72로 줄여 저장합니다. 저장 공간이 부족하면 안내 후 저장되지 않을 수 있습니다.
+- 사진은 채팅 첨부 640px·JPEG 0.72, 프로필 사진 160px·JPEG 0.82로 줄여 저장합니다. 저장 공간이 부족하면 안내 후 저장되지 않을 수 있습니다.
+- 프로필 사진도 이 기기의 `localStorage`에만 있습니다. 다른 기기·다른 사용자에게는 보이지 않습니다(서버 단계에서 계정 사진으로 이전).
 - 데모 방의 인원·접속자 수는 화면용 상수입니다. 정원 판정도 이 기기의 숫자로만 계산합니다(서버 단계에서는 입장 트랜잭션에서 검사).
 
 ---
@@ -101,7 +117,7 @@ nearby-chat/
 ```sql
 -- 핵심 테이블 초안
 create table areas (code text primary key, city text, district text, dong text, lat double precision, lng double precision);
-create table users (id uuid primary key, device_token text unique, nickname text, created_at timestamptz default now());
+create table users (id uuid primary key, device_token text unique, nickname text, avatar_url text, created_at timestamptz default now());
 create table rooms (
   id uuid primary key, area_code text references areas(code),
   category text not null, title text not null, intro text, radius_m int not null check (radius_m in (1000,3000,5000)),
@@ -125,7 +141,7 @@ create table room_kicks (room_id uuid, user_id uuid, by_user uuid, created_at ti
 - **거리 계산**: `earthdistance`/`cube` 확장 또는 `ST_DWithin`(PostGIS)로 반경 조회.
 - **모더레이션**: 신고 누적 임계치 → 자동 숨김 → 운영자 큐. 금칙어 필터, 링크·전화번호 마스킹, 이미지 업로드 검사. 욕설·스팸은 1차 자동, 2차 사람 확인.
 - **남용 방지**: 기기당 방 생성 수 제한(예: 하루 3개), 메시지 레이트 리밋, IP·기기 토큰 기준 중복 신고 억제.
-- **미디어**: 사진은 서버 디스크/S3 호환 스토리지에 저장하고, 업로드 전 클라이언트에서 640~1280px로 축소(지금 프로토타입과 동일한 방식).
+- **미디어**: 사진은 서버 디스크/S3 호환 스토리지에 저장하고, 업로드 전 클라이언트에서 640~1280px로 축소(지금 프로토타입과 동일한 방식). 프로필 사진은 256~512px 한 장을 `users.avatar_url`에 두고, 방장 표시는 `rooms.owner_id → users.avatar_url`로 해결합니다.
 
 ### 3단계 · Cloudflare Tunnel 로 집에 있는 서버에 HTTPS 붙이기
 
