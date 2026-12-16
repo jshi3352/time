@@ -724,6 +724,7 @@
 
   /* ── 뷰 전환 ──────────────────────────────────────────── */
   function setTab(name) {
+    if (needsSignup()) return;
     ['home', 'chats', 'profile'].forEach(function (t) {
       $('#view-' + t).classList.toggle('is-active', t === name);
     });
@@ -735,6 +736,7 @@
 
   /* ── 채팅방 ───────────────────────────────────────────── */
   function openRoom(id) {
+    if (needsSignup()) return;
     var room = findRoom(id);
     if (!room) return;
     if (isRoomFull(room)) {
@@ -1211,6 +1213,7 @@
   }
 
   function openCreate() {
+    if (needsSignup()) return;
     $('#room-title-input').value = '';
     $('#room-intro').value = '';
     createCat = '동네수다';
@@ -1276,6 +1279,8 @@
   function closeSheet(id) {
     var w = document.getElementById(id);
     if (!w) return;
+    // 회원가입(시작하기) 시트는 가입을 마치기 전에는 닫히지 않는다 — 배경 클릭·ESC 모두 막힘
+    if (id === 'sheet-welcome' && !state.profile.onboarded) return;
     w.hidden = true;
     if (!document.querySelector('.sheet-wrap:not([hidden])') && !document.querySelector('.room-panel.is-open')) {
       document.body.style.overflow = '';
@@ -1288,7 +1293,19 @@
   function closeTopSheet() {
     var open = Array.prototype.slice.call(document.querySelectorAll('.sheet-wrap:not([hidden])'));
     if (!open.length) return false;
-    closeSheet(open[open.length - 1].id);
+    for (var i = open.length - 1; i >= 0; i--) {
+      var top = open[i];
+      if (top.id === 'sheet-welcome' && !state.profile.onboarded) return false;
+      closeSheet(top.id);
+      return true;
+    }
+    return false;
+  }
+  /** 회원가입(시작하기)을 마치지 않았으면 true — 시작하기 시트를 유지하고 방 입장·방 만들기·채팅을 막는다 */
+  function needsSignup() {
+    if (state.profile && state.profile.onboarded === true) return false;
+    var w = document.getElementById('sheet-welcome');
+    if (w && w.hidden) openWelcome();
     return true;
   }
   function askConfirm(opts) {
@@ -1321,6 +1338,7 @@
 
   /* ── 지역 이동 ────────────────────────────────────────── */
   function openAreaSheet() {
+    if (needsSignup()) return;
     var rows = '';
     rows += '<button class="area-item' + (state.areaMode === 'gps' ? ' is-on' : '') + '" type="button" data-area="__gps">' +
       '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.4 2.4"/><path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
@@ -1491,22 +1509,16 @@
     $('#welcome-photo-clear').hidden = !pendingAvatar;
   }
 
-  function finishWelcome(saveProfile) {
-    if (saveProfile) {
-      var v = $('#welcome-nick').value.trim() || '동네주민';
-      state.profile.nick = v.slice(0, 12);
-      state.profile.photo = pendingAvatar;
-      state.profile.onboarded = true;
-      save();
-      closeSheet('sheet-welcome');
-      refreshProfileViews();
-      toast(pendingAvatar ? '프로필 사진을 등록하고 시작했어요' : '동네톡을 시작해요');
-    } else {
-      state.profile.onboarded = true;
-      save();
-      closeSheet('sheet-welcome');
-      toast('내 정보에서 언제든 사진과 닉네임을 바꿀 수 있어요');
-    }
+  /* 회원가입은 필수 — 닉네임·사진(선택)을 넣고 `동네톡 시작하기`로만 완료된다(건너뛰기 없음) */
+  function finishWelcome() {
+    var v = $('#welcome-nick').value.trim() || '동네주민';
+    state.profile.nick = v.slice(0, 12);
+    state.profile.photo = pendingAvatar;
+    state.profile.onboarded = true;
+    if (!save()) { state.profile.onboarded = false; return; }
+    closeSheet('sheet-welcome');
+    refreshProfileViews();
+    toast(pendingAvatar ? '프로필 사진을 등록하고 시작했어요' : '동네톡을 시작해요');
   }
 
   /* ── 이벤트 바인딩 ────────────────────────────────────── */
@@ -1606,6 +1618,7 @@
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
+        if (!state.profile.onboarded) return;   // 가입 전에는 시작하기 시트를 ESC로 닫지 않는다
         if (!closeTopSheet() && currentRoom) closeRoom();
       }
     });
@@ -1617,6 +1630,7 @@
 
     $('#composer').addEventListener('submit', function (e) {
       e.preventDefault();
+      if (needsSignup()) return;
       if (!currentRoom) return;
       var input = $('#msg-input');
       var text = input.value.trim();
@@ -1712,8 +1726,11 @@
         filters = { radius: 'all', cat: '전체' };
         $$('#radius-seg .seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-radius') === 'all'); });
         $$('#cat-chips .chip').forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-cat') === '전체'); });
+        if (currentRoom) closeRoom(true);
         renderHome(); renderProfile(); renderJoined();
-        toast('기록을 초기화했어요');
+        // 초기화 후에는 회원가입(시작하기) 시트가 다시 뜬다
+        openWelcome();
+        toast('기록을 초기화했어요 · 회원가입부터 다시 시작해요');
       });
     });
 
@@ -1743,10 +1760,9 @@
     $('#welcome-nick').addEventListener('input', function () {
       if (!pendingAvatar) paintWelcomeAvatar();
     });
-    $('#btn-welcome-done').addEventListener('click', function () { finishWelcome(true); });
-    $('#btn-welcome-skip').addEventListener('click', function () { finishWelcome(false); });
+    $('#btn-welcome-done').addEventListener('click', function () { finishWelcome(); });
     $('#welcome-nick').addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); finishWelcome(true); }
+      if (e.key === 'Enter') { e.preventDefault(); finishWelcome(); }
     });
 
     // 확인 시트
@@ -1811,6 +1827,12 @@
       var googleWasOn = googleLoginAvailable();
       var googleClientBefore = googleConfig().clientId;
       state = load();
+      if (!state.profile.onboarded) {
+        // 회원가입 전 상태(다른 탭 초기화 등)로 돌아가면 방을 닫고 시작하기 시트를 다시 띄운다
+        if (currentRoom) closeRoom(true);
+        var ww = document.getElementById('sheet-welcome');
+        if (ww && ww.hidden) openWelcome();
+      }
       if (openId && !findRoom(openId)) {
         closeRoom(true);
         toast('관리자가 이 방을 종료했어요');

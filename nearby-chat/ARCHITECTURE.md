@@ -4,6 +4,7 @@
 
 - 라이브: <https://jshi3352.github.io/time/nearby-chat/>
 - 성격: **프로토타입 1단계** — 화면·상태·안전장치의 동작을 실제로 확인하는 단계. 서버 없이 브라우저(`localStorage`)만 사용합니다.
+- 회원가입: **1단계 데모와 2단계 실서버 모두 필수** — Google 로그인(데모는 데모 Google 계정) + 닉네임·프로필 확인을 마쳐야 채팅방 조회·입장·메시지 작성·방 만들기가 가능합니다. `나중에 할게요` 같은 건너뛰기는 없습니다(1절 「회원가입 필수」, 2.1절 「회원가입 필수 정책」).
 
 ---
 
@@ -11,7 +12,7 @@
 
 ```
 nearby-chat/
-  index.html            한 화면짜리 앱 셸 (홈 / 내 채팅 / 내 정보 / 채팅방 오버레이 + 시트 6종)
+  index.html            한 화면짜리 앱 셸 (홈 / 내 채팅 / 내 정보 / 채팅방 오버레이 + 시트 8종)
   styles.css            디자인 토큰과 전체 스타일 (모바일 우선, max-width 430px)
   app.js                상태·저장·렌더·이벤트 (프레임워크 없음, 의존성 0)
   admin.html            운영 관리자 페이지 (대시보드·신고·방·회원·공지/금칙어·구글 로그인 설정, 별도 경로)
@@ -28,7 +29,7 @@ nearby-chat/
 | --- | --- |
 | `profile.nick` | 내 닉네임 (기본 `동네주민`) |
 | `profile.photo` | 내 프로필 사진 (`data:image/jpeg;base64,…`, 160×160) 또는 `null`(기본 아바타) |
-| `profile.onboarded` | 시작하기(회원가입) 시트를 마쳤는지 (`true`면 다시 뜨지 않음) |
+| `profile.onboarded` | 시작하기(회원가입) 완료 여부 — `true`여야 앱 이용 가능(방 입장·방 만들기·채팅 전송). `false`면 시작하기 시트가 뜨고 닫을 수 없음(배경 클릭·ESC 막힘) |
 | `profile.google` | 데모 Google 계정 연결 정보 `{email, name, at, demo}` 또는 `null` |
 | `areaKey`, `areaMode` | 현재 동네(`cheonan-seobuk` 등) / `gps`·`manual` |
 | `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, maxMembers, ownerMe, host, created}` — `maxMembers`는 `null`(제한 없음) 또는 2~100 정수, `host`는 `{uid, nick, photo}` |
@@ -64,7 +65,7 @@ nearby-chat/
 
 | 단계 | 동작 |
 | --- | --- |
-| 시작하기(회원가입) | 첫 진입 시 시트가 뜹니다. 닉네임 + `사진 등록`(`<input type="file" accept="image/*">`)으로 기기 사진 선택, 미리보기·`사진 변경`·`기본 아바타` 되돌리기, `동네톡 시작하기` 또는 `나중에 할게요` |
+| 시작하기(회원가입) | 첫 진입 시 시트가 뜨며 **회원가입 필수**(`나중에 할게요` 없음). 닉네임 + `사진 등록`(`<input type="file" accept="image/*">`)으로 기기 사진 선택, 미리보기·`사진 변경`·`기본 아바타` 되돌리기, `동네톡 시작하기`(또는 관리자가 켠 경우 `Google 계정으로 계속하기`)로 가입 완료. 시트 바깥(배경) 클릭·ESC로는 닫히지 않습니다 |
 | 사진 줄이기 | 고른 사진을 **가운데 정사각형 크롭** 후 Canvas로 **160×160 JPEG(0.82)** DataURL로 만들어 저장 (12MB 초과·이미지 아닌 파일은 안내 후 거절) |
 | 저장 위치 | `profile.photo` — 브라우저 `localStorage`에만. 서버로 보내지 않음 |
 | 내 정보 | 프로필 사진을 눌러도 등록·변경 가능. 사진이 있으면 `사진 변경`·`기본 아바타` 버튼이 보이고, 기본 아바타로 바꿀 때는 확인을 받습니다 |
@@ -112,8 +113,18 @@ nearby-chat/
 - **보안 원칙**: `admin.html`에는 관리자 계정·비밀번호를 적어 두지 않습니다. 데모는 로그인 없이 열리지만 이 브라우저의 `localStorage`만 바꾸므로 다른 기기·다른 사람의 데이터에는 영향이 없습니다. 실제 서버 데이터가 붙는 순간부터는 아래 3절의 서버 인증이 필수입니다.
 - 파일에는 `noindex` 메타를 두고, 일반 사용자 화면(`index.html`)에는 관리자 링크를 노출하지 않습니다.
 
+### 회원가입 필수 (1단계 데모 · 2단계 실서버 공통)
+
+| 구분 | 1단계 (지금 GitHub Pages 데모) | 2단계 이후 (홈서버 실서버) |
+| --- | --- | --- |
+| 가입 | **필수** — 첫 진입 시작하기 시트에서 닉네임·사진을 넣고 `동네톡 시작하기`(또는 데모 `Google 계정으로 계속하기`)로만 완료 (`profile.onboarded = true`) | **필수** — Google 로그인 후 닉네임·프로필 확인까지 마쳐야 가입 완료 (`users.onboarded_at`) |
+| 건너뛰기 | 없음 — `나중에 할게요` 제거. 시트 바깥(backdrop) 클릭·ESC로도 닫히지 않음 | 없음 — 비회원·미가입 상태로는 입장 불가 |
+| 참여 | `profile.onboarded !== true`면 방 입장·방 만들기·채팅 전송·탭 이동이 열리지 않고 시작하기 시트가 유지됨(클라이언트 검사). 모든 기록 초기화(`localStorage` 삭제) 후에도 시트가 다시 뜸 | 방 목록·방 상세 조회, 방 입장, 메시지 작성, 방 만들기, 신고 모두 서버 `requireAuth`(로그인 + `onboarded_at` 확인) 통과 필요 |
+| 익명 토큰 | 없음 — 가입해야만 `localStorage` 기록이 생김 | `device_token`만으로 채팅하는 흐름 없음 (계정 기록 이어받기 보조 식별자로만) |
+
 ### 한계 (정확히)
 
+- 회원가입은 1단계 데모에서도 필수입니다(시작하기 시트를 마쳐야 이용). 다만 서버가 없는 데모라 강제는 브라우저(`app.js`)에서 하고, 실서버에서는 3절의 `requireAuth`가 서버에서 강제합니다.
 - 실시간이 아닙니다. 다른 기기와 대화가 오가지 않고, 새 메시지는 그 기기의 `localStorage`에만 남습니다.
 - 신고는 이 기기에 기록되고, 관리자 페이지(`admin.html`)에서 처리할 수 있습니다. 실제 운영팀 검토·자동 제재·다중 사용자 신고 큐는 서버 단계에서 붙습니다.
 - 관리자 페이지도 데모입니다. 로그인 없이 열리고 이 기기의 `localStorage`만 다룹니다(다른 사람 데이터 미영향). 실서버 연결 시 3절의 구글 로그인 + `role === 'admin'` 검사로 교체합니다.
@@ -126,6 +137,17 @@ nearby-chat/
 ## 2. 구글 로그인(Google OAuth 2.0) 무료 가입 구조
 
 비밀번호를 따로 받지 않고 **구글 계정으로만 가입·로그인**합니다. Google Cloud Console의 OAuth 2.0 클라이언트 ID(웹 애플리케이션)는 **개인 프로젝트로 무료 생성**할 수 있고, 별도 결제·사업자 등록·유료 심사가 필요 없습니다. `openid email profile` 기본 스코프만 쓰므로 민감/제한 스코프 심사도 없습니다(동의 화면에 앱 이름·도메인·개인정보 처리방침 URL을 채우고, 테스트 중에는 테스트 사용자에 본인 계정을 넣고 실사용 전 '프로덕션'으로 전환).
+
+### 2.1 회원가입 필수 정책 (1단계 데모 · 2단계 실서버 공통)
+
+- **가입 = 서비스 이용 조건**: 1단계 데모와 2단계 실서버 모두 **회원가입이 필수**입니다. `나중에 할게요` 같은 비회원 건너뛰기는 두지 않습니다.
+- **1단계 데모(지금 GitHub Pages)**: 첫 진입 시 `동네톡 시작하기` 시트가 뜨고 `profile.onboarded = true`가 될 때까지 닫히지 않습니다(배경(backdrop) 클릭·ESC 막힘, `나중에 할게요` 버튼 없음). 완료 방법은 ① 닉네임·사진 입력 후 `동네톡 시작하기` 또는 ② 관리자가 구글 로그인을 켰을 때 `Google 계정으로 계속하기`(데모 계정)입니다. `onboarded !== true`면 방 입장(`openRoom`)·방 만들기(`openCreate`)·채팅 전송·탭 이동·지역 이동이 열리지 않고 시작하기 시트가 유지됩니다. `내 정보 → 모든 기록 초기화`나 `localStorage` 초기화 후에도 시트가 다시 떠서 다시 가입해야 합니다.
+- **2단계 실서버 출시 기준**:
+  1. Google 로그인(OAuth 2.0) → 최초 1회 **닉네임·프로필 확인 단계**(닉네임 입력, 프로필 사진 선택 또는 기본 아바타) → `users.onboarded_at` 기록 → 가입 완료.
+  2. 가입을 마치기 전에는 채팅방 목록·상세 조회, 방 입장, 메시지 작성, 방 만들기, 신고, 차단 등 **모든 참여 API와 WebSocket 연결이 막힙니다**(`401 login_required` / `409 profile_required`). 프론트는 로그인·가입 화면만 보여 주고 다른 기능을 열지 않습니다.
+  3. 서버의 `requireAuth` 미들웨어가 세션 쿠키로 `req.user`를 채우고 로그인·가입 완료(`onboarded_at`)·이용 상태(`active`)를 매 요청 검사합니다(3절 「서버 미들웨어」). 화면 숨김은 보안이 아닙니다.
+  4. 익명 `device_token`만으로 채팅하는 흐름은 두지 않습니다. `device_token`은 1단계 데모 기록을 첫 로그인 계정에 이어 붙이는 보조 식별자로만 남기고 인증 수단으로 쓰지 않습니다.
+  5. 공개(비로그인 허용) 경로는 정적 파일, `/api/auth/google`·`/api/auth/google/callback`, `/api/auth/providers`, `/api/auth/me` 뿐입니다. 나머지 사용자·관리자 API는 전부 인증이 필요합니다.
 
 ### 로그인 흐름 (Authorization Code + PKCE, 서버 콜백 방식)
 
@@ -143,7 +165,7 @@ nearby-chat/
            ──⑥ id_token 서명 검증(Google JWKS) + iss/aud/exp 확인
               → google_sub, email, name, picture
            ──⑦ users upsert (google_sub 기준) → 세션 쿠키 발급
-  ← ⑧ 302 / (또는 로그인 전 화면으로)
+  ← ⑧ 302 / — 가입 미완료(onboarded_at 없음)면 가입 확인(닉네임·프로필) 화면으로
 ```
 
 - `state`는 브라우저 쿠키/세션에 저장해 콜백에서 비교(CSRF 방지), PKCE `code_verifier`도 함께 보관.
@@ -201,10 +223,11 @@ create table users (
   id uuid primary key default gen_random_uuid(),
   google_sub text unique,              -- 구글 계정 고유 ID (ID 토큰의 sub)
   kakao_sub text unique,               -- 추후 카카오 로그인용 (지금은 null)
-  device_token text unique,            -- 로그인 전 익명 기기 토큰(기존 기록 이어받기)
+  device_token text unique,            -- (선택) 1단계 데모 기록 이어받기 보조 식별자 — 채팅 인증에는 쓰지 않음
   email text unique,
   nickname text not null,              -- 구글 name 또는 사용자가 바꾼 닉네임
   avatar_url text,                     -- 구글 picture 또는 업로드 사진
+  onboarded_at timestamptz,            -- 닉네임·프로필 확인(필수 가입) 완료 시각 — null이면 참여 API 막힘
   role text not null default 'user' check (role in ('user','admin')),
   status text not null default 'active' check (status in ('active','suspended')),
   suspended_at timestamptz,
@@ -214,7 +237,7 @@ create table users (
 create index users_google_sub_idx on users (google_sub);
 ```
 
-- 첫 구글 로그인: `google_sub`로 조회 → 없으면 생성(`email`, `nickname = name`, `avatar_url = picture`). 이 기기에 익명 기록(`device_token`)이 있으면 그 행에 `google_sub`·`email`을 붙여 닉네임·사진·참여 기록을 그대로 이어받습니다.
+- 첫 구글 로그인: `google_sub`로 조회 → 없으면 생성(`email`, `nickname = name`, `avatar_url = picture`). 이어서 **닉네임·프로필 확인 단계**를 1회 거쳐 `onboarded_at`을 기록해야 가입이 완료됩니다. 이 단계를 마치지 않은 계정은 `409 profile_required`로 참여 API가 막힙니다. 이 기기에 1단계 데모 기록(`device_token`)이 있으면 그 행에 `google_sub`·`email`을 붙여 닉네임·사진·참여 기록을 이어받을 수는 있지만, 기기 토큰만으로 채팅하는 흐름은 두지 않습니다.
 - 이미 다른 구글로 로그인한 기기에서 새로 로그인하면 기기 토큰은 새 계정으로 교체하고, 방장 표시는 `rooms.owner_id → users.avatar_url`로 해결합니다.
 - 개인정보 최소화: 이메일·닉네임·프로필 사진만 저장, 좌표/주소는 저장하지 않음, 비밀번호 없음. `email`은 관리자 판별(`ADMIN_EMAILS`)과 계정 안내에만 사용합니다.
 
@@ -236,13 +259,26 @@ create index users_google_sub_idx on users (google_sub);
 
 ### 서버 미들웨어 (예시)
 
+회원가입은 필수이므로, 사용자 API는 공개 경로(정적 파일, `/api/auth/google`·`/callback`, `/api/auth/providers`, `/api/auth/me`)를 제외하고 **전부 `requireAuth` 뒤에** 둡니다.
+
+| 사용자 API | 인증 |
+| --- | --- |
+| `GET /api/areas/:dong/rooms` · `GET /api/rooms/:id` (방 조회) | `requireAuth` 필수 |
+| `POST /api/rooms` (방 만들기) | `requireAuth` 필수 |
+| `POST /api/rooms/:id/join` (방 입장) | `requireAuth` 필수 |
+| `GET/POST /api/rooms/:id/messages` (채팅 조회·작성) | `requireAuth` 필수 |
+| `POST /api/reports` · `POST /api/blocks` · `POST /api/blocks/:id/delete` (신고·차단) | `requireAuth` 필수 |
+| `WS /ws?room=:id` (실시간 채팅) | 핸드셰이크에서 세션 쿠키 검사 — 미로그인 `close 4401`, 가입 미완료 `close 4409` |
+| `/api/auth/*` (시작·콜백·providers·me), 정적 파일 | 공개(비로그인 허용) |
+
 ```js
-// requireAuth: 세션 쿠키 → req.user (status==='active' 가 아니면 403 suspended)
-// requireAdmin: 로그인 + 권한 확인
+// requireAuth: 세션 쿠키 → req.user — 로그인 + 회원가입 완료(onboarded_at) + 정지 여부를 매 요청 서버에서 검사
+// 회원가입은 필수: 비로그인·가입 미완료 요청은 어떤 참여 API도 통과하지 못한다
 async function requireAuth(req, reply) {
   const user = await getUserFromSession(req.cookies.sid);
   if (!user) return reply.code(401).send({ error: 'login_required' });
   if (user.status === 'suspended') return reply.code(403).send({ error: 'suspended' });
+  if (!user.onboarded_at) return reply.code(409).send({ error: 'profile_required' });
   req.user = user;
 }
 async function requireAdmin(req, reply) {
@@ -250,6 +286,22 @@ async function requireAdmin(req, reply) {
   if (reply.sent) return;
   if (req.user.role !== 'admin') return reply.code(403).send({ error: 'forbidden' });
 }
+
+// 사용자(회원) API — 모든 참여 라우트에 requireAuth 필수 (공개 경로는 2.1절 참고)
+app.register(async (member) => {
+  member.addHook('preHandler', requireAuth);
+  member.get('/api/areas/:dong/rooms', ...);          // 방 목록 조회
+  member.get('/api/rooms/:id', ...);                  // 방 상세 조회
+  member.post('/api/rooms', ...);                     // 방 만들기
+  member.post('/api/rooms/:id/join', ...);            // 방 입장
+  member.get('/api/rooms/:id/messages', ...);         // 메시지 조회
+  member.post('/api/rooms/:id/messages', ...);        // 메시지 작성
+  member.post('/api/reports', ...);                   // 신고
+  member.post('/api/blocks', ...);                    // 차단
+  // ... 그 밖의 모든 사용자 API
+}, { prefix: '' });
+
+// WebSocket: 핸드셰이크에서 세션 쿠키를 같은 규칙으로 검사(미로그인 close 4401, 가입 미완료 close 4409)
 
 app.register(async (admin) => {
   admin.addHook('preHandler', requireAdmin);
@@ -278,7 +330,7 @@ app.register(async (admin) => {
 | `GET /api/admin/auth-config` · `PUT /api/admin/auth-config` | Google OAuth 설정 조회(비밀값 마스킹)·저장(`enabled`, `google_client_id`, 암호화된 `google_client_secret`, `redirect_uri`, `admin_emails`) — `app_settings`에 저장하고 서버 재시작 없이 OAuth 라우트·`/api/auth/providers`에 즉시 반영 |
 | `GET /api/admin/audit-logs?limit=50` | 관리자 조치 이력 |
 
-- 공통 에러: `401 login_required`, `403 forbidden`(관리자 아님)/`suspended`, `404 not_found`. 모든 변경 요청은 CSRF 토큰(또는 `SameSite=Lax` + Origin 검사) 검증.
+- 공통 에러: `401 login_required`, `403 forbidden`(관리자 아님)/`suspended`, `409 profile_required`(가입 미완료), `404 not_found`. 모든 변경 요청은 CSRF 토큰(또는 `SameSite=Lax` + Origin 검사) 검증.
 - 실행 즉시 WebSocket `moderation` 이벤트로 접속 중인 클라이언트에 전파: `{type:'message_hidden', roomId, messageId}`, `{type:'room_closed', roomId}`, `{type:'user_suspended', userId}`, `{type:'notice_updated', text}`, `{type:'banned_words_updated'}`, `{type:'auth_config_updated'}`.
 - 금칙어는 `POST /api/rooms/:id/messages`에서 서버가 한 번 더 검사해 `400 banned_word`로 거절(클라이언트 1차 검사는 지금 데모와 같은 즉시 안내용).
 
@@ -321,7 +373,8 @@ create table app_settings (
   - `POST /api/rooms/:id/join` — 입장. 정원 검사는 `select count(*) … for update` 같은 트랜잭션으로 처리하고, 정원이 차면 `409 room_full`
   - `GET /api/rooms/:id/messages?before=<cursor>` — 커서 페이지네이션
   - `WS /ws?room=:id` — `message`, `typing`, `presence`, `moderation` 이벤트
-- **인증**: 기기 토큰(익명 UUID)으로 시작하고, 첫 로그인 때 **구글 로그인(Google OAuth 2.0, 무료)** 계정으로 승격합니다. 추후 카카오 로그인도 무료로 추가(2절 참고). 닉네임은 방마다 바꿀 수 있게.
+- **인증 필수**: 위 API와 WebSocket 연결은 모두 `requireAuth`(로그인 + 가입 완료 `users.onboarded_at`) 뒤에 두고, 비로그인·가입 미완료 요청은 `401 login_required` / `409 profile_required`로 거절합니다. 익명 `device_token`만으로 채팅하는 흐름은 두지 않습니다(2.1절).
+- **인증 (회원가입 필수)**: 2단계 홈서버부터는 **구글 로그인(Google OAuth 2.0, 무료) + 닉네임·프로필 확인**을 마친 회원만 사용할 수 있습니다. 익명 `device_token`만으로 시작·채팅하는 흐름은 두지 않으며, 가입 전에는 방 조회·입장·메시지 작성·방 만들기·신고가 모두 막힙니다(2.1절). 추후 카카오 로그인도 무료로 추가(2절 참고). 닉네임은 방마다 바꿀 수 있게.
 - **위치**: 클라이언트가 좌표를 **동 단위로 바꾼 뒤** 전송(또는 서버에서 즉시 변환 후 좌표 폐기). 서버에는 좌표를 저장하지 않고 `dong_code`만 저장합니다.
 - **프론트**: 지금의 `app.js`에서 저장 계층만 `localStorage → fetch/WS` 어댑터로 교체. 화면 코드는 그대로 재사용.
 
@@ -332,7 +385,7 @@ create table app_settings (
 create table areas (code text primary key, city text, district text, dong text, lat double precision, lng double precision);
 create table users (
   id uuid primary key, google_sub text unique, kakao_sub text unique, device_token text unique,
-  email text unique, nickname text not null, avatar_url text,
+  email text unique, nickname text not null, avatar_url text, onboarded_at timestamptz,
   role text not null default 'user', status text not null default 'active',
   suspended_at timestamptz, created_at timestamptz default now(), last_login_at timestamptz
 );
@@ -365,7 +418,7 @@ create table audit_logs (id bigserial primary key, admin_id uuid references user
 
 - **거리 계산**: `earthdistance`/`cube` 확장 또는 `ST_DWithin`(PostGIS)로 반경 조회.
 - **모더레이션**: 신고 누적 임계치 → 자동 숨김 → 운영자 큐(관리자 API, 3절). 금칙어 필터, 링크·전화번호 마스킹, 이미지 업로드 검사. 욕설·스팸은 1차 자동, 2차 사람 확인.
-- **남용 방지**: 기기당 방 생성 수 제한(예: 하루 3개), 메시지 레이트 리밋, IP·기기 토큰 기준 중복 신고 억제.
+- **남용 방지**: 계정당 방 생성 수 제한(예: 하루 3개), 메시지 레이트 리밋, 계정·IP 기준 중복 신고 억제.
 - **미디어**: 사진은 서버 디스크/S3 호환 스토리지에 저장하고, 업로드 전 클라이언트에서 640~1280px로 축소(지금 프로토타입과 동일한 방식). 프로필 사진은 256~512px 한 장을 `users.avatar_url`에 두고, 방장 표시는 `rooms.owner_id → users.avatar_url`로 해결합니다.
 
 ### 3단계 · Cloudflare Tunnel 로 집에 있는 서버에 HTTPS 붙이기
@@ -380,7 +433,7 @@ create table audit_logs (id bigserial primary key, admin_id uuid references user
 
 1. `app.js`의 저장 함수(`load`/`save`/`messagesOf`)를 `api.js` 어댑터로 분리 → 로컬/서버 모드 스위치.
 2. 서버에 `rooms`·`messages` API와 WS 브로드캐스트 붙이고, 데모 시드를 DB 시드로 이관.
-3. **구글 로그인(OAuth 2.0)** — `users` 테이블, `/api/auth/google`·콜백, 세션 쿠키, 기기 토큰 승격. Cloudflare Tunnel 도메인을 Redirect URI로 등록.
+3. **구글 로그인(OAuth 2.0) 필수 가입** — `users` 테이블, `/api/auth/google`·콜백, 세션 쿠키, 닉네임·프로필 확인(`users.onboarded_at`). 이 단계에서 모든 참여 API·WebSocket에 `requireAuth`를 걸고, 익명 `device_token` 채팅 흐름은 두지 않습니다. Cloudflare Tunnel 도메인을 Redirect URI로 등록.
 4. **관리자 API** — `ADMIN_EMAILS`·`role` 검사, 신고·방·회원·공지·금칙어·Google OAuth 설정(`GET/PUT /api/admin/auth-config`, `app_settings` 암호화 저장) 엔드포인트, `admin.html`의 localStorage 호출을 `/api/admin/*` 호출로 교체(화면 구조는 그대로 재사용).
 5. 신고·차단·강퇴를 서버 판정으로 옮김(클라이언트 숨김은 즉시 반응용으로 유지).
 6. 푸시 알림(Web Push), 읽음 표시, 사진 업로드 순으로 확장.
