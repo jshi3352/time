@@ -19,7 +19,7 @@ nearby-chat/
   admin.css             관리자 페이지 레이아웃 (PC 사이드바 / 모바일 상단 탭)
   admin.js              관리자 페이지 로직 (같은 localStorage 를 읽고 씀)
   manifest.webmanifest  PWA 설치 정보 (standalone, 테마 컬러)
-  sw.js                 서비스워커 (정적 자산 네트워크 우선 + 오프라인 폴백, 캐시 v6)
+  sw.js                 서비스워커 (정적 자산 네트워크 우선 + 오프라인 폴백, 캐시 v7 · Web Push push/notificationclick 핸들러 포함)
   icon.svg / icon-*.png 앱 아이콘 (maskable 포함)
 ```
 
@@ -32,6 +32,8 @@ nearby-chat/
 | `profile.onboarded` | 시작하기(회원가입) 완료 여부 — `true`여야 앱 이용 가능(방 입장·방 만들기·채팅 전송). `false`면 시작하기 시트가 뜨고 닫을 수 없음(배경 클릭·ESC 막힘) |
 | `profile.google` | 데모 Google 계정 연결 정보 `{email, name, at, demo}` 또는 `null` |
 | `profile.tags[]` | 내 관심사 태그 (최대 3개, `산책`·`맛집`·`운동`·`동네소식`·`취미`·`반려동물` 중) — 내 정보와 방·토크 카드에 표시 |
+| `profile.pushEnabled` | 답장·댓글 알림 켜짐 여부(내 정보 토글). `profile.pushAt` 은 켠 시각 |
+| `mutedRooms{roomId}` | 이 방만 답장 알림 끔 `{at, title}` — 방 `⋮` 메뉴의 `이 방 알림 끄기/켜기` |
 | `areaKey`, `areaMode` | 현재 동네(`cheonan-seobuk` 등) / `gps`·`manual` |
 | `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, maxMembers, tags, ownerMe, host, created}` — `maxMembers`는 `null`(제한 없음) 또는 2~100 정수, `tags`는 관심사 태그 배열(최대 3개), `host`는 `{uid, nick, photo}` |
 | `msgs{roomId:[]}` | 내가 보낸 메시지 + 시뮬레이션 응답 `{id, uid, nick, text, img, ts, demo}` |
@@ -151,6 +153,7 @@ nearby-chat/
 - 사진은 채팅 첨부 640px·JPEG 0.72, 프로필 사진 160px·JPEG 0.82로 줄여 저장합니다. 저장 공간이 부족하면 안내 후 저장되지 않을 수 있습니다.
 - 프로필 사진도 이 기기의 `localStorage`에만 있습니다. 다른 기기·다른 사용자에게는 보이지 않습니다(서버 단계에서 계정 사진으로 이전).
 - 데모 방의 인원·접속자 수는 화면용 상수입니다. 정원 판정도 이 기기의 숫자로만 계산합니다(서버 단계에서는 입장 트랜잭션에서 검사).
+- 알림은 **이 기기의 테스트 알림 + 앱 안 배너**까지만 동작합니다. 실제 상대방 답장으로 앱이 닫힌 상태에서 오는 알림은 서버(Web Push)가 있어야 하며, 5절 설계대로 홈서버에 붙입니다. 브라우저 알림 권한을 허용하지 않으면 기기 알림은 오지 않고 앱 안 배너로만 알려 줍니다(아이폰은 홈 화면에 추가해야 기기 알림이 옵니다).
 
 ---
 
@@ -478,11 +481,122 @@ create index talk_comments_talk_created_idx on talk_comments (talk_id, created_a
 3. **구글 로그인(OAuth 2.0) 필수 가입** — `users` 테이블, `/api/auth/google`·콜백, 세션 쿠키, 닉네임·프로필 확인(`users.onboarded_at`). 이 단계에서 모든 참여 API·WebSocket에 `requireAuth`를 걸고, 익명 `device_token` 채팅 흐름은 두지 않습니다. Cloudflare Tunnel 도메인을 Redirect URI로 등록.
 4. **관리자 API** — `ADMIN_EMAILS`·`role` 검사, 신고·방·회원·공지·금칙어·Google OAuth 설정(`GET/PUT /api/admin/auth-config`, `app_settings` 암호화 저장) 엔드포인트, `admin.html`의 localStorage 호출을 `/api/admin/*` 호출로 교체(화면 구조는 그대로 재사용).
 5. 신고·차단·강퇴를 서버 판정으로 옮김(클라이언트 숨김은 즉시 반응용으로 유지).
-6. 푸시 알림(Web Push), 읽음 표시, 사진 업로드 순으로 확장.
+6. 푸시 알림(Web Push) — `sw.js`의 `push`/`notificationclick` 핸들러는 이미 준비되어 있고, 서버 테이블·발송 조건은 5절을 그대로 따릅니다. 이어서 읽음 표시, 사진 업로드 순으로 확장.
 
 ---
 
-## 5. 디자인 원칙
+## 5. 답장·댓글 푸시 알림 (Web Push · VAPID)
+
+"상대방이 나중에 확인하고 답장할 때 알림이 오게" 하는 부분의 설계입니다. 1단계 데모에서는 **내 기기 알림 테스트 + 인앱 배너**까지 실제로 동작하고, 2단계 홈서버에서 아래 구조로 진짜 발송을 붙입니다. Web Push는 표준 API라 **유료 푸시 서비스 없이 무료**로 운영할 수 있습니다(VAPID 키도 서버에서 한 번 생성).
+
+### 5.1 지금(1단계 데모)에서 실제로 동작하는 것
+
+| 요소 | 동작 |
+| --- | --- |
+| `내 정보 → 답장·댓글 알림` | 브라우저 `Notification.permission` 을 `허용됨`/`미설정`/`차단됨`/`미지원` 으로 표시하고, 토글을 켜면 `Notification.requestPermission()` 으로 권한을 요청해 `profile.pushEnabled` 에 저장(켠 시각 `profile.pushAt`) |
+| `답장 알림 테스트` | 권한이 허용되면 `ServiceWorkerRegistration.showNotification()`(없거나 실패하면 `new Notification()`)으로 실제 기기 알림을 띄우고, 권한이 없어도 **앱 상단 인앱 배너 + 카드 안 알림 미리보기 + 토스트**로 모양·문구를 확인할 수 있음 |
+| 방 `⋮ → 이 방 알림 끄기/켜기` | `mutedRooms[roomId]` 에 저장하고 방 헤더에 `알림 꺼짐` 배지 표시. 오른쪽에 `켜짐`/`꺼짐` 상태를 같이 보여 줌 |
+| 늦은 답장 시뮬레이션 | 내가 메시지를 보낸 뒤 6~9초 뒤에 이웃 답장이 도착. **그 방을 보고 있으면** 메시지만 추가하고 알림 없음(중복 방지), **다른 화면·다른 탭이면** 인앱 배너(누르면 그 방으로 이동) + 권한 허용 시 기기 알림. 음소거한 방이나 알림을 꺼 둔 경우(`profile.pushEnabled === false`)는 알림을 띄우지 않음 |
+| 알림 클릭 → 방 이동 | 배너는 즉시 `openRoom()`, 기기 알림은 서비스워커 `notificationclick` → `?room=`/`?talk=` 로 기존 창 포커스·이동. 앱은 시작 시 `?room=`·`?talk=` 를 읽어 **가입 완료 상태면** 그 방/토크를 바로 연다(가입 전이면 가입을 마친 뒤 이어서 연다) |
+| 서비스워커 | `sw.js` 캐시 `dongnetalk-v7`. `push`(JSON `{title, body, roomId, talkId, url}` → `self.registration.showNotification`), `notificationclick`, `pushsubscriptionchange` 핸들러가 들어 있어 서버만 붙이면 이 파일은 그대로 씀 |
+
+데모 검증용으로 `window.__dongneTalk.lateReply(roomId)` 를 두었습니다. 6~9초를 기다리지 않고 늦은 답장을 즉시 도착시켜 알림을 확인할 때만 씁니다(화면 동작은 동일).
+
+### 5.2 서버 테이블
+
+```sql
+-- 푸시 구독: 한 사용자가 여러 기기·브라우저를 가질 수 있습니다
+create table push_subscriptions (
+  id bigserial primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  endpoint text not null unique,          -- PushSubscription.endpoint (브라우저가 준 주소)
+  p256dh text not null,                   -- 구독 공개키
+  auth text not null,                     -- 구독 인증 시크릿
+  user_agent text,                        -- 기기 구분·정리용
+  created_at timestamptz default now(),
+  last_seen_at timestamptz default now(),
+  failed_count int not null default 0     -- 404/410 누적 → 삭제 대상
+);
+create index push_subscriptions_user_idx on push_subscriptions (user_id);
+
+-- 방별 알림 끄기 (앱의 mutedRooms{} 와 1:1)
+create table muted_rooms (
+  user_id uuid not null references users(id) on delete cascade,
+  room_id uuid not null references rooms(id) on delete cascade,
+  created_at timestamptz default now(),
+  primary key (user_id, room_id)
+);
+```
+
+### 5.3 VAPID 키 (무료)
+
+`/srv/dongnetalk/.env`:
+
+```
+VAPID_PUBLIC_KEY=BD...      # 프론트로 내려도 되는 공개키
+VAPID_PRIVATE_KEY=...       # 서버 밖으로 내보내지 않음
+VAPID_SUBJECT=mailto:jshi516@gmail.com
+```
+
+- 발급: `npx web-push generate-vapid-keys` (또는 `node -e "console.log(require('web-push').generateVAPIDKeys())"`). 카드 등록·유료 심사 없이 무료입니다.
+- 공개키는 `GET /api/push/key` 로 내려 `pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })` 에 씁니다.
+- 키를 바꾸면 기존 구독이 전부 무효가 되므로, 키 교체 시 앱에서 다시 구독하고(`pushsubscriptionchange` 핸들러가 서버로 재등록) 안내 문구를 띄웁니다.
+
+### 5.4 API 초안
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| `GET` | `/api/push/key` | 공개 VAPID 키 (비로그인 가능) |
+| `POST` | `/api/push/subscribe` | `requireAuth`. `PushSubscription.toJSON()` + `user_agent` 를 upsert. 같은 endpoint 면 `last_seen_at` 갱신, 점유가 바뀌면 소유자 교체 |
+| `DELETE` | `/api/push/subscribe` | 로그아웃·알림 끄기 시 endpoint 삭제 |
+| `POST` | `/api/push/test` | 내 구독으로 테스트 알림 1건(데모의 `답장 알림 테스트` 와 같은 문구) |
+| `GET/PUT` | `/api/rooms/:id/mute` | 방 알림 끄기/켜기 → `muted_rooms` |
+
+### 5.5 발송 조건 (핵심)
+
+새 메시지·댓글이 저장되면 같은 트랜잭션 밖에서 아래 순서로 대상자를 좁힙니다.
+
+```
+대상 = 그 방 참여자 중
+  ① 보낸 사람 제외
+  ② muted_rooms 에 없는 사람            -- 이 방 알림 끄기
+  ③ push_subscriptions 가 있는 사람      -- 구독이 있는 기기
+  ④ 지금 그 방 WebSocket(room:{id}) 에 접속 중인 사람 제외   -- 이미 읽고 있으니 알림 없음
+  ⑤ 같은 사용자·같은 방 30초 쿨다운에 걸린 사람 제외
+```
+
+- **접속 여부는 presence 로**: `ws` 서버가 `room:{id}` 채널 구독자(온라인)를 메모리에 들고 있고, 발송 전에 그 목록과 비교합니다. 앱이 백그라운드로 내려가 WebSocket 이 끊기면 자동으로 알림 대상이 됩니다.
+- **쿨다운**: 알림 폭주를 막기 위해 사용자·방 단위 30초 1건. 쿨다운 중에 쌓인 메시지는 알림을 새로 만들지 않고, 다음 알림 본문에 "외 N건" 으로 합칩니다.
+- **payload**: `{"title":"동네톡 · 성정동 저녁 같이 먹을 사람","body":"성정동주민: 7시에 봬요","roomId":"...","url":"./?room=..."}` — `sw.js` 의 `push` 핸들러가 그대로 파싱합니다. `tag` 를 `dongnetalk-reply-{roomId}` 로 두면 같은 방 알림이 쌓이지 않고 교체됩니다.
+- **실패 처리**: `web-push` 응답이 `404`/`410` 이면 그 구독은 죽은 것이므로 `push_subscriptions` 에서 삭제(또는 `failed_count` 증가 후 3회에 삭제). `429` 는 다음 발송으로 미룹니다.
+- **발송 기록**: `audit_logs(action='push_sent', detail={user_id, room_id, status})` 로 남겨 "왜 알림이 안 왔는지" 를 추적합니다.
+- **알림 권한·정책**: 권한 요청은 반드시 사용자가 토글을 누른 순간(제스처)에 합니다. iOS 16.4+ Safari 는 **홈 화면에 추가한 PWA** 에서만 Web Push 가 되므로 안내 문구에 그 사실을 적어 두었습니다. Android Chrome·데스크톱은 브라우저 권한만 있으면 됩니다.
+- **읽음 처리와 함께**: 알림을 눌러 방에 들어오면 그 방의 마지막 읽은 시각을 갱신하고, 그 이전 메시지는 알림 대상에서 뺍니다(읽음 표시 단계에서 `room_reads(user_id, room_id, last_read_at)` 추가).
+
+### 5.6 프론트 구독 코드 (서버 연결 시)
+
+```js
+// 앱 시작 시 — 이미 알림을 켠 사용자면 구독을 서버에 다시 등록
+if (state.profile.pushEnabled && Notification.permission === 'granted') {
+  const reg = await navigator.serviceWorker.ready;
+  const { publicKey } = await (await fetch('/api/push/key')).json();
+  const sub = await reg.pushManager.getSubscription()
+    || await reg.pushManager.subscribe({
+         userVisibleOnly: true,
+         applicationServerKey: urlBase64ToUint8Array(publicKey)
+       });
+  await fetch('/api/push/subscribe', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subscription: sub.toJSON(), user_agent: navigator.userAgent })
+  });
+}
+```
+
+이 단계에서도 `profile.pushEnabled`·`mutedRooms` 는 그대로 UI 상태의 기준으로 쓰고, 서버에는 `push_subscriptions`·`muted_rooms` 로 같은 값을 반영합니다.
+
+---
+
+## 6. 디자인 원칙
 
 - 흰 바탕 + 인디고 포인트(`#4C5BF0`), 카드 그림자는 얕게, 정보는 한 카드에 한 덩어리.
 - 위치 정보는 "동네 + 거리대"만. 민감한 숫자(좌표)는 화면에 등장하지 않습니다.

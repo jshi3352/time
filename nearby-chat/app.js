@@ -240,6 +240,13 @@
   var confirmCb = null;
   var roomPushed = false;
   var replyTimers = [];
+  var lateReplies = [];   // 내가 방을 나간 뒤 도착하는 이웃 답장(알림 데모)
+  var inappTimer = null;
+
+  /* 늦은 답장이 도착하기까지의 시간(ms) — 데모에서 방을 나간 뒤 알림을 볼 수 있게 */
+  var LATE_REPLY_MIN = 6000;
+  var LATE_REPLY_MAX = 9000;
+  var INAPP_NOTIF_MS = 12000;
 
   function defaultAuthConfig() {
     return { enabled: false, clientId: '', clientSecret: '', redirectUri: '', adminEmails: '' };
@@ -247,7 +254,7 @@
 
   function defaults() {
     return {
-      profile: { nick: '동네주민', photo: null, onboarded: false, google: null, tags: [] },
+      profile: { nick: '동네주민', photo: null, onboarded: false, google: null, tags: [], pushEnabled: false, pushAt: null },
       areaKey: 'cheonan-seobuk',
       areaMode: 'manual',
       rooms: [],        // 사용자가 만든 방
@@ -258,6 +265,7 @@
       talkComments: {}, // {talkId: [{id,uid,nick,text,ts}]}
       talkRooms: {},    // {talkId: roomId} — 토크에서 연 대화방 연결
       joined: {},       // {roomId: ts}
+      mutedRooms: {},   // {roomId: {at, title}} — 이 방만 답장 알림 끔
       kicked: {},       // {roomId:[uid]}
       demoBase: {},     // {roomId: ts} — 데모 메시지 기준 시각
       notice: '',       // 관리자 공지 문구 (홈 상단·라운지에 표시)
@@ -310,6 +318,9 @@
       if (typeof parsed.profile.photo !== 'string' || parsed.profile.photo.indexOf('data:image/') !== 0) parsed.profile.photo = null;
       parsed.profile.onboarded = parsed.profile.onboarded === true;
       parsed.profile.tags = cleanTags(parsed.profile.tags);
+      parsed.profile.pushEnabled = parsed.profile.pushEnabled === true;
+      if (typeof parsed.profile.pushAt !== 'number') parsed.profile.pushAt = null;
+      if (!parsed.mutedRooms || typeof parsed.mutedRooms !== 'object' || Array.isArray(parsed.mutedRooms)) parsed.mutedRooms = {};
       if (!parsed.profile.google || typeof parsed.profile.google !== 'object' || typeof parsed.profile.google.email !== 'string' || !parsed.profile.google.email.trim()) {
         parsed.profile.google = null;
       }
@@ -1328,6 +1339,7 @@
       });
     });
 
+    renderNotifSettings();
     renderGoogleUi();
   }
 
@@ -1380,6 +1392,9 @@
     renderJoined();
     maybeSeedGuest(room);
     syncToastLayer();
+    hideInAppNotif();
+    var mutedEl = $('#room-muted');
+    if (mutedEl) mutedEl.hidden = !isRoomMuted(room.id);
 
     if (!roomPushed) {
       try { history.pushState({ room: room.id }, ''); roomPushed = true; } catch (e) { roomPushed = false; }
@@ -1538,9 +1553,7 @@
 
   function scheduleDemoReply(room) {
     if (!room.demo) return;
-    var seed = messagesOf(room).filter(function (m) { return m.demo; });
-    var candidates = {};
-    seed.forEach(function (m) { if (!isBlocked(m.uid) && !isKicked(room.id, m.uid) && !isSuspended(m.uid)) candidates[m.uid] = m.nick; });
+    var candidates = replyCandidates(room);
     var uids = Object.keys(candidates);
     if (!uids.length) return;
 
@@ -1578,6 +1591,61 @@
       replyTimers.push(replyTimer);
     }, rnd(700, 1300));
     replyTimers.push(timer);
+  }
+
+  /** 방에서 말할 수 있는 데모 이웃(차단·강퇴·정지 제외) */
+  function replyCandidates(room) {
+    var out = {};
+    messagesOf(room).forEach(function (m) {
+      if (m.uid === 'me' || !m.demo) return;
+      if (isBlocked(m.uid) || isKicked(room.id, m.uid) || isSuspended(m.uid)) return;
+      out[m.uid] = m.nick;
+    });
+    if (!Object.keys(out).length) {
+      var host = hostOf(room);
+      if (host && !host.me && host.uid) out[host.uid] = host.nick;
+    }
+    return out;
+  }
+
+  /** 내가 방을 나간 뒤 이웃이 늦게 답장하는 장면을 예약 — 그때 알림이 뜨는지 확인하는 데모 */
+  function scheduleLateReply(room) {
+    if (!room || !room.demo) return;
+    var cand = replyCandidates(room);
+    var uids = Object.keys(cand);
+    if (!uids.length) return;
+    var u = pick(uids);
+    var payload = { roomId: room.id, roomTitle: room.title, uid: u, nick: cand[u], cat: room.cat };
+    var t = setTimeout(function () {
+      lateReplies = lateReplies.filter(function (x) { return x.timer !== t; });
+      deliverLateReply(payload);
+    }, rnd(LATE_REPLY_MIN, LATE_REPLY_MAX));
+    lateReplies.push({ roomId: room.id, timer: t });
+  }
+
+  /** 늦은 답장 도착 — 그 방을 보고 있으면 조용히 넣고, 아니면 음소거·알림 설정을 보고 알린다 */
+  function deliverLateReply(p) {
+    var room = findRoom(p.roomId);
+    if (!room || isRoomClosed(room.id)) return;
+    if (isBlocked(p.uid) || isKicked(room.id, p.uid) || isSuspended(p.uid)) return;
+    var text = pick(DEMO_REPLIES[room.cat || p.cat] || DEMO_REPLIES['동네수다']);
+    var m = {
+      id: uid('sim'), uid: p.uid, nick: p.nick, text: text,
+      ts: Date.now(), demo: true, mine: false, late: true
+    };
+    if (!state.msgs[room.id]) state.msgs[room.id] = [];
+    state.msgs[room.id].push(m);
+    save();
+
+    var viewing = !!(currentRoom && currentRoom.id === room.id);
+    if (viewing) { renderRoomMessages(); return; }   // 보고 있는 방은 중복 알림 없음
+    renderJoined();
+
+    if (isRoomMuted(room.id)) return;
+    if (!pushWanted()) return;
+    var s = { roomId: room.id, roomTitle: room.title, nick: p.nick, text: text };
+    showInAppNotif(s);
+    showSystemNotification(s);
   }
 
   /* ── 메시지 액션 ──────────────────────────────────────── */
@@ -1752,6 +1820,14 @@
     if (!room) return;
     $('#roommenu-sub').textContent = room.title + ' · ' + (room.demo ? '데모 체험 방' : '내가 만든 방');
     var items = '';
+    var muted = isRoomMuted(room.id);
+    items += '<button class="action-item" type="button" data-room-act="mute">' +
+      '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 8.6a4.6 4.6 0 0 1 9.2 0c0 2.4.6 3.6 1.2 4.4H4.2c.6-.8 1.2-2 1.2-4.4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.4 15.2a1.7 1.7 0 0 0 3.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+      (muted ? '<path d="M3.6 3.6l12.8 12.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' : '') +
+      '</svg></span>' +
+      '<span>' + (muted ? '이 방 알림 켜기' : '이 방 알림 끄기') +
+      '<small>' + (muted ? '지금은 이 방 답장 알림이 꺼져 있어요' : '이 방은 답장 알림을 받지 않아요') + '</small></span>' +
+      '<span class="menu-state' + (muted ? '' : ' is-on') + '">' + (muted ? '꺼짐' : '켜짐') + '</span></button>';
     if (room.ownerMe) {
       items += '<button class="action-item danger" type="button" data-room-act="delete">' +
         '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.8 6.4h10.4M8 6.4V4.6h4v1.8M6.4 6.4l.6 8.6a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
@@ -1773,6 +1849,21 @@
   function runRoomAct(act) {
     var room = currentRoom;
     if (!room) return;
+    if (act === 'mute') {
+      closeSheet('sheet-roommenu');
+      var nowMuted = !isRoomMuted(room.id);
+      if (nowMuted) {
+        state.mutedRooms[room.id] = { at: Date.now(), title: room.title };
+      } else {
+        delete state.mutedRooms[room.id];
+      }
+      save();
+      var badge = $('#room-muted');
+      if (badge) badge.hidden = !nowMuted;
+      renderNotifSettings();
+      toast(nowMuted ? '이 방 답장 알림을 껐어요 · 다른 방은 그대로예요' : '이 방 답장 알림을 켰어요');
+      return;
+    }
     if (act === 'info') {
       closeSheet('sheet-roommenu');
       var host = hostOf(room);
@@ -1973,6 +2064,265 @@
     toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2400);
   }
 
+  /* ── 답장·댓글 알림 — 권한 · 인앱 배너 · 기기 알림 ────
+     지금은 데모: 내 기기에서 테스트 알림만 띄웁니다.
+     홈서버 + Web Push(VAPID)를 붙이면 sw.js의 push 핸들러가 같은 showNotification 경로를 씁니다. */
+  var NOTIF = (typeof window !== 'undefined' && 'Notification' in window) ? window.Notification : null;
+
+  function notifPermission() {
+    if (!NOTIF) return 'unsupported';
+    var p = NOTIF.permission;
+    return (p === 'granted' || p === 'denied') ? p : 'default';
+  }
+  function notifPermLabel(p) {
+    if (p === 'granted') return '허용됨';
+    if (p === 'denied') return '차단됨';
+    if (p === 'unsupported') return '미지원';
+    return '미설정';
+  }
+  /** 알림 설정이 켜져 있는지 — 기기 알림은 권한이 허용된 때만, 인앱 배너는 항상 */
+  function pushWanted() {
+    return !!(state.profile && state.profile.pushEnabled === true);
+  }
+  function isRoomMuted(roomId) {
+    return !!(state.mutedRooms && state.mutedRooms[roomId]);
+  }
+  function mutedRoomCount() {
+    return Object.keys(state.mutedRooms || {}).length;
+  }
+
+  /** 내 정보 → 답장·댓글 알림 카드의 권한 상태·토글·음소거 개수 표시 */
+  function renderNotifSettings() {
+    var toggle = $('#btn-notif-toggle');
+    if (!toggle) return;
+    var perm = notifPermission();
+    var on = pushWanted();
+    toggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    toggle.setAttribute('aria-label', on ? '답장·댓글 푸시 알림 끄기' : '답장·댓글 푸시 알림 켜기');
+    toggle.setAttribute('aria-disabled', perm === 'unsupported' ? 'true' : 'false');
+
+    var badge = $('#notif-perm-badge');
+    if (badge) {
+      badge.textContent = notifPermLabel(perm);
+      badge.className = 'perm-badge' + (perm === 'granted' ? ' is-on' : perm === 'denied' ? ' is-blocked' : perm === 'default' ? ' is-warn' : '');
+    }
+    var sub = $('#notif-perm-sub');
+    if (sub) {
+      sub.textContent =
+        perm === 'granted'
+          ? (on ? '브라우저 알림 허용됨 · 기기 알림과 앱 안 배너로 알려드려요' : '브라우저 알림 허용됨 · 켜면 답장 알림이 와요')
+          : perm === 'denied'
+            ? (on ? '기기 알림은 차단됨 · 앱 안 배너로 알려드려요' : '브라우저에서 알림을 차단했어요 · 켜면 앱 안 배너로 알려드려요')
+            : perm === 'unsupported'
+              ? '이 브라우저는 기기 알림을 지원하지 않아요 · 앱 안 배너로 알려드려요'
+              : (on ? '알림 권한이 아직 없어요 · 앱 안 배너로 알려드려요' : '아직 권한을 요청하지 않았어요 · 켜면 브라우저에 물어봐요');
+    }
+    var mute = $('#notif-mute-count');
+    if (mute) {
+      var n = mutedRoomCount();
+      mute.textContent = n ? '알림 끈 방 ' + n + '개' : '알림 끈 방 없음';
+    }
+  }
+
+  function switchPushOn() {
+    state.profile.pushEnabled = true;
+    state.profile.pushAt = Date.now();
+    save();
+    renderNotifSettings();
+  }
+
+  function applyPushPermission(p) {
+    renderNotifSettings();
+    if (p === 'granted') {
+      toast('답장·댓글 알림을 켰어요 · 테스트 버튼으로 확인해 보세요');
+    } else if (p === 'denied') {
+      toast('기기 알림은 차단됐어요 · 앱 안 배너로 알려드릴게요');
+    } else {
+      toast('알림은 켰어요 · 기기 알림은 브라우저 권한을 허용해야 와요');
+    }
+  }
+
+  function togglePushNotifications() {
+    if (pushWanted()) {                        // 켜져 있으면 끄기
+      state.profile.pushEnabled = false;
+      save();
+      renderNotifSettings();
+      toast('답장·댓글 알림을 껐어요 · 앱 안 배너도 오지 않아요');
+      return;
+    }
+
+    // 켜기 — 앱 안 배너는 바로 동작하고, 기기 알림은 브라우저 권한이 허용된 때만 옵니다
+    switchPushOn();
+    var perm = notifPermission();
+    if (perm !== 'default') { applyPushPermission(perm); return; }
+
+    var handled = false;
+    function done(p) {
+      if (handled) return;
+      handled = true;
+      applyPushPermission(p);
+    }
+    try {
+      var ret = NOTIF.requestPermission(done);
+      if (ret && typeof ret.then === 'function') {
+        ret.then(done, function () { done(notifPermission()); });
+      }
+    } catch (e) {
+      done(notifPermission());
+    }
+  }
+
+  /** 알림에 넣을 방(지금 방 → 참여한 방 → 데모 방 순) */
+  function pickNotifRoom() {
+    if (currentRoom) return currentRoom;
+    var ids = Object.keys(state.joined || {});
+    for (var i = 0; i < ids.length; i++) {
+      var r = findRoom(ids[i]);
+      if (r) return r;
+    }
+    var demo = demoRoomsFor(state.areaKey);
+    return demo[0] || loungeRoom(state.areaKey);
+  }
+
+  function notifSample(room) {
+    var others = visibleMessages(room).filter(function (m) { return m.uid !== 'me'; });
+    var last = others[others.length - 1];
+    var nick = last ? last.nick : '동네지기';
+    var text = pick(DEMO_REPLIES[room.cat] || DEMO_REPLIES['동네수다']);
+    return { roomId: room.id, roomTitle: room.title, nick: nick, text: text };
+  }
+
+  /** 알림 미리보기 카드(내 정보) — 권한이 없어도 모양을 확인할 수 있게 */
+  function renderNotifPreview(s) {
+    var box = $('#notif-preview');
+    if (!box) return;
+    var title = $('#notif-preview-title');
+    if (title) title.textContent = s.roomTitle || '동네톡';
+    var text = $('#notif-preview-text');
+    if (text) text.textContent = (s.nick ? s.nick + ': ' : '') + s.text;
+    box.hidden = false;
+    box.style.animation = 'none';
+    void box.offsetWidth;
+    box.style.animation = '';
+    box.classList.add('is-on');
+  }
+
+  /** 앱 상단 인앱 알림 배너 (누르면 그 방으로 이동) */
+  function showInAppNotif(s) {
+    var bar = $('#inapp-notif');
+    if (!bar) return;
+    bar.setAttribute('data-room', s.roomId || '');
+    var roomEl = $('#inapp-room');
+    if (roomEl) roomEl.textContent = s.roomTitle || '동네톡';
+    var txt = $('#inapp-text');
+    if (txt) txt.textContent = (s.nick ? s.nick + ': ' : '') + (s.text || '새 답장이 도착했어요');
+    paintAvatar($('#inapp-avatar'), s.nick || '동', null);
+    bar.hidden = false;
+    bar.classList.remove('is-on');
+    void bar.offsetWidth;
+    bar.classList.add('is-on');
+    if (inappTimer) clearTimeout(inappTimer);
+    inappTimer = setTimeout(hideInAppNotif, INAPP_NOTIF_MS);
+  }
+  function hideInAppNotif() {
+    var bar = $('#inapp-notif');
+    if (!bar) return;
+    if (inappTimer) { clearTimeout(inappTimer); inappTimer = null; }
+    bar.classList.remove('is-on');
+    bar.setAttribute('data-room', '');
+    setTimeout(function () { if (!bar.classList.contains('is-on')) bar.hidden = true; }, 260);
+  }
+
+  function notificationUrl(s) {
+    var base = location.pathname;
+    if (s.roomId) return base + '?room=' + encodeURIComponent(s.roomId);
+    if (s.talkId) return base + '?talk=' + encodeURIComponent(s.talkId);
+    return base;
+  }
+
+  function webNotification(title, opts) {
+    try {
+      if (!NOTIF) return false;
+      var n = new NOTIF(title, opts);
+      n.onclick = function () {
+        try { window.focus(); } catch (e) {}
+        if (opts.data && opts.data.roomId) openRoom(opts.data.roomId);
+        try { n.close(); } catch (e) {}
+      };
+      setTimeout(function () { try { n.close(); } catch (e) {} }, 9000);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /** 권한이 허용된 경우에만 실제 기기 알림 — 서비스워커가 있으면 showNotification, 없으면 Notification */
+  function showSystemNotification(s) {
+    if (notifPermission() !== 'granted') return false;
+    var title = s.roomTitle ? '동네톡 · ' + s.roomTitle : '동네톡';
+    var opts = {
+      body: (s.nick ? s.nick + ': ' : '') + (s.text || '새 답장이 도착했어요'),
+      tag: 'dongnetalk-reply-' + (s.roomId || s.talkId || 'demo'),
+      renotify: true,
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
+      data: { roomId: s.roomId || '', talkId: s.talkId || '', url: notificationUrl(s) }
+    };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        var settled = false;
+        var guard = setTimeout(function () {
+          if (settled) return;
+          settled = true;
+          webNotification(title, opts);
+        }, 600);
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(guard);
+          reg.showNotification(title, opts).catch(function () { webNotification(title, opts); });
+        }, function () {
+          if (settled) return;
+          settled = true;
+          clearTimeout(guard);
+          webNotification(title, opts);
+        });
+        return true;
+      }
+    } catch (e) { /* 아래 Notification 폴백 */ }
+    return webNotification(title, opts);
+  }
+
+  /** 답장 알림 테스트 — 권한이 없어도 토스트·배너·미리보기로 확인 */
+  function testReplyNotification() {
+    var room = pickNotifRoom();
+    if (!room) { toast('알림을 미리 볼 방이 없어요 · 먼저 방에 들어가 보세요'); return; }
+    var s = notifSample(room);
+    renderNotifPreview(s);
+    showInAppNotif(s);
+    var sent = showSystemNotification(s);
+    if (sent) toast('테스트 알림을 보냈어요 · 화면 위 배너와 기기 알림을 확인해 보세요');
+    else toast('알림 미리보기예요 · 기기 알림은 브라우저 권한을 허용해야 와요');
+  }
+
+  /** 알림을 눌러 들어온 경우(?room= / ?talk=) 바로 그 방·토크를 연다 */
+  function applyDeepLink() {
+    if (!state.profile || state.profile.onboarded !== true) return false;
+    var q = null;
+    try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
+    if (!q) return false;
+    var roomId = q.get('room');
+    var talkId = q.get('talk');
+    if (roomId) {
+      if (findRoom(roomId)) { openRoom(roomId); return true; }
+      toast('알림에 있던 방을 찾지 못했어요');
+      return false;
+    }
+    if (talkId) {
+      if (findTalk(talkId)) { openTalkDetail(talkId); return true; }
+      toast('알림에 있던 토크를 찾지 못했어요');
+    }
+    return false;
+  }
+
   /* ── 지역 이동 ────────────────────────────────────────── */
   function openAreaSheet() {
     if (needsSignup()) return;
@@ -2158,6 +2508,7 @@
     if (!save()) { state.profile.onboarded = false; return; }
     closeSheet('sheet-welcome');
     refreshProfileViews();
+    applyDeepLink();
     toast(pendingAvatar ? '프로필 사진을 등록하고 시작했어요' : '동네톡을 시작해요');
   }
 
@@ -2316,6 +2667,7 @@
       $('#emoji-row').hidden = true;
       renderRoomMessages();
       scheduleDemoReply(room);
+      scheduleLateReply(room);
     });
 
     $('#btn-photo').addEventListener('click', function () { $('#file-input').click(); });
@@ -2372,6 +2724,17 @@
       }
     });
 
+    // 답장·댓글 알림 (내 정보 카드 · 인앱 배너)
+    $('#btn-notif-toggle').addEventListener('click', togglePushNotifications);
+    $('#btn-notif-test').addEventListener('click', testReplyNotification);
+    $('#inapp-main').addEventListener('click', function () {
+      var bar = $('#inapp-notif');
+      var id = bar ? bar.getAttribute('data-room') : '';
+      hideInAppNotif();
+      if (id) openRoom(id);
+    });
+    $('#inapp-x').addEventListener('click', hideInAppNotif);
+
     $('#btn-send-report').addEventListener('click', submitReport);
 
     // 내 정보
@@ -2395,6 +2758,9 @@
         if (!ok) return;
         try { localStorage.removeItem(LS_KEY); } catch (e) {}
         state = defaults();
+        lateReplies.forEach(function (x) { clearTimeout(x.timer); });
+        lateReplies = [];
+        hideInAppNotif();
         filters = { radius: 'all', cat: '전체', tag: '전체', sort: 'near' };
         homeMode = 'rooms';
         syncFilterChips();
@@ -2540,6 +2906,15 @@
     // 처음 들어오면 시작하기(회원가입) — 닉네임과 프로필 사진 등록
     if (!state.profile.onboarded) openWelcome();
 
+    // 알림을 눌러 들어온 경우(?room= / ?talk=) — 가입 완료 상태면 바로 그 방·토크를 연다
+    setTimeout(applyDeepLink, 80);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        var d = e.data || {};
+        if (d.type === 'dongnetalk-open-room' && d.roomId) openRoom(d.roomId);
+      });
+    }
+
     // 관리자 페이지(admin.html)·다른 탭에서 바꾼 내용을 새로고침 없이 반영
     window.addEventListener('storage', function (e) {
       if (e.key !== LS_KEY) return;
@@ -2592,4 +2967,19 @@
   } else {
     init();
   }
+
+  /* 데모 검증용 — 늦은 답장을 기다리지 않고 바로 도착시킴(알림 확인). 화면에는 영향 없음 */
+  window.__dongneTalk = {
+    lateReply: function (roomId) {
+      var id = roomId || (currentRoom ? currentRoom.id : '') || Object.keys(state.joined || {})[0];
+      var room = findRoom(id);
+      if (!room) return false;
+      var cand = replyCandidates(room);
+      var uids = Object.keys(cand);
+      if (!uids.length) return false;
+      deliverLateReply({ roomId: room.id, roomTitle: room.title, uid: uids[0], nick: cand[uids[0]], cat: room.cat });
+      return true;
+    },
+    version: '1.4'
+  };
 })();
