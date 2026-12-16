@@ -14,11 +14,11 @@ nearby-chat/
   index.html            한 화면짜리 앱 셸 (홈 / 내 채팅 / 내 정보 / 채팅방 오버레이 + 시트 6종)
   styles.css            디자인 토큰과 전체 스타일 (모바일 우선, max-width 430px)
   app.js                상태·저장·렌더·이벤트 (프레임워크 없음, 의존성 0)
-  admin.html            운영 관리자 페이지 (대시보드·신고·방·회원·공지/금칙어, 별도 경로)
+  admin.html            운영 관리자 페이지 (대시보드·신고·방·회원·공지/금칙어·구글 로그인 설정, 별도 경로)
   admin.css             관리자 페이지 레이아웃 (PC 사이드바 / 모바일 상단 탭)
   admin.js              관리자 페이지 로직 (같은 localStorage 를 읽고 씀)
   manifest.webmanifest  PWA 설치 정보 (standalone, 테마 컬러)
-  sw.js                 서비스워커 (정적 자산 네트워크 우선 + 오프라인 폴백, 캐시 v3)
+  sw.js                 서비스워커 (정적 자산 네트워크 우선 + 오프라인 폴백, 캐시 v4)
   icon.svg / icon-*.png 앱 아이콘 (maskable 포함)
 ```
 
@@ -29,6 +29,7 @@ nearby-chat/
 | `profile.nick` | 내 닉네임 (기본 `동네주민`) |
 | `profile.photo` | 내 프로필 사진 (`data:image/jpeg;base64,…`, 160×160) 또는 `null`(기본 아바타) |
 | `profile.onboarded` | 시작하기(회원가입) 시트를 마쳤는지 (`true`면 다시 뜨지 않음) |
+| `profile.google` | 데모 Google 계정 연결 정보 `{email, name, at, demo}` 또는 `null` |
 | `areaKey`, `areaMode` | 현재 동네(`cheonan-seobuk` 등) / `gps`·`manual` |
 | `rooms[]` | 내가 만든 방 `{id, areaKey, cat, title, intro, radius, d, dong, members, maxMembers, ownerMe, host, created}` — `maxMembers`는 `null`(제한 없음) 또는 2~100 정수, `host`는 `{uid, nick, photo}` |
 | `msgs{roomId:[]}` | 내가 보낸 메시지 + 시뮬레이션 응답 `{id, uid, nick, text, img, ts, demo}` |
@@ -39,12 +40,13 @@ nearby-chat/
 | `demoBase{}` | 데모 메시지의 기준 시각 |
 | `notice` | 라운지 공지 문구 (관리자 페이지에서 설정, 홈 상단·광역 라운지에 표시) |
 | `bannedWords[]` | 금칙어 목록 (메시지 전송 시 검사, 관리자 페이지에서 관리) |
+| `authConfig` | 관리자 페이지에서 저장한 Google OAuth 설정 `{enabled, clientId, clientSecret, redirectUri, adminEmails}` — 데모 단계에서는 브라우저 `localStorage`에만 저장. `clientSecret`은 저장 후 화면에 평문으로 다시 표시하지 않고 `설정됨 · ••••••`로만 보여 줌 |
 | `moderation.hiddenMsgs[]` | 관리자가 숨김/삭제한 메시지 id 목록 |
 | `moderation.suspended{}` | 이용 정지 회원 `{uid: {nick, at}}` — 모든 방에서 메시지 숨김 |
 | `moderation.closedRooms{}` | 강제 종료한 방 `{roomId: {at, title}}` — 목록·내 채팅에서 숨김 |
 | `moderation.log[]` | 관리자 조치 기록 `{id, at, kind, text}` (대시보드 최근 활동) |
 
-같은 브라우저에서 `index.html`과 `admin.html`을 함께 열면, 한쪽에서 바꾼 내용이 `storage` 이벤트로 다른 쪽에 새로고침 없이 바로 반영됩니다.
+같은 브라우저에서 `index.html`과 `admin.html`을 함께 열면, 한쪽에서 바꾼 내용이 `storage` 이벤트로 다른 쪽에 새로고침 없이 바로 반영됩니다. 관리자 페이지에서 구글 로그인 설정을 저장하면 열려 있는 `index.html`의 시작하기 시트와 내 정보에 `Google 계정으로 계속하기` 버튼이 새로고침 없이 바로 나타나거나 사라집니다.
 
 데모 방·데모 메시지는 코드 안의 시드 데이터(`DEMO_ROOMS`)이고, 시드 자체는 저장하지 않습니다. 실제로 저장되는 것은 내가 쓴 메시지와 시뮬레이션 응답, 그리고 차단·신고·강퇴·참여 기록입니다.
 
@@ -104,6 +106,7 @@ nearby-chat/
 | 채팅방 관리 | 내가 만든 방 + 데모 방 전체 목록(방장 사진·닉네임·동네·인원·정원). `강제 종료`/`종료 해제`, 내 방은 `방 삭제` |
 | 회원 관리 | 내 프로필 + 데모/참여 회원 목록(구글 연동 예정 배지, 아바타·닉네임·아이디), 검색·상태 필터, `이용 정지`/`정지 해제` |
 | 공지·안전 설정 | 라운지 공지 문구 저장/지우기, 금칙어 추가·삭제(쉼표로 여러 개 추가) |
+| 구글 로그인 설정 | 구글 로그인 사용 토글, Google Client ID, Client Secret(마스킹 입력·저장 후 `설정됨 · ••••••`·초기화), 현재 origin 기반 추천 Redirect URI(복사 버튼), 관리자 이메일(`ADMIN_EMAILS`, 쉼표 구분). `저장하고 바로 반영` 시 유효성 검사 후 상태 배지(`연동 준비됨`/`미설정`, 데모 배지)를 즉시 갱신 |
 
 - 화면 상단에 **데모 안내 배너**: 서버 연결 전이라 이 기기의 `localStorage` 기준으로 동작한다는 점, 실서버에서는 구글 로그인 후 `role = admin` 계정만 들어올 수 있다는 점을 명시합니다.
 - **보안 원칙**: `admin.html`에는 관리자 계정·비밀번호를 적어 두지 않습니다. 데모는 로그인 없이 열리지만 이 브라우저의 `localStorage`만 바꾸므로 다른 기기·다른 사람의 데이터에는 영향이 없습니다. 실제 서버 데이터가 붙는 순간부터는 아래 3절의 서버 인증이 필수입니다.
@@ -146,6 +149,37 @@ nearby-chat/
 - `state`는 브라우저 쿠키/세션에 저장해 콜백에서 비교(CSRF 방지), PKCE `code_verifier`도 함께 보관.
 - 세션 쿠키: `HttpOnly; Secure; SameSite=Lax; Path=/` (HTTPS 필수), 만료 30일. 세션은 서명된 쿠키 또는 `sessions` 테이블.
 - 구글 액세스 토큰은 저장하지 않습니다(로그인 확인용으로만 사용). 비밀번호를 받지 않으므로 유출 위험이 없습니다.
+
+### 관리자 페이지에서 Google OAuth 키 설정 · 서버 즉시 반영
+
+관리자 페이지가 OAuth 키를 바꾸면 서버를 다시 시작하지 않고도 바로 OAuth 라우트에 적용합니다.
+
+```
+[관리자 admin.html]
+  ── PUT /api/admin/auth-config ──> [홈서버 Node]
+       { enabled, google_client_id, google_client_secret,
+         redirect_uri, admin_emails }
+         │  ① requireAdmin (세션 + role='admin')
+         │  ② 유효성 검사 + Origin/CSRF 검사
+         │  ③ google_client_secret 은 AES-256-GCM 등으로 암호화
+         ▼
+   PostgreSQL app_settings
+     key = 'google_oauth'
+     value = { enabled, google_client_id, google_client_secret_enc,
+               redirect_uri, admin_emails, updated_at, updated_by }
+         │  ④ 저장 성공 후 메모리 캐시 무효화
+         ▼
+   OAuth 라우트(/api/auth/google, /callback)가 다음 요청부터 새 값을 읽음
+         │
+         └─ WS broadcast { type: 'auth_config_updated' } / GET /api/auth/providers
+```
+
+- **저장소**: DB `app_settings` 테이블(또는 기존 `settings` 테이블의 `google_oauth` 행). 저장 필드는 `google_client_id`, 암호화된 `google_client_secret`, `redirect_uri`, `admin_emails`, `enabled`입니다.
+- **API**: `GET /api/admin/auth-config`는 Client Secret을 절대 평문으로 돌려주지 않고 `google_client_secret_set: true`와 마스킹 상태만 반환합니다. `PUT /api/admin/auth-config`에서 Client Secret을 비우거나 생략하면 기존 암호문을 유지하고, 새 값을 보낸 경우에만 교체·암호화합니다. `POST /api/admin/auth-config/secret`(또는 PUT의 `clear_secret: true`)로 초기화합니다.
+- **암호화 키**: `AUTH_CONFIG_ENC_KEY`(32바이트, 서버 `.env`만)로 암호화하며 복호화된 Client Secret은 토큰 교환 요청 직전에만 메모리에서 사용하고 로그·응답·DB 평문으로 남기지 않습니다.
+- **즉시 반영**: 서버는 `auth_config`를 작은 인메모리 캐시로 읽고, `PUT` 성공 시 캐시를 비웁니다(또는 요청마다 DB의 최신 행을 읽음). 따라서 재시작 없이 다음 `GET /api/auth/google`부터 새 `client_id`, `redirect_uri`, `enabled`가 적용됩니다. `enabled=false`면 `/api/auth/google`은 `503 google_login_disabled`를 반환하고 `/api/auth/providers`는 `{google:{enabled:false}}`를 내려 프론트가 버튼을 숨깁니다.
+- **프론트 즉시 반영**: 실서버에서는 `/api/auth/providers`를 페이지 로드 때 읽고, 관리자 저장 후 WS `auth_config_updated`를 받으면 시작하기 시트·내 정보의 `Google 계정으로 계속하기` 버튼을 다시 그립니다. 지금 데모에서는 같은 효과를 `localStorage`의 `authConfig`를 `storage` 이벤트로 감지해 구현합니다.
+- **데모 주의**: 현재 `admin.html`은 서버가 없어 `clientSecret`을 브라우저 `localStorage`에만 저장합니다. 화면에는 저장 후 평문 전체를 다시 표시하지 않지만, 이 값은 기기 소유자가 브라우저 저장소를 열면 볼 수 있으므로 **실제 운영 키는 데모 페이지에 넣지 말고 홈서버 연결 후 서버 암호화 저장소로만 입력**합니다.
 
 ### Google Cloud Console 설정
 
@@ -196,8 +230,8 @@ create index users_google_sub_idx on users (google_sub);
 
 ### 관리자 지정
 
-- 환경변수 `ADMIN_EMAILS` — 쉼표로 구분한 관리자 이메일 목록(소문자 비교, 서버 `.env`에만 두고 저장소·프론트엔드에는 쓰지 않음. 예: `ADMIN_EMAILS=you@example.com,ops@example.com`).
-- 로그인/회원 조회 때 이메일이 `ADMIN_EMAILS`에 있으면 `users.role = 'admin'`으로 승격(목록에서 빠지면 일반 `user`로 내림). 수동으로 DB `users.role`을 바꿔도 됩니다. 첫 관리자는 env로 부트스트랩합니다.
+- **관리자 이메일 목록** — 기본값은 서버 환경변수 `ADMIN_EMAILS`(쉼표 구분, 소문자 비교, 예: `ADMIN_EMAILS=you@example.com,ops@example.com`)이고, 관리자 페이지에서 저장한 `app_settings.google_oauth.admin_emails`가 비어 있지 않으면 그 목록을 우선 적용합니다. `ADMIN_EMAILS`는 첫 관리자 부트스트랩·복구용 폴백으로만 쓰며 저장소·프론트엔드에는 적지 않습니다.
+- 로그인/회원 조회 때 이메일이 유효한 관리자 목록에 있으면 `users.role = 'admin'`으로 승격(목록에서 빠지면 일반 `user`로 내림). 수동으로 DB `users.role`을 바꿔도 됩니다. 첫 관리자는 env로 부트스트랩한 뒤 관리자 페이지에서 목록을 관리합니다.
 - 관리자 화면(`admin.html` / 서버의 `/admin`)은 로그인한 사용자의 `role`을 확인해서 보여 주고, **모든 관리자 API가 서버에서 다시 검사**합니다. 화면 숨김은 보안이 아닙니다. 관리자 계정·비밀번호를 HTML/JS에 하드코딩하지 않습니다.
 
 ### 서버 미들웨어 (예시)
@@ -241,10 +275,11 @@ app.register(async (admin) => {
 | `POST /api/admin/users/:id/suspend` · `/unsuspend` | 회원 이용 정지(`users.status='suspended'`, `suspended_at`) / 해제 |
 | `GET /api/admin/settings/notice` · `PUT /api/admin/settings/notice` | 라운지·홈 공지 문구 조회/저장 `{text}` |
 | `GET/POST /api/admin/settings/banned-words` · `DELETE /api/admin/settings/banned-words/:id` | 금칙어 목록 조회·추가·삭제 |
+| `GET /api/admin/auth-config` · `PUT /api/admin/auth-config` | Google OAuth 설정 조회(비밀값 마스킹)·저장(`enabled`, `google_client_id`, 암호화된 `google_client_secret`, `redirect_uri`, `admin_emails`) — `app_settings`에 저장하고 서버 재시작 없이 OAuth 라우트·`/api/auth/providers`에 즉시 반영 |
 | `GET /api/admin/audit-logs?limit=50` | 관리자 조치 이력 |
 
 - 공통 에러: `401 login_required`, `403 forbidden`(관리자 아님)/`suspended`, `404 not_found`. 모든 변경 요청은 CSRF 토큰(또는 `SameSite=Lax` + Origin 검사) 검증.
-- 실행 즉시 WebSocket `moderation` 이벤트로 접속 중인 클라이언트에 전파: `{type:'message_hidden', roomId, messageId}`, `{type:'room_closed', roomId}`, `{type:'user_suspended', userId}`, `{type:'notice_updated', text}`, `{type:'banned_words_updated'}`.
+- 실행 즉시 WebSocket `moderation` 이벤트로 접속 중인 클라이언트에 전파: `{type:'message_hidden', roomId, messageId}`, `{type:'room_closed', roomId}`, `{type:'user_suspended', userId}`, `{type:'notice_updated', text}`, `{type:'banned_words_updated'}`, `{type:'auth_config_updated'}`.
 - 금칙어는 `POST /api/rooms/:id/messages`에서 서버가 한 번 더 검사해 `400 banned_word`로 거절(클라이언트 1차 검사는 지금 데모와 같은 즉시 안내용).
 
 ### 모더레이션용 DB 추가
@@ -257,6 +292,12 @@ alter table rooms add column closed_at timestamptz, closed_by uuid references us
 create table settings (key text primary key, value jsonb not null, updated_at timestamptz default now(), updated_by uuid references users(id));
 create table banned_words (id bigserial primary key, word text unique not null, created_at timestamptz default now());
 create table audit_logs (id bigserial primary key, admin_id uuid references users(id), action text not null, target_type text, target_id text, detail jsonb, created_at timestamptz default now());
+create table app_settings (
+  key text primary key,                       -- 예: 'google_oauth'
+  value jsonb not null,                       -- {enabled, google_client_id, google_client_secret_enc, redirect_uri, admin_emails}
+  updated_at timestamptz default now(),
+  updated_by uuid references users(id)
+);
 ```
 
 ---
@@ -340,7 +381,7 @@ create table audit_logs (id bigserial primary key, admin_id uuid references user
 1. `app.js`의 저장 함수(`load`/`save`/`messagesOf`)를 `api.js` 어댑터로 분리 → 로컬/서버 모드 스위치.
 2. 서버에 `rooms`·`messages` API와 WS 브로드캐스트 붙이고, 데모 시드를 DB 시드로 이관.
 3. **구글 로그인(OAuth 2.0)** — `users` 테이블, `/api/auth/google`·콜백, 세션 쿠키, 기기 토큰 승격. Cloudflare Tunnel 도메인을 Redirect URI로 등록.
-4. **관리자 API** — `ADMIN_EMAILS`·`role` 검사, 신고·방·회원·공지·금칙어 엔드포인트, `admin.html`의 localStorage 호출을 `/api/admin/*` 호출로 교체(화면 구조는 그대로 재사용).
+4. **관리자 API** — `ADMIN_EMAILS`·`role` 검사, 신고·방·회원·공지·금칙어·Google OAuth 설정(`GET/PUT /api/admin/auth-config`, `app_settings` 암호화 저장) 엔드포인트, `admin.html`의 localStorage 호출을 `/api/admin/*` 호출로 교체(화면 구조는 그대로 재사용).
 5. 신고·차단·강퇴를 서버 판정으로 옮김(클라이언트 숨김은 즉시 반응용으로 유지).
 6. 푸시 알림(Web Push), 읽음 표시, 사진 업로드 순으로 확장.
 

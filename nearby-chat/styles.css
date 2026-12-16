@@ -526,6 +526,46 @@ h1,h2,h3,h4,p{margin:0}
 
 .area-list{display:flex;flex-direction:column;gap:7px}
 
+/* ── Google 로그인 ─────────────────────────────────────── */
+.google-signup{margin-bottom:13px}
+.btn-google{
+  display:flex;align-items:center;justify-content:center;gap:9px;width:100%;height:44px;margin-top:0;
+  padding:0 15px;border-radius:13px;border:1px solid #DDE1EC;background:#fff;
+  color:#202534;font-size:13.5px;font-weight:800;letter-spacing:-.02em;
+  box-shadow:0 6px 15px -12px rgba(14,17,25,.45);transition:background .16s,transform .16s var(--ease);
+}
+.btn-google:hover{background:#F8F9FC}
+.btn-google:active{transform:scale(.98)}
+.btn-google.block{margin-top:0}
+.google-g{
+  width:22px;height:22px;flex:0 0 22px;border-radius:50%;border:1px solid #DDE1EC;background:#fff;
+  display:grid;place-items:center;font-size:12px;font-weight:900;color:#4285F4;letter-spacing:0;
+}
+.google-off-note{
+  padding:11px 12px;border-radius:12px;border:1px dashed var(--line-2);background:#FAFBFE;
+  font-size:11.5px;font-weight:600;color:var(--muted);line-height:1.45;text-align:center;word-break:keep-all;
+}
+.google-divider{display:flex;align-items:center;gap:9px;margin:14px 0 0;color:#A6ADBA;font-size:10.5px;font-weight:700;letter-spacing:-.01em}
+.google-divider::before,.google-divider::after{content:"";height:1px;flex:1;background:var(--line)}
+.google-state{
+  display:flex;align-items:center;gap:10px;margin-bottom:10px;padding:11px 12px;border-radius:13px;
+  background:#F4F6FF;border:1px solid #E1E5FB;
+}
+.google-state-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.google-state-copy b{font-size:12px;font-weight:800;letter-spacing:-.015em;color:var(--brand-ink)}
+.google-state-copy small{font-size:11px;font-weight:600;color:var(--body);overflow-wrap:anywhere}
+#profile-google-disconnect{display:inline-block;margin-top:9px}
+.google-guide{display:flex;flex-direction:column;gap:8px;padding:12px 13px;border-radius:14px;background:#F7F8FD;border:1px solid var(--line)}
+.google-guide > div{display:flex;align-items:center;gap:9px;font-size:12px;font-weight:600;color:var(--body);line-height:1.4}
+.google-guide b{
+  width:21px;height:21px;flex:0 0 21px;border-radius:50%;background:#fff;border:1px solid #DDE1EC;
+  display:grid;place-items:center;font-size:10px;font-weight:800;color:var(--brand-ink);
+}
+.google-demo-account{display:flex;align-items:center;gap:10px;padding:12px 13px;margin-top:10px;border-radius:14px;border:1px solid #DDE1EC;background:#fff}
+.google-demo-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
+.google-demo-copy b{font-size:12.5px;font-weight:800;letter-spacing:-.015em;color:var(--ink)}
+.google-demo-copy small{font-size:11px;font-weight:600;color:var(--muted);overflow-wrap:anywhere}
+
 /* 시작하기(회원가입) · 프로필 사진 */
 .signup-photo{display:flex;align-items:center;gap:13px;padding:13px;border-radius:15px;background:var(--brand-tint);border:1px solid #E5E8FD}
 .signup-copy{min-width:0;flex:1}

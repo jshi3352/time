@@ -171,6 +171,26 @@
       <p class="hint">프로필 사진은 160×160으로 줄여 이 기기에만 저장돼요 · 내가 만든 방의 방장 사진으로도 쓰여요</p>
     </section>
 
+    <section class="card google-card" id="profile-google-card">
+      <div class="card-head">
+        <h2>Google 로그인</h2>
+        <p id="profile-google-desc">관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속할 수 있어요.</p>
+      </div>
+      <div class="google-state" id="profile-google-state" hidden>
+        <span class="google-g" aria-hidden="true">G</span>
+        <span class="google-state-copy">
+          <b>Google 계정 연결됨 · 데모</b>
+          <small id="profile-google-email"></small>
+        </span>
+      </div>
+      <button type="button" class="btn-google block" id="profile-google-btn" hidden>
+        <span class="google-g" aria-hidden="true">G</span>
+        <span>Google 계정으로 계속하기</span>
+      </button>
+      <p class="google-off-note" id="profile-google-off">관리자 페이지에서 구글 로그인 키를 설정하면 이 버튼이 활성화돼요.</p>
+      <button type="button" class="btn-line sm" id="profile-google-disconnect" hidden>연결 해제</button>
+    </section>
+
     <section class="card">
       <div class="card-head">
         <h2>차단 목록 <span class="count" id="block-count">0</span></h2>
@@ -288,6 +308,14 @@
         <h2 id="welcome-title">동네톡 시작하기</h2>
         <p>닉네임과 프로필 사진을 등록하면 이웃에게 보여요. 사진은 이 기기에만 저장되고 서버로 보내지 않아요.</p>
       </div>
+      <div class="google-signup" id="welcome-google-box">
+        <button type="button" class="btn-google block" id="welcome-google-btn" hidden>
+          <span class="google-g" aria-hidden="true">G</span>
+          <span>Google 계정으로 계속하기</span>
+        </button>
+        <p class="google-off-note" id="welcome-google-off">관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속하기 버튼이 활성화돼요.</p>
+        <div class="google-divider" id="welcome-google-divider" hidden><span>또는 닉네임·사진으로 시작하기</span></div>
+      </div>
       <div class="signup-photo">
         <button class="avatar-btn" id="welcome-avatar-btn" type="button" aria-label="프로필 사진 등록">
           <span class="avatar avatar-xl" id="welcome-avatar" aria-hidden="true">동</span>
@@ -309,6 +337,33 @@
       <button class="btn-solid block" id="btn-welcome-done" type="button">동네톡 시작하기</button>
       <button class="btn-line block" id="btn-welcome-skip" type="button">나중에 할게요</button>
       <p class="sheet-note">사진은 160×160으로 줄여 저장해요 · 언제든 내 정보에서 바꿀 수 있어요</p>
+    </div>
+  </div>
+
+  <!-- ═══════════════ 시트: Google 계정으로 계속하기 (데모) ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-google" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="google-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="google-title">Google 계정으로 계속하기</h2>
+        <p>실서버에서는 Google OAuth 2.0 동의 화면으로 이동해 이메일·이름·프로필 사진만 받아요. 지금은 데모라 실제 Google 계정 대신 체험 계정으로 연결돼요.</p>
+      </div>
+      <div class="google-guide" aria-label="Google 로그인 순서">
+        <div><b>1</b><span>Google 계정 선택·동의</span></div>
+        <div><b>2</b><span>동네톡 계정에 연결</span></div>
+        <div><b>3</b><span>닉네임·프로필 사진으로 이어서 사용</span></div>
+      </div>
+      <div class="google-demo-account">
+        <span class="google-g" aria-hidden="true">G</span>
+        <span class="google-demo-copy">
+          <b>데모 Google 계정</b>
+          <small>demo.user@example.com</small>
+        </span>
+      </div>
+      <button type="button" class="btn-solid block" id="btn-google-continue">데모 Google 계정으로 계속하기</button>
+      <button type="button" class="btn-line block" data-close>취소</button>
+      <p class="sheet-note">데모에서는 실제 Google 로그인 창이 열리지 않고, 연결 정보가 이 기기의 localStorage에만 저장돼요.</p>
     </div>
   </div>
 

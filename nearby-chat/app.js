@@ -146,9 +146,13 @@
   var roomPushed = false;
   var replyTimers = [];
 
+  function defaultAuthConfig() {
+    return { enabled: false, clientId: '', clientSecret: '', redirectUri: '', adminEmails: '' };
+  }
+
   function defaults() {
     return {
-      profile: { nick: '동네주민', photo: null, onboarded: false },
+      profile: { nick: '동네주민', photo: null, onboarded: false, google: null },
       areaKey: 'cheonan-seobuk',
       areaMode: 'manual',
       rooms: [],        // 사용자가 만든 방
@@ -160,6 +164,7 @@
       demoBase: {},     // {roomId: ts} — 데모 메시지 기준 시각
       notice: '',       // 관리자 공지 문구 (홈 상단·라운지에 표시)
       bannedWords: [],  // 금칙어 목록 (메시지 전송 시 검사)
+      authConfig: defaultAuthConfig(), // 관리자 페이지가 저장한 Google OAuth 설정 (데모)
       moderation: {     // 관리자 페이지(admin.html)가 쓰는 조치 기록
         hiddenMsgs: [],   // [messageId] 관리자가 숨김/삭제한 메시지
         suspended: {},    // {uid: {nick, at}} 이용 정지 회원
@@ -183,6 +188,9 @@
       if (!parsed.profile.nick) parsed.profile.nick = base.profile.nick;
       if (typeof parsed.profile.photo !== 'string' || parsed.profile.photo.indexOf('data:image/') !== 0) parsed.profile.photo = null;
       parsed.profile.onboarded = parsed.profile.onboarded === true;
+      if (!parsed.profile.google || typeof parsed.profile.google !== 'object' || typeof parsed.profile.google.email !== 'string' || !parsed.profile.google.email.trim()) {
+        parsed.profile.google = null;
+      }
       if (!Array.isArray(parsed.rooms)) parsed.rooms = [];
       parsed.rooms.forEach(function (r) {
         var n = Number(r.maxMembers);
@@ -199,6 +207,14 @@
       if (typeof parsed.notice !== 'string') parsed.notice = '';
       if (!Array.isArray(parsed.bannedWords)) parsed.bannedWords = [];
       parsed.bannedWords = parsed.bannedWords.filter(function (w) { return typeof w === 'string' && w.trim(); });
+      var ac = parsed.authConfig && typeof parsed.authConfig === 'object' ? parsed.authConfig : defaultAuthConfig();
+      parsed.authConfig = {
+        enabled: ac.enabled === true,
+        clientId: typeof ac.clientId === 'string' ? ac.clientId.trim() : '',
+        clientSecret: typeof ac.clientSecret === 'string' ? ac.clientSecret.trim() : '',
+        redirectUri: typeof ac.redirectUri === 'string' ? ac.redirectUri.trim() : '',
+        adminEmails: typeof ac.adminEmails === 'string' ? ac.adminEmails.trim() : ''
+      };
       if (!parsed.moderation || typeof parsed.moderation !== 'object') parsed.moderation = base.moderation;
       var mod = parsed.moderation;
       if (!Array.isArray(mod.hiddenMsgs)) mod.hiddenMsgs = [];
@@ -562,6 +578,92 @@
     if (dot) dot.hidden = rows.length === 0;
   }
 
+  /* ── Google 로그인 (관리자 설정 즉시 반영) ─────────────── */
+  function googleConfig() {
+    var c = state.authConfig || {};
+    return {
+      enabled: c.enabled === true,
+      clientId: typeof c.clientId === 'string' ? c.clientId.trim() : ''
+    };
+  }
+  function googleLoginAvailable() {
+    var c = googleConfig();
+    return c.enabled && !!c.clientId;
+  }
+
+  function renderGoogleUi() {
+    var on = googleLoginAvailable();
+    var welcomeBtn = $('#welcome-google-btn');
+    var welcomeOff = $('#welcome-google-off');
+    var welcomeDivider = $('#welcome-google-divider');
+    var profileBtn = $('#profile-google-btn');
+    var profileOff = $('#profile-google-off');
+    var profileDesc = $('#profile-google-desc');
+    if (welcomeBtn) welcomeBtn.hidden = !on;
+    if (welcomeOff) welcomeOff.hidden = on;
+    if (welcomeDivider) welcomeDivider.hidden = !on;
+    if (profileBtn) profileBtn.hidden = !on;
+    if (profileOff) profileOff.hidden = on;
+    if (profileDesc) {
+      profileDesc.textContent = on
+        ? 'Google 계정으로 계속할 수 있어요. 지금은 데모 체험 계정으로 연결돼요.'
+        : '관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속할 수 있어요.';
+    }
+
+    var connected = !!(state.profile && state.profile.google && state.profile.google.email);
+    var box = $('#profile-google-state');
+    var email = $('#profile-google-email');
+    var disc = $('#profile-google-disconnect');
+    if (box) box.hidden = !(on && connected);
+    if (email) email.textContent = connected ? state.profile.google.email : '';
+    if (disc) disc.hidden = !(on && connected);
+
+    var gSheet = document.getElementById('sheet-google');
+    if (!on && gSheet && !gSheet.hidden) closeSheet('sheet-google');
+  }
+
+  function openGoogleSheet(source) {
+    if (!googleLoginAvailable()) {
+      toast('관리자 페이지에서 구글 로그인 키를 설정하면 사용할 수 있어요');
+      renderGoogleUi();
+      return;
+    }
+    openSheet('sheet-google');
+  }
+
+  function connectDemoGoogle() {
+    var fromWelcome = !!document.querySelector('#sheet-welcome:not([hidden])');
+    state.profile.google = {
+      email: 'demo.user@example.com',
+      name: '구글이웃',
+      at: Date.now(),
+      demo: true
+    };
+    if (!state.profile.onboarded || !state.profile.nick || state.profile.nick === '동네주민') {
+      state.profile.nick = '구글이웃';
+      state.profile.onboarded = true;
+    }
+    if (!save()) return;
+    closeSheet('sheet-google');
+    if (fromWelcome) closeSheet('sheet-welcome');
+    refreshProfileViews();
+    toast('Google 계정으로 연결했어요 · 데모 체험 계정이에요');
+  }
+
+  function disconnectGoogle() {
+    askConfirm({
+      title: 'Google 계정 연결을 해제할까요?',
+      desc: '이 기기에 저장된 데모 Google 연결 정보만 지워져요. 닉네임과 대화 기록은 그대로 남아요.',
+      yes: '연결 해제'
+    }).then(function (ok) {
+      if (!ok) return;
+      state.profile.google = null;
+      save();
+      renderProfile();
+      toast('Google 계정 연결을 해제했어요');
+    });
+  }
+
   /* ── 내 정보 ──────────────────────────────────────────── */
   function renderProfile() {
     var a = curArea();
@@ -616,6 +718,8 @@
         toast((target ? target.nick : '이 사용자') + '님 차단을 해제했어요');
       });
     });
+
+    renderGoogleUi();
   }
 
   /* ── 뷰 전환 ──────────────────────────────────────────── */
@@ -1374,6 +1478,7 @@
     var nickIn = $('#welcome-nick');
     nickIn.value = state.profile.nick === '동네주민' ? '' : state.profile.nick;
     paintWelcomeAvatar();
+    renderGoogleUi();
     openSheet('sheet-welcome');
     setTimeout(function () { nickIn.focus({ preventScroll: true }); }, 260);
   }
@@ -1622,6 +1727,12 @@
       handleAvatarFile(f);
     });
 
+    // Google 로그인 (데모)
+    $('#welcome-google-btn').addEventListener('click', function () { openGoogleSheet('welcome'); });
+    $('#profile-google-btn').addEventListener('click', function () { openGoogleSheet('profile'); });
+    $('#btn-google-continue').addEventListener('click', connectDemoGoogle);
+    $('#profile-google-disconnect').addEventListener('click', disconnectGoogle);
+
     // 시작하기 (회원가입)
     $('#welcome-avatar-btn').addEventListener('click', function () { openAvatarPicker('welcome'); });
     $('#welcome-photo-pick').addEventListener('click', function () { openAvatarPicker('welcome'); });
@@ -1697,6 +1808,8 @@
     window.addEventListener('storage', function (e) {
       if (e.key !== LS_KEY) return;
       var openId = currentRoom ? currentRoom.id : null;
+      var googleWasOn = googleLoginAvailable();
+      var googleClientBefore = googleConfig().clientId;
       state = load();
       if (openId && !findRoom(openId)) {
         closeRoom(true);
@@ -1709,6 +1822,12 @@
       if (currentRoom) {
         renderRoomHost(currentRoom);
         renderRoomMessages();
+      }
+      var googleNowOn = googleLoginAvailable();
+      if (googleWasOn !== googleNowOn || (googleNowOn && googleClientBefore !== googleConfig().clientId)) {
+        toast(googleNowOn
+          ? '관리자 설정으로 Google 로그인이 활성화됐어요'
+          : '관리자 설정으로 Google 로그인이 꺼졌어요');
       }
     });
 

@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#F5F6FB">
 <meta name="color-scheme" content="light">
-<meta name="description" content="동네톡 운영 관리자 페이지 — 신고 처리, 채팅방 관리, 회원 관리, 공지·금칙어 설정.">
+<meta name="description" content="동네톡 운영 관리자 페이지 — 신고 처리, 채팅방 관리, 회원 관리, 공지·금칙어·구글 로그인 설정.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
@@ -50,6 +50,10 @@
       <button type="button" class="ad-nav-btn" data-tab="settings">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8 16.2 5v4.6c0 3.6-2.4 6.4-6.2 7.6-3.8-1.2-6.2-4-6.2-7.6V5L10 2.8Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.2 9.8 9.3 12l3.6-4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>공지·안전 설정</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="google">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="11.4" r="3.7" stroke-width="1.5"/><path d="M10.7 8.7 16 3.4M13.2 6.2l2 2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>구글 로그인</span>
       </button>
     </nav>
 
@@ -189,6 +193,113 @@
           <li><b>공지·금칙어</b> — 서버 설정 테이블에 저장되어 모든 기기에 똑같이 적용돼요.</li>
         </ul>
       </section>
+    </section>
+
+    <!-- ── 구글 로그인 설정 ── -->
+    <section class="ad-panel" id="panel-google" data-panel="google" hidden aria-label="구글 로그인 설정">
+      <div class="ad-google-banner">
+        <div class="ad-google-banner-main">
+          <span class="ad-google-key" aria-hidden="true">
+            <svg viewBox="0 0 20 20"><circle cx="8" cy="11.4" r="3.7" stroke="currentColor" stroke-width="1.5"/><path d="M10.7 8.7 16 3.4M13.2 6.2l2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div>
+            <h2>구글 로그인 키 설정</h2>
+            <p>Google Cloud Console에서 받은 OAuth 키를 넣고 저장하세요. 저장하면 동네톡 시작하기 화면에 <b>Google 계정으로 계속하기</b> 버튼이 새로고침 없이 바로 반영돼요.</p>
+          </div>
+        </div>
+        <div class="ad-badge-row" aria-live="polite">
+          <span class="ad-badge brand" id="google-mode-badge">데모</span>
+          <span class="ad-badge pending" id="google-status-badge">미설정</span>
+        </div>
+      </div>
+
+      <div class="ad-grid-2">
+        <section class="ad-card ad-auth-card">
+          <div class="ad-card-head">
+            <h2>OAuth 2.0 키</h2>
+            <p>값을 바꾼 뒤 <b>저장하고 바로 반영</b>을 누르면 열려 있는 동네톡 화면에 즉시 적용돼요.</p>
+          </div>
+
+          <label class="ad-switch-row" for="google-enabled">
+            <span class="ad-switch-copy">
+              <b>구글 로그인 사용</b>
+              <small>켜 두면 시작하기 시트와 내 정보에 Google 계정으로 계속하기 버튼이 표시돼요.</small>
+            </span>
+            <span class="ad-switch">
+              <input type="checkbox" id="google-enabled">
+              <span class="ad-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+
+          <div class="ad-field">
+            <label class="ad-label" for="google-client-id">Google Client ID</label>
+            <input class="ad-input" id="google-client-id" type="text" placeholder="예) 1234567890-abc.apps.googleusercontent.com" autocomplete="off" autocapitalize="none" spellcheck="false">
+            <p class="ad-field-help">Google Cloud Console → 사용자 인증 정보 → OAuth 2.0 클라이언트 ID(웹 애플리케이션)에서 복사해 붙여 넣으세요.</p>
+          </div>
+
+          <div class="ad-field">
+            <div class="ad-label-row">
+              <label class="ad-label" for="google-client-secret">Google Client Secret</label>
+              <span class="ad-secret-state" id="google-secret-state">미설정</span>
+            </div>
+            <div class="ad-input-with-btn">
+              <input class="ad-input" id="google-client-secret" type="password" placeholder="Client Secret 입력" autocomplete="new-password" autocapitalize="none" spellcheck="false">
+              <button type="button" class="ad-btn line sm" id="google-secret-clear" hidden>초기화</button>
+            </div>
+            <p class="ad-field-help">저장 후에는 평문 전체를 다시 화면에 보여 주지 않고 <b>설정됨 · ••••••</b> 로만 표시해요. 지금은 데모라 이 브라우저에만 저장되고, 실서버 연결 시에는 서버에서 암호화해 보관해요.</p>
+          </div>
+
+          <div class="ad-field">
+            <label class="ad-label" for="google-redirect-uri">Redirect URI</label>
+            <div class="ad-input-with-btn">
+              <input class="ad-input" id="google-redirect-uri" type="url" placeholder="https://talk.example.com/api/auth/google/callback" autocomplete="off" autocapitalize="none" spellcheck="false">
+              <button type="button" class="ad-btn line sm" id="google-redirect-copy">복사</button>
+            </div>
+            <p class="ad-field-help">지금 주소 기준 추천 콜백 주소예요. Google Cloud Console의 <b>승인된 리디렉션 URI</b>에 그대로 붙여 넣으세요.</p>
+          </div>
+
+          <div class="ad-field">
+            <label class="ad-label" for="google-admin-emails">관리자 이메일 (ADMIN_EMAILS)</label>
+            <input class="ad-input" id="google-admin-emails" type="text" placeholder="you@example.com, ops@example.com" autocomplete="off" autocapitalize="none" spellcheck="false">
+            <p class="ad-field-help">관리자로 허용할 구글 이메일을 쉼표(,)로 구분해 입력하세요. 대소문자는 구분하지 않아요.</p>
+          </div>
+
+          <div class="ad-form-error" id="google-form-error" role="alert" hidden></div>
+
+          <div class="ad-auth-actions">
+            <button type="button" class="ad-btn solid" id="google-save">저장하고 바로 반영</button>
+            <span class="ad-save-note">저장 직후 열려 있는 동네톡 화면에 반영돼요</span>
+          </div>
+        </section>
+
+        <aside class="ad-card ad-card-quiet ad-auth-guide">
+          <div class="ad-card-head">
+            <h2>동네톡 화면 미리보기</h2>
+            <p>저장된 설정으로 시작하기 시트가 어떻게 보이는지 확인할 수 있어요.</p>
+          </div>
+          <div class="ad-preview-phone" aria-hidden="true">
+            <span class="ad-preview-grab"></span>
+            <b class="ad-preview-title">동네톡 시작하기</b>
+            <span class="ad-preview-btn is-off" id="google-preview-btn">
+              <span class="ad-preview-g">G</span>
+              <span>Google 계정으로 계속하기</span>
+            </span>
+            <span class="ad-preview-caption" id="google-preview-caption">구글 로그인을 켜고 키를 저장하면 앱에 이 버튼이 나타나요.</span>
+            <span class="ad-preview-line"></span>
+            <span class="ad-preview-line short"></span>
+          </div>
+
+          <ol class="ad-auth-steps">
+            <li><b>Google Cloud Console</b>에서 OAuth 2.0 클라이언트 ID(웹 애플리케이션)를 만듭니다.</li>
+            <li><b>Redirect URI</b>를 복사해 승인된 리디렉션 URI에 추가합니다.</li>
+            <li>Client ID·Client Secret을 넣고 <b>저장하고 바로 반영</b>을 누릅니다.</li>
+            <li>동네톡을 열어 <b>Google 계정으로 계속하기</b> 버튼을 확인합니다.</li>
+          </ol>
+          <a class="ad-console-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console 열기
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5.5h7v7M14.5 5.5 6 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+        </aside>
+      </div>
     </section>
   </main>
 </div>

@@ -60,7 +60,8 @@
     reports: { kicker: '신고 관리', title: '접수된 신고 처리' },
     rooms: { kicker: '채팅방 관리', title: '채팅방 목록' },
     members: { kicker: '회원 관리', title: '회원 목록' },
-    settings: { kicker: '공지·안전 설정', title: '공지·금칙어' }
+    settings: { kicker: '공지·안전 설정', title: '공지·금칙어' },
+    google: { kicker: '구글 로그인 설정', title: 'Google OAuth 키 설정' }
   };
 
   var KIND_CHAR = { admin: '관', report: '신', room: '방', block: '차' };
@@ -86,8 +87,24 @@
       demoBase: {},
       notice: '',
       bannedWords: [],
-      moderation: { hiddenMsgs: [], suspended: {}, closedRooms: {}, log: [] }
+      moderation: { hiddenMsgs: [], suspended: {}, closedRooms: {}, log: [] },
+      authConfig: defaultAuthConfig()
     };
+  }
+
+  function defaultAuthConfig() {
+    return { enabled: false, clientId: '', clientSecret: '', redirectUri: '', adminEmails: '' };
+  }
+
+  function normalizeAuthConfig(raw) {
+    var base = defaultAuthConfig();
+    if (!raw || typeof raw !== 'object') return base;
+    base.enabled = raw.enabled === true;
+    base.clientId = typeof raw.clientId === 'string' ? raw.clientId.trim() : '';
+    base.clientSecret = typeof raw.clientSecret === 'string' ? raw.clientSecret.trim() : '';
+    base.redirectUri = typeof raw.redirectUri === 'string' ? raw.redirectUri.trim() : '';
+    base.adminEmails = typeof raw.adminEmails === 'string' ? raw.adminEmails.trim() : '';
+    return base;
   }
 
   function normalize(parsed) {
@@ -125,6 +142,7 @@
     if (!mod.suspended || typeof mod.suspended !== 'object') mod.suspended = {};
     if (!mod.closedRooms || typeof mod.closedRooms !== 'object') mod.closedRooms = {};
     if (!Array.isArray(mod.log)) mod.log = [];
+    parsed.authConfig = normalizeAuthConfig(parsed.authConfig);
     return parsed;
   }
 
@@ -277,6 +295,7 @@
     else if (tab === 'rooms') renderRooms();
     else if (tab === 'members') renderMembers();
     else if (tab === 'settings') renderSettings();
+    else if (tab === 'google') renderGoogle();
   }
 
   /* ═══════════════════════════════════════════════════════
@@ -364,9 +383,11 @@
 
     var notice = String(state.notice || '').trim();
     var words = state.bannedWords || [];
+    var googleStatus = googleReadiness();
     var safety = [
       ['라운지 공지', notice || '설정 없음'],
       ['금칙어', words.length ? words.length + '개 · ' + words.slice(0, 3).join(', ') + (words.length > 3 ? ' 외' : '') : '설정 없음'],
+      ['Google 로그인', googleStatus.ready ? '연동 준비됨' : '미설정'],
       ['신고 대기', pending + '건'],
       ['종료된 방', closedCount + '곳'],
       ['정지 회원', suspendedCount + '명']
@@ -903,6 +924,203 @@
   }
 
   /* ═══════════════════════════════════════════════════════
+     6) 구글 로그인 설정
+     ═══════════════════════════════════════════════════════ */
+  function authConfig() {
+    if (!state.authConfig || typeof state.authConfig !== 'object') state.authConfig = defaultAuthConfig();
+    var c = state.authConfig;
+    if (typeof c.enabled !== 'boolean') c.enabled = false;
+    ['clientId', 'clientSecret', 'redirectUri', 'adminEmails'].forEach(function (k) {
+      if (typeof c[k] !== 'string') c[k] = '';
+    });
+    return c;
+  }
+
+  function suggestedRedirectUri() {
+    try {
+      return new URL('./api/auth/google/callback', location.href).href;
+    } catch (e) {
+      return location.origin + '/api/auth/google/callback';
+    }
+  }
+
+  function googleReadiness() {
+    var c = authConfig();
+    var missing = [];
+    if (!c.clientId) missing.push('Client ID');
+    if (!c.clientSecret) missing.push('Client Secret');
+    if (!c.redirectUri) missing.push('Redirect URI');
+    return { ready: !!c.enabled && missing.length === 0, missing: missing };
+  }
+
+  function validRedirectUri(v) {
+    try {
+      var u = new URL(v);
+      return u.protocol === 'https:' || u.protocol === 'http:';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function parseAdminEmails(raw) {
+    var seen = {};
+    var list = [];
+    var bad = [];
+    String(raw || '').split(',').forEach(function (part) {
+      var e = part.trim().toLowerCase();
+      if (!e || seen[e]) return;
+      seen[e] = true;
+      list.push(e);
+      if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e)) bad.push(e);
+    });
+    return { list: list, bad: bad };
+  }
+
+  function setGoogleError(msg) {
+    var box = $('#google-form-error');
+    if (!box) return;
+    box.textContent = msg || '';
+    box.hidden = !msg;
+  }
+
+  function updateGoogleBadge() {
+    var ready = googleReadiness().ready;
+    var badge = $('#google-status-badge');
+    if (badge) {
+      badge.className = 'ad-badge ' + (ready ? 'resolved' : 'pending');
+      badge.textContent = ready ? '연동 준비됨' : '미설정';
+    }
+    var mode = $('#google-mode-badge');
+    if (mode) mode.textContent = '데모';
+    var preview = $('#google-preview-btn');
+    if (preview) preview.classList.toggle('is-off', !ready);
+    var cap = $('#google-preview-caption');
+    if (cap) {
+      var c = authConfig();
+      if (ready) cap.textContent = '저장됨 · 동네톡 시작하기 화면에 이 버튼이 바로 표시돼요.';
+      else if (!c.enabled) cap.textContent = '구글 로그인을 켜고 키를 저장하면 앱에 이 버튼이 나타나요.';
+      else {
+        var miss = googleReadiness().missing;
+        cap.textContent = (miss.length ? miss.join('·') + '을(를) ' : '키를 ') + '마저 저장하면 버튼이 나타나요.';
+      }
+    }
+  }
+
+  function renderGoogle() {
+    var c = authConfig();
+    var enabled = $('#google-enabled');
+    var id = $('#google-client-id');
+    var secret = $('#google-client-secret');
+    var redirect = $('#google-redirect-uri');
+    var emails = $('#google-admin-emails');
+    if (!enabled || !id) return;
+
+    if (document.activeElement !== enabled) enabled.checked = !!c.enabled;
+    if (document.activeElement !== id) id.value = c.clientId || '';
+    if (document.activeElement !== redirect) redirect.value = c.redirectUri || suggestedRedirectUri();
+    if (document.activeElement !== emails) emails.value = c.adminEmails || '';
+
+    var hasSecret = !!c.clientSecret;
+    if (document.activeElement !== secret) secret.value = '';
+    secret.placeholder = hasSecret ? '설정됨 · •••••• (바꾸려면 새 값 입력)' : 'Client Secret 입력';
+    $('#google-secret-clear').hidden = !hasSecret;
+    var secretState = $('#google-secret-state');
+    secretState.textContent = hasSecret ? '설정됨 · ••••••' : '미설정';
+    secretState.classList.toggle('is-set', hasSecret);
+
+    setGoogleError('');
+    updateGoogleBadge();
+  }
+
+  function saveGoogleSettings() {
+    setGoogleError('');
+    var c = authConfig();
+    var enabled = $('#google-enabled').checked;
+    var clientId = ($('#google-client-id').value || '').trim();
+    var enteredSecret = ($('#google-client-secret').value || '').trim();
+    var secret = enteredSecret || c.clientSecret;
+    var redirect = ($('#google-redirect-uri').value || '').trim() || suggestedRedirectUri();
+    var mail = parseAdminEmails($('#google-admin-emails').value);
+
+    if (enabled && !clientId) {
+      setGoogleError('구글 로그인을 켜려면 Google Client ID를 먼저 입력해 주세요.');
+      $('#google-client-id').focus();
+      return;
+    }
+    if (!validRedirectUri(redirect)) {
+      setGoogleError('Redirect URI는 https:// 또는 http://로 시작하는 주소여야 해요.');
+      $('#google-redirect-uri').focus();
+      return;
+    }
+    if (mail.bad.length) {
+      setGoogleError('관리자 이메일 형식을 확인해 주세요: ' + mail.bad.join(', '));
+      $('#google-admin-emails').focus();
+      return;
+    }
+
+    state.authConfig = {
+      enabled: enabled,
+      clientId: clientId,
+      clientSecret: secret,
+      redirectUri: redirect,
+      adminEmails: mail.list.join(', ')
+    };
+    logAction('admin', 'Google 로그인 설정 저장 · ' + (enabled ? '사용' : '사용 안 함') +
+      (clientId ? ' · Client ID 설정' : ' · Client ID 없음') +
+      (secret ? ' · Client Secret 설정됨' : ' · Client Secret 없음'));
+    if (!save()) return;
+
+    $('#google-client-secret').value = '';
+    $('#google-redirect-uri').value = redirect;
+    $('#google-admin-emails').value = mail.list.join(', ');
+    renderGoogle();
+    toast(enabled
+      ? '저장했어요 · 동네톡에 Google 로그인 버튼이 바로 반영돼요'
+      : '저장했어요 · 구글 로그인을 사용 안 함으로 바꿨어요');
+  }
+
+  function clearGoogleSecret() {
+    var c = authConfig();
+    if (!c.clientSecret) { toast('저장된 Client Secret이 없어요'); return; }
+    askConfirm({
+      title: 'Client Secret을 초기화할까요?',
+      desc: '이 브라우저에 저장된 Google Client Secret을 지워요.\n구글 로그인은 다시 미설정 상태가 돼요.',
+      yes: '초기화'
+    }).then(function (ok) {
+      if (!ok) return;
+      state.authConfig.clientSecret = '';
+      $('#google-client-secret').value = '';
+      logAction('admin', 'Google 로그인 Client Secret 초기화');
+      save();
+      renderGoogle();
+      toast('Client Secret을 초기화했어요');
+    });
+  }
+
+  function copyRedirectUri() {
+    var input = $('#google-redirect-uri');
+    var val = (input.value || '').trim() || suggestedRedirectUri();
+    input.value = val;
+    function fallback() {
+      try {
+        input.focus();
+        input.select();
+        var ok = document.execCommand('copy');
+        toast(ok ? 'Redirect URI를 복사했어요' : '복사하지 못했어요 · 직접 선택해 복사해 주세요');
+      } catch (e) {
+        toast('복사하지 못했어요 · 직접 선택해 복사해 주세요');
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).then(function () {
+        toast('Redirect URI를 복사했어요');
+      }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════
      이벤트 바인딩
      ═══════════════════════════════════════════════════════ */
   function bind() {
@@ -977,6 +1195,20 @@
       var btn = e.target.closest ? e.target.closest('[data-word-remove]') : null;
       if (!btn) return;
       removeBannedWord(btn.getAttribute('data-word-remove'));
+    });
+
+    // 구글 로그인 설정
+    $('#google-save').addEventListener('click', saveGoogleSettings);
+    $('#google-secret-clear').addEventListener('click', clearGoogleSecret);
+    $('#google-redirect-copy').addEventListener('click', copyRedirectUri);
+    ['#google-enabled', '#google-client-id', '#google-client-secret', '#google-redirect-uri', '#google-admin-emails'].forEach(function (sel) {
+      var el = $(sel);
+      if (!el) return;
+      el.addEventListener('input', function () { setGoogleError(''); });
+      if (el.type === 'checkbox') el.addEventListener('change', function () { setGoogleError(''); });
+    });
+    $('#google-client-secret').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); saveGoogleSettings(); }
     });
 
     // 확인 모달

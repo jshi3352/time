@@ -284,6 +284,90 @@
 .ad-plain-list b{font-weight:800;color:var(--ink-2)}
 .ad-plain-list code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;background:#F1F2F7;border-radius:5px;padding:1px 5px;color:#4B5570}
 
+/* ── 구글 로그인 설정 ─────────────────────────────────── */
+.ad-google-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  padding:16px 17px;margin-bottom:14px;border-radius:19px;border:1px solid #DCE1FC;
+  background:linear-gradient(125deg,#F7F8FF 0%,#EEF1FF 100%);box-shadow:var(--shadow-1);
+}
+.ad-google-banner-main{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 320px}
+.ad-google-key{
+  width:38px;height:38px;flex:0 0 38px;border-radius:12px;display:grid;place-items:center;
+  background:#fff;color:var(--brand-ink);box-shadow:0 4px 12px -6px rgba(76,91,240,.45);
+}
+.ad-google-key svg{width:20px;height:20px;fill:none}
+.ad-google-banner h2{font-size:15px;font-weight:800;letter-spacing:-.03em;line-height:1.3}
+.ad-google-banner p{font-size:11.5px;font-weight:500;color:#4B5570;line-height:1.55;margin-top:3px;word-break:keep-all}
+.ad-google-banner p b{font-weight:800;color:var(--brand-ink)}
+.ad-badge-row{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.ad-auth-card{padding-bottom:18px}
+.ad-switch-row{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:13px 14px;margin-bottom:18px;border-radius:14px;background:#F7F8FD;border:1px solid var(--line);
+  cursor:pointer;
+}
+.ad-switch-copy{min-width:0}
+.ad-switch-copy b{display:block;font-size:12.5px;font-weight:800;letter-spacing:-.015em;color:var(--ink)}
+.ad-switch-copy small{display:block;margin-top:3px;font-size:10.5px;font-weight:600;color:var(--muted);line-height:1.45;word-break:keep-all}
+.ad-switch{position:relative;width:46px;height:26px;flex:0 0 46px}
+.ad-switch input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:2}
+.ad-switch-track{position:absolute;inset:0;border-radius:999px;background:#D7DBE6;transition:background .18s;pointer-events:none}
+.ad-switch-track::after{
+  content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;
+  box-shadow:0 2px 5px rgba(14,17,25,.2);transition:transform .18s var(--ease);
+}
+.ad-switch input:checked + .ad-switch-track{background:var(--brand)}
+.ad-switch input:checked + .ad-switch-track::after{transform:translateX(20px)}
+.ad-switch input:focus-visible + .ad-switch-track{box-shadow:0 0 0 3px rgba(76,91,240,.18)}
+.ad-field{margin-top:15px}
+.ad-field:first-of-type{margin-top:0}
+.ad-label-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.ad-label-row .ad-label{margin-bottom:0}
+.ad-secret-state{font-size:10.5px;font-weight:800;color:var(--muted);letter-spacing:-.005em}
+.ad-secret-state.is-set{color:#0A7A55}
+.ad-input-with-btn{display:flex;align-items:center;gap:6px}
+.ad-input-with-btn .ad-input{flex:1;min-width:0}
+.ad-field-help{margin-top:6px;font-size:10.5px;font-weight:500;color:var(--muted);line-height:1.5;word-break:keep-all}
+.ad-field-help b{font-weight:800;color:var(--ink-2)}
+.ad-form-error{
+  margin-top:14px;padding:10px 12px;border-radius:11px;background:#FDF1F2;border:1px solid #F3CFD3;
+  font-size:11.5px;font-weight:700;color:var(--danger);line-height:1.5;word-break:keep-all;
+}
+.ad-auth-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:18px;padding-top:15px;border-top:1px dashed var(--line-2)}
+.ad-auth-actions .ad-btn{height:40px;padding:0 17px;font-size:13px;border-radius:12px}
+.ad-save-note{font-size:10.5px;font-weight:600;color:var(--muted)}
+.ad-auth-guide{display:flex;flex-direction:column;gap:13px}
+.ad-auth-guide .ad-card-head{margin-bottom:0}
+.ad-preview-phone{
+  display:flex;flex-direction:column;align-items:center;gap:9px;padding:17px 14px 15px;
+  border-radius:18px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-1);
+}
+.ad-preview-grab{display:block;width:32px;height:4px;border-radius:99px;background:#E3E6EE;margin-bottom:2px}
+.ad-preview-title{font-size:12.5px;font-weight:800;letter-spacing:-.03em;color:var(--ink);align-self:flex-start}
+.ad-preview-btn{
+  display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:38px;
+  padding:8px 10px;border-radius:11px;border:1px solid #DDE1EC;background:#fff;
+  font-size:11px;font-weight:800;color:#202534;letter-spacing:-.02em;text-align:center;line-height:1.3;
+  transition:opacity .18s,border-color .18s;
+}
+.ad-preview-btn.is-off{opacity:.38;border-style:dashed}
+.ad-preview-g{
+  width:18px;height:18px;flex:0 0 18px;border-radius:50%;border:1px solid #DDE1EC;
+  display:grid;place-items:center;font-size:10px;font-weight:900;color:#4285F4;
+}
+.ad-preview-caption{font-size:10px;font-weight:600;color:var(--muted);text-align:center;line-height:1.45;word-break:keep-all}
+.ad-preview-line{display:block;width:100%;height:7px;border-radius:99px;background:#F0F2F7}
+.ad-preview-line.short{width:64%;align-self:flex-start}
+.ad-auth-steps{margin:0;padding:0 0 0 18px;display:flex;flex-direction:column;gap:6px;font-size:11.5px;font-weight:500;color:var(--body);line-height:1.5;word-break:keep-all}
+.ad-auth-steps b{font-weight:800;color:var(--ink-2)}
+.ad-console-link{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;height:35px;border-radius:10px;
+  border:1px solid var(--line-2);background:#fff;text-decoration:none;color:var(--ink-2);
+  font-size:11.5px;font-weight:800;letter-spacing:-.01em;
+}
+.ad-console-link:hover{background:#F7F8FC}
+.ad-console-link svg{width:13px;height:13px;fill:none}
+
 /* ── 모달·토스트 ──────────────────────────────────────── */
 .ad-modal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
 .ad-modal-backdrop{position:absolute;inset:0;background:rgba(14,17,25,.42);backdrop-filter:blur(2px)}
@@ -314,8 +398,7 @@
   .ad-brand{padding:2px 2px 8px}
   .ad-brand .mark{width:32px;height:32px;flex-basis:32px;border-radius:10px}
   .ad-brand strong{font-size:14px}
-  .ad-nav{flex-direction:row;overflow-x:auto;gap:5px;padding:1px 0 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  .ad-nav::-webkit-scrollbar{display:none}
+  .ad-nav{flex-direction:row;flex-wrap:wrap;overflow:visible;gap:5px;padding:1px 0 2px}
   .ad-nav-btn{
     flex:0 0 auto;width:auto;height:36px;padding:0 12px;border-radius:999px;
     background:#F4F5FA;font-size:12px;gap:6px;
@@ -331,6 +414,8 @@
   .ad-grid-2 .ad-card + .ad-card{margin-top:12px}
   .ad-member{flex-wrap:wrap}
   .ad-member-actions{flex-direction:row;flex-basis:100%;justify-content:flex-end}
+  .ad-google-banner{align-items:flex-start}
+  .ad-auth-guide{order:2}
 }
 @media (max-width:420px){
   .ad-stat{padding:13px 12px 11px}
