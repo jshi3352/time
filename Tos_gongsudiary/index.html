@@ -560,8 +560,8 @@
 
     .gongsu-presets {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
     }
 
     .preset-btn {
@@ -777,6 +777,71 @@
     .ar-chip b {
       font-weight: 800;
       color: #0b1b33;
+    }
+
+    /* v1.3.7 · 확인이 필요한 항목(지원하지 않는 공수·총액만 있는 일당·잘못된 날짜) 안내 */
+    .ar-pending {
+      display: none;
+      margin-top: 10px;
+    }
+
+    .ar-pending.open {
+      display: block;
+    }
+
+    .ar-warn {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #fff6ee;
+      border: 1px solid #ffd8bd;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: #8a3b00;
+    }
+
+    .ar-warn + .ar-warn {
+      margin-top: 6px;
+    }
+
+    .ar-opt-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .ar-opt {
+      padding: 7px 11px;
+      border: 1px solid #f0a878;
+      border-radius: 999px;
+      background: #fff;
+      color: #8a3b00;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .ar-opt:active {
+      transform: translateY(1px);
+    }
+
+    .ar-diff {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #fffaf0;
+      border: 1px solid #ffe0a8;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.55;
+      color: #6b4a00;
+    }
+
+    .ar-diff b {
+      font-weight: 800;
+      color: #3d2a00;
     }
 
     .ar-note {
@@ -3256,9 +3321,11 @@
         <div class="ar-title">이렇게 읽었어요</div>
         <label class="ar-date">
           <span>📅 날짜</span>
-          <input class="input-box" type="date" id="autoDateInput" />
+          <input class="input-box" type="date" id="autoDateInput" onchange="onAutoDateChange()" oninput="onAutoDateChange()" />
         </label>
         <div class="ar-chips" id="autoResultChips"></div>
+        <div class="ar-diff" id="autoDateHint" style="display:none;"></div>
+        <div class="ar-pending" id="autoPending"></div>
         <p class="ar-note" id="autoNote">날짜가 다르면 위에서 바꿔 주세요. 달력에 채운 뒤 저장 버튼을 누르면 기록됩니다.</p>
         <button type="button" class="af-main" id="btnAutoApply" onclick="applyAutoToDay()">
           <span class="af-main-txt" style="align-items:center;text-align:center;">
@@ -3335,6 +3402,7 @@
 
       <div class="field-label" style="margin-top:6px;">공수 선택 (원터치)</div>
       <div class="gongsu-presets" id="gongsuPresets">
+        <button class="preset-btn gc-0" data-val="0" data-gc="g0" onclick="selectGongsu(0)">휴무</button>
         <button class="preset-btn gc-05" data-val="0.5" data-gc="g05" onclick="selectGongsu(0.5)">0.5</button>
         <button class="preset-btn gc-1 active" data-val="1" data-gc="g1" onclick="selectGongsu(1)">1.0</button>
         <button class="preset-btn gc-15" data-val="1.5" data-gc="g15" onclick="selectGongsu(1.5)">1.5</button>
@@ -4389,7 +4457,8 @@
         if (item) {
           const chip = document.createElement('div');
           chip.className = 'gongsu-chip ' + gongsuColorClass(item.gongsu);
-          chip.textContent = item.gongsu.toFixed(1);
+          // 0공수는 휴무로 보여 준다(색상도 회색).
+          chip.textContent = item.gongsu > 0 ? item.gongsu.toFixed(1) : '휴무';
           cell.appendChild(chip);
 
           if (item.site) {
@@ -4453,6 +4522,7 @@
     let _ocrRunning = false;
     let _photoObjectUrl = null;
 
+    // 예전 파서 호환용 (지원하지 않는 공수를 조용히 반올림하던 함수 · 지금 파서는 쓰지 않는다)
     function clampGongsu(val) {
       return GONGSU_VALUES.reduce((a, b) => (Math.abs(b - val) < Math.abs(a - val) ? b : a), 1);
     }
@@ -4510,96 +4580,129 @@
     }
 
     // 작업 문자·카톡·정산표에서 현장명 / 일당 / 공수 / 경비 / 메모를 뽑아낸다.
-    // 인식된 글에서 날짜를 찾아 YYYY-MM-DD 로 돌려준다 (없으면 '').
-    //   연도가 없으면 오늘과 가장 가까운 날(내일 이후면 작년)로 잡는다.
-    function parseWorkDate(text) {
-      if (typeof text !== 'string' || !text) return '';
-      const clean = text.replace(/[\u00A0\u2000-\u200B]/g, ' ');
-      const pad = (n) => String(n).padStart(2, '0');
-      const valid = (y, m, d) => {
-        if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return '';
-        const dt = new Date(y, m - 1, d);
-        if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return '';
-        return `${y}-${pad(m)}-${pad(d)}`;
-      };
+    //   v1.3.7 · 금액을 같은 기록 안의 항목에만 붙이고(식대→경비, 일당→단가, 총액→별도 값),
+    //   날짜가 없을 때와 잘못된 날짜를 구분하며, 총액만 있을 때는 일당을 임의로 추정하지 않는다.
+    const WORK_GONGSU_VALUES = [0, 0.5, 1, 1.5, 2];
 
-      // 1) 연도가 있는 날짜: 2026-12-10 / 2026.12.10 / 2026년 12월 10일
-      const full = clean.match(/(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?/);
-      if (full) {
-        const iso = valid(Number(full[1]), Number(full[2]), Number(full[3]));
-        if (iso) return iso;
-      }
-
-      // 2) 월·일: "12월 10일"
-      const kor = clean.match(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
-      if (kor) {
-        const m = Number(kor[1]);
-        const d = Number(kor[2]);
-        return pickNearestYear(m, d, valid, pad);
-      }
-
-      // 3) 숫자만: "12/10", "12-10" (소수점·금액 표기와 섞이지 않는 자리)
-      const slash = clean.match(/(?<![\d.,])(\d{1,2})\s*[/\-]\s*(\d{1,2})(?![\d.,])/);
-      if (slash) {
-        const m = Number(slash[1]);
-        const d = Number(slash[2]);
-        return pickNearestYear(m, d, valid, pad);
-      }
-      return '';
+    function workPad(n) {
+      return String(n).padStart(2, '0');
     }
 
-    function pickNearestYear(m, d, valid, pad) {
+    function workDateValid(y, m, d) {
+      if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return '';
+      const dt = new Date(y, m - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return '';
+      return `${y}-${workPad(m)}-${workPad(d)}`;
+    }
+
+    // 연도가 없으면 오늘과 가장 가까운 날(내일 이후면 작년)로 잡는다.
+    function workPickNearestYear(m, d) {
       const now = new Date();
       const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      let iso = valid(now.getFullYear(), m, d);
+      let iso = workDateValid(now.getFullYear(), m, d);
       if (!iso) return '';
       if (new Date(iso + 'T00:00:00') > tomorrow) {
-        iso = valid(now.getFullYear() - 1, m, d) || iso;
+        iso = workDateValid(now.getFullYear() - 1, m, d) || iso;
       }
       return iso;
     }
 
-    function parseWorkText(raw, opts) {
-      const out = { site: '', rate: 0, gongsu: 0, expense: 0, memo: '', date: '' };
-      if (typeof raw !== 'string' || !raw.trim()) return out;
-      const options = opts || {};
+    // 인식된 글에서 날짜를 모두 찾는다. 하나로 정하지 않고, 찾은 날짜와 없는 날짜를 함께 돌려준다.
+    //   status: ok(한 날짜) · missing(날짜 없음) · invalid(없는 날짜) · multiple(여러 날짜)
+    function parseWorkDateInfo(text) {
+      const info = { date: '', status: 'missing', candidates: [], invalid: [], ranges: [], matches: [] };
+      if (typeof text !== 'string' || !text) return info;
+      const clean = text.replace(/[\u00A0\u2000-\u200B]/g, ' ');
+      const covered = [];
+      const isCovered = (s, e) => covered.some(r => s < r[1] && e > r[0]);
+      const add = (iso, raw, s, e) => {
+        covered.push([s, e]);
+        info.ranges.push([s, e]);
+        if (!iso) { info.invalid.push(String(raw).trim()); return; }
+        info.matches.push({ iso, raw: String(raw).trim(), start: s, end: e });
+        if (!info.candidates.some(c => c.iso === iso)) info.candidates.push({ iso, raw: String(raw).trim() });
+      };
 
-      const text = raw
-        .replace(/\r\n?/g, '\n')
-        .replace(/[\u00A0\u2000-\u200B]/g, ' ')
-        .replace(/[|ㅣ¦]/g, ' ');
+      let m;
+      // 1) 연도가 있는 날짜: 2026-12-10 / 2026.12.10 / 2026년 12월 10일
+      const fullRe = /(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?/g;
+      while ((m = fullRe.exec(clean)) !== null) {
+        add(workDateValid(Number(m[1]), Number(m[2]), Number(m[3])), m[0], m.index, m.index + m[0].length);
+      }
+      // 2) 월·일: "12월 10일"
+      const korRe = /(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일/g;
+      while ((m = korRe.exec(clean)) !== null) {
+        if (isCovered(m.index, m.index + m[0].length)) continue;
+        add(workPickNearestYear(Number(m[1]), Number(m[2])), m[0], m.index, m.index + m[0].length);
+      }
+      // 3) 숫자만: "12/10", "12-10" (소수·금액 표기와 섞이지 않는 자리)
+      const slashRe = /(?<![\d.,])(\d{1,2})\s*[/\-]\s*(\d{1,2})(?![\d.,])/g;
+      while ((m = slashRe.exec(clean)) !== null) {
+        if (isCovered(m.index, m.index + m[0].length)) continue;
+        add(workPickNearestYear(Number(m[1]), Number(m[2])), m[0], m.index, m.index + m[0].length);
+      }
 
-      // 0) 날짜 (v1.3.6) · "2026-12-10" / "12월 10일" / "12/10"
-      //   금액·공수("1.5")와 헷갈리지 않게 소수점만 있는 형태는 날짜로 보지 않는다.
-      out.date = parseWorkDate(text);
+      info.matches.sort((a, b) => a.start - b.start);
+      info.candidates.sort((a, b) => a.iso.localeCompare(b.iso));
+      if (info.candidates.length >= 2) {
+        info.status = 'multiple';
+      } else if (info.candidates.length === 1) {
+        info.date = info.candidates[0].iso;
+        info.status = 'ok';
+      } else {
+        info.status = info.invalid.length ? 'invalid' : 'missing';
+      }
+      return info;
+    }
 
-      const taken = [];
-      const take = (start, end) => taken.push([start, end]);
+    // 예전 호출부 호환: 날짜 하나(없거나 애매하면 빈 값)
+    function parseWorkDate(text) {
+      return parseWorkDateInfo(text).date;
+    }
 
-      // 1) 공수 · "1.5공수" / "공수 1.5" / "1.5공"
-      const gongsuPatterns = [
+    // 공수 · 지원하지 않는 값(0.25·3 등)은 값을 바꾸지 않고 unsupported 로 표시만 한다.
+    function parseWorkGongsu(text) {
+      const res = { value: 0, set: false, raw: null, unsupported: false, start: -1, end: -1, values: [] };
+      if (typeof text !== 'string' || !text) return res;
+      const patterns = [
         /(\d+(?:\.\d+)?)\s*공수/g,
         /공수\s*[:：]?\s*(\d+(?:\.\d+)?)/g,
         /(\d+(?:\.\d+)?)\s*공(?!장|사|원|구|기|고|간)/g
       ];
-      for (const re of gongsuPatterns) {
-        const m = re.exec(text);
-        if (m) {
+      const found = [];
+      patterns.forEach(re => {
+        let m;
+        while ((m = re.exec(text)) !== null) {
+          const start = m.index;
+          const end = m.index + m[0].length;
+          if (found.some(f => start < f.end && end > f.start)) continue;
           let val = parseFloat(m[1]);
-          // OCR이 소수점을 놓칠 때(1.5 → 15, 1.0 → 10)를 되살린다.
+          // OCR이 소수점을 놓쳤을 때(1.5 → 15, 1.0 → 10)만 되살린다.
           if (val > 2 && val <= 30) {
-            const tenth = val / 10;
-            if (tenth >= 0.5 && tenth <= 2) val = tenth;
+            const tenth = Math.round(val) / 10;
+            if (WORK_GONGSU_VALUES.indexOf(tenth) >= 0) val = tenth;
           }
-          if (!isNaN(val) && val > 0) {
-            out.gongsu = clampGongsu(val);
-            take(m.index, m.index + m[0].length);
-            break;
-          }
+          if (!isFinite(val)) continue;
+          found.push({ value: val, start, end });
         }
+      });
+      if (!found.length) return res;
+      found.sort((a, b) => a.start - b.start);
+      res.start = found[0].start;
+      res.end = found[0].end;
+      res.raw = found[0].value;
+      res.values = found.map(f => f.value);
+      if (WORK_GONGSU_VALUES.indexOf(found[0].value) >= 0) {
+        res.value = found[0].value;
+        res.set = true;
+      } else {
+        res.unsupported = true;
       }
+      return res;
+    }
 
-      // 2) 금액 · "20만원" / "1만" / "200,000원" / "200000"
+    // 금액 · "20만원" / "1만" / "200,000원" / "200000"
+    function parseWorkAmounts(text) {
       const amounts = [];
       const amtRe = /(\d[\d,]*(?:\.\d+)?)\s*(만\s*원?|천\s*원?|원)/g;
       let am = null;
@@ -4610,7 +4713,7 @@
         const value = unit.startsWith('만') ? Math.round(num * 10000)
           : unit.startsWith('천') ? Math.round(num * 1000)
           : Math.round(num);
-        amounts.push({ value, start: am.index, end: am.index + am[0].length });
+        amounts.push({ value, start: am.index, end: am.index + am[0].length, raw: am[0] });
       }
       const plainRe = /(?<![\d,])(\d{1,3}(?:,\d{3})+|\d{5,})(?![\d,])\s*원?/g;
       let pm = null;
@@ -4619,58 +4722,177 @@
         const end = pm.index + pm[0].length;
         if (amounts.some(a => start < a.end && end > a.start)) continue;
         const value = parseInt(pm[1].replace(/,/g, ''), 10);
-        if (!isNaN(value)) amounts.push({ value, start, end });
+        if (!isNaN(value)) amounts.push({ value, start, end, raw: pm[0] });
       }
       amounts.sort((a, b) => a.start - b.start);
+      return amounts;
+    }
 
-      const expenseKeys = /(식대|식비|밥값|밥|교통비|차비|경비|주차|유류|기름|숙박|숙소|간식|추가\s*지급)/;
-      const totalKeys = /(총액|총\s*지급|합계|지급액|지급\s*액|받은\s*금액|지급\s*총액|수령|입금액|(?:^|\s)총(?:\s|$))/;
-      const rateKeys = /(일당|단가|일비|데이|시급)/;
-      let expenseTotal = 0;
-      let explicitRate = 0;
-      let totalAmount = 0;
-      const neutral = [];
+    // 금액 앞에 붙은 항목 이름 · 임금 합계(wage) → 일당(rate) → 경비(expense) → 총액(total) 순으로 본다.
+    const WORK_LABEL_RULES = [
+      { type: 'wage', re: /(임금\s*(?:합계|총액|계)|노임\s*(?:합계|총액|계)|일당\s*합계|급여\s*합계|공수\s*합계)/g },
+      { type: 'rate', re: /(일당|단가|일비|데이|시급|기본급|품삯|품값)/g },
+      { type: 'expense', re: /(식대|식비|밥값|밥|교통비|차비|경비|주차비|주차|유류비|유류|기름|숙박비|숙박|숙소|간식비|간식|잡비|추가\s*지급)/g },
+      { type: 'total', re: /(총액|총\s*지급액|지급\s*총액|총\s*지급|지급\s*액|지급액|합계|총계|수령액|받은\s*금액|입금액|수령)/g },
+      { type: 'other', re: /(현장명|현장|작업장|공사명|날짜|일자|메모|비고|특이사항|작업\s*내용|공수|성명|이름)/g }
+    ];
 
-      amounts.forEach(a => {
-        const window = text.slice(Math.max(0, a.start - 20), a.start).replace(/\n/g, ' ');
-        if (expenseKeys.test(window)) {
-          expenseTotal += a.value;
-          take(a.start, a.end);
-        } else if (totalKeys.test(window)) {
-          totalAmount = a.value;
-          take(a.start, a.end);
-        } else if (rateKeys.test(window)) {
-          explicitRate = a.value;
-          take(a.start, a.end);
-        } else {
-          neutral.push(a);
+    function parseWorkLabels(text) {
+      const labels = [];
+      WORK_LABEL_RULES.forEach(rule => {
+        let m;
+        while ((m = rule.re.exec(text)) !== null) {
+          const start = m.index;
+          const end = m.index + m[0].length;
+          if (labels.some(l => start < l.end && end > l.start)) continue;
+          labels.push({ type: rule.type, word: m[0].replace(/\s+/g, ' '), start, end });
         }
       });
+      labels.sort((a, b) => a.start - b.start);
+      return labels;
+    }
 
-      let rate = 0;
-      if (explicitRate > 0) {
-        rate = explicitRate;
-      } else if (totalAmount > 0) {
-        rate = out.gongsu > 1
-          ? Math.round(totalAmount / out.gongsu / 1000) * 1000
-          : totalAmount;
-        neutral.forEach(a => take(a.start, a.end));
-      } else if (neutral.length) {
-        const plausible = neutral.filter(a => a.value >= 10000);
-        const pool = plausible.length ? plausible : neutral;
-        const best = pool.reduce((a, b) => (b.value > a.value ? b : a));
-        rate = best.value;
-        take(best.start, best.end);
+    // 항목 이름은 '같은 기록 안의, 바로 뒤 금액'에만 붙인다.
+    //   한 줄(구분자) 경계를 넘지 않고, 다른 금액을 건너뛰지 않는 가장 가까운 항목 이름만 쓴다.
+    const WORK_SEGMENT_RE = /[\n/;·ㆍ•・|ㅣ¦,]/;
+
+    function workSegmentStart(text, pos) {
+      for (let i = pos - 1; i >= 0; i--) {
+        if (WORK_SEGMENT_RE.test(text[i])) return i + 1;
       }
-      out.rate = rate >= 1000 ? rate : 0;
-      out.expense = expenseTotal > 0 ? expenseTotal : 0;
+      return 0;
+    }
 
-      // 3) 현장명 · "현장: 평택 P4" 같은 라벨 우선
-      const siteLabel = text.match(/(현장명|작업장|공사명|현장)\s*[:：]\s*([^\n,;·]{2,24})/);
+    function classifyWorkAmounts(text, amounts, labels) {
+      const result = { rate: [], expense: [], wage: [], total: [], neutral: [] };
+      amounts.forEach(a => {
+        const from = workSegmentStart(text, a.start);
+        let hit = null;
+        labels.forEach(l => {
+          if (l.end > a.start) return;
+          if (l.start < from) return;
+          if (a.start - l.end > 14) return;
+          if (amounts.some(o => o !== a && o.start >= l.end && o.end <= a.start)) return;
+          if (!hit || l.start > hit.start) hit = l;
+        });
+        if (!hit || hit.type === 'other') result.neutral.push(a);
+        else result[hit.type].push(a);
+      });
+      return result;
+    }
+
+    // 현장명은 다음 입력 항목(날짜·공수·단가·식대·교통비·총액 등)과 숫자 앞에서 끊는다.
+    const WORK_SITE_CUT_RE = /[\n\/;·ㆍ•・|ㅣ¦,]|(?<![A-Za-z0-9])\d|(?<![가-힣])(?:현장명|작업장|공사명|현장|날짜|일자|일당|단가|일비|데이|시급|기본급|공수|식대|식비|밥값|교통비|차비|경비|주차|유류|기름|숙박|숙소|간식|잡비|총액|총\s*지급|지급|합계|총계|수령|입금|메모|비고|특이사항)(?![가-힣])/;
+
+    function cleanSiteName(raw) {
+      let s = String(raw == null ? '' : raw).replace(/\s+/g, ' ');
+      const at = s.search(WORK_SITE_CUT_RE);
+      if (at > 0) s = s.slice(0, at);
+      s = s.replace(/^[\s\-–—:：·ㆍ•・,]+/, '').replace(/[\s\-–—:：·ㆍ•・,]+$/, '');
+      if (s.length > 24) s = s.slice(0, 24).trim();
+      if (!s) return '';
+      if (/^(에서|에|은|는|이|가|도|만|의|별|까지|부터|중|정도|원)$/.test(s)) return '';
+      return s;
+    }
+
+    function emptyWorkParse() {
+      return {
+        site: '', rate: 0, gongsu: 0, expense: 0, memo: '', date: '',
+        hasGongsu: false, gongsuRaw: null, gongsuUnsupported: false,
+        expenses: [], wageTotal: 0, totalAmount: 0, neutralAmount: 0,
+        rateSource: '', rateNeedsConfirm: false, totalNote: '',
+        dateStatus: 'missing', dates: [], invalidDates: [], entries: [],
+        warnings: []
+      };
+    }
+
+    function normalizeWorkText(raw) {
+      return String(raw)
+        .replace(/\r\n?/g, '\n')
+        .replace(/[\u00A0\u2000-\u200B]/g, ' ')
+        .replace(/[|ㅣ¦]/g, '\n');
+    }
+
+    // 글 한 덩어리(날짜 한 건 분량)에서 값 뽑기
+    function parseWorkSection(text, opts) {
+      const out = emptyWorkParse();
+      if (typeof text !== 'string' || !text.trim()) return out;
+      const options = opts || {};
+
+      // 0) 날짜 · 없음/잘못된 날짜/여러 날짜를 구분한다. (오늘로 바꾸지 않는다)
+      const dateInfo = parseWorkDateInfo(text);
+      out.date = dateInfo.date;
+      out.dateStatus = dateInfo.status;
+      out.dates = dateInfo.candidates.map(c => c.iso);
+      out.invalidDates = dateInfo.invalid;
+
+      const taken = [];
+      const take = (s, e) => { if (s >= 0 && e > s) taken.push([s, e]); };
+      dateInfo.ranges.forEach(([s, e]) => take(s, e));
+
+      // 1) 공수 · 명시된 0공수는 휴무로 그대로 둔다.
+      const gongsuInfo = parseWorkGongsu(text);
+      out.hasGongsu = gongsuInfo.set;
+      out.gongsu = gongsuInfo.set ? gongsuInfo.value : 0;
+      out.gongsuUnsupported = gongsuInfo.unsupported;
+      out.gongsuRaw = gongsuInfo.raw;
+      if (gongsuInfo.start >= 0) take(gongsuInfo.start, gongsuInfo.end);
+
+      // 2) 금액을 항목별로 나눈다. (식대·교통비=경비 / 일당=단가 / 총액·합계=별도 값)
+      const amounts = parseWorkAmounts(text);
+      const labels = parseWorkLabels(text);
+      const buckets = classifyWorkAmounts(text, amounts, labels);
+      amounts.forEach(a => take(a.start, a.end));
+
+      out.expenses = buckets.expense.map(a => ({ value: a.value, raw: a.raw }));
+      out.expense = buckets.expense.reduce((s, a) => s + a.value, 0);
+      out.wageTotal = buckets.wage.length ? Math.max.apply(null, buckets.wage.map(a => a.value)) : 0;
+      out.totalAmount = buckets.total.length ? Math.max.apply(null, buckets.total.map(a => a.value)) : 0;
+      const neutralPool = buckets.neutral.filter(a => a.value >= 10000);
+      const neutralBest = neutralPool.length
+        ? neutralPool.reduce((a, b) => (b.value > a.value ? b : a))
+        : null;
+      out.neutralAmount = neutralBest ? neutralBest.value : 0;
+
+      // 일당: ① 라벨이 붙은 일당 ② 임금 합계 ÷ 공수 ③ 총액만 있으면 확인 요청 ④ 이름 없는 금액
+      if (buckets.rate.length) {
+        out.rate = Math.max.apply(null, buckets.rate.map(a => a.value));
+        out.rateSource = 'label';
+      } else if (out.wageTotal > 0 && out.gongsu > 0) {
+        out.rate = Math.round(out.wageTotal / out.gongsu);
+        out.rateSource = 'wage';
+      } else if (out.totalAmount > 0) {
+        out.rate = 0;
+        out.rateSource = '';
+        out.rateNeedsConfirm = true;
+      } else if (neutralBest) {
+        out.rate = neutralBest.value;
+        out.rateSource = 'amount';
+      }
+      out.rate = out.rate >= 1000 ? out.rate : 0;
+
+      // 총액과 일당×공수+경비가 어긋나면 값은 그대로 두고 알리기만 한다.
+      if (out.rate > 0 && out.totalAmount > 0 && out.gongsu > 0) {
+        const expected = Math.round(out.rate * out.gongsu) + out.expense;
+        if (Math.abs(expected - out.totalAmount) > Math.max(2000, Math.round(out.totalAmount * 0.03))) {
+          out.totalNote = `총액 ${fmt(out.totalAmount)}과 일당×공수+경비 ${fmt(expected)}가 맞지 않아요. 저장하면 일당 ${fmt(out.rate)} · 경비 ${fmt(out.expense)} 기준으로 기록돼요.`;
+        }
+      }
+      if (out.rateSource === 'wage' && out.gongsu > 0) {
+        const exact = out.wageTotal / out.gongsu;
+        if (Math.abs(exact - Math.round(exact)) > 0.5) {
+          out.totalNote = `임금 합계 ${fmt(out.wageTotal)} ÷ ${gongsuLabel(out.gongsu)} = ${fmt(out.rate)}(반올림)로 계산했어요. 확인해 주세요.`;
+        }
+      }
+
+      // 3) 현장명 · '현장: 평택 P4' 같은 라벨을 우선한다.
+      const siteLabel = text.match(/(현장명|작업장|공사명|현장)\s*[:：]\s*([^\n]{1,40})/);
       if (siteLabel) {
-        out.site = siteLabel[2].replace(/\s{2,}/g, ' ').replace(/^[-–—\s]+|[-–—\s]+$/g, '').slice(0, 24);
-        const idx = text.indexOf(siteLabel[2], siteLabel.index);
-        if (idx >= 0) take(idx, idx + siteLabel[2].length);
+        const name = cleanSiteName(siteLabel[2]);
+        if (name) {
+          out.site = name;
+          take(siteLabel.index, siteLabel.index + siteLabel[0].length);
+        }
       }
 
       // 4) 메모 · 라벨이 있으면 그대로 (남은 현장명 추정 전에 걸러낸다)
@@ -4680,22 +4902,24 @@
         take(memoMatch.index, memoMatch.index + memoMatch[0].length);
       }
 
-      // 5) 남은 글에서 현장명 추정 (날짜·금액·키워드 제거 후)
+      // 5) 남은 글에서 현장명 추정 (날짜·금액·키워드 제거 후, 다음 항목 이름 앞에서 끊는다)
       const mask = text.split('');
       taken.forEach(([s, e]) => {
         for (let i = s; i < e && i < mask.length; i++) mask[i] = ' ';
       });
-      const STOP_WORDS = ['현장명', '작업장', '공사명', '현장', '일당', '단가', '일비', '데이', '공수',
+      const STOP_WORDS = ['현장명', '작업장', '공사명', '현장', '일당', '단가', '일비', '데이', '시급', '기본급', '공수',
         '식대', '식비', '밥값', '교통비', '차비', '경비', '주차비', '주차', '유류비', '유류',
-        '합계', '총액', '지급액', '지급', '수령', '메모', '비고', '특이사항', '이름', '성명',
-        '반장님', '반장', '기사님', '기사', '날짜', '일자', '정산', '입금', '미수금', '완료', '확인'];
+        '숙박비', '숙박', '숙소', '간식', '잡비', '임금', '노임', '급여',
+        '합계', '총액', '총계', '지급액', '지급', '수령', '수령액', '입금', '입금액',
+        '메모', '비고', '특이사항', '작업내용', '이름', '성명',
+        '반장님', '반장', '기사님', '기사', '날짜', '일자', '정산', '미수금', '완료', '확인'];
       const stopRe = new RegExp('(?<![가-힣])(' + STOP_WORDS.join('|') + ')(?![가-힣])', 'g');
-      let rest = mask.join('')
+      const rest = mask.join('')
         .replace(/[\/,·ㆍ•・]/g, '\n')
         .replace(/\d{4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2}\s*일?/g, ' ')
         .replace(/\d{1,2}\s*월\s*\d{1,2}\s*일/g, ' ')
         .replace(/\d{1,2}\s*\/\s*\d{1,2}/g, ' ')
-        .replace(/[(（\[{][^)\uFF09\]}]{0,14}[)\uFF09\]}]/g, ' ')
+        .replace(/[(（\[{][^)）\]}]{0,14}[)）\]}]/g, ' ')
         .replace(stopRe, ' ')
         .replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?(?![A-Za-z0-9\uAC00-\uD7A3])/g, ' ')
         .replace(/[^\uAC00-\uD7A3A-Za-z0-9 \n]/g, ' ')
@@ -4706,22 +4930,101 @@
         .map(l => l.trim())
         .filter(l => l.length >= 2 && hangul.test(l));
 
-      if (!out.site && (amounts.length || out.gongsu > 0)) {
+      if (!out.site && (amounts.length || out.hasGongsu)) {
         for (const line of lines.slice(0, 6)) {
-          if (line.length <= 24) {
-            out.site = line;
+          const name = cleanSiteName(line);
+          if (name && name.length <= 24) {
+            out.site = name;
             break;
           }
         }
       }
 
       // 6) 메모 · 라벨이 없으면 남은 줄 (문자·카톡 붙여넣기에서만)
-      if (!out.memo && options.memoFallback && (amounts.length || out.gongsu > 0)) {
+      if (!out.memo && options.memoFallback && (amounts.length || out.hasGongsu)) {
         const noise = /(습니다|합니다|했다|했음|네요|이에요|예요|감사|수고)/;
         const leftover = lines.filter(l => l !== out.site && l.length <= 20 && !noise.test(l));
         if (leftover.length) out.memo = leftover[0].slice(0, 30);
       }
 
+      // 7) 사용자에게 물어볼 것들 (값은 조용히 바꾸지 않고 여기에 모아 둔다)
+      if (out.gongsuUnsupported) {
+        out.warnings.push({ code: 'gongsu-unsupported', text: `‘${out.gongsuRaw}공수’는 지원하지 않는 값이에요(0 · 0.5 · 1 · 1.5 · 2). 값을 바꾸지 않고 비워 두었어요.` });
+      }
+      if (gongsuInfo.values.length > 1 && new Set(gongsuInfo.values).size > 1) {
+        out.warnings.push({ code: 'gongsu-multiple', text: `공수가 여러 개로 읽혔어요(${gongsuInfo.values.map(v => gongsuLabel(v)).join(' · ')}). 하나만 골라 주세요.` });
+      }
+      if (out.dateStatus === 'invalid') {
+        out.warnings.push({ code: 'date-invalid', text: `‘${out.invalidDates.join(' · ')}’은(는) 실제로 없는 날짜예요. 오늘로 바꾸지 않았으니 날짜를 직접 골라 주세요.` });
+      }
+      if (out.dateStatus === 'multiple') {
+        out.warnings.push({ code: 'date-multiple', text: '날짜가 여러 개라 한 건으로 합치지 않았어요. 저장할 날짜를 하나만 골라 주세요.' });
+      }
+      if (out.dateStatus === 'missing') {
+        out.warnings.push({ code: 'date-missing', text: '날짜를 찾지 못했어요. 오늘 날짜로 두었으니 다르면 바꿔 주세요.' });
+      }
+      if (out.rateNeedsConfirm) {
+        out.warnings.push({ code: 'total-ambiguous', text: `총액 ${fmt(out.totalAmount)}만 읽었어요. 경비·공제가 포함됐는지 알 수 없어 일당을 임의로 계산하지 않았어요.` });
+      }
+      if (out.wageTotal > 0 && !(out.gongsu > 0) && !out.rateNeedsConfirm) {
+        out.warnings.push({ code: 'wage-no-gongsu', text: `임금 합계 ${fmt(out.wageTotal)}을 읽었지만 공수를 찾지 못해 일당을 계산하지 않았어요. 공수를 골라 주세요.` });
+      }
+
+      return out;
+    }
+
+    // 날짜가 여러 개면 날짜마다 따로 읽어, 한 건으로 합치지 않고 고를 수 있게 한다.
+    function buildWorkSections(text, dateInfo, opts) {
+      const matches = dateInfo.matches.slice();
+      const entries = [];
+      if (matches.length < 2) return entries;
+      const header = text.slice(0, matches[0].start);
+      matches.forEach((mt, i) => {
+        const to = i + 1 < matches.length ? matches[i + 1].start : text.length;
+        const chunk = (i === 0 ? header : '') + text.slice(mt.start, to);
+        if (!chunk.trim()) return;
+        const parsed = parseWorkSection(chunk, opts);
+        parsed.date = mt.iso;
+        parsed.dateStatus = 'ok';
+        parsed.dates = [mt.iso];
+        parsed.entries = [];
+        parsed.warnings = parsed.warnings.filter(w => ['date-multiple', 'date-invalid', 'date-missing'].indexOf(w.code) < 0);
+        if (parsed.site || parsed.rate > 0 || parsed.hasGongsu || parsed.expense > 0 ||
+            parsed.totalAmount > 0 || parsed.wageTotal > 0 || parsed.memo) {
+          entries.push(parsed);
+        }
+      });
+      return entries;
+    }
+
+    function parseWorkText(raw, opts) {
+      if (typeof raw !== 'string' || !raw.trim()) return emptyWorkParse();
+      const text = normalizeWorkText(raw);
+      const dateInfo = parseWorkDateInfo(text);
+      if (dateInfo.status !== 'multiple') return parseWorkSection(text, opts);
+      // 여러 날짜 · 합치지 않고 날짜별 후보를 함께 돌려준다.
+      const out = parseWorkSection(text, opts);
+      out.date = '';
+      out.dateStatus = 'multiple';
+      out.dates = dateInfo.candidates.map(c => c.iso);
+      out.entries = buildWorkSections(text, dateInfo, opts);
+      out.rateNeedsConfirm = false;
+      out.rate = 0;
+      out.gongsu = 0;
+      out.hasGongsu = false;
+      out.gongsuUnsupported = false;
+      out.gongsuRaw = null;
+      out.site = '';
+      out.expense = 0;
+      out.expenses = [];
+      out.wageTotal = 0;
+      out.totalAmount = 0;
+      out.memo = '';
+      out.totalNote = '';
+      out.warnings = [{
+        code: 'date-multiple',
+        text: `날짜가 ${dateInfo.candidates.length}개(${dateInfo.candidates.map(c => c.iso.replace(/^\d{4}-/, '').replace('-', '월 ') + '일').join(' · ')})라 한 건으로 합치지 않았어요. 저장할 날짜를 하나만 골라 주세요.`
+      }];
       return out;
     }
 
@@ -5033,22 +5336,33 @@
       });
     }
 
+    // 공수 입력 시트(사진·문자)에서 읽은 값을 채운다.
+    //   확정하지 못한 값(지원하지 않는 공수·총액만 있는 일당·잘못된 날짜)은 조용히 바꾸지 않고 skipped 로 알린다.
     function applyRecognizedText(text, opts) {
       const parsed = parseWorkText(text, opts || {});
       const filled = [];
+      const skipped = [];
       const siteEl = document.getElementById('inpSite');
       const rateEl = document.getElementById('inpRate');
       const expenseEl = document.getElementById('inpExpense');
       const memoEl = document.getElementById('inpMemo');
       if (parsed.site) { siteEl.value = parsed.site; filled.push('현장명'); }
       if (parsed.rate > 0) { rateEl.value = parsed.rate; filled.push('일당'); }
-      if (parsed.gongsu > 0) { selectGongsu(parsed.gongsu); filled.push('공수'); }
+      if (parsed.hasGongsu) { selectGongsu(parsed.gongsu); filled.push(parsed.gongsu > 0 ? '공수' : '휴무(0공수)'); }
       if (parsed.expense > 0) { expenseEl.value = parsed.expense; filled.push('경비'); }
       if (parsed.memo) { memoEl.value = parsed.memo; filled.push('메모'); }
+
+      if (parsed.dateStatus === 'multiple') skipped.push('날짜가 여러 개라 날짜는 바꾸지 않았어요(자동 입력에서 날짜를 골라 주세요)');
+      if (parsed.dateStatus === 'invalid') skipped.push(`‘${parsed.invalidDates.join(' · ')}’은(는) 없는 날짜예요`);
+      if (parsed.gongsuUnsupported) skipped.push(`‘${parsed.gongsuRaw}공수’는 지원하지 않아 공수를 비워 두었어요`);
+      if (parsed.rateNeedsConfirm) skipped.push(`총액 ${fmt(parsed.totalAmount)}만 있어 일당은 채우지 않았어요`);
+      if (parsed.date && selectedDate && parsed.date !== selectedDate) {
+        skipped.push(`사진 속 날짜는 ${autoDateLabel(parsed.date)}이고 지금은 ${autoDateLabel(selectedDate)} 기록을 열고 있어요`);
+      }
       // 자동 채움 결과를 바로 확인·수정할 수 있도록 수기 입력 영역을 펼친다.
       if (filled.length) setManualFieldsOpen(true);
       syncRateChips();
-      return { parsed, filled };
+      return { parsed, filled, skipped };
     }
 
     function triggerPhotoFill() {
@@ -5184,7 +5498,8 @@
           togglePasteBox(true);
         } else {
           setPhotoStatus('사진 읽기 완료 · 틀린 값만 고쳐 저장하세요');
-          showFillBanner(`✅ 사진에서 ${res.filled.join(' · ')}을(를) 채웠어요. 틀린 부분만 확인하고 저장하세요.`);
+          const warn = res.skipped.length ? ' ' + res.skipped.join(' · ') + '.' : '';
+          showFillBanner(`✅ 사진에서 ${res.filled.join(' · ')}을(를) 채웠어요. 틀린 부분만 확인하고 저장하세요.${warn}`, res.skipped.length ? 'warn' : '');
           revealFilledFields();
         }
       } catch (err) {
@@ -5210,7 +5525,8 @@
         showFillBanner('읽을 수 있는 값을 찾지 못했어요. 예: 평택 P4 1.5공수 20만원 식대 1만', 'warn');
         return;
       }
-      showFillBanner(`✅ 문자에서 ${res.filled.join(' · ')}을(를) 채웠어요. 틀린 부분만 확인하고 저장하세요.`);
+      const warn = res.skipped.length ? ' ' + res.skipped.join(' · ') + '.' : '';
+      showFillBanner(`✅ 문자에서 ${res.filled.join(' · ')}을(를) 채웠어요. 틀린 부분만 확인하고 저장하세요.${warn}`, res.skipped.length ? 'warn' : '');
       ta.value = '';
       togglePasteBox(false);
       revealFilledFields();
@@ -5262,6 +5578,12 @@
       if (result) result.classList.remove('open');
       const chips = document.getElementById('autoResultChips');
       if (chips) chips.innerHTML = '';
+      const pending = document.getElementById('autoPending');
+      if (pending) { pending.innerHTML = ''; pending.classList.remove('open'); }
+      const hint = document.getElementById('autoDateHint');
+      if (hint) { hint.innerHTML = ''; hint.style.display = 'none'; }
+      const applyBtn = document.getElementById('btnAutoApply');
+      if (applyBtn) applyBtn.disabled = false;
       const previewWrap = document.getElementById('autoPhotoWrap');
       if (previewWrap) previewWrap.style.display = 'none';
       const ta = document.getElementById('autoPasteInput');
@@ -5356,59 +5678,335 @@
       toggleAutoPaste(false);
     }
 
+    // 날짜를 '12월 10일'처럼 보여 준다.
+    function autoDateLabel(iso) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+      return m ? `${Number(m[2])}월 ${Number(m[3])}일` : '';
+    }
+
+    function autoRecordSummary(item) {
+      if (!item) return '';
+      const parts = [String(item.site || '현장 미지정'), gongsuLabel(item.gongsu), item.rate > 0 ? fmt(item.rate) : '일당 미입력'];
+      if (Number(item.expense) > 0) parts.push(`경비 ${fmt(item.expense)}`);
+      return parts.join(' · ');
+    }
+
+    // 지금 채운 값이 그 날짜에 어떤 기록으로 저장될지 미리 계산한다(기존 기록은 채운 값만 덮어쓴다).
+    function autoPendingRecord(parsed) {
+      const input = document.getElementById('autoDateInput');
+      const dateKey = input ? input.value : '';
+      const existing = /^\d{4}-\d{2}-\d{2}$/.test(dateKey) ? loadData()[dateKey] : null;
+      let record;
+      if (existing) {
+        record = { ...existing };
+      } else {
+        const prefs = loadPrefs();
+        record = {
+          gongsu: prefs.lastGongsu ?? 1,
+          rate: prefs.lastRate ?? 0,
+          site: prefs.lastSite ?? '',
+          expense: prefs.lastExpense ?? 0
+        };
+      }
+      if (parsed.site) record.site = parsed.site;
+      if (parsed.hasGongsu) record.gongsu = parsed.gongsu;
+      if (parsed.rate > 0) record.rate = parsed.rate;
+      if (parsed.expense > 0) record.expense = parsed.expense;
+      return { existing, record };
+    }
+
+    // 저장을 막아야 하는 이유 (없으면 '')
+    function autoBlockReason() {
+      const parsed = _autoParsed;
+      if (!parsed) return '먼저 사진이나 문자로 내용을 읽어 주세요.';
+      if (parsed.dateStatus === 'multiple' && !parsed.date) return '날짜가 여러 개라 한 건으로 합치지 않았어요. 저장할 날짜를 하나 골라 주세요.';
+      if (parsed.gongsuUnsupported) return '지원하지 않는 공수가 있어요. 공수를 골라 주세요.';
+      if (parsed.rateNeedsConfirm) return '총액만 있어 일당을 확정하지 못했어요. 위에서 한 번만 골라 주세요.';
+      const input = document.getElementById('autoDateInput');
+      const dateKey = input ? input.value : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+        if (parsed.dateStatus === 'invalid') return '없는 날짜예요. 날짜를 직접 골라 주세요.';
+        return '날짜를 골라 주세요.';
+      }
+      return '';
+    }
+
+    function renderAutoChips() {
+      const chips = document.getElementById('autoResultChips');
+      const parsed = _autoParsed;
+      if (!chips || !parsed) return;
+      chips.innerHTML = '';
+      if (parsed.dateStatus === 'multiple') return;
+      const add = (label, value) => {
+        const chip = document.createElement('span');
+        chip.className = 'ar-chip';
+        chip.textContent = label + ' ';
+        const b = document.createElement('b');
+        b.textContent = value;
+        chip.appendChild(b);
+        chips.appendChild(chip);
+      };
+      if (parsed.site) add('현장', parsed.site);
+      if (parsed.rate > 0) add('일당', fmt(parsed.rate));
+      if (parsed.hasGongsu) add('공수', gongsuLabel(parsed.gongsu));
+      if (parsed.expense > 0) add('경비', fmt(parsed.expense));
+      if (parsed.wageTotal > 0) add('임금 합계', fmt(parsed.wageTotal));
+      if (parsed.totalAmount > 0) add(parsed.rateNeedsConfirm ? '총액(확인 필요)' : '총액', fmt(parsed.totalAmount));
+      if (parsed.memo) add('메모', parsed.memo);
+    }
+
+    // 확인이 필요한 항목(지원하지 않는 공수·총액만 있는 일당·잘못된 날짜·여러 날짜)을 버튼과 함께 보여 준다.
+    function renderAutoPending() {
+      const box = document.getElementById('autoPending');
+      const parsed = _autoParsed;
+      if (!box) return;
+      box.innerHTML = '';
+      if (!parsed) {
+        box.classList.remove('open');
+        return;
+      }
+      const addItem = (text, opts) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'ar-warn';
+        const p = document.createElement('div');
+        p.textContent = text;
+        wrap.appendChild(p);
+        if (opts && opts.length) {
+          const row = document.createElement('div');
+          row.className = 'ar-opt-row';
+          opts.forEach(o => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ar-opt';
+            btn.textContent = o.label;
+            btn.onclick = o.onClick;
+            row.appendChild(btn);
+          });
+          wrap.appendChild(row);
+        }
+        box.appendChild(wrap);
+      };
+      let any = false;
+
+      if (parsed.dateStatus === 'multiple') {
+        if (parsed.entries && parsed.entries.length) {
+          const opts = parsed.entries.map(e => ({
+            label: `${autoDateLabel(e.date)} · ${autoRecordSummary(e)}`,
+            onClick: () => resolveAutoDate(e.date)
+          }));
+          addItem('날짜가 여러 개라 한 건으로 합치지 않았어요. 지금 저장할 날짜를 하나만 골라 주세요. (나머지 날짜는 따로 입력해 주세요)', opts);
+        } else {
+          addItem('날짜가 여러 개라 한 건으로 합치지 않았어요. 저장할 날짜를 하나 골라 주세요.');
+        }
+        any = true;
+      }
+      if (parsed.dateStatus === 'invalid') {
+        addItem(parsed.invalidDates.length
+          ? `‘${parsed.invalidDates.join(' · ')}’은(는) 실제로 없는 날짜예요. 오늘로 바꾸지 않았어요 — 아래에서 날짜를 직접 골라 주세요.`
+          : '날짜를 읽지 못했어요. 아래에서 날짜를 직접 골라 주세요.');
+        any = true;
+      }
+      if (parsed.dateStatus === 'missing') {
+        addItem(`날짜를 찾지 못해 오늘(${autoDateLabel(todayStr())})로 두었어요. 다르면 아래에서 바꿔 주세요.`);
+        any = true;
+      }
+      if (parsed.gongsuUnsupported) {
+        addItem(`‘${parsed.gongsuRaw}공수’는 지원하지 않는 값이에요(0 · 0.5 · 1 · 1.5 · 2). 값을 바꾸지 않고 비워 두었어요. 공수를 골라 주세요.`,
+          [0.5, 1, 1.5, 2].map(v => ({ label: gongsuLabel(v), onClick: () => resolveAutoGongsu(v) })));
+        any = true;
+      }
+      if (parsed.wageTotal > 0 && !(parsed.gongsu > 0) && !parsed.rateNeedsConfirm) {
+        addItem(`임금 합계 ${fmt(parsed.wageTotal)}을 읽었지만 공수를 찾지 못해 일당을 계산하지 않았어요. 공수를 골라 주세요.`,
+          [0.5, 1, 1.5, 2].map(v => ({ label: gongsuLabel(v), onClick: () => resolveAutoGongsu(v) })));
+        any = true;
+      }
+      if (parsed.rateNeedsConfirm) {
+        const opts = [];
+        if (parsed.gongsu > 0) {
+          if (parsed.expense > 0) {
+            const wage = Math.max(0, parsed.totalAmount - parsed.expense);
+            opts.push({ label: `총액 − 경비 = 임금 → 일당 ${fmt(Math.round(wage / parsed.gongsu))}`, onClick: () => resolveAutoTotal('minus-expense') });
+          } else {
+            opts.push({ label: `총액이 일당×공수 (경비 없음) → 일당 ${fmt(Math.round(parsed.totalAmount / parsed.gongsu))}`, onClick: () => resolveAutoTotal('wage') });
+          }
+        }
+        if (parsed.neutralAmount > 0) {
+          opts.push({ label: `${fmt(parsed.neutralAmount)}을 일당으로`, onClick: () => resolveAutoTotal('neutral') });
+        }
+        opts.push({ label: '경비·공제 포함 — 일당 직접 입력', onClick: () => resolveAutoTotal('manual') });
+        addItem(`총액 ${fmt(parsed.totalAmount)}만 읽었어요. 경비·공제가 포함됐는지 알 수 없어 일당을 임의로 계산하지 않았어요. 한 번만 골라 주세요.`, opts);
+        any = true;
+      }
+      if (parsed.totalNote) {
+        addItem(parsed.totalNote);
+        any = true;
+      }
+      box.classList.toggle('open', any);
+    }
+
+    // 날짜를 바꿀 때마다 그 날짜의 기존 기록을 다시 확인하고, 덮어쓰면 기존 값과 새 값을 함께 보여 준다.
+    function updateAutoDateState() {
+      const parsed = _autoParsed;
+      if (!parsed) return;
+      const hint = document.getElementById('autoDateHint');
+      const note = document.getElementById('autoNote');
+      const btn = document.getElementById('btnAutoApply');
+      const dateInput = document.getElementById('autoDateInput');
+      const dateKey = dateInput ? dateInput.value : '';
+      const reason = autoBlockReason();
+      if (hint) {
+        if (reason) {
+          hint.style.display = 'none';
+        } else if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+          const { existing, record } = autoPendingRecord(parsed);
+          if (existing) {
+            hint.innerHTML = `<b>${autoDateLabel(dateKey)}에는 이미 기록이 있어요.</b><br>기존: ${escHtml(autoRecordSummary(existing))}<br>새로 저장할 값: ${escHtml(autoRecordSummary(record))}<br>‘저장하기’를 눌러야 바뀌고, 취소하면 기존 기록은 그대로예요.`;
+          } else {
+            hint.innerHTML = `<b>${autoDateLabel(dateKey)} 기록은 비어 있어요.</b><br>저장할 값: ${escHtml(autoRecordSummary(record))}`;
+          }
+          hint.style.display = 'block';
+        } else {
+          hint.style.display = 'none';
+        }
+      }
+      if (note) note.textContent = reason || '날짜와 값을 확인한 뒤 ‘이 내용으로 달력에 입력’을 눌러 주세요.';
+      if (btn) btn.disabled = Boolean(reason);
+    }
+
+    function onAutoDateChange() {
+      const parsed = _autoParsed;
+      if (!parsed) return;
+      const input = document.getElementById('autoDateInput');
+      const v = input ? input.value : '';
+      // 날짜가 여러 개인 글은 그 날짜 구간의 값이 따로 있어, 목록에서 골라야 값이 맞는다.
+      if (parsed.dateStatus === 'multiple') {
+        if ((parsed.entries || []).some(e => e.date === v)) {
+          resolveAutoDate(v);
+          return;
+        }
+        parsed.date = '';
+        parsed.datePicked = false;
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+        parsed.date = v;
+        parsed.datePicked = true;
+        if (parsed.dateStatus === 'invalid') parsed.dateStatus = 'ok';
+      }
+      renderAutoPending();
+      updateAutoDateState();
+    }
+
+    function resolveAutoGongsu(val) {
+      const parsed = _autoParsed;
+      if (!parsed) return;
+      parsed.gongsu = val;
+      parsed.hasGongsu = true;
+      parsed.gongsuUnsupported = false;
+      parsed.gongsuRaw = null;
+      // 임금 합계가 있으면 고른 공수로 일당을 다시 계산한다.
+      if (val > 0 && parsed.wageTotal > 0 && !parsed.rateNeedsConfirm &&
+          ['label', 'amount', 'manual', 'total'].indexOf(parsed.rateSource) < 0) {
+        parsed.rate = Math.round(parsed.wageTotal / val);
+        parsed.rate = parsed.rate >= 1000 ? parsed.rate : 0;
+        parsed.rateSource = 'wage';
+      }
+      renderAutoChips();
+      renderAutoPending();
+      updateAutoDateState();
+      showAutoBanner(`공수를 ${gongsuLabel(val)}(으)로 두었어요.`);
+    }
+
+    function resolveAutoTotal(mode) {
+      const parsed = _autoParsed;
+      if (!parsed) return;
+      if (mode === 'wage' && parsed.gongsu > 0) {
+        parsed.rate = Math.round(parsed.totalAmount / parsed.gongsu);
+        parsed.rateSource = 'total';
+      } else if (mode === 'minus-expense' && parsed.gongsu > 0) {
+        parsed.rate = Math.round(Math.max(0, parsed.totalAmount - parsed.expense) / parsed.gongsu);
+        parsed.rateSource = 'total';
+      } else if (mode === 'neutral' && parsed.neutralAmount > 0) {
+        parsed.rate = parsed.neutralAmount;
+        parsed.rateSource = 'amount';
+      } else {
+        parsed.rate = 0;
+        parsed.rateSource = 'manual';
+      }
+      parsed.rate = parsed.rate >= 1000 ? parsed.rate : 0;
+      parsed.rateNeedsConfirm = false;
+      parsed.totalNote = '';
+      renderAutoChips();
+      renderAutoPending();
+      updateAutoDateState();
+      showAutoBanner(parsed.rate > 0 ? `일당을 ${fmt(parsed.rate)}(으)로 두었어요.` : '일당은 직접 입력해 주세요.', parsed.rate > 0 ? '' : 'warn');
+    }
+
+    // 여러 날짜 중 하나를 고르면 그 날짜 구간에서 읽은 값만 쓴다 — 다른 날짜의 값을 섞지 않는다.
+    function resolveAutoDate(iso) {
+      const base = _autoParsed;
+      if (!base) return;
+      const entry = (base.entries || []).find(e => e.date === iso);
+      if (entry) {
+        _autoParsed = { ...entry, entries: base.entries, datePicked: true };
+      } else {
+        base.date = iso;
+        base.datePicked = true;
+        base.dateStatus = 'ok';
+      }
+      const input = document.getElementById('autoDateInput');
+      if (input) input.value = iso;
+      renderAutoChips();
+      renderAutoPending();
+      updateAutoDateState();
+      showAutoBanner(`${autoDateLabel(iso)} 기록만 채워요. 다른 날짜는 따로 입력해 주세요.`);
+    }
+
     // 인식 결과를 결과 카드(날짜·현장·일당·경비·공수)로 보여 주고, 날짜를 고칠 수 있게 한다.
     function showAutoResult(text) {
       const parsed = parseWorkText(text, { memoFallback: true });
       const filled = [];
       if (parsed.site) filled.push('현장명');
       if (parsed.rate > 0) filled.push('일당');
-      if (parsed.gongsu > 0) filled.push('공수');
+      if (parsed.hasGongsu) filled.push(parsed.gongsu > 0 ? '공수' : '휴무(0공수)');
       if (parsed.expense > 0) filled.push('경비');
       if (parsed.memo) filled.push('메모');
+      if (parsed.totalAmount > 0 || parsed.wageTotal > 0) filled.push('총액');
+      if (parsed.dateStatus === 'multiple' && (parsed.entries || []).length) filled.push('날짜별 기록');
       if (!filled.length) return false;
 
       _autoParsed = parsed;
       const result = document.getElementById('autoResult');
       const dateInput = document.getElementById('autoDateInput');
-      const dateKey = parsed.date || todayStr();
-      if (dateInput) dateInput.value = dateKey;
-      const note = document.getElementById('autoNote');
-      if (note) {
-        note.textContent = loadData()[dateKey]
-          ? '이 날짜에는 이미 기록이 있어요. 달력에 채운 뒤 저장하면 기존 기록을 덮어써요.'
-          : '날짜가 다르면 위에서 바꿔 주세요. 달력에 채운 뒤 저장 버튼을 누르면 기록됩니다.';
+      if (dateInput) {
+        if (parsed.date) dateInput.value = parsed.date;
+        else if (parsed.dateStatus === 'missing') dateInput.value = todayStr();
+        else dateInput.value = '';   // 잘못된 날짜·여러 날짜는 오늘로 바꾸지 않는다
       }
-      const chips = document.getElementById('autoResultChips');
-      if (chips) {
-        chips.innerHTML = '';
-        const add = (label, value) => {
-          const chip = document.createElement('span');
-          chip.className = 'ar-chip';
-          chip.textContent = label + ' ';
-          const b = document.createElement('b');
-          b.textContent = value;
-          chip.appendChild(b);
-          chips.appendChild(chip);
-        };
-        if (parsed.site) add('현장', parsed.site);
-        if (parsed.rate > 0) add('일당', fmt(parsed.rate));
-        if (parsed.gongsu > 0) add('공수', gongsuLabel(parsed.gongsu));
-        if (parsed.expense > 0) add('경비', fmt(parsed.expense));
-        if (parsed.memo) add('메모', parsed.memo);
-      }
+      renderAutoChips();
+      renderAutoPending();
+      updateAutoDateState();
       if (result) result.classList.add('open');
-      showAutoBanner(`✅ ${filled.join(' · ')}을(를) 읽었어요. 날짜를 확인하고 달력에 입력하세요.`);
+      if (autoBlockReason()) {
+        showAutoBanner(`📝 ${filled.join(' · ')}을(를) 읽었어요. 확인이 필요한 항목이 있어요.`, 'warn');
+      } else {
+        showAutoBanner(`✅ ${filled.join(' · ')}을(를) 읽었어요. 날짜를 확인하고 달력에 입력하세요.`);
+      }
       return true;
     }
 
     function applyAutoToDay() {
-      if (!_autoParsed) {
+      const parsed = _autoParsed;
+      if (!parsed) {
         showAutoBanner('먼저 사진이나 문자로 내용을 읽어 주세요.', 'warn');
         return;
       }
+      const reason = autoBlockReason();
+      if (reason) {
+        showAutoBanner(reason, 'warn');
+        return;
+      }
       const dateInput = document.getElementById('autoDateInput');
-      const dateKey = (dateInput && dateInput.value) || _autoParsed.date || todayStr();
-      const parsed = _autoParsed;
+      const dateKey = dateInput.value;
+      const { existing, record } = autoPendingRecord(parsed);
       closeSheet('autoSheet');
       openDaySheet(dateKey);
       const filled = [];
@@ -5418,12 +6016,18 @@
       const memoEl = document.getElementById('inpMemo');
       if (parsed.site) { siteEl.value = parsed.site; filled.push('현장명'); }
       if (parsed.rate > 0) { rateEl.value = parsed.rate; filled.push('일당'); }
-      if (parsed.gongsu > 0) { selectGongsu(parsed.gongsu); filled.push('공수'); }
+      if (parsed.hasGongsu) { selectGongsu(parsed.gongsu); filled.push(parsed.gongsu > 0 ? '공수' : '휴무(0공수)'); }
       if (parsed.expense > 0) { expenseEl.value = parsed.expense; filled.push('경비'); }
       if (parsed.memo) { memoEl.value = parsed.memo; filled.push('메모'); }
       syncRateChips();
-      const [, mm, dd] = dateKey.split('-');
-      showFillBanner(`✅ ${Number(mm)}월 ${Number(dd)}일 기록에 ${filled.join(' · ')}을(를) 채웠어요. 확인하고 저장하세요.`);
+      if (existing) {
+        showFillBanner(`⚠️ ${autoDateLabel(dateKey)} 기존 기록을 덮어쓰게 돼요. 기존: ${autoRecordSummary(existing)} → 저장할 값: ${autoRecordSummary(record)}. ‘저장하기’를 눌러야 바뀌고, 취소하면 그대로예요.`, 'warn');
+        const sheet = document.querySelector('#daySheet .sheet');
+        if (sheet) { try { sheet.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { sheet.scrollTop = 0; } }
+      } else {
+        const what = filled.length ? filled.join(' · ') + '을(를) 채웠어요' : '기록을 열었어요';
+        showFillBanner(`✅ ${autoDateLabel(dateKey)} ${what}. 확인하고 저장하세요.`);
+      }
       revealFilledFields();
       window.__aitLog?.click('auto_fill', { date: dateKey });
     }
@@ -5569,14 +6173,16 @@
       data[selectedDate] = entry;
       saveData(data);
       window.__aitLog?.click('gongsu_save', { gongsu: String(entry.gongsu), has_site: entry.site ? 'y' : 'n' });
-      savePrefs({
-        lastGongsu: entry.gongsu,
+      const nextPrefs = {
         lastRate: entry.rate,
         lastSite: entry.site,
         lastExpense: entry.expense,
         lastDueDate: entry.dueDate,
         lastRetireUnit: entry.retireUnit
-      });
+      };
+      // 휴무(0공수)는 '다음 입력 기본값'으로 쓰지 않는다 — 늘 휴무가 기본이 되면 안 된다.
+      if (entry.gongsu > 0) nextPrefs.lastGongsu = entry.gongsu;
+      savePrefs(nextPrefs);
       closeSheet('daySheet');
       render();
       showToast('저장되었습니다');
