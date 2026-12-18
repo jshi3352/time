@@ -21,22 +21,31 @@ const TOOL_DEFS = [
   { id: 'pen', label: '펜', icon: 'pen' },
   { id: 'shape', label: '도형', icon: 'shapes' },
   { id: 'text', label: '메모', icon: 'text' },
+  { id: 'eraser', label: '지우개', icon: 'eraser' },
   { id: 'measure', label: '치수', icon: 'ruler' },
 ];
-// 메모 글자 크기 4단계 — 화면·PNG·PDF 모두 같은 배율로 그려진다.
+// 메모 글자 크기 4단계 + PDF 원본 크기(orig) — 화면·PNG·PDF 모두 같은 배율로 그려진다.
 const MEMO_BASE_PX = 15;
 const MEMO_SIZES = [
   { id: 'sm', label: '작게', mul: 0.72 },
   { id: 'md', label: '보통', mul: 1.0 },
   { id: 'lg', label: '크게', mul: 1.6 },
   { id: 'xl', label: '아주 크게', mul: 2.3 },
+  { id: 'orig', label: '원본 크기', mul: null },
 ];
 function memoSizeDef(id) { return MEMO_SIZES.find(s => s.id === id) || MEMO_SIZES[1]; }
+// 지우개(화이트 덮어쓰기) 덮개 색 — 자동(주변색)은 드래그한 사각형 둘레 픽셀의 중앙값으로 정한다.
+const ERASER_MODES = [
+  { id: 'auto', label: '자동(주변색)' },
+  { id: 'white', label: '흰색', hex: '#FFFFFF' },
+  { id: 'dark', label: '어두운색', hex: '#0B1220' },
+];
+const ERASE_DARK_HEX = '#0B1220';
 // 메모 글자 두께 3단계 — 입력 시트 미리보기 · 캔버스 · PNG/PDF 저장 모두 같은 두께로 그려진다.
 // css: 글꼴 굵기, stroke: 글자 크기 대비 외곽선 두께(0이면 외곽선 없음), strokeAlpha: 어두운 외곽선(배경과 무관하게 또렷하게), previewStroke: 시트 미리보기용 같은 색 외곽선(px)
 const MEMO_WEIGHTS = [
   { id: 'thin', label: '얇게', css: 300, stroke: 0, strokeAlpha: 0, previewStroke: 0 },
-  { id: 'normal', label: '보통', css: 500, stroke: 0.045, strokeAlpha: 0.42, previewStroke: 0.4 },
+  { id: 'normal', label: '보통', css: 500, stroke: 0.02, strokeAlpha: 0.26, previewStroke: 0.2 },
   { id: 'bold', label: '굵게', css: 800, stroke: 0.13, strokeAlpha: 0.72, previewStroke: 0.8 },
 ];
 function memoWeightDef(id) { return MEMO_WEIGHTS.find(w => w.id === id) || MEMO_WEIGHTS[1]; }
@@ -54,6 +63,7 @@ const V = {
   pdf: { doc: null, numPages: 0, pageIndex: 0, pages: [] },
   doc: null, rawText: '', editable: false, editing: false,
   tool: 'hand', color: COLORS[0].hex, penSize: 3, shape: 'rect', memoSize: 'md', memoWeight: 'normal',
+  eraserMode: 'auto', memoOrigAdjust: 0,
   scale: null, pendingP1: null,
   pointers: new Map(), gesture: null,
   hintTimer: null, rafId: 0, dragPdfItem: null,
@@ -139,8 +149,10 @@ export function initViewer() {
       if (!V.open || V.mode !== 'canvas') return;
       const w = el.stage.clientWidth, h = el.stage.clientHeight;
       if (w === V.cssW && h === V.cssH) return;
+      const widthChanged = w !== V.cssW;
       resizeCanvas();
-      fitView();
+      // 도구 옵션 바 높이가 바뀌어 세로 크기만 달라졌을 때는 화면을 다시 맞추지 않아 문서가 튀지 않는다.
+      if (widthChanged) fitView(); else render();
     });
     ro.observe(el.stage);
   } else {
@@ -159,6 +171,7 @@ function resetState() {
   V.pdf = { doc: null, numPages: 0, pageIndex: 0, pages: [] };
   V.doc = null; V.rawText = ''; V.editable = false; V.editing = false;
   V.tool = 'hand'; V.color = COLORS[0].hex; V.penSize = 3; V.shape = 'rect'; V.memoSize = 'md'; V.memoWeight = 'normal';
+  V.eraserMode = 'auto'; V.memoOrigAdjust = 0;
   V.scale = null; V.pendingP1 = null; V.pointers.clear(); V.gesture = null; V.busy = false;
   if (V.hintTimer) { clearTimeout(V.hintTimer); V.hintTimer = null; }
   el.hint.hidden = true;
@@ -332,9 +345,179 @@ async function renderPdfPageToCache(i) {
   c.fillStyle = '#FFFFFF';
   c.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({ canvasContext: c, viewport }).promise;
-  const entry = { canvas, w: canvas.width, h: canvas.height };
+  // 원본 텍스트 아이템(바운딩 박스 + 실제 글자 크기 캔버스 px) 추출 — 지우개 직후 같은 크기로 쓰기·메모 '원본 크기'에 쓴다.
+  const textInfo = await extractPdfTextItems(page, viewport);
+  const entry = { canvas, w: canvas.width, h: canvas.height, textItems: textInfo.items, bodyFs: textInfo.bodyFs, bodyPt: textInfo.bodyPt };
   V.pdf.pages[i] = entry;
   return entry;
+}
+
+// page.getTextContent() 의 각 아이템을 캔버스(content) 좌표 바운딩 박스와 글자 크기(px)로 바꿔 둔다.
+// PDF 11.5pt 는 PDF_RENDER_SCALE(2.4) 배 렌더이므로 27.6px 로 환산된다.
+async function extractPdfTextItems(page, viewport) {
+  const items = [];
+  try {
+    const tc = await page.getTextContent();
+    const lib = window.pdfjsLib;
+    for (const it of (tc && tc.items) || []) {
+      if (!it || typeof it.str !== 'string' || !it.str.trim() || !it.transform) continue;
+      const tx = lib.Util.transform(viewport.transform, it.transform);
+      const fs = Math.hypot(tx[2], tx[3]);
+      if (!isFinite(fs) || fs <= 0.5) continue;
+      const w = Math.max(1, (it.width || 0) * PDF_RENDER_SCALE);
+      const baseline = tx[5];
+      const x = tx[4];
+      const y = baseline - fs;
+      const h = fs * 1.2;
+      items.push({ str: it.str.replace(/\u00a0/g, ' ').trim(), x, y, w, h, baseline, fs, pt: fs / PDF_RENDER_SCALE, len: it.str.trim().length });
+    }
+  } catch (e) { /* 텍스트 추출 실패해도 보기·마킹은 그대로 동작 */ }
+  // 페이지 본문 크기 = 글자 수 가중 중앙값 (제목·주석 같은 큰/작은 글씨에 흔들리지 않게)
+  let bodyFs = 0;
+  if (items.length) {
+    const sorted = items.slice().sort((a, b) => a.fs - b.fs);
+    const total = sorted.reduce((s, it) => s + Math.max(1, it.len), 0);
+    let acc = 0;
+    for (const it of sorted) {
+      acc += Math.max(1, it.len);
+      if (acc >= total / 2) { bodyFs = it.fs; break; }
+    }
+    if (!bodyFs) bodyFs = sorted[sorted.length - 1].fs;
+  }
+  return { items, bodyFs, bodyPt: bodyFs ? bodyFs / PDF_RENDER_SCALE : 0 };
+}
+
+function pdfPageInfo(pageIndex) {
+  if (V.kind !== 'pdf' || !V.pdf.doc) return null;
+  const i = pageIndex != null ? pageIndex : V.pdf.pageIndex;
+  return V.pdf.pages[i] || null;
+}
+
+function medianOf(list) {
+  if (!list.length) return 0;
+  const a = list.slice().sort((x, y) => x - y);
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+// 탭한 위치 근처(또는 위)의 원본 텍스트 글자 크기 — 없으면 페이지 본문 크기
+function detectOrigAt(cx, cy) {
+  const inf = pdfPageInfo();
+  if (!inf) return null;
+  const items = inf.textItems || [];
+  let best = null, bestD = Infinity;
+  for (const it of items) {
+    const qx = Math.max(it.x, Math.min(cx, it.x + it.w));
+    const qy = Math.max(it.y, Math.min(cy, it.y + it.h));
+    const d = Math.hypot(cx - qx, cy - qy);
+    if (d < bestD) { bestD = d; best = it; }
+  }
+  const limit = Math.max(22, (inf.bodyFs || 24) * 0.9);
+  if (best && bestD <= limit) {
+    const sameLine = items.filter(it => Math.abs((it.y + it.h / 2) - (best.y + best.h / 2)) < best.fs * 0.7
+      && it.x < best.x + best.w + best.fs * 2 && it.x + it.w > best.x - best.fs * 2);
+    const fs = medianOf((sameLine.length ? sameLine : [best]).map(it => it.fs)) || best.fs;
+    return { fs, pt: fs / PDF_RENDER_SCALE, text: best.str, matched: true, src: 'near' };
+  }
+  if (inf.bodyFs) return { fs: inf.bodyFs, pt: inf.bodyPt, text: '', matched: false, src: 'body' };
+  return null;
+}
+
+// 지우개 사각형과 겹치는 원본 텍스트의 크기(겹치는 글자가 없으면 페이지 본문 크기)
+function detectOrigForRect(rx1, ry1, rx2, ry2) {
+  const inf = pdfPageInfo();
+  if (!inf) return null;
+  const x1 = Math.min(rx1, rx2), x2 = Math.max(rx1, rx2), y1 = Math.min(ry1, ry2), y2 = Math.max(ry1, ry2);
+  const hits = [];
+  for (const it of inf.textItems || []) {
+    const ix = Math.min(x2, it.x + it.w) - Math.max(x1, it.x);
+    const iy = Math.min(y2, it.y + it.h) - Math.max(y1, it.y);
+    if (ix > 1.5 && iy > 1.5) hits.push({ it, area: ix * iy });
+  }
+  if (hits.length) {
+    // 겹친 면적 가중 중앙값 — 여러 줄에 걸쳐도 대표 크기를 얻는다
+    const sorted = hits.slice().sort((a, b) => a.it.fs - b.it.fs);
+    const total = sorted.reduce((s, h) => s + h.area, 0);
+    let acc = 0, fs = sorted[0].it.fs, main = sorted[0].it;
+    for (const h of sorted) {
+      acc += h.area;
+      if (acc >= total / 2) { fs = h.it.fs; main = h.it; break; }
+    }
+    const mainHit = sorted.slice().sort((a, b) => b.area - a.area)[0].it;
+    return { fs, pt: fs / PDF_RENDER_SCALE, text: mainHit.str, matched: true, src: 'overlap', count: hits.length };
+  }
+  if (inf.bodyFs) return { fs: inf.bodyFs, pt: inf.bodyPt, text: '', matched: false, src: 'body' };
+  return null;
+}
+
+function fmtPt(pt) {
+  if (!pt || !isFinite(pt)) return '';
+  return `${pt < 10 ? fmtNum(pt, 1) : fmtNum(pt, pt % 1 ? 1 : 0)}pt`;
+}
+
+// 지우개 드래그가 끝나면 덮개 색(자동이면 주변색)을 확정하고, PDF면 겹친 원본 글자 크기를 기억한다.
+function finalizeErase(d) {
+  const cw = V.content.w || 1e9, ch = V.content.h || 1e9;
+  const cx = (v) => Math.max(0, Math.min(cw, v)), cy = (v) => Math.max(0, Math.min(ch, v));
+  d.x1 = cx(d.x1); d.x2 = cx(d.x2); d.y1 = cy(d.y1); d.y2 = cy(d.y2);
+  d.mode = V.eraserMode;
+  if (V.eraserMode === 'white') d.color = '#FFFFFF';
+  else if (V.eraserMode === 'dark') d.color = ERASE_DARK_HEX;
+  else d.color = sampleSurroundColor(d.x1, d.y1, d.x2, d.y2);
+  d.autoColor = V.eraserMode === 'auto';
+  if (V.kind === 'pdf') {
+    const info = detectOrigForRect(d.x1, d.y1, d.x2, d.y2);
+    if (info) { d.origFs = info.fs; d.origPt = info.pt; d.origText = info.text || ''; d.origMatched = !!info.matched; d.origCount = info.count || 0; }
+    V.memoOrigAdjust = 0;
+  }
+}
+
+// 바로 직전에 그린 표시가 지우개(원본 글자 크기 감지됨)면 '같은 크기로 글자 쓰기' 버튼을 보여 준다.
+function lastEraseWriteTarget() {
+  const a = V.annos[V.annos.length - 1];
+  return (a && a.type === 'erase' && a.origFs) ? a : null;
+}
+
+// 지우개 '자동(주변색)': 덮을 사각형 둘레(바깥 띠) 픽셀의 중앙값 색
+function sampleSurroundColor(rx1, ry1, rx2, ry2) {
+  const x1 = Math.max(0, Math.min(rx1, rx2)), x2 = Math.min(V.content.w, Math.max(rx1, rx2));
+  const y1 = Math.max(0, Math.min(ry1, ry2)), y2 = Math.min(V.content.h, Math.max(ry1, ry2));
+  if (V.kind === 'dxf') return dxfTheme(V.bg).bg;
+  let src = null;
+  if (V.kind === 'pdf') { const e = pdfPageInfo(); if (e) src = e.canvas; }
+  else if (V.kind === 'image' && V.img) src = V.img;
+  if (!src) return '#FFFFFF';
+  const rw = Math.max(1, x2 - x1), rh = Math.max(1, y2 - y1);
+  const pad = Math.max(8, Math.min(26, Math.min(rw, rh) * 0.45));
+  const sx1 = Math.max(0, x1 - pad), sy1 = Math.max(0, y1 - pad);
+  const sx2 = Math.min(V.content.w, x2 + pad), sy2 = Math.min(V.content.h, y2 + pad);
+  const sw = sx2 - sx1, sh = sy2 - sy1;
+  if (sw < 2 || sh < 2) return '#FFFFFF';
+  const tw = Math.max(8, Math.min(96, Math.round(sw))), th = Math.max(8, Math.min(96, Math.round(sh)));
+  try {
+    const tc = document.createElement('canvas');
+    tc.width = tw; tc.height = th;
+    const tctx = tc.getContext('2d', { willReadFrequently: true });
+    // 원본이 캔버스(PDF 페이지·이미지)면 그 픽셀을 그대로 줄여 읽는다
+    if (src.width && src.height) tctx.drawImage(src, sx1 * src.width / V.content.w, sy1 * src.height / V.content.h, sw * src.width / V.content.w, sh * src.height / V.content.h, 0, 0, tw, th);
+    else tctx.drawImage(src, sx1, sy1, sw, sh, 0, 0, tw, th);
+    const data = tctx.getImageData(0, 0, tw, th).data;
+    const rs = [], gs = [], bs = [];
+    for (let py = 0; py < th; py++) {
+      for (let px = 0; px < tw; px++) {
+        const cx = sx1 + (px + 0.5) * sw / tw, cy = sy1 + (py + 0.5) * sh / th;
+        if (cx >= x1 && cx <= x2 && cy >= y1 && cy <= y2) continue; // 사각형 안쪽은 제외, 둘레만
+        const i = (py * tw + px) * 4;
+        if (data[i + 3] < 16) continue;
+        rs.push(data[i]); gs.push(data[i + 1]); bs.push(data[i + 2]);
+      }
+    }
+    if (!rs.length) return V.kind === 'pdf' ? '#FFFFFF' : '#FFFFFF';
+    const toHex = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return ('#' + toHex(medianOf(rs)) + toHex(medianOf(gs)) + toHex(medianOf(bs))).toUpperCase();
+  } catch (e) {
+    return V.kind === 'dxf' ? dxfTheme(V.bg).bg : '#FFFFFF';
+  }
 }
 
 function updatePageNav() {
@@ -561,8 +744,16 @@ function drawAnno(ctx, a, view, dpr, o) {
     ctx.moveTo(x2, y2);
     ctx.lineTo(x2 - headLen * Math.cos(ang + 0.42), y2 - headLen * Math.sin(ang + 0.42));
     ctx.stroke();
+  } else if (a.type === 'erase') {
+    // 지우개(화이트 덮어쓰기): 불투명 사각형으로 기존 글자·표시를 가린다.
+    const x = X(Math.min(a.x1, a.x2)), y = Y(Math.min(a.y1, a.y2));
+    const w = Math.abs(a.x2 - a.x1) * k, h = Math.abs(a.y2 - a.y1) * k;
+    ctx.fillStyle = a.color || '#FFFFFF';
+    ctx.fillRect(x, y, w, h);
   } else if (a.type === 'text') {
-    const fs = Math.max(10 * dpr, a.fs * k);
+    // '원본 크기' 메모는 화면 배율이 낮을 때도 원본 글자와 같은 비례로 보이도록 최소 크기 제한을 낮춘다.
+    const minFs = (a.size === 'orig' ? 2 : 10) * dpr;
+    const fs = Math.max(minFs, a.fs * k);
     const wd = memoWeightDef(a.weight);
     ctx.font = `${wd.css} ${fs}px ${FONT_STACK}`;
     ctx.textBaseline = 'top';
@@ -680,6 +871,10 @@ function onPointerDown(e) {
   } else if (V.tool === 'shape') {
     V.draft = { type: V.shape, color: V.color, w: V.penSize / k, x1: cx, y1: cy, x2: cx, y2: cy };
     V.gesture = { type: 'draw', tool: 'shape', start: p };
+  } else if (V.tool === 'eraser') {
+    const guess = V.eraserMode === 'white' ? '#FFFFFF' : V.eraserMode === 'dark' ? ERASE_DARK_HEX : (V.kind === 'dxf' ? dxfTheme(V.bg).bg : '#FFFFFF');
+    V.draft = { type: 'erase', color: guess, x1: cx, y1: cy, x2: cx, y2: cy };
+    V.gesture = { type: 'draw', tool: 'eraser', start: p };
   } else if (V.tool === 'text') {
     V.gesture = { type: 'tap', tool: 'text', start: p, sc: [cx, cy] };
   } else if (V.tool === 'measure') {
@@ -724,7 +919,7 @@ function onPointerMove(e) {
       const pts = V.draft.pts;
       const last = pts[pts.length - 1];
       if (Math.hypot((cx - last[0]) * V.view.s, (cy - last[1]) * V.view.s) > 1.1) pts.push([cx, cy]);
-    } else if (g.tool === 'shape') {
+    } else if (g.tool === 'shape' || g.tool === 'eraser') {
       V.draft.x2 = cx; V.draft.y2 = cy;
     }
     render();
@@ -774,6 +969,18 @@ function onPointerUp(e) {
     if (d.type === 'stroke') {
       if (d.pts.length === 1) d.pts.push([d.pts[0][0] + 0.0005, d.pts[0][1] + 0.0005]);
       V.annos.push(d);
+    } else if (d.type === 'erase') {
+      const wCss = Math.abs(d.x2 - d.x1) * V.view.s, hCss = Math.abs(d.y2 - d.y1) * V.view.s;
+      if (Math.max(wCss, hCss) >= 8) {
+        finalizeErase(d);
+        V.annos.push(d);
+        if (d.origFs) {
+          setHint(`덮었어요. 원본 글자 크기 <b>${fmtPt(d.origPt)}</b> 감지 — 옵션 바의 <b>같은 크기로 글자 쓰기</b>를 누르면 바로 입력할 수 있어요.`, 6000);
+        } else {
+          setHint('지우개로 영역을 덮었어요. 실행취소로 되돌릴 수 있어요.', 2600);
+        }
+        renderToolOpts();
+      }
     } else {
       const wCss = Math.abs(d.x2 - d.x1) * V.view.s, hCss = Math.abs(d.y2 - d.y1) * V.view.s;
       if (Math.max(wCss, hCss) >= 8) V.annos.push(d);
@@ -850,6 +1057,15 @@ function onToolRowClick(e) {
   if (msz && el.toolOpts.contains(msz)) { V.memoSize = msz.dataset.memoSize; renderToolOpts(); return; }
   const mwt = e.target.closest ? e.target.closest('[data-memo-weight]') : null;
   if (mwt && el.toolOpts.contains(mwt)) { V.memoWeight = mwt.dataset.memoWeight; renderToolOpts(); return; }
+  const em = e.target.closest ? e.target.closest('[data-eraser-mode]') : null;
+  if (em && el.toolOpts.contains(em)) { V.eraserMode = em.dataset.eraserMode; renderToolOpts(); return; }
+  const ew = e.target.closest ? e.target.closest('[data-erase-write]') : null;
+  if (ew && el.toolOpts.contains(ew)) { const t = lastEraseWriteTarget(); if (t) writeAfterErase(t); return; }
+  const oa = e.target.closest ? e.target.closest('[data-orig-adjust]') : null;
+  if (oa && el.toolOpts.contains(oa)) {
+    V.memoOrigAdjust = Math.max(-20, Math.min(40, (V.memoOrigAdjust || 0) + Number(oa.dataset.origAdjust)));
+    renderToolOpts(); return;
+  }
   const sz = e.target.closest ? e.target.closest('[data-size]') : null;
   if (sz) { V.penSize = Number(sz.dataset.size); renderToolOpts(); return; }
   const sh = e.target.closest ? e.target.closest('[data-shape]') : null;
@@ -874,7 +1090,9 @@ export function setTool(tool) {
     if (!V.scale) setHint('기준 길이를 아는 선의 양 끝을 차례로 눌러 주세요 (예: 벽면 1000mm)', 7000);
     else setHint('두 점을 차례로 누르거나 길게 이어 그어 길이를 재세요.', 4000);
   } else if (tool === 'text') {
-    setHint('메모를 넣을 위치를 눌러 주세요. 크기·두께·색을 먼저 고를 수 있어요.', 4000);
+    setHint(V.kind === 'pdf' ? '메모를 넣을 위치를 눌러 주세요. 원본 크기를 고르면 누른 자리 글자 크기에 맞춰 써요.' : '메모를 넣을 위치를 눌러 주세요. 크기·두께·색을 먼저 고를 수 있어요.', 4000);
+  } else if (tool === 'eraser') {
+    setHint(V.kind === 'pdf' ? '지우개로 가릴 영역을 사각형으로 끌어 주세요. 덮은 뒤 같은 크기로 글자를 바로 쓸 수 있어요.' : '지우개로 가릴 영역을 사각형으로 끌어 주세요. 자동(주변색)이면 바탕색에 맞춰 덮어요.', 4500);
   } else clearHint();
   renderToolRow();
   renderToolOpts();
@@ -893,9 +1111,25 @@ function renderToolOpts() {
     const shapes = [['rect', '사각형'], ['ellipse', '동그라미'], ['arrow', '화살표']].map(([id, lb]) => `<button class="seg-chip ${V.shape === id ? 'on' : ''}" data-shape="${id}">${lb}</button>`).join('');
     el.toolOpts.innerHTML = `${shapes}<span class="opt-label">색</span>${colorRow}`;
   } else if (V.tool === 'text') {
-    const memoSizeRow = MEMO_SIZES.map(s => `<button class="size-chip memo-size-opt ${V.memoSize === s.id ? 'on' : ''}" data-memo-size="${s.id}">${esc(s.label)}</button>`).join('');
+    const visibleSizes = MEMO_SIZES.filter(s => s.id !== 'orig' || V.kind === 'pdf');
+    if (V.kind !== 'pdf' && V.memoSize === 'orig') V.memoSize = 'md';
+    const memoSizeRow = visibleSizes.map(s => `<button class="size-chip memo-size-opt ${V.memoSize === s.id ? 'on' : ''}" data-memo-size="${s.id}">${esc(s.label)}</button>`).join('');
     const memoWeightRow = MEMO_WEIGHTS.map(w => `<button class="size-chip memo-weight-opt w-${w.id} ${V.memoWeight === w.id ? 'on' : ''}" data-memo-weight="${w.id}">${esc(w.label)}</button>`).join('');
-    el.toolOpts.innerHTML = `<span class="opt-label">글자 크기</span>${memoSizeRow}<span class="opt-label" style="margin-left:4px">두께</span>${memoWeightRow}<span class="opt-label" style="margin-left:4px">색</span>${colorRow}`;
+    let origCtl = '';
+    if (V.kind === 'pdf' && V.memoSize === 'orig') {
+      const inf = pdfPageInfo();
+      const baseFs = inf && inf.bodyFs ? inf.bodyFs : 0;
+      if (baseFs) {
+        const eff = Math.max(6, baseFs + (V.memoOrigAdjust || 0));
+        origCtl = `<span class="opt-note orig-note">원본 ${fmtPt(eff / PDF_RENDER_SCALE)} · ${fmtNum(eff, eff % 1 ? 1 : 0)}px</span><button class="size-chip orig-step" data-orig-adjust="-1" aria-label="1px 작게">−</button><button class="size-chip orig-step" data-orig-adjust="1" aria-label="1px 크게">+</button>`;
+      }
+    }
+    el.toolOpts.innerHTML = `<span class="opt-label">글자 크기</span>${memoSizeRow}<span class="opt-label" style="margin-left:4px">두께</span>${memoWeightRow}<span class="opt-label" style="margin-left:4px">색</span>${colorRow}${origCtl}`;
+  } else if (V.tool === 'eraser') {
+    const modeRow = ERASER_MODES.map(m => `<button class="size-chip eraser-mode-opt ${V.eraserMode === m.id ? 'on' : ''}" data-eraser-mode="${m.id}">${esc(m.label)}</button>`).join('');
+    const te = lastEraseWriteTarget();
+    const writeBtn = te ? `<button class="opt-btn erase-write-btn" data-erase-write="1">${icon('text')}같은 크기로 글자 쓰기${te.origPt ? ` · ${fmtPt(te.origPt)}` : ''}</button>` : '';
+    el.toolOpts.innerHTML = `<span class="opt-label">덮개 색</span>${modeRow}${writeBtn}`;
   } else if (V.tool === 'measure') {
     if (V.scale) {
       const scaleNote = V.kind === 'dxf'
@@ -932,37 +1166,89 @@ function clearHint() {
 }
 
 /* ───────────── 메모 / 치수 ───────────── */
-function promptTextAt(c) {
-  let selSize = V.memoSize;
-  let selWeight = V.memoWeight;
-  let selColor = V.color;
-  const sizeBtns = MEMO_SIZES.map(s => `<button type="button" class="chip memo-size-chip ${s.id === selSize ? 'on' : ''}" data-memo-size="${s.id}" aria-pressed="${s.id === selSize}">${esc(s.label)}</button>`).join('');
+// 지우개 직후: 덮은 자리 바로 위에 원본과 같은 글자 크기·검정으로 메모 입력 시트를 연다.
+function writeAfterErase(a) {
+  const x1 = Math.min(a.x1, a.x2), x2 = Math.max(a.x1, a.x2);
+  const y1 = Math.min(a.y1, a.y2), y2 = Math.max(a.y1, a.y2);
+  const fs = Math.max(6, a.origFs + (V.memoOrigAdjust || 0));
+  // 덮개 사각형 안에서 세로 가운데 정렬, 가로는 왼쪽 끝에 맞춘다.
+  const pos = [x1 + Math.min(4, Math.max(0, (x2 - x1) * 0.02)), (y1 + y2) / 2 - fs * 0.5];
+  promptTextAt(pos, {
+    presetSize: 'orig', presetColor: '#1F2937', presetWeight: 'normal', fromErase: true,
+    origInfo: { fs: a.origFs, pt: a.origPt, text: a.origText || '', matched: !!a.origMatched, src: 'erase' },
+  });
+}
+
+function promptTextAt(c, o = {}) {
+  const isPdf = V.kind === 'pdf';
+  // 원본 크기: 지우개 직후에는 그 지우개가 감지한 크기, 일반 메모 탭에서는 탭한 위치 근처 텍스트 크기
+  let origInfo = o.origInfo || (isPdf ? detectOrigAt(c[0], c[1]) : null);
+  if (isPdf && !origInfo) {
+    const inf = pdfPageInfo();
+    if (inf && inf.bodyFs) origInfo = { fs: inf.bodyFs, pt: inf.bodyPt, text: '', matched: false, src: 'body' };
+  }
+  let selSize = o.presetSize || V.memoSize;
+  if (!isPdf && selSize === 'orig') selSize = 'md';
+  let selWeight = o.presetWeight || V.memoWeight;
+  let selColor = o.presetColor || V.color;
+  let adjust = o.origInfo ? 0 : Math.max(-20, Math.min(40, V.memoOrigAdjust || 0));
+  const origBase = origInfo && origInfo.fs ? origInfo.fs : 0;
+  const origReadout = () => origBase ? `${fmtPt((origBase + adjust) / PDF_RENDER_SCALE)} · ${fmtNum(origBase + adjust, (origBase + adjust) % 1 ? 1 : 0)}px` : '원본 크기를 찾지 못했어요';
+  const shortStr = (s) => (s && s.length > 26 ? s.slice(0, 26) + '…' : (s || ''));
+  const origSrcText = () => {
+    if (!origInfo) return '이 PDF에서 원본 글자 크기를 찾지 못했어요.';
+    if (origInfo.src === 'erase') return origInfo.text ? `지우개로 덮은 글자(‘${shortStr(origInfo.text)}’)와 같은 크기` : '지우개로 덮은 영역의 본문 글자 크기 기준';
+    if (origInfo.matched && origInfo.text) return `누른 위치 근처 글자(‘${shortStr(origInfo.text)}’)와 같은 크기`;
+    return '누른 위치에 원본 글자가 없어 이 쪽 본문 글자 크기 기준';
+  };
+  const visibleSizes = MEMO_SIZES.filter(s => s.id !== 'orig' || isPdf);
+  const sizeBtns = visibleSizes.map(s => `<button type="button" class="chip memo-size-chip ${s.id === selSize ? 'on' : ''}" data-memo-size="${s.id}" aria-pressed="${s.id === selSize}">${esc(s.label)}</button>`).join('');
   const weightBtns = MEMO_WEIGHTS.map(w => `<button type="button" class="chip memo-weight-chip w-${w.id} ${w.id === selWeight ? 'on' : ''}" data-memo-weight="${w.id}" aria-pressed="${w.id === selWeight}">${esc(w.label)}</button>`).join('');
   const colorBtns = COLORS.map(col => `<button type="button" class="color-dot ${col.hex === selColor ? 'on' : ''}" data-memo-color="${col.hex}" title="${col.name}" aria-label="${col.name}"><i style="background:${col.hex}"></i></button>`).join('');
   openSheet({
-    title: '메모 입력',
-    sub: '도면·사진 위에 표시할 내용을 적어 주세요. 글자 크기·두께·색도 고를 수 있어요.',
+    title: o.fromErase ? '같은 크기로 글자 쓰기' : '메모 입력',
+    sub: o.fromErase ? '지우개로 덮은 자리에 원본 글자와 같은 크기로 새 내용을 써 넣어요.' : '도면·사진 위에 표시할 내용을 적어 주세요. 글자 크기·두께·색도 고를 수 있어요.',
     body: `
       <div class="field"><span>메모 내용</span><textarea id="txMemo" rows="3" placeholder="예: 이 구간 배관 교체 확인" style="min-height:84px"></textarea></div>
       <div class="field"><span>글자 크기</span><div class="chips memo-size-chips" id="memoSizeChips">${sizeBtns}</div></div>
+      ${isPdf ? `<div class="field" id="origSizeField" ${selSize === 'orig' ? '' : 'hidden'}>
+        <span>원본 글자 크기</span>
+        <div class="orig-size-row">
+          <button type="button" class="orig-step-btn" data-orig-step="-1" aria-label="1px 작게" ${origBase ? '' : 'disabled'}>−</button>
+          <b class="orig-size-val" id="origSizeVal">${esc(origReadout())}</b>
+          <button type="button" class="orig-step-btn" data-orig-step="1" aria-label="1px 크게" ${origBase ? '' : 'disabled'}>+</button>
+          <small class="orig-size-src" id="origSizeSrc">${esc(origSrcText())}</small>
+        </div>
+      </div>` : ''}
       <div class="field"><span>글자 두께</span><div class="chips memo-weight-chips" id="memoWeightChips">${weightBtns}</div></div>
       <div class="field"><span>글자 색</span><div class="memo-color-row" id="memoColorRow">${colorBtns}</div></div>
       <div class="memo-preview-box"><span class="memo-preview-label">미리보기</span><div class="memo-preview" id="memoPreview"></div></div>`,
     actions: [
       {
-        label: '메모 추가', kind: 'primary', icon: 'text', keepOpen: true,
+        label: o.fromErase ? '이 크기로 글자 넣기' : '메모 추가', kind: 'primary', icon: 'text', keepOpen: true,
         onClick: (ctx) => {
           const ta = ctx.sheet.querySelector('#txMemo');
           const v = (ta.value || '').trim();
           if (!v) { toast('메모 내용을 입력해 주세요'); ta.focus(); return true; }
-          const d = memoSizeDef(selSize);
+          let fsVal, sizeId = selSize, mulVal;
+          if (selSize === 'orig' && origBase) {
+            fsVal = Math.max(6, origBase + adjust);
+            mulVal = fsVal / MEMO_BASE_PX;
+          } else {
+            const d = memoSizeDef(selSize === 'orig' ? 'md' : selSize);
+            sizeId = d.id; mulVal = d.mul;
+            fsVal = (MEMO_BASE_PX * d.mul) / V.view.s;
+          }
           const wd = memoWeightDef(selWeight);
-          V.annos.push({
+          const anno = {
             type: 'text', x: c[0], y: c[1], text: v, color: selColor,
-            size: d.id, mul: d.mul, weight: wd.id,
-            fs: (MEMO_BASE_PX * d.mul) / V.view.s, w: 2 / V.view.s,
-          });
-          V.memoSize = d.id; V.memoWeight = wd.id; V.color = selColor;
+            size: sizeId, mul: mulVal, weight: wd.id,
+            fs: fsVal, w: 2 / V.view.s,
+          };
+          if (sizeId === 'orig') { anno.origPt = fsVal / PDF_RENDER_SCALE; anno.origText = origInfo ? origInfo.text : ''; }
+          V.annos.push(anno);
+          V.memoSize = sizeId; V.memoWeight = wd.id; V.color = selColor;
+          if (sizeId === 'orig') V.memoOrigAdjust = adjust;
           closeSheet();
           renderToolOpts();
           render();
@@ -974,20 +1260,51 @@ function promptTextAt(c) {
     onMount: (ctx) => {
       const ta = ctx.sheet.querySelector('#txMemo');
       const prev = ctx.sheet.querySelector('#memoPreview');
+      const prevBox = prev ? prev.parentElement : null;
+      const prevLabel = prevBox ? prevBox.querySelector('.memo-preview-label') : null;
+      const origField = ctx.sheet.querySelector('#origSizeField');
+      const origVal = ctx.sheet.querySelector('#origSizeVal');
+      const isDarkColor = (hex) => {
+        const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+        if (!m) return false;
+        const n = parseInt(m[1], 16);
+        const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+        return lum < 110;
+      };
       const paint = () => {
-        const d = memoSizeDef(selSize);
         const wd = memoWeightDef(selWeight);
         prev.textContent = (ta.value || '').trim() || '이 구간 배관 교체 확인';
-        prev.style.fontSize = `${Math.round(MEMO_BASE_PX * d.mul * 1.1)}px`;
+        if (selSize === 'orig' && origBase) {
+          prev.style.fontSize = `${Math.max(12, Math.round((origBase + adjust) * V.view.s * 1.1))}px`;
+        } else {
+          const d = memoSizeDef(selSize === 'orig' ? 'md' : selSize);
+          prev.style.fontSize = `${Math.round(MEMO_BASE_PX * (d.mul || 1) * 1.1)}px`;
+        }
         prev.style.color = selColor;
         prev.style.fontWeight = String(wd.css);
         prev.style.webkitTextStroke = wd.previewStroke > 0 ? `${wd.previewStroke}px ${selColor}` : '';
         prev.dataset.weight = wd.id;
+        // 검정 같은 어두운 글자는 미리보기 박스를 밝게 바꿔 잘 보이게 한다.
+        if (prevBox) {
+          const dark = isDarkColor(selColor);
+          prevBox.style.background = dark ? '#F8FAFC' : '#0F1B2E';
+          prevBox.style.borderColor = dark ? '#CBD5E1' : '#22365E';
+          if (prevLabel) prevLabel.style.color = dark ? '#475569' : '#8FB8FF';
+        }
+        if (origField) origField.hidden = selSize !== 'orig';
+        if (origVal) origVal.textContent = origReadout();
       };
       const sizeChips = Array.from(ctx.sheet.querySelectorAll('#memoSizeChips [data-memo-size]'));
       sizeChips.forEach(b => b.addEventListener('click', () => {
         selSize = b.dataset.memoSize; V.memoSize = selSize;
         sizeChips.forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+        paint();
+      }));
+      const stepBtns = Array.from(ctx.sheet.querySelectorAll('[data-orig-step]'));
+      stepBtns.forEach(b => b.addEventListener('click', () => {
+        if (!origBase) return;
+        adjust = Math.max(-20, Math.min(40, adjust + Number(b.dataset.origStep)));
+        V.memoOrigAdjust = adjust;
         paint();
       }));
       const weightChips = Array.from(ctx.sheet.querySelectorAll('#memoWeightChips [data-memo-weight]'));
@@ -1099,17 +1416,19 @@ function undoAnno() {
   V.annos.pop();
   if (V.pendingP1) V.pendingP1 = null;
   render();
+  renderToolOpts();
 }
 
 async function clearAnnos() {
   if (V.mode !== 'canvas') return;
   if (!V.annos.length) { toast('지울 표시가 없어요'); return; }
-  const ok = await confirmSheet({ title: '표시를 모두 지울까요?', message: '이 화면에 그린 펜·도형·메모·치수 표시가 모두 사라져요.', okText: '모두 지우기', cancelText: '취소', danger: true });
+  const ok = await confirmSheet({ title: '표시를 모두 지울까요?', message: '이 화면에 그린 펜·도형·메모·지우개·치수 표시가 모두 사라져요.', okText: '모두 지우기', cancelText: '취소', danger: true });
   if (!ok) return;
   V.annos.length = 0;
   V.annosByPage[V.pdf.pageIndex] = V.annos;
   V.draft = null; V.pendingP1 = null;
   render();
+  renderToolOpts();
 }
 
 /* ───────────── 레이어 / 배경 ───────────── */
@@ -1185,7 +1504,7 @@ function onSaveClick() {
       <button class="tool-card" id="svPng">${icon('image')}<span class="tc-tx"><b>PNG 이미지로 저장</b><small>${isPdf ? '현재 페이지를' : '도면·사진을'} 고화질 PNG로 저장해요</small></span><span class="tc-arrow">›</span></button>
       <button class="tool-card" id="svPdf">${icon('pdf')}<span class="tc-tx"><b>PDF로 저장</b><small>${isPdf ? '표시한 페이지를 원본 PDF에 합쳐 저장해요' : 'A4 PDF로 저장해요'}</small></span><span class="tc-arrow">›</span></button>
     </div>
-    ${!hasAnnos ? '<p class="sheet-sub" style="margin:10px 2px 0">💡 펜·도형·메모·치수로 표시한 뒤 저장하면 표시까지 함께 저장돼요.</p>' : ''}
+    ${!hasAnnos ? '<p class="sheet-sub" style="margin:10px 2px 0">💡 펜·도형·메모·지우개·치수로 표시한 뒤 저장하면 표시까지 함께 저장돼요.</p>' : ''}
   `;
   openSheet({
     title: '저장하기', sub: `${V.name}${isPdf ? ` · ${V.pdf.pageIndex + 1}쪽` : ''}`, body,

@@ -411,11 +411,11 @@ html[data-theme="dark"] .doc-scroll{background:#0A1120}
   padding:8px 10px calc(8px + var(--safe-bottom));
   display:flex;flex-direction:column;gap:8px;
 }
-.tool-row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+.tool-row{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
 .tool-row::-webkit-scrollbar{display:none}
 .tool-btn{
-  flex:1 0 auto;min-width:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  height:56px;padding:0 8px;border-radius:16px;border:1.5px solid var(--line);background:var(--surface-2);
+  flex:1 0 auto;min-width:55px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  height:56px;padding:0 5px;border-radius:16px;border:1.5px solid var(--line);background:var(--surface-2);
   color:var(--ink-2);font-size:11px;font-weight:800;letter-spacing:-.02em;transition:background .15s,border-color .15s,color .15s;
 }
 .tool-btn .ic{font-size:21px}
@@ -437,6 +437,17 @@ html[data-theme="dark"] .doc-scroll{background:#0A1120}
 .memo-size-chip[data-memo-size="md"]{font-size:13px}
 .memo-size-chip[data-memo-size="lg"]{font-size:16px}
 .memo-size-chip[data-memo-size="xl"]{font-size:19px;letter-spacing:-.02em}
+.memo-size-chip[data-memo-size="orig"]{font-size:11.5px;letter-spacing:-.02em}
+.size-chip.memo-size-opt[data-memo-size="orig"]{padding:0 7px;font-size:11px}
+.size-chip.eraser-mode-opt{padding:0 8px;font-size:11.5px}
+.size-chip.orig-step{width:30px;padding:0;font-size:16px;justify-content:center}
+.opt-btn.erase-write-btn{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:800}
+.opt-note.orig-note{color:var(--accent-deep);background:var(--accent-soft)}
+.orig-size-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.orig-step-btn{width:38px;height:38px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface-2);font-size:19px;font-weight:800;color:var(--ink-2);display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.orig-step-btn:active{transform:scale(.95)}
+.orig-size-val{font-size:14px;font-weight:800;min-width:112px;text-align:center;letter-spacing:-.01em}
+.orig-size-src{flex:1 1 100%;font-size:11.5px;color:var(--muted);font-weight:600;line-height:1.45;word-break:keep-all}
 .size-chip.memo-weight-opt{padding:0 8px;font-size:11.5px}
 .memo-weight-chips .chip{height:38px;padding:0 15px;font-weight:800}
 .memo-weight-chip[data-memo-weight="thin"],.memo-weight-opt.w-thin{font-weight:300}
