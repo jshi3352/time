@@ -63,7 +63,7 @@ const V = {
   pdf: { doc: null, numPages: 0, pageIndex: 0, pages: [] },
   doc: null, rawText: '', editable: false, editing: false,
   tool: 'hand', color: COLORS[0].hex, penSize: 3, shape: 'rect', memoSize: 'md', memoWeight: 'normal',
-  eraserMode: 'auto', memoOrigAdjust: 0,
+  eraserMode: 'white', memoOrigAdjust: 0,
   scale: null, pendingP1: null,
   pointers: new Map(), gesture: null,
   hintTimer: null, rafId: 0, dragPdfItem: null,
@@ -171,7 +171,7 @@ function resetState() {
   V.pdf = { doc: null, numPages: 0, pageIndex: 0, pages: [] };
   V.doc = null; V.rawText = ''; V.editable = false; V.editing = false;
   V.tool = 'hand'; V.color = COLORS[0].hex; V.penSize = 3; V.shape = 'rect'; V.memoSize = 'md'; V.memoWeight = 'normal';
-  V.eraserMode = 'auto'; V.memoOrigAdjust = 0;
+  V.eraserMode = 'white'; V.memoOrigAdjust = 0;
   V.scale = null; V.pendingP1 = null; V.pointers.clear(); V.gesture = null; V.busy = false;
   if (V.hintTimer) { clearTimeout(V.hintTimer); V.hintTimer = null; }
   el.hint.hidden = true;
