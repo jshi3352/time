@@ -59,8 +59,15 @@ const QUICK = [
 ];
 
 const FORMATS = [
-  ['dxf', 'DXF 도면'], ['pdf', 'PDF'], ['img', 'PNG · JPG · WEBP'], ['doc', 'HWPX · DOCX'],
-  ['sheet', 'XLSX · CSV'], ['txt', 'TXT · MD'], ['soon', 'DWG · HWP (준비 중)'],
+  ['dxf', '캐드 도면 (.dxf)'], ['pdf', 'PDF'], ['img', '사진 (PNG·JPG·WEBP)'],
+  ['doc', '한글 (.hwpx)'], ['word', '워드 (.docx)'], ['xls', '엑셀 (.xlsx·.xls·.csv)'],
+  ['txt', '텍스트 (.txt·.md)'],
+];
+
+// 바로 열리지 않는 원본은 어떤 프로그램에서 어떻게 저장하면 열리는지 안내
+const CONVERT_DIRECTIONS = [
+  { ext: 'DWG', tone: 'dwg', name: '.dwg 캐드 원본', save: '캐드에서 <em>DXF</em>나 <em>PDF</em>로 저장해 열기' },
+  { ext: 'HWP', tone: 'hwp', name: '구형 .hwp 한글 문서', save: '한글에서 <em>HWPX</em>나 <em>PDF</em>로 저장해 열기' },
 ];
 
 function renderHome() {
@@ -81,6 +88,11 @@ function renderHome() {
   });
 
   document.getElementById('fmtChips').innerHTML = FORMATS.map(([k, label]) => `<span class="fmt-chip ${k}"><i></i>${esc(label)}</span>`).join('');
+  document.getElementById('fmtConvert').innerHTML = CONVERT_DIRECTIONS.map(c => `
+    <div class="fmt-conv-row">
+      <span class="fmt-conv-ext ${c.tone}">${esc(c.ext)}</span>
+      <span class="fmt-conv-tx"><b>${esc(c.name)}</b>${c.save}</span>
+    </div>`).join('');
 
   const tl = document.getElementById('toolList');
   tl.innerHTML = TOOLS.map(t => `
@@ -116,16 +128,34 @@ function renderRecent() {
 const GUIDES = [
   {
     no: '1', title: '어떤 파일을 열 수 있나요?',
-    body: `<p><b>도면</b> · DXF (레이어·블록·치수 포함), PDF 도면, 고해상도 사진(PNG·JPG·WEBP)</p>
-      <p><b>문서</b> · HWPX(한글), DOCX(워드), XLSX·CSV(엑셀), TXT·MD</p>
-      <p>카톡에서 파일을 받은 뒤 <b>다른 앱으로 열기 → 파일뷰</b>를 고르거나, 파일뷰의 <span class="kbd">파일 열기</span> 버튼으로 골라 주세요.</p>
-      <p>DWG와 구형 HWP는 추후 홈서버 연동 시 지원 예정이며, 지금은 DXF·PDF·HWPX로 변환해 바로 보실 수 있습니다.</p>`,
+    body: `<p><b>바로 열 수 있는 파일</b></p>
+      <table>
+        <tr><td>캐드 도면</td><td><b>DXF(.dxf)</b> — 레이어·블록·치수까지 그대로 보여요.</td></tr>
+        <tr><td>PDF</td><td>PDF 문서·도면을 쪽 넘기며 봐요.</td></tr>
+        <tr><td>사진</td><td>PNG · JPG · WEBP</td></tr>
+        <tr><td>한글</td><td><b>HWPX(.hwpx)</b> — 한글 2014 이후의 새 문서 형식이에요.</td></tr>
+        <tr><td>엑셀</td><td><b>XLSX(.xlsx)</b> 최신 엑셀, <b>XLS(.xls)</b> 예전 엑셀, <b>CSV(.csv)</b> 쉼표로 구분된 표</td></tr>
+        <tr><td>워드</td><td><b>DOCX(.docx)</b></td></tr>
+        <tr><td>텍스트</td><td>TXT · MD</td></tr>
+      </table>
+      <p><b>한글 — HWPX와 구형 HWP는 무엇이 다른가요?</b></p>
+      <ul>
+        <li><b>HWPX</b>는 요즘 한글(2014 이상)이 쓰는 새 형식이라 파일뷰에서 <b>바로 열려요</b>.</li>
+        <li><b>구형 HWP</b>는 예전 한글이나 관공서·현장에서 자주 보는 옛 형식이라 지금은 바로 열 수 없어요. 한글에서 문서를 연 뒤 <span class="kbd">파일 → 다른 이름으로 저장</span>에서 <b>한글 문서(*.hwpx)</b> 또는 <b>PDF</b>를 골라 저장하고, 그 파일을 파일뷰로 열어 주세요.</li>
+      </ul>
+      <p><b>캐드 — DXF와 DWG는 무엇이 다른가요?</b></p>
+      <ul>
+        <li><b>DXF</b>는 여러 캐드 프로그램이 서로 주고받는 공개 도면 형식이라 파일뷰에서 <b>바로 열려요</b>.</li>
+        <li><b>DWG</b>는 오토캐드의 원본 도면 형식이라 지금은 바로 열 수 없어요. 캐드 프로그램에서 <span class="kbd">다른 이름으로 저장 → DXF</span>로 저장하거나 <b>PDF로 내보내기</b>를 한 뒤, 그 파일을 파일뷰로 열어 주세요.</li>
+      </ul>
+      <p><b>어떻게 여나요?</b> 카톡에서 파일을 받은 뒤 <b>다른 앱으로 열기 → 파일뷰</b>를 고르거나, 파일뷰 첫 화면의 <span class="kbd">파일 열기</span> 버튼으로 골라 주세요. PC에서는 파일을 화면에 끌어다 놓아도 열려요.</p>
+      <p>DWG와 구형 HWP는 <b>추후 홈서버 연동 시</b> 변환 없이 직접 열 수 있도록 지원할 예정이에요.</p>`,
   },
   {
     no: '2', title: '도면에 표시하고 저장하기',
     body: `<ol><li><b>이동</b>을 누르면 한 손가락으로 끌어 옮기고, 두 손가락으로 벌려 확대·축소해요.</li>
       <li><b>펜</b>에서 색(빨강·파랑·노랑·검정)과 굵기를 고르고 도면 위에 그려요.</li>
-      <li><b>도형</b>에서 사각형·동그라미·화살표를 그리고, <b>메모</b>를 눌러 위치를 누르면 글자를 넣어요.</li>
+      <li><b>도형</b>에서 사각형·동그라미·화살표를 그리고, <b>메모</b>를 눌러 위치를 누르면 글자를 넣어요. 메모 입력 창에서 글자 크기(작게·보통·크게·아주 크게)와 글자 색을 고를 수 있어요.</li>
       <li>오른쪽 위 <b>저장</b>을 눌러 <b>PNG(고화질)</b> 또는 <b>PDF</b>로 저장해요.</li></ol>
       <p>실수했으면 <span class="kbd">↶</span> 실행취소를 누르세요. DXF 도면은 <b>레이어</b> 버튼으로 레이어를 켜고 끌 수 있고, <b>배경</b>으로 다크/라이트를 바꿀 수 있어요.</p>`,
   },

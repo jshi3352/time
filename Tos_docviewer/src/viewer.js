@@ -23,6 +23,15 @@ const TOOL_DEFS = [
   { id: 'text', label: '메모', icon: 'text' },
   { id: 'measure', label: '치수', icon: 'ruler' },
 ];
+// 메모 글자 크기 4단계 — 화면·PNG·PDF 모두 같은 배율로 그려진다.
+const MEMO_BASE_PX = 15;
+const MEMO_SIZES = [
+  { id: 'sm', label: '작게', mul: 0.72 },
+  { id: 'md', label: '보통', mul: 1.0 },
+  { id: 'lg', label: '크게', mul: 1.6 },
+  { id: 'xl', label: '아주 크게', mul: 2.3 },
+];
+function memoSizeDef(id) { return MEMO_SIZES.find(s => s.id === id) || MEMO_SIZES[1]; }
 
 const V = {
   open: false, mode: null, kind: null, name: '', size: 0,
@@ -36,7 +45,7 @@ const V = {
   img: null,
   pdf: { doc: null, numPages: 0, pageIndex: 0, pages: [] },
   doc: null, rawText: '', editable: false, editing: false,
-  tool: 'hand', color: COLORS[0].hex, penSize: 3, shape: 'rect',
+  tool: 'hand', color: COLORS[0].hex, penSize: 3, shape: 'rect', memoSize: 'md',
   scale: null, pendingP1: null,
   pointers: new Map(), gesture: null,
   hintTimer: null, rafId: 0, dragPdfItem: null,
@@ -141,7 +150,7 @@ function resetState() {
   V.dxf = null; V.bg = 'dark'; V.layerVisible = {}; V.layersOpen = false; V.img = null;
   V.pdf = { doc: null, numPages: 0, pageIndex: 0, pages: [] };
   V.doc = null; V.rawText = ''; V.editable = false; V.editing = false;
-  V.tool = 'hand'; V.color = COLORS[0].hex; V.penSize = 3; V.shape = 'rect';
+  V.tool = 'hand'; V.color = COLORS[0].hex; V.penSize = 3; V.shape = 'rect'; V.memoSize = 'md';
   V.scale = null; V.pendingP1 = null; V.pointers.clear(); V.gesture = null; V.busy = false;
   if (V.hintTimer) { clearTimeout(V.hintTimer); V.hintTimer = null; }
   el.hint.hidden = true;
@@ -552,8 +561,8 @@ function drawAnno(ctx, a, view, dpr, o) {
     const lines = String(a.text || '').split('\n');
     const lh = fs * 1.28;
     const x = X(a.x), y = Y(a.y);
+    ctx.lineWidth = Math.max(2 * dpr, fs * 0.16);
     for (let i = 0; i < lines.length; i++) {
-      ctx.lineWidth = Math.max(2.5 * dpr, fs * 0.22);
       ctx.strokeStyle = 'rgba(6,12,24,0.72)';
       ctx.strokeText(lines[i], x, y + i * lh);
       ctx.fillStyle = a.color;
@@ -825,6 +834,8 @@ function onToolRowClick(e) {
   if (tb) { setTool(tb.dataset.tool); return; }
   const col = e.target.closest ? e.target.closest('[data-color]') : null;
   if (col) { V.color = col.dataset.color; renderToolOpts(); return; }
+  const msz = e.target.closest ? e.target.closest('[data-memo-size]') : null;
+  if (msz && el.toolOpts.contains(msz)) { V.memoSize = msz.dataset.memoSize; renderToolOpts(); return; }
   const sz = e.target.closest ? e.target.closest('[data-size]') : null;
   if (sz) { V.penSize = Number(sz.dataset.size); renderToolOpts(); return; }
   const sh = e.target.closest ? e.target.closest('[data-shape]') : null;
@@ -866,7 +877,8 @@ function renderToolOpts() {
     const shapes = [['rect', '사각형'], ['ellipse', '동그라미'], ['arrow', '화살표']].map(([id, lb]) => `<button class="seg-chip ${V.shape === id ? 'on' : ''}" data-shape="${id}">${lb}</button>`).join('');
     el.toolOpts.innerHTML = `${shapes}<span class="opt-label">색</span>${colorRow}`;
   } else if (V.tool === 'text') {
-    el.toolOpts.innerHTML = `<span class="opt-label">메모 색</span>${colorRow}<span class="opt-label" style="margin-left:6px">메모할 위치를 눌러 주세요</span>`;
+    const memoSizeRow = MEMO_SIZES.map(s => `<button class="size-chip memo-size-opt ${V.memoSize === s.id ? 'on' : ''}" data-memo-size="${s.id}">${esc(s.label)}</button>`).join('');
+    el.toolOpts.innerHTML = `<span class="opt-label">글자 크기</span>${memoSizeRow}<span class="opt-label" style="margin-left:6px">색</span>${colorRow}<span class="opt-label" style="margin-left:6px">메모할 위치를 눌러 주세요</span>`;
   } else if (V.tool === 'measure') {
     if (V.scale) {
       const scaleNote = V.kind === 'dxf'
@@ -904,10 +916,18 @@ function clearHint() {
 
 /* ───────────── 메모 / 치수 ───────────── */
 function promptTextAt(c) {
+  let selSize = V.memoSize;
+  let selColor = V.color;
+  const sizeBtns = MEMO_SIZES.map(s => `<button type="button" class="chip memo-size-chip ${s.id === selSize ? 'on' : ''}" data-memo-size="${s.id}" aria-pressed="${s.id === selSize}">${esc(s.label)}</button>`).join('');
+  const colorBtns = COLORS.map(col => `<button type="button" class="color-dot ${col.hex === selColor ? 'on' : ''}" data-memo-color="${col.hex}" title="${col.name}" aria-label="${col.name}"><i style="background:${col.hex}"></i></button>`).join('');
   openSheet({
     title: '메모 입력',
-    sub: '도면·사진 위에 표시할 내용을 적어 주세요.',
-    body: `<div class="field"><span>메모 내용</span><textarea id="txMemo" rows="3" placeholder="예: 이 구간 배관 교체 확인" style="min-height:84px"></textarea></div>`,
+    sub: '도면·사진 위에 표시할 내용을 적어 주세요. 글자 크기와 색도 고를 수 있어요.',
+    body: `
+      <div class="field"><span>메모 내용</span><textarea id="txMemo" rows="3" placeholder="예: 이 구간 배관 교체 확인" style="min-height:84px"></textarea></div>
+      <div class="field"><span>글자 크기</span><div class="chips memo-size-chips" id="memoSizeChips">${sizeBtns}</div></div>
+      <div class="field"><span>글자 색</span><div class="memo-color-row" id="memoColorRow">${colorBtns}</div></div>
+      <div class="memo-preview-box"><span class="memo-preview-label">미리보기</span><div class="memo-preview" id="memoPreview"></div></div>`,
     actions: [
       {
         label: '메모 추가', kind: 'primary', icon: 'text', keepOpen: true,
@@ -915,8 +935,15 @@ function promptTextAt(c) {
           const ta = ctx.sheet.querySelector('#txMemo');
           const v = (ta.value || '').trim();
           if (!v) { toast('메모 내용을 입력해 주세요'); ta.focus(); return true; }
-          V.annos.push({ type: 'text', x: c[0], y: c[1], text: v, color: V.color, fs: 15 / V.view.s, w: 2 / V.view.s });
+          const d = memoSizeDef(selSize);
+          V.annos.push({
+            type: 'text', x: c[0], y: c[1], text: v, color: selColor,
+            size: d.id, mul: d.mul,
+            fs: (MEMO_BASE_PX * d.mul) / V.view.s, w: 2 / V.view.s,
+          });
+          V.memoSize = d.id; V.color = selColor;
           closeSheet();
+          renderToolOpts();
           render();
           return false;
         },
@@ -925,6 +952,27 @@ function promptTextAt(c) {
     ],
     onMount: (ctx) => {
       const ta = ctx.sheet.querySelector('#txMemo');
+      const prev = ctx.sheet.querySelector('#memoPreview');
+      const paint = () => {
+        const d = memoSizeDef(selSize);
+        prev.textContent = (ta.value || '').trim() || '이 구간 배관 교체 확인';
+        prev.style.fontSize = `${Math.round(MEMO_BASE_PX * d.mul * 1.1)}px`;
+        prev.style.color = selColor;
+      };
+      const sizeChips = Array.from(ctx.sheet.querySelectorAll('#memoSizeChips [data-memo-size]'));
+      sizeChips.forEach(b => b.addEventListener('click', () => {
+        selSize = b.dataset.memoSize; V.memoSize = selSize;
+        sizeChips.forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+        paint();
+      }));
+      const colorDots = Array.from(ctx.sheet.querySelectorAll('#memoColorRow [data-memo-color]'));
+      colorDots.forEach(b => b.addEventListener('click', () => {
+        selColor = b.dataset.memoColor; V.color = selColor;
+        colorDots.forEach(x => x.classList.toggle('on', x === b));
+        paint();
+      }));
+      ta.addEventListener('input', paint);
+      paint();
       setTimeout(() => { try { ta.focus(); } catch (e) {} }, 60);
     },
   });

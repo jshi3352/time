@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#F3F5F8">
-<meta name="app-version" content="1.0.0">
+<meta name="app-version" content="1.0.1">
 <title>파일뷰 · 현장 도면·문서 통합 뷰어</title>
 <meta name="description" content="카톡으로 받은 DXF 도면·PDF·사진·HWPX·DOCX·XLSX를 로그인 없이 바로 열어 보고, 마킹·비례 치수 측정·PDF 변환까지 하는 현장 통합 뷰어">
 <meta name="mobile-web-app-capable" content="yes">
@@ -38,15 +38,25 @@
         <p class="drop-hint">PC에서는 파일을 화면에 끌어다 놓아도 열려요</p>
       </section>
 
-      <section class="sec">
-        <div class="sec-head"><h3>빠른 작업</h3><span class="sec-meta">탭 한 번이면 끝</span></div>
-        <div class="quick-grid" id="quickGrid"></div>
+      <!-- 파일 열기 바로 아래: 지원 파일 & DWG/구형 HWP 안내 -->
+      <section class="sec fmt-sec" id="fmtSec" aria-label="지원 파일 및 DWG 구형 HWP 안내">
+        <div class="sec-head"><h3>지원 파일 &amp; DWG · 구형 HWP 안내</h3><span class="sec-meta">오프라인 OK</span></div>
+        <div class="fmt-card">
+          <div class="fmt-block">
+            <div class="fmt-block-head"><span class="fmt-badge ok">바로 열림</span><small>파일을 고르면 바로 열려요</small></div>
+            <div class="fmt-chips" id="fmtChips"></div>
+          </div>
+          <div class="fmt-block fmt-convert">
+            <div class="fmt-block-head"><span class="fmt-badge conv">변환해서 열기</span><small>아래처럼 저장하면 바로 열려요</small></div>
+            <div class="fmt-convert-list" id="fmtConvert"></div>
+            <p class="fmt-server-note"><b>추후 홈서버 연동 시</b> DWG 캐드 원본과 구형 HWP를 변환 없이 <b>바로 열기</b>까지 지원 예정이에요.</p>
+          </div>
+        </div>
       </section>
 
       <section class="sec">
-        <div class="sec-head"><h3>열 수 있는 파일</h3><span class="sec-meta">오프라인 OK</span></div>
-        <div class="fmt-chips" id="fmtChips"></div>
-        <p class="fmt-note">DWG · 구형 HWP는 추후 홈서버 연동 시 지원 예정이며, 현재는 DXF · PDF · HWPX로 변환해 바로 보실 수 있습니다.</p>
+        <div class="sec-head"><h3>빠른 작업</h3><span class="sec-meta">탭 한 번이면 끝</span></div>
+        <div class="quick-grid" id="quickGrid"></div>
       </section>
 
       <section class="sec" id="recentSec" hidden>
