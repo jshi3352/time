@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="database" path="." />
+    <include domain="sharedpref" path="." />
+    <!-- WebView localStorage(밝게/어둡게 설정·최근 연 파일 기록)가 백업에 포함되도록 한다. -->
+    <include domain="root" path="app_webview/" />
+</full-backup-content>

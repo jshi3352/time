@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#F3F5F8">
+<meta name="app-version" content="1.0.0">
+<title>파일뷰 · 현장 도면·문서 통합 뷰어</title>
+<meta name="description" content="카톡으로 받은 DXF 도면·PDF·사진·HWPX·DOCX·XLSX를 로그인 없이 바로 열어 보고, 마킹·비례 치수 측정·PDF 변환까지 하는 현장 통합 뷰어">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="파일뷰">
+</head>
+<body>
+<div id="app" class="app">
+
+  <!-- ═══════════ HOME ═══════════ -->
+  <section class="screen is-active" id="scrHome" data-screen="home">
+    <header class="appbar">
+      <div class="brand">
+        <div class="brand-mark" id="brandMark" aria-hidden="true"></div>
+        <div class="brand-text">
+          <h1>파일뷰</h1>
+          <p>현장 도면 · 문서 통합 뷰어</p>
+        </div>
+      </div>
+      <button class="icon-btn" id="btnTheme" aria-label="밝게/어둡게 바꾸기"></button>
+    </header>
+    <main class="home-scroll">
+      <section class="hero">
+        <div class="hero-eyebrow"><i></i> 로그인 없이 · 광고 없이 · 기기 안에서만</div>
+        <h2 class="hero-title">카톡으로 받은 도면도,<br>현장 문서도 <em>바로 열고</em><br>표시까지 한 번에</h2>
+        <p class="hero-sub">DXF 도면 · PDF · 사진 · HWPX · DOCX · XLSX를 한 화면에서 보고, 치수를 재고, PDF로 저장하세요.</p>
+        <button class="open-btn" id="btnOpenFile">
+          <span class="open-ic" id="openIc"></span>
+          <span class="open-tx"><b>파일 열기</b><small>도면 · 문서 · 사진 모두 열 수 있어요</small></span>
+          <span class="open-arrow">›</span>
+        </button>
+        <p class="drop-hint">PC에서는 파일을 화면에 끌어다 놓아도 열려요</p>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><h3>빠른 작업</h3><span class="sec-meta">탭 한 번이면 끝</span></div>
+        <div class="quick-grid" id="quickGrid"></div>
+      </section>
+
+      <section class="sec">
+        <div class="sec-head"><h3>열 수 있는 파일</h3><span class="sec-meta">오프라인 OK</span></div>
+        <div class="fmt-chips" id="fmtChips"></div>
+        <p class="fmt-note">DWG · 구형 HWP는 추후 홈서버 연동 시 지원 예정이며, 현재는 DXF · PDF · HWPX로 변환해 바로 보실 수 있습니다.</p>
+      </section>
+
+      <section class="sec" id="recentSec" hidden>
+        <div class="sec-head"><h3>최근 연 파일</h3><button class="text-btn" id="btnClearRecent">지우기</button></div>
+        <ul class="recent-list" id="recentList"></ul>
+      </section>
+
+      <section class="sec privacy-note">
+        <span class="lock-ic" id="lockIc"></span>
+        <p><b>파일은 서버로 보내지 않아요.</b> 열기 · 변환 · 저장 모두 이 기기 안에서 처리됩니다.</p>
+      </section>
+    </main>
+  </section>
+
+  <!-- ═══════════ TOOLS ═══════════ -->
+  <section class="screen" id="scrTools" data-screen="tools">
+    <header class="appbar">
+      <div class="brand">
+        <div class="brand-text">
+          <h1>만들기 · 변환</h1>
+          <p>사진 · PDF · 문서를 정리해 PDF로 저장</p>
+        </div>
+      </div>
+    </header>
+    <main class="home-scroll">
+      <div class="tool-list" id="toolList"></div>
+      <section class="sec privacy-note">
+        <span class="lock-ic" id="lockIc2"></span>
+        <p>만든 PDF도 이 기기에서만 만들어지고, <b>다운로드 폴더</b>로 바로 저장됩니다.</p>
+      </section>
+    </main>
+  </section>
+
+  <!-- ═══════════ GUIDE ═══════════ -->
+  <section class="screen" id="scrGuide" data-screen="guide">
+    <header class="appbar">
+      <div class="brand">
+        <div class="brand-text">
+          <h1>사용법</h1>
+          <p>현장에서 바로 쓰는 간단 안내</p>
+        </div>
+      </div>
+    </header>
+    <main class="home-scroll">
+      <div class="guide-list" id="guideList"></div>
+    </main>
+  </section>
+
+  <!-- ═══════════ VIEWER (전체 화면) ═══════════ -->
+  <section class="viewer" id="scrViewer" aria-hidden="true">
+    <header class="vtop">
+      <button class="icon-btn" id="vBack" aria-label="뒤로"></button>
+      <div class="vtitle"><b id="vName">파일명</b><small id="vMeta"></small></div>
+      <div class="vtop-actions">
+        <button class="icon-btn" id="vUndo" aria-label="실행취소" title="실행취소"></button>
+        <button class="icon-btn" id="vClear" aria-label="표시 모두 지우기" title="표시 모두 지우기"></button>
+        <button class="save-btn" id="vSave"></button>
+      </div>
+    </header>
+
+    <div class="vstage" id="vstage">
+      <canvas id="vCanvas"></canvas>
+
+      <!-- DXF 전용 -->
+      <div class="v-hud tl" id="dxfHud" hidden>
+        <button class="hud-btn" id="vLayersBtn"></button>
+        <button class="hud-btn" id="vBgBtn"></button>
+      </div>
+
+      <!-- PDF 페이지 이동 -->
+      <div class="v-hud bc" id="vPageNav" hidden>
+        <button id="vPrevPage" aria-label="이전 페이지">‹</button>
+        <button id="vPageLabel" aria-label="페이지 고르기">1 / 1</button>
+        <button id="vNextPage" aria-label="다음 페이지">›</button>
+      </div>
+
+      <!-- 확대/축소 -->
+      <div class="v-hud br" id="vZoomHud">
+        <button id="vZoomOut" aria-label="축소">−</button>
+        <span id="vZoomLabel">100%</span>
+        <button id="vZoomIn" aria-label="확대">+</button>
+        <button id="vFit" class="fit-btn">맞춤</button>
+      </div>
+
+      <div class="v-scale-badge" id="vScaleBadge" hidden></div>
+      <div class="v-hint" id="vHint" hidden></div>
+
+      <div class="layers-panel" id="layersPanel" hidden></div>
+
+      <div class="doc-scroll" id="docScroll" hidden>
+        <div class="doc-paper" id="docPaper"></div>
+      </div>
+
+      <div class="vnotice" id="vNotice" hidden></div>
+
+      <div class="vloading" id="vLoading" hidden><span class="spinner"></span><span id="vLoadingText">여는 중…</span></div>
+    </div>
+
+    <footer class="vtools" id="vtools">
+      <div class="tool-row" id="toolRow"></div>
+      <div class="tool-opts" id="toolOpts" hidden></div>
+    </footer>
+  </section>
+
+  <!-- ═══════════ TOOL PANEL (전체 화면) ═══════════ -->
+  <section class="toolpanel" id="scrTool" aria-hidden="true">
+    <header class="vtop">
+      <button class="icon-btn" id="tBack" aria-label="뒤로"></button>
+      <div class="vtitle"><b id="tTitle">도구</b><small id="tSub"></small></div>
+      <div class="vtop-actions"></div>
+    </header>
+    <div class="tool-scroll" id="toolBody"></div>
+  </section>
+
+  <!-- ═══════════ BOTTOM NAV ═══════════ -->
+  <nav class="bottomnav" id="bottomNav" aria-label="주 메뉴">
+    <button data-nav="home" class="on"></button>
+    <button data-nav="tools"></button>
+    <button data-nav="guide"></button>
+  </nav>
+</div>
+
+<input type="file" id="globalFileInput" hidden>
+<div id="sheetHost"></div>
+<div id="toastHost" aria-live="polite"></div>
+
+<!-- 오프라인 번들: 외부 CDN 없이 vendor/ 안의 라이브러리만 사용 -->
+<script src="./vendor/pdf-lib.min.js"></script>
+<script src="./vendor/fontkit.umd.min.js"></script>
+<script src="./vendor/jszip.min.js"></script>
+<script src="./vendor/xlsx.full.min.js"></script>
+<script src="./vendor/dxf-parser.min.js"></script>
+<script src="./vendor/pdfjs/pdf.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

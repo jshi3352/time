@@ -1,0 +1,84 @@
+# 파일뷰 (fileview) — 현장 도면·문서 통합 뷰어 (토스 미니앱 소스)
+
+카톡으로 받은 **도면(DXF·PDF·사진)** 과 **문서(HWPX·DOCX·XLSX·CSV·TXT·MD)** 를 로그인·광고 없이 바로 열어 보고,
+마킹·비례 치수 측정·PDF 변환까지 하는 현장 특화 뷰어입니다.
+
+- 정식 앱명(2026-12-18 확정): **파일뷰** / 토스 `appName`: **fileview**
+- `index.html` + `src/` + `vendor/` 로 이루어져 있으며 `vite build` → `npx ait build` 로 `fileview.ait` 를 만듭니다.
+- 안드로이드 앱은 `../android-docviewer/` 에 있고, 이 폴더의 `dist/` 를 `assets/www/` 로 복사해 그대로 WebView 에 담습니다.
+- **GitHub 푸시·토스 콘솔 등록은 사용자 이름 확정 후** 진행합니다(현재는 로컬 구현·검증만 완료).
+
+## 빌드
+
+```bash
+export PATH=/workspace/.work/node/node-v20.18.1-linux-x64/bin:$PATH
+npm install
+npm run build      # vite build → dist/ , npx ait build → fileview.ait
+# 로컬 확인용 정적 서버
+python3 -m http.server 8791 --bind 127.0.0.1 -d dist
+```
+
+`apps-in-toss.config.ts`: `appName: "fileview"`, `webBundleDir: "dist"`, 브랜드 컬러 `#2563EB`(블루프린트 코발트).
+
+## 폴더 구조
+
+| 경로 | 역할 |
+| --- | --- |
+| `index.html` | 화면 뼈대(홈·변환·사용법·뷰어·도구 패널)와 vendor 스크립트 로드 |
+| `src/main.js` | 테마, 탭, 홈/도구/사용법 콘텐츠, 파일 형식 라우팅, 드래그&드롭, 안드로이드 브리지·뒤로가기 |
+| `src/viewer.js` | DXF/이미지/PDF 캔버스 뷰어, 마킹·메모·비례 치수, PNG/PDF 내보내기, 문서(HTML) 뷰어·PDF 저장, 안내 화면 |
+| `src/dxf.js` | DXF 해석(dxf-parser) · 인코딩(EUC-KR/CP949·`\U+XXXX`) · 레이어 · 렌더러(블록·치수·문자·스플라인·타원) |
+| `src/doc-model.js` | HWPX(ZIP+XML) · DOCX · XLSX · CSV · TXT · MD → 공통 블록 → HTML 렌더링 |
+| `src/pdf-layout.js` | 문서 블록 → 한글 글꼴 포함 A4 PDF 조판 (pdf-lib + fontkit) |
+| `src/tools.js` | 사진→PDF, PDF 합치기, PDF 페이지 편집(추출·삭제·순서), PDF 서명·도장, 문서 작성→PDF |
+| `src/util.js` | 아이콘(SVG), 토스트·바텀시트, 다운로드, 파일 읽기, 최근 연 파일 기록 |
+| `src/style.css` | 모바일 390px 우선 + 데스크톱 대응, 라이트/다크 테마 |
+| `src/font-charset.js` | 벤더 한글 글꼴이 담은 문자 목록(글꼴 선택·글자 정리용) |
+| `vendor/` | 오프라인 번들(외부 CDN 없음) |
+| `dist/` | 빌드 산출물(안드로이드 `assets/www` 로 복사되는 원본) |
+
+## 오프라인 번들 (`vendor/`)
+
+| 파일 | 라이브러리 | 용도 |
+| --- | --- | --- |
+| `pdf-lib.min.js` | pdf-lib 1.17.1 (MIT) | PDF 생성·합치기·페이지 편집·서명 삽입 |
+| `fontkit.umd.min.js` | @pdf-lib/fontkit 1.1.1 (MIT) | 한글 글꼴을 PDF 에 심기 |
+| `pdfjs/pdf.min.js`·`pdf.worker.min.js`·`cmaps/`·`standard_fonts/` | pdf.js 3.11.174 legacy (Apache-2.0) | PDF 보기(한국어 CMaps 포함) |
+| `jszip.min.js` | JSZip 3.10.1 (MIT) | HWPX·DOCX(ZIP+XML) 열기 |
+| `xlsx.full.min.js` | SheetJS CE 0.18.5 (Apache-2.0) | XLSX·CSV 시트 표 렌더링 |
+| `dxf-parser.min.js` | dxf-parser 1.1.2 (MIT) 를 esbuild 로 IIFE 번들 (`DxfParserLib`) | DXF 해석 + ACI 색 표 |
+| `fonts/NotoSansKR-KS.ttf` | Noto Sans CJK KR 에서 만든 KS X 1001 경량 글꼴(기호 포함, 3400글리프, 566KB, OFL) | PDF 기본 글꼴 |
+| `fonts/NotoSansKR-DocViewer.ttf` | 같은 글꼴의 전체 한글 음절(11,172자)+기호 판본(12,594글리프, 2.6MB, OFL) | KS X 1001 밖의 희귀 음절 자동 대체용 |
+
+> pdf-lib 1.17 의 `subset:true` 폰트 부분집합은 글리프가 많은 한글 글꼴에서 일부 글자가 빠지는 문제가 있어
+> 미리 만들어 둔 글꼴을 통째로(`subset:false`) 심습니다. 대부분의 문서는 KS 경량 글꼴로 PDF 약 280KB,
+> 희귀 음절이 있으면 전체 글꼴로 자동 전환합니다(약 950KB).
+
+## 기능 요약
+
+### 1) 만능 파일 열기
+- **도면** — `.dxf`(핀치·드래그 확대/축소/이동, 레이어 ON/OFF, 다크/라이트 배경, 한글 EUC-KR·`\U+XXXX` 디코딩, 블록(INSERT)·치수(DIMENSION)·MTEXT·스플라인·타원), 이미지 `.png/.jpg/.webp`, `.pdf`(페이지 이동, 고배율 확대)
+- **문서** — `.hwpx`(ZIP+XML), `.docx`, `.xlsx/.xls/.csv`(시트 탭), `.txt/.md`
+- **DWG · 구형 HWP** — 멈추지 않고 안내 표시:
+  > DWG/구형 HWP는 추후 홈서버 연동 시 지원 예정이며, 현재는 DXF·PDF·HWPX로 변환해 바로 보실 수 있습니다
+
+### 2) 마킹 · 비례 치수 (DXF·이미지·PDF 모든 캔버스 공통)
+- 펜(빨강·파랑·노랑·검정, 굵기 3단계), 사각형·동그라미·화살표, 텍스트 메모, 실행취소(Undo), 초기화
+- **비례 치수**: 치수 도구 → 기준선 두 점 → 실제 길이(mm/cm/m) 입력 → 이후 두 점 거리를 실제 치수로 자동 환산해 표시. DXF 는 `$INSUNITS`(mm 등)를 알면 “도면 단위 그대로 설정” 한 번으로 기준 설정
+- **저장**: 표시까지 합친 고화질 PNG(긴 변 3200px) 또는 A4 PDF. PDF 를 보고 있으면 표시한 페이지만 원본 PDF 에 합쳐 저장
+
+### 3) PDF 변환 · 간단 편집
+- 사진 여러 장 → PDF 1개 (▲▼ 순서, 개별 삭제, 파일명·페이지 크기 선택)
+- PDF 합치기 / PDF 페이지 편집(선택 페이지 추출·삭제, 순서 변경)
+- PDF 서명·도장 — 손글씨 서명 패드, 확인·승인·완료 도장, 끌어서 위치 이동·크기 조절 후 원본 PDF 에 삽입
+- 문서 작성 → PDF — 현장 작업일지·작업 확인서·간단 메모·빈 문서 서식, TXT/MD 는 문서 화면에서 텍스트 편집 후 PDF 저장
+
+### 4) 기타
+- 라이트/다크 테마(홈 우측 상단 토글, 설정 저장), 390px 모바일 우선 + 820px 이상 데스크톱 레이아웃
+- 최근 연 파일 기록(이름·종류·크기만 localStorage 에 저장, 파일 내용은 저장·전송하지 않음)
+- PC 드래그&드롭 열기, 안드로이드 WebView 전용 `AndroidBridge`(공유로 들어온 파일 열기·다운로드 폴더 저장)
+
+## 검증 (2026-12-18~19, Playwright · 모바일 390×844 · 데스크톱 1440×900)
+
+가상 현장 파일(샘플 DXF·2쪽 PDF·HWPX·DOCX·XLSX·CSV·PNG/JPG·TXT/MD·DWG/HWP 더미)을 만들어 자동 검증했습니다.
+상세 결과와 스크린샷은 최종 보고 참고 (`downloads/fileview_*.png`).

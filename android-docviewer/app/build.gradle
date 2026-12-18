@@ -1,0 +1,93 @@
+plugins {
+    id 'com.android.application'
+}
+
+// 서명 정보는 저장소에 커밋하지 않습니다.
+// 경로: 환경변수 FILEVIEW_KEYSTORE_PROPERTIES 또는 이 프로젝트 폴더의 keystore.properties
+def keystorePropsFile = file(System.getenv('FILEVIEW_KEYSTORE_PROPERTIES') ?: "${rootDir}/keystore.properties")
+def keystoreProps = new Properties()
+def hasKeystore = keystorePropsFile.exists()
+if (hasKeystore) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+android {
+    namespace 'com.jshi.fileview'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'com.jshi.fileview'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        resConfigs 'ko', 'en'
+    }
+
+    signingConfigs {
+        release {
+            if (hasKeystore) {
+                storeFile file(keystoreProps.getProperty('storeFile'))
+                storePassword keystoreProps.getProperty('storePassword')
+                keyAlias keystoreProps.getProperty('keyAlias')
+                keyPassword keystoreProps.getProperty('keyPassword')
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (hasKeystore) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            applicationIdSuffix ''
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+// 웹 원본(Tos_docviewer/dist)을 WebView 자산(assets/www)으로 그대로 복사합니다.
+// index.html + assets/(앱 번들) + vendor/(pdf-lib·pdf.js·JSZip·XLSX·dxf-parser·한글 글꼴) 가 함께 들어가
+// 외부 CDN 없이 100% 오프라인으로 동작합니다.
+def webDistDir = file("${rootDir}/../Tos_docviewer/dist")
+def webAssetsDir = file("${projectDir}/src/main/assets/www")
+
+tasks.register('syncWebAssets', Copy) {
+    description 'Tos_docviewer/dist 를 안드로이드 WebView 자산(assets/www)으로 복사'
+    doFirst {
+        if (!webDistDir.exists() || !file("${webDistDir}/index.html").exists()) {
+            throw new GradleException("Tos_docviewer/dist 가 없습니다. 먼저 Tos_docviewer 에서 'npm run build'(또는 npx vite build)를 실행하세요.")
+        }
+        delete webAssetsDir
+        webAssetsDir.mkdirs()
+    }
+    from(webDistDir) {
+        exclude '**/*.map'
+    }
+    into webAssetsDir
+}
+
+tasks.named('preBuild').configure {
+    dependsOn 'syncWebAssets'
+}

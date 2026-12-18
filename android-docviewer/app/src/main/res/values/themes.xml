@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FileView" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fileview_surface</item>
+        <item name="android:statusBarColor">@color/fileview_surface</item>
+        <item name="android:navigationBarColor">@color/fileview_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">@color/fileview_blue</item>
+    </style>
+</resources>

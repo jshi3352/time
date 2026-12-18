@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fileview_blue">#2563EB</color>
+    <color name="fileview_navy">#0F2C6B</color>
+    <color name="fileview_bg">#F2F5F9</color>
+    <color name="fileview_surface">#FFFFFF</color>
+    <color name="ic_launcher_background">#0F2C6B</color>
+</resources>
