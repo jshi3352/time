@@ -1,7 +1,7 @@
 /* 만들기 · 변환 도구들 — 사진→PDF, PDF 합치기, PDF 페이지 편집, PDF 서명·도장, 문서 작성→PDF */
 import {
   $, $$, esc, toast, openSheet, closeSheet, icon, baseName, fmtBytes, fmtNum, todayISO, stampCompact,
-  blobToDataURL, loadImage, dataURLToBytes, canvasToBlob,
+  blobToDataURL, loadImage, dataURLToBytes, canvasToBlob, logAitEvent, logAitScreen,
 } from './util.js';
 import { saveResultBlob } from './viewer.js';
 import { blocksToPdfBytes } from './pdf-layout.js';
@@ -59,7 +59,7 @@ export function openTool(id) {
   else if (id === 'pages') initPagesTool();
   else if (id === 'sign') initSignTool();
   else if (id === 'write') initWriteTool();
-  if (typeof window !== 'undefined' && window.__aitLog) { try { window.__aitLog.screen('fileview_tool_' + id); } catch (e) {} }
+  if (typeof window !== 'undefined' && window.__aitLog) logAitScreen('fileview_tool_' + id);
 }
 
 function pickFiles(accept, multiple = false) {
@@ -228,6 +228,7 @@ async function makePhotoPdf() {
     const rawName = el.body.querySelector('#photoPdfName').value.trim() || `사진모음_${stampCompact()}`;
     const name = ensurePdfExt(safeFileName(rawName));
     await saveResultBlob(name, new Blob([bytes], { type: 'application/pdf' }), { title: 'PDF로 저장했어요', note: `사진 ${cur.items.length}장을 PDF 하나로 묶었어요.`, extra: `${cur.items.length}쪽` });
+    logAitEvent('fileview_tool_use', { tool: 'photos' });
   } catch (e) {
     toast('PDF를 만들지 못했어요: ' + (e && e.message ? e.message : e));
   } finally { btn.disabled = false; }
@@ -322,6 +323,7 @@ async function doMergePdfs() {
     const bytes = await out.save();
     const name = ensurePdfExt(safeFileName(el.body.querySelector('#mergeName').value.trim() || `합친문서_${stampCompact()}`));
     await saveResultBlob(name, new Blob([bytes], { type: 'application/pdf' }), { title: '하나로 합쳤어요', note: `PDF ${cur.items.length}개를 하나로 합쳐 저장했어요.`, extra: `${out.getPageCount()}쪽` });
+    logAitEvent('fileview_tool_use', { tool: 'merge' });
   } catch (e) {
     toast('합치지 못했어요: ' + (e && e.message ? e.message : e));
   } finally { btn.disabled = false; }
@@ -467,6 +469,7 @@ async function extractPages(isDelete) {
       note: isDelete ? `${sel.size}쪽을 빼고 ${indices.length}쪽으로 새 PDF를 만들었어요.` : `선택한 ${indices.length}쪽만 새 PDF로 만들었어요.`,
       extra: `${indices.length}쪽`,
     });
+    logAitEvent('fileview_tool_use', { tool: 'pages' });
     // 한 번 저장하고 나면 선택을 비워 다음 작업을 바로 고를 수 있게 한다
     cur.selected.clear();
     renderPagesArea();
@@ -736,7 +739,7 @@ function drawSignaturePad() {
             const dataUrl = renderSignaturePng(strokes);
             done(dataUrl); closeSheet(); return false;
           } },
-        { label: '취소', kind: 'secondary', onClick: () => { done(null); }, keepOpen: true },
+        { label: '취소', kind: 'secondary', onClick: () => { done(null); } },
       ],
       onClose: () => { done(null); },
       onMount: (ctx) => {
@@ -868,6 +871,7 @@ async function saveSignedPdf() {
       note: 'PDF 원본에 서명·도장을 얹어 저장했어요.',
       extra: `${count}개 · ${cur.numPages}쪽`,
     });
+    logAitEvent('fileview_tool_use', { tool: 'sign' });
   } catch (e) {
     toast('저장하지 못했어요: ' + (e && e.message ? e.message : e));
   } finally {
@@ -973,6 +977,7 @@ async function makeWrittenPdf() {
     const bytes = await blocksToPdfBytes(blocks, { footer: title || '현장 문서' });
     const fname = `${safeFileName(title || '현장문서', '현장문서')}_${date.replace(/-/g, '')}.pdf`;
     await saveResultBlob(fname, new Blob([bytes], { type: 'application/pdf' }), { title: 'PDF로 저장했어요', note: '작성한 문서를 A4 PDF로 만들었어요.', extra: '1쪽' });
+    logAitEvent('fileview_tool_use', { tool: 'write' });
   } catch (e) {
     toast('PDF를 만들지 못했어요: ' + (e && e.message ? e.message : e));
   } finally { btn.disabled = false; }

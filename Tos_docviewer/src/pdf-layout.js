@@ -193,23 +193,23 @@ export async function blocksToPdfBytes(blocksRaw, opts = {}) {
     for (let i = 0; i < nCols; i++) widths[i] *= scaleW;
 
     const size = 9.5, lineH = 13.5, padX = 5, padY = 5;
-    const drawRow = (r, isHeader) => {
-      // 셀 줄바꿈 먼저 계산해 행 높이 결정
+    // 셀 줄바꿈을 먼저 계산해 행 높이를 구한다 (페이지 넘김 판단에 쓴다)
+    const layoutRow = (r) => {
       const cells = [];
       let ci = 0;
       for (const c of r) {
         const colSpan = Math.max(1, c.colSpan);
         const w = widths.slice(ci, ci + colSpan).reduce((a, b) => a + b, 0);
-        const txt = (opts.plainMd && !c._plain) ? c.text : c.text;
-        const lines = wrapText(font, txt, size, Math.max(20, w - padX * 2));
+        const lines = wrapText(font, c.text, size, Math.max(20, w - padX * 2));
         cells.push({ ci, colSpan, w, lines });
         ci += colSpan;
       }
       const maxLines = cells.reduce((m, c) => Math.max(m, c.lines.length), 1);
-      const rowH = maxLines * lineH + padY * 2;
-      if (st.y + rowH > H - M.b) { newPage(); }
+      return { cells, rowH: maxLines * lineH + padY * 2 };
+    };
+    const drawRowLayout = (lay, isHeader) => {
+      const { cells, rowH } = lay;
       const yTop = st.y;
-      let x0 = M.l;
       // 배경/테두리
       if (isHeader) st.page.drawRectangle({ x: M.l, y: H - yTop - rowH, width: maxW, height: rowH, color: headFill });
       for (const c of cells) {
@@ -223,13 +223,15 @@ export async function blocksToPdfBytes(blocksRaw, opts = {}) {
       }
       st.y += rowH;
     };
+    const headLayout = layoutRow(rows[0]);
     for (let ri = 0; ri < rows.length; ri++) {
-      if (ri === 0) drawRow(rows[0], true);
-      else {
-        const beforeY = st.y;
-        drawRow(rows[ri], false);
-        if (st.y < beforeY) { drawRow(rows[0], true); drawRow(rows[ri], false); }
+      const lay = ri === 0 ? headLayout : layoutRow(rows[ri]);
+      // 남은 공간이 부족하면 새 페이지로 넘긴다. 본문 행이면 머리글을 다시 그리고, 행은 딱 한 번만 그린다.
+      if (st.y + lay.rowH > H - M.b) {
+        newPage();
+        if (ri !== 0) drawRowLayout(headLayout, true);
       }
+      drawRowLayout(lay, ri === 0);
     }
     st.y += 10;
   };

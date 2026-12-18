@@ -3,6 +3,7 @@ import './style.css';
 import {
   $, $$, esc, icon, toast, openSheet, closeSheet, isSheetOpen, confirmSheet, baseName, extOf, kindOfExt, KIND_LABEL, kindIcon,
   fmtBytes, timeAgo, getRecent, addRecent, clearRecent, readFileBuffer, decodeText,
+  logAitEvent, logAitScreen,
 } from './util.js';
 import * as Viewer from './viewer.js';
 import { initViewer, openCanvasFile, showDoc, showNotice, closeViewer, isViewerOpen, getViewerState, debugRedrawNow } from './viewer.js';
@@ -249,12 +250,15 @@ async function openFileData(name, arrayBuffer, size, opts = {}) {
   const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
   addRecent({ name, kind, size: size || bytes.byteLength });
   renderRecent();
-  if (window.__aitLog) { try { window.__aitLog.event('fileview_open', { kind, via: opts.toPdf ? 'doc_to_pdf' : 'open' }); } catch (e) {} }
+  if (window.__aitLog) logAitEvent('fileview_open_file', { kind });
   const savePdfNow = async () => {
     if (!opts.toPdf) return;
     // 화면이 먼저 그려진 뒤 바로 PDF로 변환·저장한다.
     await new Promise(r => setTimeout(r, 140));
-    try { await Viewer.convertCurrentToPdf(); } catch (e) { toast('PDF로 저장하지 못했어요: ' + (e && e.message ? e.message : e)); }
+    try {
+      await Viewer.convertCurrentToPdf();
+      logAitEvent('fileview_tool_use', { tool: 'topdf' });
+    } catch (e) { toast('PDF로 저장하지 못했어요: ' + (e && e.message ? e.message : e)); }
   };
 
   if (kind === 'dwg' || kind === 'hwp') {
@@ -399,6 +403,32 @@ function setupAndroidBridge() {
 }
 
 /* ───────────── 토스 분석 이벤트 큐 (없는 환경에서는 조용히 보관만) ───────────── */
+let tossModPromise = null;
+function loadTossModule() {
+  if (!tossModPromise) {
+    try { tossModPromise = import('@apps-in-toss/web-framework').catch(() => null); }
+    catch (e) { tossModPromise = Promise.resolve(null); }
+  }
+  return tossModPromise;
+}
+
+// 토스 앱 시스템 뒤로가기: 열린 시트·뷰어·도구가 있으면 닫고, 없으면 미니앱 화면을 닫는다.
+function setupTossBack(mod) {
+  try {
+    const ge = mod && mod.graniteEvent;
+    if (!ge || typeof ge.addEventListener !== 'function') return;
+    ge.addEventListener('backEvent', {
+      onEvent: () => {
+        const r = typeof window.__handleAndroidBack === 'function' ? window.__handleAndroidBack() : 'exit';
+        if (r !== 'handled') {
+          try { const p = mod.closeView && mod.closeView(); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) {}
+        }
+      },
+      onError: () => {},
+    });
+  } catch (e) { /* 토스 앱 밖(일반 브라우저·안드로이드 WebView)에서는 조용히 무시 */ }
+}
+
 function setupTossAnalytics() {
   if (window.__aitLog) return;
   const pending = [];
@@ -410,21 +440,21 @@ function setupTossAnalytics() {
     click: (name, params) => push('click', name, params),
     event: (name, params) => push('event', name, params),
   };
-  window.__aitLog.screen('fileview_home');
-  try {
-    import('@apps-in-toss/web-framework').then((mod) => {
-      const Analytics = mod && mod.Analytics;
-      if (!Analytics) return;
-      const send = (fn, payload) => { try { const r = fn && fn(payload); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (e) {} };
-      window.__aitLog = {
-        screen: (name, params) => send(Analytics.screen, { log_name: name, ...(params || {}) }),
-        click: (name, params) => send(Analytics.click, { log_name: name, ...(params || {}) }),
-        event: (name, params) => send(Analytics.log, { log_name: name, log_type: 'event', params: params || {} }),
-      };
-      (window.__aitLogQueue || []).splice(0).forEach((item) => { const fn = window.__aitLog[item.type]; if (typeof fn === 'function') fn(item.name, item.params); });
-      window.__aitLogReady = true;
-    }).catch(() => {});
-  } catch (e) {}
+  window.__fileviewTossModule = loadTossModule;
+  window.__aitLog.screen('fileview_main');
+  loadTossModule().then((mod) => {
+    setupTossBack(mod);
+    const Analytics = mod && mod.Analytics;
+    if (!Analytics) return;
+    const send = (fn, payload) => { try { const r = fn && fn(payload); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (e) {} };
+    window.__aitLog = {
+      screen: (name, params) => send(Analytics.screen, { log_name: name, ...(params || {}) }),
+      click: (name, params) => send(Analytics.click, { log_name: name, ...(params || {}) }),
+      event: (name, params) => send(Analytics.log, { log_name: name, log_type: 'event', params: params || {} }),
+    };
+    (window.__aitLogQueue || []).splice(0).forEach((item) => { const fn = window.__aitLog[item.type]; if (typeof fn === 'function') fn(item.name, item.params); });
+    window.__aitLogReady = true;
+  });
 }
 
 /* ───────────── 부팅 ───────────── */

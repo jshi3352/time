@@ -2,6 +2,7 @@
 import {
   $, esc, toast, openSheet, closeSheet, isSheetOpen, confirmSheet, downloadBlob, blobToDataURL,
   loadImage, canvasToBlob, dataURLToBytes, icon, baseName, fmtBytes, fmtNum, KIND_LABEL,
+  logAitEvent, tossSaveBase64,
 } from './util.js';
 import { parseDxfBuffer, drawDxf, dxfTheme, layerColor } from './dxf.js';
 import { blocksToPdfBytes } from './pdf-layout.js';
@@ -349,7 +350,28 @@ async function renderPdfPageToCache(i) {
   const textInfo = await extractPdfTextItems(page, viewport);
   const entry = { canvas, w: canvas.width, h: canvas.height, textItems: textInfo.items, bodyFs: textInfo.bodyFs, bodyPt: textInfo.bodyPt };
   V.pdf.pages[i] = entry;
+  evictPdfPageCache(i);
   return entry;
+}
+
+// 페이지 캔버스 캐시는 한 장에 10MB가 넘어가므로 최근 페이지만 남긴다(모바일 WebView 메모리 보호).
+// 표시(annos)가 있는 페이지와 현재 페이지는 남겨 두고, 다시 필요한 페이지는 그때 다시 렌더한다.
+const PDF_CACHE_MAX = 5;
+function evictPdfPageCache(keepIndex) {
+  const keys = Object.keys(V.pdf.pages).map(Number);
+  if (keys.length <= PDF_CACHE_MAX) return;
+  const keep = new Set([keepIndex, V.pdf.pageIndex]);
+  for (const k of keys) {
+    if (((V.annosByPage[k] || []).length)) keep.add(k);
+  }
+  keys.sort((a, b) => a - b);
+  let excess = keys.length - PDF_CACHE_MAX;
+  for (const k of keys) {
+    if (excess <= 0) break;
+    if (keep.has(k)) continue;
+    delete V.pdf.pages[k];
+    excess--;
+  }
 }
 
 // page.getTextContent() 의 각 아이템을 캔버스(content) 좌표 바운딩 박스와 글자 크기(px)로 바꿔 둔다.
@@ -1247,6 +1269,7 @@ function promptTextAt(c, o = {}) {
           };
           if (sizeId === 'orig') { anno.origPt = fsVal / PDF_RENDER_SCALE; anno.origText = origInfo ? origInfo.text : ''; }
           V.annos.push(anno);
+          if (o.fromErase) logAitEvent('fileview_eraser_replace', { has_text: !!(origInfo && origInfo.text && String(origInfo.text).trim()) });
           V.memoSize = sizeId; V.memoWeight = wd.id; V.color = selColor;
           if (sizeId === 'orig') V.memoOrigAdjust = adjust;
           closeSheet();
@@ -1518,21 +1541,26 @@ function onSaveClick() {
 export async function saveResultBlob(name, blob, info = {}) {
   const isAndroid = !!(window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function');
   let dataUrl = null;
+  let savedVia = isAndroid ? 'android' : 'download';
   const doSave = async () => {
     if (isAndroid) {
       dataUrl = dataUrl || await blobToDataURL(blob);
       window.AndroidBridge.saveFile(name, dataUrl);
+    } else if (await tossSaveBase64(name, blob)) {
+      savedVia = 'toss';
     } else {
       downloadBlob(name, blob);
     }
   };
   await doSave();
+  const defaultNote = savedVia === 'android' ? '다운로드 폴더에 저장했어요.'
+    : savedVia === 'toss' ? '기기에 파일로 저장했어요.' : '다운로드 폴더로 내려받았어요.';
   openSheet({
     className: 'result-sheet',
     body: `<div class="result-card">
       <div class="result-ic">${icon('check')}</div>
       <h3>${esc(info.title || '저장했어요')}</h3>
-      <p>${esc(info.note || (isAndroid ? '다운로드 폴더에 저장했어요.' : '다운로드 폴더로 내려받았어요.'))}</p>
+      <p>${esc(info.note || defaultNote)}</p>
       <div class="result-name">${icon('file')}<span>${esc(name)}</span></div>
       <div class="result-meta">${esc(fmtBytes(blob.size))}${info.extra ? ' · ' + esc(info.extra) : ''}</div>
     </div>`,
@@ -1567,6 +1595,7 @@ async function exportPng() {
     const suffix = V.kind === 'pdf' ? `_p${V.pdf.pageIndex + 1}_마킹` : '_마킹';
     const name = baseName(V.name) + suffix + '.png';
     await saveResultBlob(name, blob, { title: 'PNG로 저장했어요', note: '표시까지 함께 저장한 고화질 이미지예요.', extra: `${c.width}×${c.height}px` });
+    logAitEvent('fileview_export', { mode: 'canvas', format: 'png' });
   } catch (e) {
     toast('PNG를 만들지 못했어요: ' + (e && e.message ? e.message : e));
   } finally { V.busy = false; }
@@ -1595,6 +1624,7 @@ async function exportAsPdf() {
     const hasMark = V.annos.length > 0;
     const name = baseName(V.name) + (hasMark ? '_마킹' : '') + '.pdf';
     await saveResultBlob(name, new Blob([bytes], { type: 'application/pdf' }), { title: 'PDF로 저장했어요', note: hasMark ? '표시한 화면을 A4 PDF로 저장했어요.' : '도면·사진을 A4 PDF로 저장했어요.', extra: '1쪽' });
+    logAitEvent('fileview_export', { mode: 'canvas', format: 'pdf' });
   } catch (e) {
     toast('PDF를 만들지 못했어요: ' + (e && e.message ? e.message : e));
   } finally { V.busy = false; }
@@ -1609,8 +1639,12 @@ async function exportAnnotatedPdf() {
   const pages = pdfDoc.getPages();
   for (const i of annotated) {
     if (i >= pages.length) continue;
-    const entry = V.pdf.pages[i];
-    if (!entry) continue; // 아직 화면에 연 적 없는 페이지는 원본 유지
+    // 화면에 연 적이 없거나 캐시에서 밀려난 페이지는 그때 다시 렌더해 표시를 얹는다
+    let entry = V.pdf.pages[i];
+    if (!entry) {
+      try { entry = await renderPdfPageToCache(i); } catch (e) { entry = null; }
+    }
+    if (!entry) continue;
     // 표시(펜·도형·메모·치수)만 투명 PNG 로 그려 원본 페이지 위에 얹는다 → 원본 글자·벡터·링크 그대로 유지
     const es = Math.min(3, 2400 / Math.max(entry.w, entry.h));
     const W = Math.round(entry.w * es), H = Math.round(entry.h * es);
@@ -1626,6 +1660,7 @@ async function exportAnnotatedPdf() {
   const bytes = await pdfDoc.save();
   const name = baseName(V.name) + '_마킹.pdf';
   await saveResultBlob(name, new Blob([bytes], { type: 'application/pdf' }), { title: 'PDF로 저장했어요', note: '표시한 페이지를 원본 PDF에 합쳐 저장했어요.', extra: `${V.pdf.numPages}쪽` });
+  logAitEvent('fileview_export', { mode: 'canvas', format: 'pdf' });
 }
 
 /* ───────────── 문서(HTML) 뷰어 ───────────── */
@@ -1704,6 +1739,7 @@ export async function exportDocPdf() {
     el.loading.hidden = true;
     const name = baseName(V.name) + '.pdf';
     await saveResultBlob(name, new Blob([bytes], { type: 'application/pdf' }), { title: 'PDF로 저장했어요', note: '문서를 A4 PDF로 만들었어요.' });
+    logAitEvent('fileview_export', { mode: 'document', format: 'pdf' });
   } catch (e) {
     el.loading.hidden = true;
     toast('PDF를 만들지 못했어요: ' + (e && e.message ? e.message : e));

@@ -215,6 +215,35 @@ export function downloadBytes(name, bytes, mime = 'application/octet-stream') {
   downloadBlob(name, blob);
 }
 
+/* ─────────────── 토스 앱인토스 분석 이벤트 (지원하지 않는 환경에서는 조용히 무시) ─────────────── */
+export function logAitEvent(name, params) {
+  try { if (window.__aitLog && typeof window.__aitLog.event === 'function') window.__aitLog.event(name, params || {}); } catch (e) { /* ignore */ }
+}
+
+export function logAitScreen(name, params) {
+  try { if (window.__aitLog && typeof window.__aitLog.screen === 'function') window.__aitLog.screen(name, params || {}); } catch (e) { /* ignore */ }
+}
+
+/* 토스 앱(앱인토스) WebView 에서는 브라우저 다운로드가 막히므로 네이티브 저장(File.saveBase64)을 먼저 쓴다.
+   지원하지 않는 환경(일반 브라우저·구버전 토스앱·안드로이드 WebView)에서는 false를 돌려 기존 다운로드로 넘긴다. */
+export async function tossSaveBase64(name, blob) {
+  try {
+    if (typeof window === 'undefined' || !window.__appsInTossConstants) return false;
+    const loader = window.__fileviewTossModule;
+    const mod = loader ? await loader() : null;
+    const F = mod && mod.File;
+    if (!F || !F.saveBase64) return false;
+    let supported = false;
+    try { supported = F.saveBase64.isSupported ? !!F.saveBase64.isSupported() : true; } catch (e) { supported = false; }
+    if (!supported) return false;
+    const dataUrl = await blobToDataURL(blob);
+    const comma = dataUrl.indexOf(',');
+    const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+    await F.saveBase64({ data: b64, fileName: name, mimeType: blob.type || 'application/octet-stream' });
+    return true;
+  } catch (e) { return false; }
+}
+
 export function dataURLToBytes(dataUrl) {
   const comma = dataUrl.indexOf(',');
   const bin = atob(dataUrl.slice(comma + 1));

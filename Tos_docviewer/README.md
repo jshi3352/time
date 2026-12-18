@@ -83,6 +83,15 @@ python3 -m http.server 8791 --bind 127.0.0.1 -d dist
 - 최근 연 파일 기록(이름·종류·크기만 localStorage 에 저장, 파일 내용은 저장·전송하지 않음)
 - PC 드래그&드롭 열기, 안드로이드 WebView 전용 `AndroidBridge`(공유로 들어온 파일 열기·다운로드 폴더 저장)
 
+### 5) v1.0.4 — 토스 분석(Analytics) · 토스 뒤로가기/저장 · 안정화
+- **토스 분석(Analytics)**: `@apps-in-toss/web-framework`의 `Analytics`를 동적 `import()` 로 불러와, `window.__aitLog` 큐 스텁에 쌓인 이벤트를 전송합니다(토스 앱 5.208.0+). 일반 브라우저·안드로이드 WebView에서도 에러 없이 조용히 무시됩니다.
+  - `screen('fileview_main')` 앱 진입 · `event('fileview_open_file', { kind })` 파일 열기
+  - `event('fileview_export', { mode: 'canvas'|'document', format: 'png'|'pdf' })` 저장
+  - `event('fileview_tool_use', { tool: 'topdf'|'photos'|'merge'|'pages'|'sign'|'write' })` 도구 사용
+  - `event('fileview_eraser_replace', { has_text })` 지우개 뒤 같은 크기로 글자 쓰기
+- **토스 WebView 대응**: 토스 앱에서는 `File.saveBase64`로 기기에 파일을 저장하고(미지원 시 기존 다운로드로 폴백), `graniteEvent.backEvent`로 뒤로가기 시 열린 시트·뷰어·도구를 먼저 닫습니다.
+- **버그 수정**: 서명 패드 ‘취소’가 시트를 닫지 않던 문제, 표가 페이지를 넘어갈 때 같은 행이 두 번 그려지던 문제, PDF 페이지 캔버스 캐시가 무제한 쌓이던 문제(최근 5쪽만 유지, 밀려난 쪽은 표시 내보내기 때 그때 다시 렌더)를 고쳤습니다.
+
 ## 검증 (2026-12-18~19, Playwright · 모바일 390×844 · 데스크톱 1440×900)
 
 가상 현장 파일(샘플 DXF·2쪽 PDF·HWPX·DOCX·XLSX·CSV·PNG/JPG·TXT/MD·DWG/HWP 더미)을 만들어 자동 검증했습니다.
