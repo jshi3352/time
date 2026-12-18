@@ -52,6 +52,7 @@ function logoSvg() {
 
 /* ───────────── 홈 / 도구 / 사용법 콘텐츠 ───────────── */
 const QUICK = [
+  { tool: 'topdf', title: '문서·도면 → PDF', desc: 'HWPX·DOCX·XLSX·DXF를 고르면 바로 PDF', icon: 'pdf', tone: 'c-violet' },
   { tool: 'photos', title: '사진 → PDF', desc: '사진 여러 장을 PDF 하나로', icon: 'image', tone: 'c-green' },
   { tool: 'pages', title: 'PDF 페이지 편집', desc: '삭제 · 추출 · 순서 바꾸기', icon: 'pdf', tone: 'c-red' },
   { tool: 'sign', title: 'PDF 서명·도장', desc: '손글씨 서명, 확인 도장', icon: 'sign', tone: 'c-amber' },
@@ -73,6 +74,8 @@ const CONVERT_DIRECTIONS = [
 function renderHome() {
   document.getElementById('brandMark').innerHTML = logoSvg();
   document.getElementById('openIc').innerHTML = icon('folder');
+  document.getElementById('docPdfIc').innerHTML = icon('pdf');
+  document.getElementById('btnDocToPdf').addEventListener('click', startDocToPdf);
   for (const id of ['lockIc', 'lockIc2']) { const e = document.getElementById(id); if (e) e.innerHTML = icon('lock'); }
 
   const qg = document.getElementById('quickGrid');
@@ -155,7 +158,7 @@ const GUIDES = [
     no: '2', title: '도면에 표시하고 저장하기',
     body: `<ol><li><b>이동</b>을 누르면 한 손가락으로 끌어 옮기고, 두 손가락으로 벌려 확대·축소해요.</li>
       <li><b>펜</b>에서 색(빨강·파랑·노랑·검정)과 굵기를 고르고 도면 위에 그려요.</li>
-      <li><b>도형</b>에서 사각형·동그라미·화살표를 그리고, <b>메모</b>를 눌러 위치를 누르면 글자를 넣어요. 메모 입력 창에서 글자 크기(작게·보통·크게·아주 크게)와 글자 색을 고를 수 있어요.</li>
+      <li><b>도형</b>에서 사각형·동그라미·화살표를 그리고, <b>메모</b>를 눌러 위치를 누르면 글자를 넣어요. 메모 입력 창과 메모 도구 옵션에서 글자 크기(작게·보통·크게·아주 크게), 글자 두께(얇게·보통·굵게), 글자 색을 고를 수 있어요. 두께 기본값은 깔끔한 <b>보통</b>이에요.</li>
       <li>오른쪽 위 <b>저장</b>을 눌러 <b>PNG(고화질)</b> 또는 <b>PDF</b>로 저장해요.</li></ol>
       <p>실수했으면 <span class="kbd">↶</span> 실행취소를 누르세요. DXF 도면은 <b>레이어</b> 버튼으로 레이어를 켜고 끌 수 있고, <b>배경</b>으로 다크/라이트를 바꿀 수 있어요.</p>`,
   },
@@ -168,8 +171,9 @@ const GUIDES = [
       <p>DXF 도면은 도면 단위(mm 등)를 알고 있으면 <b>도면 단위 그대로 기준으로 설정</b> 버튼 한 번이면 돼요. 기준을 바꾸려면 <b>기준 다시 설정</b>을 누르세요.</p>`,
   },
   {
-    no: '4', title: '사진 → PDF · PDF 합치기 · 페이지 편집',
-    body: `<p><b>사진 → PDF</b> · 사진 여러 장을 고르고 ▲▼로 순서를 바꾼 뒤 PDF 하나로 묶어요.</p>
+    no: '4', title: '문서·도면 → PDF · 사진 → PDF · PDF 합치기 · 페이지 편집',
+    body: `<p><b>문서·도면 → PDF</b> · 첫 화면 파일 열기 바로 아래의 <span class="kbd">문서·도면 → PDF</span> 버튼, 빠른 작업 카드, 또는 <b>변환</b> 탭의 같은 버튼을 누르면 파일 선택기가 바로 열려요. 한글(HWPX)·워드(DOCX)·엑셀(XLSX·XLS·CSV)·텍스트(TXT·MD)·캐드 도면(DXF) 파일을 고르면 해당 화면으로 열리면서 <b>바로 PDF로 저장</b>돼요. 결과 창을 닫으면 열린 문서·도면을 그대로 보거나 메모를 더 그릴 수 있어요.</p>
+      <p><b>사진 → PDF</b> · 사진 여러 장을 고르고 ▲▼로 순서를 바꾼 뒤 PDF 하나로 묶어요.</p>
       <p><b>PDF 합치기</b> · PDF 여러 개를 순서대로 합쳐요.</p>
       <p><b>PDF 페이지 편집</b> · 페이지를 눌러 선택한 뒤 <b>추출</b>하거나 <b>삭제</b>하고, ▲▼로 순서를 바꿔 새 PDF로 저장해요.</p>`,
   },
@@ -238,13 +242,19 @@ async function openFile(file) {
   }
 }
 
-async function openFileData(name, arrayBuffer, size) {
+async function openFileData(name, arrayBuffer, size, opts = {}) {
   const ext = extOf(name);
   const kind = kindOfExt(ext);
   const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
   addRecent({ name, kind, size: size || bytes.byteLength });
   renderRecent();
-  if (window.__aitLog) { try { window.__aitLog.event('fileview_open', { kind }); } catch (e) {} }
+  if (window.__aitLog) { try { window.__aitLog.event('fileview_open', { kind, via: opts.toPdf ? 'doc_to_pdf' : 'open' }); } catch (e) {} }
+  const savePdfNow = async () => {
+    if (!opts.toPdf) return;
+    // 화면이 먼저 그려진 뒤 바로 PDF로 변환·저장한다.
+    await new Promise(r => setTimeout(r, 140));
+    try { await Viewer.convertCurrentToPdf(); } catch (e) { toast('PDF로 저장하지 못했어요: ' + (e && e.message ? e.message : e)); }
+  };
 
   if (kind === 'dwg' || kind === 'hwp') {
     showNotice({
@@ -263,7 +273,9 @@ async function openFileData(name, arrayBuffer, size) {
       await openCanvasFile({ name, size: size || bytes.byteLength, bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), kind });
     } catch (e) {
       showNotice({ title: '파일을 열지 못했어요', message: (e && e.message) ? e.message : '파일을 해석하지 못했어요.', kind: 'error', fileName: name, onOpenOther: triggerOpenFile });
+      return;
     }
+    if (kind !== 'pdf') await savePdfNow();
     return;
   }
 
@@ -296,8 +308,40 @@ async function openFileData(name, arrayBuffer, size) {
       return;
     }
     showDoc(doc, { name, size: size || bytes.byteLength, kind, rawText, editable });
+    await savePdfNow();
   } catch (e) {
     showNotice({ title: '문서를 열지 못했어요', message: (e && e.message) ? e.message : '문서를 해석하지 못했어요.', kind: 'error', fileName: name, onOpenOther: triggerOpenFile });
+  }
+}
+
+/* ───────────── 문서·도면 → PDF (파일을 고르면 바로 PDF로 저장) ───────────── */
+const DOC_TO_PDF_ACCEPT = '.hwpx,.docx,.xlsx,.xls,.csv,.txt,.md,.dxf';
+
+function startDocToPdf() {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.id = 'docToPdfInput';
+  inp.accept = DOC_TO_PDF_ACCEPT;
+  inp.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;width:1px;height:1px';
+  document.body.appendChild(inp);
+  let settled = false;
+  const cleanup = () => { if (settled) return; settled = true; setTimeout(() => { try { inp.remove(); } catch (e) {} }, 80); };
+  inp.addEventListener('change', () => {
+    const f = inp.files && inp.files[0];
+    cleanup();
+    if (f) openFileForPdf(f);
+  });
+  inp.addEventListener('cancel', cleanup);
+  inp.click();
+}
+
+async function openFileForPdf(file) {
+  if (!file) return;
+  try {
+    const buf = await readFileBuffer(file);
+    await openFileData(file.name || '이름 없는 파일', buf, file.size || buf.byteLength, { toPdf: true });
+  } catch (e) {
+    showNotice({ title: '파일을 읽지 못했어요', message: (e && e.message) ? e.message : '파일을 여는 중 문제가 생겼어요.', kind: 'error', fileName: file.name, onOpenOther: triggerOpenFile });
   }
 }
 
@@ -395,9 +439,11 @@ function boot() {
   setupTossAnalytics();
   setupAndroidBridge();
 
+  window.__fileviewStartDocToPdf = startDocToPdf;
+
   // 테스트·검증용 훅
   window.__fileview = {
-    openFileData, openFile, openTool: openToolPanel, closeTool, showTab, triggerOpenFile,
+    openFileData, openFile, openTool: openToolPanel, closeTool, showTab, triggerOpenFile, startDocToPdf,
     getViewerState, debugRedrawNow, Viewer, Tools, DRAWVIEW_NOTICE,
   };
 }

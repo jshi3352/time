@@ -32,6 +32,14 @@ const MEMO_SIZES = [
   { id: 'xl', label: '아주 크게', mul: 2.3 },
 ];
 function memoSizeDef(id) { return MEMO_SIZES.find(s => s.id === id) || MEMO_SIZES[1]; }
+// 메모 글자 두께 3단계 — 입력 시트 미리보기 · 캔버스 · PNG/PDF 저장 모두 같은 두께로 그려진다.
+// css: 글꼴 굵기, stroke: 글자 크기 대비 외곽선 두께(0이면 외곽선 없음), strokeAlpha: 어두운 외곽선(배경과 무관하게 또렷하게), previewStroke: 시트 미리보기용 같은 색 외곽선(px)
+const MEMO_WEIGHTS = [
+  { id: 'thin', label: '얇게', css: 300, stroke: 0, strokeAlpha: 0, previewStroke: 0 },
+  { id: 'normal', label: '보통', css: 500, stroke: 0.045, strokeAlpha: 0.42, previewStroke: 0.4 },
+  { id: 'bold', label: '굵게', css: 800, stroke: 0.13, strokeAlpha: 0.72, previewStroke: 0.8 },
+];
+function memoWeightDef(id) { return MEMO_WEIGHTS.find(w => w.id === id) || MEMO_WEIGHTS[1]; }
 
 const V = {
   open: false, mode: null, kind: null, name: '', size: 0,
@@ -45,7 +53,7 @@ const V = {
   img: null,
   pdf: { doc: null, numPages: 0, pageIndex: 0, pages: [] },
   doc: null, rawText: '', editable: false, editing: false,
-  tool: 'hand', color: COLORS[0].hex, penSize: 3, shape: 'rect', memoSize: 'md',
+  tool: 'hand', color: COLORS[0].hex, penSize: 3, shape: 'rect', memoSize: 'md', memoWeight: 'normal',
   scale: null, pendingP1: null,
   pointers: new Map(), gesture: null,
   hintTimer: null, rafId: 0, dragPdfItem: null,
@@ -150,7 +158,7 @@ function resetState() {
   V.dxf = null; V.bg = 'dark'; V.layerVisible = {}; V.layersOpen = false; V.img = null;
   V.pdf = { doc: null, numPages: 0, pageIndex: 0, pages: [] };
   V.doc = null; V.rawText = ''; V.editable = false; V.editing = false;
-  V.tool = 'hand'; V.color = COLORS[0].hex; V.penSize = 3; V.shape = 'rect'; V.memoSize = 'md';
+  V.tool = 'hand'; V.color = COLORS[0].hex; V.penSize = 3; V.shape = 'rect'; V.memoSize = 'md'; V.memoWeight = 'normal';
   V.scale = null; V.pendingP1 = null; V.pointers.clear(); V.gesture = null; V.busy = false;
   if (V.hintTimer) { clearTimeout(V.hintTimer); V.hintTimer = null; }
   el.hint.hidden = true;
@@ -555,16 +563,20 @@ function drawAnno(ctx, a, view, dpr, o) {
     ctx.stroke();
   } else if (a.type === 'text') {
     const fs = Math.max(10 * dpr, a.fs * k);
-    ctx.font = `700 ${fs}px ${FONT_STACK}`;
+    const wd = memoWeightDef(a.weight);
+    ctx.font = `${wd.css} ${fs}px ${FONT_STACK}`;
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     const lines = String(a.text || '').split('\n');
     const lh = fs * 1.28;
     const x = X(a.x), y = Y(a.y);
-    ctx.lineWidth = Math.max(2 * dpr, fs * 0.16);
+    const hasStroke = wd.stroke > 0;
+    if (hasStroke) {
+      ctx.lineWidth = Math.max(0.8 * dpr, fs * wd.stroke);
+      ctx.strokeStyle = `rgba(6,12,24,${wd.strokeAlpha})`;
+    }
     for (let i = 0; i < lines.length; i++) {
-      ctx.strokeStyle = 'rgba(6,12,24,0.72)';
-      ctx.strokeText(lines[i], x, y + i * lh);
+      if (hasStroke) ctx.strokeText(lines[i], x, y + i * lh);
       ctx.fillStyle = a.color;
       ctx.fillText(lines[i], x, y + i * lh);
     }
@@ -836,6 +848,8 @@ function onToolRowClick(e) {
   if (col) { V.color = col.dataset.color; renderToolOpts(); return; }
   const msz = e.target.closest ? e.target.closest('[data-memo-size]') : null;
   if (msz && el.toolOpts.contains(msz)) { V.memoSize = msz.dataset.memoSize; renderToolOpts(); return; }
+  const mwt = e.target.closest ? e.target.closest('[data-memo-weight]') : null;
+  if (mwt && el.toolOpts.contains(mwt)) { V.memoWeight = mwt.dataset.memoWeight; renderToolOpts(); return; }
   const sz = e.target.closest ? e.target.closest('[data-size]') : null;
   if (sz) { V.penSize = Number(sz.dataset.size); renderToolOpts(); return; }
   const sh = e.target.closest ? e.target.closest('[data-shape]') : null;
@@ -859,6 +873,8 @@ export function setTool(tool) {
   if (tool === 'measure') {
     if (!V.scale) setHint('기준 길이를 아는 선의 양 끝을 차례로 눌러 주세요 (예: 벽면 1000mm)', 7000);
     else setHint('두 점을 차례로 누르거나 길게 이어 그어 길이를 재세요.', 4000);
+  } else if (tool === 'text') {
+    setHint('메모를 넣을 위치를 눌러 주세요. 크기·두께·색을 먼저 고를 수 있어요.', 4000);
   } else clearHint();
   renderToolRow();
   renderToolOpts();
@@ -878,7 +894,8 @@ function renderToolOpts() {
     el.toolOpts.innerHTML = `${shapes}<span class="opt-label">색</span>${colorRow}`;
   } else if (V.tool === 'text') {
     const memoSizeRow = MEMO_SIZES.map(s => `<button class="size-chip memo-size-opt ${V.memoSize === s.id ? 'on' : ''}" data-memo-size="${s.id}">${esc(s.label)}</button>`).join('');
-    el.toolOpts.innerHTML = `<span class="opt-label">글자 크기</span>${memoSizeRow}<span class="opt-label" style="margin-left:6px">색</span>${colorRow}<span class="opt-label" style="margin-left:6px">메모할 위치를 눌러 주세요</span>`;
+    const memoWeightRow = MEMO_WEIGHTS.map(w => `<button class="size-chip memo-weight-opt w-${w.id} ${V.memoWeight === w.id ? 'on' : ''}" data-memo-weight="${w.id}">${esc(w.label)}</button>`).join('');
+    el.toolOpts.innerHTML = `<span class="opt-label">글자 크기</span>${memoSizeRow}<span class="opt-label" style="margin-left:4px">두께</span>${memoWeightRow}<span class="opt-label" style="margin-left:4px">색</span>${colorRow}`;
   } else if (V.tool === 'measure') {
     if (V.scale) {
       const scaleNote = V.kind === 'dxf'
@@ -917,15 +934,18 @@ function clearHint() {
 /* ───────────── 메모 / 치수 ───────────── */
 function promptTextAt(c) {
   let selSize = V.memoSize;
+  let selWeight = V.memoWeight;
   let selColor = V.color;
   const sizeBtns = MEMO_SIZES.map(s => `<button type="button" class="chip memo-size-chip ${s.id === selSize ? 'on' : ''}" data-memo-size="${s.id}" aria-pressed="${s.id === selSize}">${esc(s.label)}</button>`).join('');
+  const weightBtns = MEMO_WEIGHTS.map(w => `<button type="button" class="chip memo-weight-chip w-${w.id} ${w.id === selWeight ? 'on' : ''}" data-memo-weight="${w.id}" aria-pressed="${w.id === selWeight}">${esc(w.label)}</button>`).join('');
   const colorBtns = COLORS.map(col => `<button type="button" class="color-dot ${col.hex === selColor ? 'on' : ''}" data-memo-color="${col.hex}" title="${col.name}" aria-label="${col.name}"><i style="background:${col.hex}"></i></button>`).join('');
   openSheet({
     title: '메모 입력',
-    sub: '도면·사진 위에 표시할 내용을 적어 주세요. 글자 크기와 색도 고를 수 있어요.',
+    sub: '도면·사진 위에 표시할 내용을 적어 주세요. 글자 크기·두께·색도 고를 수 있어요.',
     body: `
       <div class="field"><span>메모 내용</span><textarea id="txMemo" rows="3" placeholder="예: 이 구간 배관 교체 확인" style="min-height:84px"></textarea></div>
       <div class="field"><span>글자 크기</span><div class="chips memo-size-chips" id="memoSizeChips">${sizeBtns}</div></div>
+      <div class="field"><span>글자 두께</span><div class="chips memo-weight-chips" id="memoWeightChips">${weightBtns}</div></div>
       <div class="field"><span>글자 색</span><div class="memo-color-row" id="memoColorRow">${colorBtns}</div></div>
       <div class="memo-preview-box"><span class="memo-preview-label">미리보기</span><div class="memo-preview" id="memoPreview"></div></div>`,
     actions: [
@@ -936,12 +956,13 @@ function promptTextAt(c) {
           const v = (ta.value || '').trim();
           if (!v) { toast('메모 내용을 입력해 주세요'); ta.focus(); return true; }
           const d = memoSizeDef(selSize);
+          const wd = memoWeightDef(selWeight);
           V.annos.push({
             type: 'text', x: c[0], y: c[1], text: v, color: selColor,
-            size: d.id, mul: d.mul,
+            size: d.id, mul: d.mul, weight: wd.id,
             fs: (MEMO_BASE_PX * d.mul) / V.view.s, w: 2 / V.view.s,
           });
-          V.memoSize = d.id; V.color = selColor;
+          V.memoSize = d.id; V.memoWeight = wd.id; V.color = selColor;
           closeSheet();
           renderToolOpts();
           render();
@@ -955,14 +976,24 @@ function promptTextAt(c) {
       const prev = ctx.sheet.querySelector('#memoPreview');
       const paint = () => {
         const d = memoSizeDef(selSize);
+        const wd = memoWeightDef(selWeight);
         prev.textContent = (ta.value || '').trim() || '이 구간 배관 교체 확인';
         prev.style.fontSize = `${Math.round(MEMO_BASE_PX * d.mul * 1.1)}px`;
         prev.style.color = selColor;
+        prev.style.fontWeight = String(wd.css);
+        prev.style.webkitTextStroke = wd.previewStroke > 0 ? `${wd.previewStroke}px ${selColor}` : '';
+        prev.dataset.weight = wd.id;
       };
       const sizeChips = Array.from(ctx.sheet.querySelectorAll('#memoSizeChips [data-memo-size]'));
       sizeChips.forEach(b => b.addEventListener('click', () => {
         selSize = b.dataset.memoSize; V.memoSize = selSize;
         sizeChips.forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+        paint();
+      }));
+      const weightChips = Array.from(ctx.sheet.querySelectorAll('#memoWeightChips [data-memo-weight]'));
+      weightChips.forEach(b => b.addEventListener('click', () => {
+        selWeight = b.dataset.memoWeight; V.memoWeight = selWeight;
+        weightChips.forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
         paint();
       }));
       const colorDots = Array.from(ctx.sheet.querySelectorAll('#memoColorRow [data-memo-color]'));
@@ -1138,6 +1169,12 @@ function toggleBg() {
 }
 
 /* ───────────── 저장 / 내보내기 ───────────── */
+// '문서·도면 → PDF'에서 파일을 고른 직후 바로 PDF로 저장할 때 쓴다.
+export async function convertCurrentToPdf() {
+  if (V.mode === 'doc') { await exportDocPdf(); return; }
+  if (V.mode === 'canvas') { await exportAsPdf(); return; }
+}
+
 function onSaveClick() {
   if (V.mode === 'doc') { exportDocPdf(); return; }
   if (V.mode !== 'canvas') return;
@@ -1236,8 +1273,9 @@ async function exportAsPdf() {
     const dw = W * sc, dh = H * sc;
     page.drawImage(img, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
     const bytes = await doc.save();
-    const name = baseName(V.name) + '_마킹.pdf';
-    await saveResultBlob(name, new Blob([bytes], { type: 'application/pdf' }), { title: 'PDF로 저장했어요', note: '표시한 화면을 A4 PDF로 저장했어요.', extra: '1쪽' });
+    const hasMark = V.annos.length > 0;
+    const name = baseName(V.name) + (hasMark ? '_마킹' : '') + '.pdf';
+    await saveResultBlob(name, new Blob([bytes], { type: 'application/pdf' }), { title: 'PDF로 저장했어요', note: hasMark ? '표시한 화면을 A4 PDF로 저장했어요.' : '도면·사진을 A4 PDF로 저장했어요.', extra: '1쪽' });
   } catch (e) {
     toast('PDF를 만들지 못했어요: ' + (e && e.message ? e.message : e));
   } finally { V.busy = false; }

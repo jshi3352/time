@@ -7,6 +7,7 @@ import { saveResultBlob } from './viewer.js';
 import { blocksToPdfBytes } from './pdf-layout.js';
 
 export const TOOLS = [
+  { id: 'topdf', title: '문서·도면 → PDF', short: 'HWPX·DOCX·XLSX·DXF → PDF', desc: '한글·워드·엑셀·텍스트·캐드 도면 파일을 골라 바로 PDF로 저장해요', icon: 'pdf', tone: '' },
   { id: 'photos', title: '사진 → PDF', short: '사진 여러 장을 PDF 하나로', desc: '현장 사진을 순서대로 묶어 PDF 한 파일로 만들어요', icon: 'image', tone: 'green' },
   { id: 'merge', title: 'PDF 합치기', short: 'PDF 여러 개를 하나로', desc: '도면·견적서·확인서 PDF를 순서대로 합쳐요', icon: 'merge', tone: '' },
   { id: 'pages', title: 'PDF 페이지 편집', short: '삭제 · 추출 · 순서', desc: '필요한 페이지만 추출하거나 빼고 순서를 바꿔요', icon: 'pdf', tone: 'red' },
@@ -40,6 +41,11 @@ export function closeTool() {
 }
 
 export function openTool(id) {
+  // '문서·도면 → PDF'는 별도 패널 없이 바로 파일 선택기를 열고 PDF로 저장한다.
+  if (id === 'topdf') {
+    if (typeof window !== 'undefined' && typeof window.__fileviewStartDocToPdf === 'function') window.__fileviewStartDocToPdf();
+    return;
+  }
   activeToolId = id;
   cur = null;
   el.panel.classList.add('is-open');
