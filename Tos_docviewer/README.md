@@ -50,6 +50,8 @@ python3 -m http.server 8791 --bind 127.0.0.1 -d dist
 | `fonts/NotoSansKR-KS.ttf` | Noto Sans CJK KR 에서 만든 KS X 1001 경량 글꼴(기호 포함, 3400글리프, 566KB, OFL) | PDF 기본 글꼴 |
 | `fonts/NotoSansKR-DocViewer.ttf` | 같은 글꼴의 전체 한글 음절(11,172자)+기호 판본(12,594글리프, 2.6MB, OFL) | KS X 1001 밖의 희귀 음절 자동 대체용 |
 
+> **v1.0.5 보안 패치**: 토스 심사 반려(동적 코드 실행) 대응으로 번들 라이브러리에서 `eval(`·`new Function` 구문을 모두 제거했습니다. 자세한 내용은 아래 6) v1.0.5 항목 참고.
+
 > pdf-lib 1.17 의 `subset:true` 폰트 부분집합은 글리프가 많은 한글 글꼴에서 일부 글자가 빠지는 문제가 있어
 > 미리 만들어 둔 글꼴을 통째로(`subset:false`) 심습니다. 대부분의 문서는 KS 경량 글꼴로 PDF 약 280KB,
 > 희귀 음절이 있으면 전체 글꼴로 자동 전환합니다(약 950KB).
@@ -91,6 +93,14 @@ python3 -m http.server 8791 --bind 127.0.0.1 -d dist
   - `event('fileview_eraser_replace', { has_text })` 지우개 뒤 같은 크기로 글자 쓰기
 - **토스 WebView 대응**: 토스 앱에서는 `File.saveBase64`로 기기에 파일을 저장하고(미지원 시 기존 다운로드로 폴백), `graniteEvent.backEvent`로 뒤로가기 시 열린 시트·뷰어·도구를 먼저 닫습니다.
 - **버그 수정**: 서명 패드 ‘취소’가 시트를 닫지 않던 문제, 표가 페이지를 넘어갈 때 같은 행이 두 번 그려지던 문제, PDF 페이지 캔버스 캐시가 무제한 쌓이던 문제(최근 5쪽만 유지, 밀려난 쪽은 표시 내보내기 때 그때 다시 렌더)를 고쳤습니다.
+
+### 6) v1.0.5 — 토스 심사 반려 대응: 번들 내 동적 코드 실행(eval·new Function) 제거
+- 앱인토스 1차 심사(`20261219-1`) 반려 사유: “외부 코드를 실행하는 eval이 발견됐어요. 사용 중인 라이브러리에 들어 있을 수 있으니, 해당 코드를 뺀 뒤 다시 올려주세요.”
+- 원인은 앱 코드가 아니라 오프라인 번들 라이브러리 4개에 들어 있던 동적 코드 실행 구문이었고, 기능을 유지한 안전한 코드로 패치했습니다. 빌드된 `dist/` 와 `fileview.ait` 내부 JS 전체에서 `eval(`·`new Function`·`Function(` **0건**을 확인했습니다.
+  - `vendor/pdfjs/pdf.min.js`·`pdf.worker.min.js`: 기능 감지(`isEvalSupported` → 항상 `false`), Node 전용 `eval("require")` 분기 제거(브라우저·웹뷰에서는 사용되지 않음), 전역 객체 폴백 `Function("return this")()` → `self`, 글리프·PostScript 컴파일 `new Function(...)` 분기 제거(해석형 렌더러로 자동 폴백).
+  - `vendor/jszip.min.js`: `setImmediate` 폴리필의 문자열 핸들러 `new Function(""+e)` 제거(함수 콜백만 사용).
+  - `vendor/fontkit.umd.min.js`: 내재 함수 표의 `%eval%` 항목과 `Function.prototype.bind` 폴리필의 `Function("binder", ...)` 생성 제거(네이티브 `bind` 사용 환경에서는 실행되지 않던 분기).
+- PDF 보기·렌더링, HWPX·DOCX·XLSX 압축 해제, 문서→PDF(한글 글꼴 삽입), PDF 편집·서명, 도구 5종, 토스 Analytics 이벤트까지 기존과 동일하게 동작함을 Playwright 모바일(390×844) 회귀 검증으로 확인했습니다.
 
 ## 검증 (2026-12-18~19, Playwright · 모바일 390×844 · 데스크톱 1440×900)
 
