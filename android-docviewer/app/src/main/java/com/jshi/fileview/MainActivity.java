@@ -157,7 +157,7 @@ public class MainActivity extends Activity {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
             settings.setMediaPlaybackRequiresUserGesture(false);
-            settings.setUserAgentString(settings.getUserAgentString() + " FileViewAndroid/1.0.3");
+            settings.setUserAgentString(settings.getUserAgentString() + " FileViewAndroid/1.0.6");
 
             boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
             WebView.setWebContentsDebuggingEnabled(debuggable);
@@ -708,7 +708,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String appVersion() {
-            return "1.0.3";
+            return "1.0.6";
         }
     }
 
