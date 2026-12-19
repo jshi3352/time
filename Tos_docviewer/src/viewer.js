@@ -78,7 +78,6 @@ export function initViewer() {
   if (inited) return;
   inited = true;
   el.viewer = document.getElementById('scrViewer');
-  el.back = document.getElementById('vBack');
   el.name = document.getElementById('vName');
   el.meta = document.getElementById('vMeta');
   el.undo = document.getElementById('vUndo');
@@ -111,15 +110,13 @@ export function initViewer() {
   el.toolOpts = document.getElementById('toolOpts');
   el.ctx = el.canvas.getContext('2d');
 
-  // 아이콘 버튼
-  el.back.innerHTML = icon('back');
+  // 아이콘 버튼 (v1.0.6: 자체 뒤로가기 버튼 제거 — 뒤로가기는 토스 내비게이션 바·시스템 뒤로가기로 처리)
   el.undo.innerHTML = icon('undo');
   el.clear.innerHTML = icon('trash');
   el.zoomIn.textContent = '+';
   el.zoomOut.textContent = '−';
 
   // 이벤트
-  el.back.addEventListener('click', () => closeViewer());
   el.undo.addEventListener('click', undoAnno);
   el.clear.addEventListener('click', clearAnnos);
   el.save.addEventListener('click', onSaveClick);
@@ -1767,7 +1764,7 @@ export function showNotice({ title, message, kind = 'info', fileName = '', onOpe
       ${tip ? `<p>${esc(tip)}</p>` : ''}
       <div class="vnotice-actions">
         <button class="btn primary" id="vNoticeOpen">${icon('folder')} 다른 파일 열기</button>
-        <button class="btn secondary" id="vNoticeBack">닫기</button>
+        <button class="btn secondary" id="vNoticeBack">홈으로</button>
       </div>
     </div>`;
   const openBtn = el.notice.querySelector('#vNoticeOpen');

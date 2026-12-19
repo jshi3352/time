@@ -36,22 +36,9 @@ function initTheme() {
   document.getElementById('btnTheme').addEventListener('click', () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
 }
 
-/* ───────────── 브랜드 마크 ───────────── */
-function logoSvg() {
-  return `<svg viewBox="0 0 48 48" width="42" height="42" aria-hidden="true">
-    <defs><linearGradient id="fvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1E4FD8"/><stop offset="1" stop-color="#0B1C40"/></linearGradient></defs>
-    <rect width="48" height="48" rx="13" fill="url(#fvg)"/>
-    <g fill="none" stroke="#9CC2FF" stroke-width="1.1" opacity=".45">
-      <path d="M0 12h48M0 24h48M0 36h48M12 0v48M24 0v48M36 0v48"/>
-    </g>
-    <path d="M11 36V13h15v7h-8v5h6v6h-6v5z" fill="#fff"/>
-    <path d="M26 33l9-9" stroke="#FFC94D" stroke-width="2.6" stroke-linecap="round"/>
-    <path d="M24 35l4.5-1.2L27.3 31.5z" fill="#FFC94D"/>
-    <circle cx="35.5" cy="23.5" r="2.1" fill="#FFC94D"/>
-  </svg>`;
-}
-
-/* ───────────── 홈 / 도구 / 사용법 콘텐츠 ───────────── */
+/* ───────────── 홈 / 도구 / 사용법 콘텐츠 ─────────────
+   v1.0.6: 앱 제목·로고가 든 자체 상단 헤더(appbar)는 두지 않는다.
+   토스 미니앱에서는 공통 내비게이션 바가 앱 로고·이름·뒤로가기를 이미 보여 준다. */
 const QUICK = [
   { tool: 'topdf', title: '문서·도면 → PDF', desc: 'HWPX·DOCX·XLSX·DXF를 고르면 바로 PDF', icon: 'pdf', tone: 'c-violet' },
   { tool: 'photos', title: '사진 → PDF', desc: '사진 여러 장을 PDF 하나로', icon: 'image', tone: 'c-green' },
@@ -73,7 +60,6 @@ const CONVERT_DIRECTIONS = [
 ];
 
 function renderHome() {
-  document.getElementById('brandMark').innerHTML = logoSvg();
   document.getElementById('openIc').innerHTML = icon('folder');
   document.getElementById('docPdfIc').innerHTML = icon('pdf');
   document.getElementById('btnDocToPdf').addEventListener('click', startDocToPdf);
@@ -374,10 +360,15 @@ function initFileInputs() {
 
 /* ───────────── 뒤로가기 / 안드로이드 브리지 ───────────── */
 function setupBackHandling() {
+  // 뒤로가기(토스 내비게이션 바 뒤로가기·graniteEvent.backEvent / 안드로이드 시스템 뒤로가기):
+  // 열린 시트 → 뷰어 → 도구 패널 → (홈이 아닌 탭이면) 홈 탭 순으로 한 단계씩 되돌리고,
+  // 홈 첫 화면이면 'exit'를 돌려 미니앱을 닫는다.
   window.__handleAndroidBack = function () {
     if (isSheetOpen()) { closeSheet(); return 'handled'; }
     if (isViewerOpen()) { closeViewer(); return 'handled'; }
     if (isToolOpen()) { closeTool(); return 'handled'; }
+    const active = document.querySelector('.screen.is-active[data-screen]');
+    if (active && active.dataset.screen !== 'home') { showTab('home'); return 'handled'; }
     return 'exit';
   };
 }

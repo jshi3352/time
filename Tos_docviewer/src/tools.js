@@ -20,13 +20,10 @@ let cur = null; // 현재 도구 상태
 let activeToolId = null;
 
 export function initTools() {
+  // v1.0.6: 자체 헤더·뒤로가기 버튼 제거. 뒤로가기는 토스 내비게이션 바·시스템 뒤로가기(backEvent)로 closeTool된다.
+  // 각 도구의 제목과 설명은 본문 맨 위의 .tpanel-head에 이미 들어 있다.
   el.panel = document.getElementById('scrTool');
-  el.back = document.getElementById('tBack');
-  el.title = document.getElementById('tTitle');
-  el.sub = document.getElementById('tSub');
   el.body = document.getElementById('toolBody');
-  el.back.innerHTML = icon('back');
-  el.back.addEventListener('click', () => closeTool());
 }
 
 export function isToolOpen() { return !!activeToolId; }
@@ -51,9 +48,6 @@ export function openTool(id) {
   el.panel.classList.add('is-open');
   el.panel.setAttribute('aria-hidden', 'false');
   el.body.scrollTop = 0;
-  const t = TOOLS.find(x => x.id === id);
-  el.title.textContent = t ? t.title : '도구';
-  el.sub.textContent = t ? t.desc : '';
   if (id === 'photos') initPhotosTool();
   else if (id === 'merge') initMergeTool();
   else if (id === 'pages') initPagesTool();
@@ -388,8 +382,8 @@ function renderPagesArea() {
             <img src="${cur.thumbs[pid] || ''}" alt="${pid + 1}쪽" style="width:100%;display:block;border-radius:9px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.15);min-height:120px">
             <div class="pc-bar">
               <span class="pc-no">${pid + 1}쪽</span>
-              <button class="mini-btn" data-act="up" aria-label="앞으로">▲</button>
-              <button class="mini-btn" data-act="down" aria-label="뒤로">▼</button>
+              <button class="mini-btn" data-act="up" aria-label="페이지 위로 이동">▲</button>
+              <button class="mini-btn" data-act="down" aria-label="페이지 아래로 이동">▼</button>
             </div>
           </div>`).join('')}
       </div>
