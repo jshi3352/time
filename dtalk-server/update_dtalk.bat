@@ -1,9 +1,26 @@
 ﻿@echo off
 chcp 65001 >nul
 setlocal
-cd /d "%~dp0"
 title 동네톡 자동 업데이트 (포트 3001)
 
+rem 실행 중인 이 배치파일은 자기 자신을 안전하게 덮어쓸 수 없어서,
+rem 임시 사본(%TEMP%\dtalk_update_runner.bat)으로 작업을 넘기고 이 원본은 여기서 끝납니다.
+if "%~1"=="--run" goto :run
+set "SELF_TMP=%TEMP%\dtalk_update_runner.bat"
+copy /y "%~f0" "%SELF_TMP%" >nul
+if errorlevel 1 goto :run_direct
+"%SELF_TMP%" --run "%~dp0"
+exit /b
+
+:run
+shift
+cd /d "%~1"
+goto :main
+
+:run_direct
+cd /d "%~dp0"
+
+:main
 set "DTALK_ZIP=https://raw.githubusercontent.com/jshi3352/time/main/dtalk-homeserver-3001.zip"
 set "WORK=%TEMP%\dtalk_update_%RANDOM%%RANDOM%"
 set "DTALK_WORK=%WORK%"
@@ -85,3 +102,4 @@ echo 동네톡 업데이트와 재시작을 마쳤어요.
 echo 브라우저에서 https://dtalk.apexscalping.com 을 새로고침해서 확인해 보세요.
 echo.
 pause
+exit /b 0
