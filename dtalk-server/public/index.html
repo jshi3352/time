@@ -11,12 +11,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="동네톡">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="manifest" href="manifest.webmanifest?v=20261220-3">
+<link rel="manifest" href="manifest.webmanifest?v=20261221-1">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="styles.css?v=20261220-3">
+<link rel="stylesheet" href="styles.css?v=20261221-1">
 </head>
 <body>
 <div class="app" id="app">
@@ -388,6 +388,35 @@
     </form>
   </section>
 
+  <!-- ═══════════════ 플로팅 메뉴 (공유하기 · 새 방 만들기 · 토크 쓰기) ═══════════════ -->
+  <div class="fab-wrap" id="fab-wrap">
+    <div class="fab-inner">
+      <div class="fab-menu" id="fab-menu" role="menu" aria-label="빠른 메뉴" hidden>
+        <button type="button" class="fab-item is-share" id="fab-share" role="menuitem">
+          <span class="fab-item-label">🔗 공유하기</span>
+          <span class="fab-item-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M10.2 13.8a4.2 4.2 0 0 0 5.9 0l3-3a4.2 4.2 0 0 0-5.9-5.9l-1.5 1.5M13.8 10.2a4.2 4.2 0 0 0-5.9 0l-3 3a4.2 4.2 0 0 0 5.9 5.9l1.5-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          </span>
+        </button>
+        <button type="button" class="fab-item" id="fab-create" role="menuitem">
+          <span class="fab-item-label">새 방 만들기</span>
+          <span class="fab-item-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg>
+          </span>
+        </button>
+        <button type="button" class="fab-item" id="fab-talk" role="menuitem">
+          <span class="fab-item-label">토크 쓰기</span>
+          <span class="fab-item-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M15.2 5.2 18.8 8.8 9.4 18.2 5.2 19l.8-4.2 9.2-9.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" fill="none"/><path d="M13.4 7 17 10.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>
+          </span>
+        </button>
+      </div>
+      <button type="button" class="fab-btn" id="fab-btn" aria-label="빠른 메뉴 열기" aria-haspopup="true" aria-expanded="false" aria-controls="fab-menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </div>
+  </div>
+
   <!-- ═══════════════ 하단 탭 ═══════════════ -->
   <nav class="tabbar" id="tabbar" aria-label="주요 메뉴">
     <button type="button" class="tab is-on" data-tab="home">
@@ -660,6 +689,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
-<script src="app.js?v=20261220-3"></script>
+<script src="app.js?v=20261221-1"></script>
 </body>
 </html>

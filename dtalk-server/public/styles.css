@@ -818,6 +818,50 @@ h1,h2,h3,h4,p{margin:0}
 .menu-state{margin-left:auto;flex:0 0 auto;font-size:10px;font-weight:800;color:#A6ADBA;letter-spacing:-.005em}
 .menu-state.is-on{color:#0A7A55}
 
+/* ═══ 플로팅 메뉴 (공유하기 · 새 방 만들기 · 토크 쓰기) ═══ */
+.fab-wrap{
+  position:fixed;left:0;right:0;bottom:calc(74px + env(safe-area-inset-bottom));
+  z-index:35;display:flex;justify-content:center;pointer-events:none;
+}
+.fab-inner{
+  width:100%;max-width:430px;padding:0 18px;display:flex;flex-direction:column;
+  align-items:flex-end;gap:12px;pointer-events:none;
+}
+.fab-menu{display:flex;flex-direction:column;align-items:flex-end;gap:9px;pointer-events:none}
+.fab-item{
+  display:inline-flex;align-items:center;gap:9px;height:42px;padding:0 6px 0 15px;
+  border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.97);
+  backdrop-filter:saturate(160%) blur(14px);
+  color:var(--ink-2);font-size:12.5px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;
+  box-shadow:0 12px 28px -14px rgba(14,17,25,.32),0 1px 2px rgba(14,17,25,.05);
+  pointer-events:auto;transition:transform .16s var(--ease),background .16s;
+  animation:fabItemIn .22s var(--ease) both;
+}
+.fab-item:nth-child(1){animation-delay:.02s}
+.fab-item:nth-child(2){animation-delay:.06s}
+.fab-item:nth-child(3){animation-delay:.10s}
+.fab-item:active{transform:scale(.96);background:var(--brand-tint)}
+.fab-item-ic{
+  width:30px;height:30px;flex:0 0 30px;border-radius:50%;display:grid;place-items:center;
+  background:var(--brand-soft);color:var(--brand-ink);
+}
+.fab-item-ic svg{width:16px;height:16px;display:block}
+.fab-item.is-share{border-color:#D9DDFB}
+.fab-item.is-share .fab-item-ic{
+  background:linear-gradient(150deg,#5C6BFF,#3D48DE);color:#fff;
+  box-shadow:0 6px 14px -6px rgba(76,91,240,.65);
+}
+.fab-btn{
+  width:54px;height:54px;flex:0 0 54px;border-radius:50%;border:0;display:grid;place-items:center;padding:0;
+  background:linear-gradient(150deg,#5C6BFF,#2E37A8);color:#fff;
+  box-shadow:0 14px 28px -10px rgba(58,72,220,.62),0 2px 6px rgba(14,17,25,.14);
+  pointer-events:auto;transition:transform .2s var(--ease),box-shadow .2s;
+}
+.fab-btn svg{width:24px;height:24px;display:block;transition:transform .24s var(--ease)}
+.fab-btn:active{transform:scale(.92)}
+.fab-wrap.is-open .fab-btn svg{transform:rotate(45deg)}
+@keyframes fabItemIn{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.001s!important;transition-duration:.001s!important}
 }

@@ -20,6 +20,17 @@
   ※ 이 검은 창을 닫으면 서버가 멈춥니다. 켜 두면 계속 동작합니다.
   ※ Linux/macOS 에서는  sh start.sh  (또는 npm install 후 node server.js)
 
+■ 원클릭 재시작 · 자동 업데이트 (배치파일)
+
+  · restart_dtalk.bat : pm2 로 켜 둔 동네톡 서버(pm2 이름: dtalk)를 바로 재시작하고 상태를 보여줍니다.
+                        (pm2 에 아직 등록 전이면 server.js 로 새로 시작합니다)
+  · update_dtalk.bat  : GitHub(jshi3352/time)에서 최신 동네톡 패키지를 내려받아 코드만 덮어쓰고
+                        서버를 자동으로 재시작합니다.
+                        · data\ 폴더(DB·관리자 코드·암호화 키)와 .env 는 절대 건드리지 않고 그대로 보존합니다.
+                        · 인터넷 연결이 필요하고, 다운로드·압축 해제에 Windows PowerShell 을 사용합니다.
+                        · pm2 가 없다면 파일만 업데이트되며, start.bat 또는 restart_dtalk.bat 안내가 나옵니다.
+  ※ 두 파일 모두 이 폴더(dtalk-server) 안에서 더블클릭으로 실행하세요.
+
 ■ 데이터 보관
 
   · 데이터베이스: data/dongnetalk.sqlite  (SQLite 파일 하나 · sql.js WASM이라 컴파일 불필요)
@@ -83,4 +94,4 @@
                         http://localhost:3001 을 연결하면 됩니다.
   · 업데이트 후 화면이 예전 모습 → 정적 파일은 캐시를 거치지 않고 항상 새로 받아오므로
                         한 번 새로고침하면 바로 새 버전이 뜹니다. 그래도 예전이면 Ctrl+F5 한 번.
-                        (새 버전을 낼 때는 index.html·admin.html 의 ?v=20261220-3 버전과 sw.js 의 CACHE 이름을 올리세요.)
+                        (새 버전을 낼 때는 index.html·admin.html 의 ?v=20261221-1 버전과 sw.js 의 CACHE 이름을 올리세요.)

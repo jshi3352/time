@@ -1516,6 +1516,7 @@
     $$('.tab').forEach(function (b) {
       b.classList.toggle('is-on', b.getAttribute('data-tab') === name);
     });
+    syncFab();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -1565,6 +1566,7 @@
     syncGuestUi();
     if (SERVER.on) serverEnterRoom(room);
     syncToastLayer();
+    syncFab();
     hideInAppNotif();
     var mutedEl = $('#room-muted');
     if (mutedEl) mutedEl.hidden = !isRoomMuted(room.id);
@@ -1591,6 +1593,7 @@
     renderJoined();
     renderProfile();
     syncToastLayer();
+    syncFab();
   }
 
   function clearReplyTimers() {
@@ -2246,6 +2249,7 @@
     document.body.style.overflow = 'hidden';
     setTimeout(function () { if (w.querySelector('.sheet')) w.querySelector('.sheet').scrollTop = 0; }, 10);
     syncToastLayer();
+    syncFab();
   }
   function closeSheet(id) {
     var w = document.getElementById(id);
@@ -2258,6 +2262,7 @@
       var cb = confirmCb; confirmCb = null; cb(false);
     }
     syncToastLayer();
+    syncFab();
   }
   function closeTopSheet() {
     var open = Array.prototype.slice.call(document.querySelectorAll('.sheet-wrap:not([hidden])'));
@@ -2316,6 +2321,120 @@
     syncToastLayer();
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2400);
+  }
+
+  /* ── 공유하기 (초대 링크) ────────────────────────────────
+     · 일반 웹/모바일: navigator.share 공유 시트 → 미지원(PC 등)은 클립보드 복사
+     · 토스 미니앱 브리지 감지 시: 외부 URL(dtalk.apexscalping.com)을 직접 공유하지 않고
+       shareInToss() 훅으로 분기 (추후 @apps-in-toss 공식 공유 API 연결 자리) */
+  function isTossMiniApp() {
+    try {
+      if (window.__TOSS_MINIAPP__ || window.__APPS_IN_TOSS__ || window.AppsInToss || window.appsInToss) return true;
+      return /AppsInToss|TossMiniApp|TossApp/i.test(navigator.userAgent || '');
+    } catch (e) { return false; }
+  }
+  /** 토스 미니앱 환경 전용 공유 훅 — 지금은 안내만 표시하고 외부 URL 을 공유하지 않는다 */
+  function shareInToss(payload) {
+    try { window.dispatchEvent(new CustomEvent('dongnetalk:share-in-toss', { detail: payload })); } catch (e) {}
+    toast('토스 미니앱에서는 공유 기능을 준비 중이에요');
+    return false;
+  }
+  function inviteInfo() {
+    var a = curArea() || {};
+    var seen = {};
+    var areaName = [a.city, a.district, a.dong].filter(function (x) {
+      if (!x || seen[x]) return false;
+      seen[x] = true;
+      return true;
+    }).join(' ');
+    var url = location.origin;
+    return {
+      areaName: areaName,
+      url: url,
+      title: '동네톡 · ' + (areaName || '우리 동네') + ' 오픈채팅',
+      text: (areaName || '우리 동네') + ' 이웃들이 모이는 동네 오픈채팅 「동네톡」에 초대해요!\n아래 링크로 들어와 인사해 보세요.'
+    };
+  }
+  /** 클립보드 API 가 막힌 환경(textarea + execCommand)용 복사 폴백 */
+  function copyInviteText(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.left = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, text.length); } catch (e) {}
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+  function copyInviteLink(url) {
+    return new Promise(function (resolve) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () { resolve(true); }, function () { resolve(copyInviteText(url)); });
+      } else {
+        resolve(copyInviteText(url));
+      }
+    });
+  }
+  var COPY_TOAST = '초대 링크를 복사했어요. 원하는 곳에 붙여넣기 하세요';
+  function shareInvite() {
+    var info = inviteInfo();
+    if (isTossMiniApp()) return shareInToss(info);
+    if (navigator.share && typeof navigator.share === 'function') {
+      var p = null;
+      try { p = navigator.share({ title: info.title, text: info.text, url: info.url }); } catch (err) { p = null; }
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          // 공유 시트가 열렸어요 — 별도 토스트 없이 조용히 마무리
+        }, function (err) {
+          // 사용자가 공유 창을 취소한 경우(AbortError)는 에러 토스트 없이 조용히 닫기
+          if (err && (err.name === 'AbortError' || err.code === 20)) return;
+          copyInviteLink(info.url).then(function (ok) {
+            toast(ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요');
+          });
+        });
+        return true;
+      }
+    }
+    copyInviteLink(info.url).then(function (ok) {
+      toast(ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요');
+    });
+    return true;
+  }
+
+  /* ── 플로팅 메뉴 (공유하기 · 새 방 만들기 · 토크 쓰기) ──── */
+  function setFabOpen(open) {
+    var menu = $('#fab-menu');
+    var btn = $('#fab-btn');
+    var wrap = $('#fab-wrap');
+    if (!menu || !btn || !wrap) return;
+    menu.hidden = !open;
+    wrap.classList.toggle('is-open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open ? '빠른 메뉴 닫기' : '빠른 메뉴 열기');
+  }
+  function isFabOpen() {
+    var menu = $('#fab-menu');
+    return !!(menu && !menu.hidden);
+  }
+  /** 홈 탭에서만 보이고, 채팅방·시트가 열려 있으면 숨긴다 */
+  function syncFab() {
+    var wrap = $('#fab-wrap');
+    if (!wrap) return;
+    var homeOn = !!($('#view-home') && $('#view-home').classList.contains('is-active'));
+    var roomOpen = !!($('#room-panel') && $('#room-panel').classList.contains('is-open'));
+    var sheetOpen = !!document.querySelector('.sheet-wrap:not([hidden])');
+    var show = homeOn && !roomOpen && !sheetOpen;
+    wrap.hidden = !show;
+    if (!show) setFabOpen(false);
   }
 
   /* ── 답장·댓글 알림 — 권한 · 인앱 배너 · 기기 알림 ────
@@ -2919,6 +3038,23 @@
     // 방 만들기
     $('#btn-create').addEventListener('click', openCreate);
     $('#btn-create-empty').addEventListener('click', openCreate);
+
+    // 플로팅 메뉴 (공유하기 · 새 방 만들기 · 토크 쓰기)
+    var fabBtnEl = $('#fab-btn');
+    if (fabBtnEl) {
+      fabBtnEl.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setFabOpen(!isFabOpen());
+      });
+      $('#fab-share').addEventListener('click', function () { setFabOpen(false); shareInvite(); });
+      $('#fab-create').addEventListener('click', function () { setFabOpen(false); openCreate(); });
+      $('#fab-talk').addEventListener('click', function () { setFabOpen(false); openTalkSheet(); });
+      document.addEventListener('click', function (e) {
+        if (!isFabOpen()) return;
+        if (e.target && e.target.closest && e.target.closest('#fab-wrap')) return;
+        setFabOpen(false);
+      });
+    }
     $('#room-title-input').addEventListener('input', updateCreateSubmit);
     $$('#create-cats .chip').forEach(function (c) {
       c.addEventListener('click', function () {
@@ -2987,6 +3123,7 @@
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
+        if (isFabOpen()) { setFabOpen(false); return; }
         if (!closeTopSheet() && currentRoom) closeRoom();
       }
     });
@@ -3703,6 +3840,7 @@
     renderHome();
     renderJoined();
     renderProfile();
+    syncFab();
 
     if (SERVER.on) {
       serverBoot();
@@ -3784,6 +3922,9 @@
       deliverLateReply({ roomId: room.id, roomTitle: room.title, uid: uids[0], nick: cand[uids[0]], cat: room.cat });
       return true;
     },
-    version: '1.5'
+    version: '1.6',
+    shareInvite: shareInvite,
+    isTossMiniApp: isTossMiniApp,
+    shareInToss: shareInToss
   };
 })();
