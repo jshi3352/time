@@ -1000,7 +1000,6 @@
   }
 
   function openTalkDetail(id) {
-    if (needsSignup()) return;
     var t = findTalk(id);
     if (!t) return;
     currentTalk = t;
@@ -1070,7 +1069,8 @@
   }
 
   function submitTalkComment() {
-    if (!currentTalk || needsSignup()) return;
+    if (!currentTalk) return;
+    if (needsSignup('댓글을 남기려면 가입해 주세요')) return;
     var input = $('#talk-comment-input');
     var text = input.value.trim();
     if (!text) { toast('댓글 내용을 입력해 주세요'); return; }
@@ -1117,7 +1117,8 @@
 
   function talkToRoom() {
     var t = currentTalk;
-    if (!t || needsSignup()) return;
+    if (!t) return;
+    if (needsSignup('대화방을 열려면 가입해 주세요')) return;
     var linkedId = state.talkRooms[t.id] || t.roomId;
     var existing = linkedId ? findRoom(linkedId) : null;
     if (existing) {
@@ -1181,7 +1182,7 @@
     if (box) box.innerHTML = tagChipsHtml(talkTags, 'data-ttag');
   }
   function openTalkSheet() {
-    if (needsSignup()) return;
+    if (needsSignup('동네 토크를 쓰려면 가입해 주세요')) return;
     $('#talk-title-input').value = '';
     $('#talk-input').value = '';
     talkTags = (state.profile.tags || []).slice(0, 1);
@@ -1191,7 +1192,7 @@
     setTimeout(function () { $('#talk-input').focus({ preventScroll: true }); }, 220);
   }
   function submitTalk() {
-    if (needsSignup()) return;
+    if (needsSignup('동네 토크를 올리려면 가입해 주세요')) return;
     var title = $('#talk-title-input').value.trim();
     var text = $('#talk-input').value.trim();
     if (!text) { toast('한 줄 내용을 입력해 주세요'); return; }
@@ -1471,7 +1472,7 @@
 
   /* ── 뷰 전환 ──────────────────────────────────────────── */
   function setTab(name) {
-    if (needsSignup()) return;
+    if (name !== 'home' && needsSignup('내 정보·내 채팅은 가입 후 이용할 수 있어요')) return;
     ['home', 'chats', 'profile'].forEach(function (t) {
       $('#view-' + t).classList.toggle('is-active', t === name);
     });
@@ -1483,7 +1484,6 @@
 
   /* ── 채팅방 ───────────────────────────────────────────── */
   function openRoom(id) {
-    if (needsSignup()) return;
     var room = findRoom(id);
     if (!room) {
       if (SERVER.on && id) {
@@ -1494,7 +1494,8 @@
       }
       return;
     }
-    if (isRoomFull(room)) {
+    // 게스트는 정원이 찬 방도 읽기만 할 수 있게 열어 준다 (입장 제한은 가입 후 적용)
+    if (!isGuest() && isRoomFull(room)) {
       toast('정원이 찼어요 · 다른 방을 둘러보세요');
       return;
     }
@@ -1524,6 +1525,7 @@
     renderRoomMessages();
     renderJoined();
     maybeSeedGuest(room);
+    syncGuestUi();
     if (SERVER.on) serverEnterRoom(room);
     syncToastLayer();
     hideInAppNotif();
@@ -1533,7 +1535,9 @@
     if (!roomPushed) {
       try { history.pushState({ room: room.id }, ''); roomPushed = true; } catch (e) { roomPushed = false; }
     }
-    setTimeout(function () { $('#msg-input').focus({ preventScroll: true }); scrollBottom(); }, 320);
+    // 게스트는 입력창 자동 포커스를 건너뛴다 (입력창 포커스는 가입 시트를 연다)
+    if (!isGuest()) setTimeout(function () { $('#msg-input').focus({ preventScroll: true }); scrollBottom(); }, 320);
+    else scrollBottom();
   }
 
   function closeRoom(fromPop) {
@@ -1789,6 +1793,7 @@
   /* ── 메시지 액션 ──────────────────────────────────────── */
   function openActions(mid) {
     if (!currentRoom) return;
+    if (needsSignup('신고·차단은 가입 후 이용할 수 있어요')) return;
     var room = currentRoom;
     var m = messagesOf(room).filter(function (x) { return x.id === mid; })[0];
     if (!m) return;
@@ -1828,6 +1833,7 @@
   function runAction(act) {
     var room = currentRoom, m = editingMsg;
     if (!room || !m) return;
+    if (needsSignup('신고·차단은 가입 후 이용할 수 있어요')) return;
 
     if (act === 'delete') {
       closeSheet('sheet-actions');
@@ -1949,6 +1955,7 @@
 
   function submitReport() {
     if (!reportMsg || !pickedReason || !currentRoom) return;
+    if (needsSignup('신고하려면 가입해 주세요')) return;
     if (SERVER.on) {
       var sroom = currentRoom, sm = reportMsg;
       api('POST', '/api/reports', {
@@ -1981,6 +1988,7 @@
   function openRoomMenu() {
     var room = currentRoom;
     if (!room) return;
+    if (needsSignup('방 메뉴는 가입 후 이용할 수 있어요')) return;
     $('#roommenu-sub').textContent = room.title + ' · ' + (room.demo ? '데모 체험 방' : '내가 만든 방');
     var items = '';
     var muted = isRoomMuted(room.id);
@@ -2113,7 +2121,7 @@
   }
 
   function openCreate() {
-    if (needsSignup()) return;
+    if (needsSignup('방을 만들려면 가입해 주세요')) return;
     $('#room-title-input').value = '';
     $('#room-intro').value = '';
     createCat = '동네수다';
@@ -2202,8 +2210,6 @@
   function closeSheet(id) {
     var w = document.getElementById(id);
     if (!w) return;
-    // 회원가입(시작하기) 시트는 가입을 마치기 전에는 닫히지 않는다 — 배경 클릭·ESC 모두 막힘
-    if (id === 'sheet-welcome' && !state.profile.onboarded) return;
     w.hidden = true;
     if (!document.querySelector('.sheet-wrap:not([hidden])') && !document.querySelector('.room-panel.is-open')) {
       document.body.style.overflow = '';
@@ -2218,18 +2224,31 @@
     if (!open.length) return false;
     for (var i = open.length - 1; i >= 0; i--) {
       var top = open[i];
-      if (top.id === 'sheet-welcome' && !state.profile.onboarded) return false;
       closeSheet(top.id);
       return true;
     }
     return false;
   }
-  /** 회원가입(시작하기)을 마치지 않았으면 true — 시작하기 시트를 유지하고 방 입장·방 만들기·채팅을 막는다 */
-  function needsSignup() {
-    if (state.profile && state.profile.onboarded === true) return false;
-    var w = document.getElementById('sheet-welcome');
-    if (w && w.hidden) openWelcome();
+  /** 게스트(비로그인·미가입) = 둘러보기만 가능. 서버 모드에서는 로그인 세션(me) 유무가 기준 */
+  function isGuest() {
+    if (SERVER.on) return !SERVER.user || state.profile.onboarded !== true;
+    return state.profile.onboarded !== true;
+  }
+  /** 실제 참여·개인 액션 시에만 시작하기(가입) 시트를 띄우고 안내 문구를 보여준다 */
+  function needsSignup(msg) {
+    if (!isGuest()) return false;
+    openWelcome(msg || '둘러보기는 자유롭게 할 수 있어요 · 참여하려면 가입해 주세요');
     return true;
+  }
+  /** 게스트 둘러보기 UI 상태(입력창 안내 문구·placeholder)를 맞춘다 */
+  function syncGuestUi() {
+    var guest = isGuest();
+    var panel = document.getElementById('room-panel');
+    if (panel) panel.classList.toggle('is-guest', guest);
+    var input = $('#msg-input');
+    if (input) input.placeholder = guest ? '둘러보기 중이에요 · 가입하고 대화에 참여해 보세요' : '동네 이웃에게 인사해 보세요';
+    var tInput = $('#talk-comment-input');
+    if (tInput) tInput.placeholder = guest ? '가입하고 댓글을 남겨 보세요' : '이웃에게 한마디 남겨 주세요';
   }
   function askConfirm(opts) {
     $('#confirm-title').textContent = opts.title || '확인';
@@ -2538,7 +2557,6 @@
 
   /* ── 지역 이동 ────────────────────────────────────────── */
   function openAreaSheet() {
-    if (needsSignup()) return;
     var rows = '';
     rows += '<button class="area-item' + (state.areaMode === 'gps' ? ' is-on' : '') + '" type="button" data-area="__gps">' +
       '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.4 2.4"/><path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
@@ -2716,7 +2734,7 @@
   }
 
   /* ── 시작하기 (회원가입) 시트 ─────────────────────── */
-  function openWelcome() {
+  function openWelcome(reason) {
     pendingAvatar = state.profile.photo || null;
     pendingTags = (state.profile.tags || []).slice();
     syncWelcomeTagChips();
@@ -2724,6 +2742,12 @@
     nickIn.value = state.profile.nick === '동네주민' ? '' : state.profile.nick;
     paintWelcomeAvatar();
     renderGoogleUi();
+    var reasonEl = $('#welcome-reason');
+    if (reasonEl) { reasonEl.textContent = reason || ''; reasonEl.hidden = !reason; }
+    if (reason) toast(reason);
+    var w = $('#sheet-welcome');
+    if (w) w.style.zIndex = '90';   // 토크 상세 등 다른 시트 위로 뜨게
+    if (w && !w.hidden) { syncToastLayer(); return; }   // 이미 열려 있으면 다시 포커스하지 않음
     openSheet('sheet-welcome');
     setTimeout(function () { nickIn.focus({ preventScroll: true }); }, 260);
   }
@@ -2736,7 +2760,7 @@
     $('#welcome-photo-clear').hidden = !pendingAvatar;
   }
 
-  /* 회원가입은 필수 — 닉네임·사진(선택)을 넣고 `동네톡 시작하기`로만 완료된다(건너뛰기 없음) */
+  /* 회원가입 — 닉네임·사진(선택)을 넣고 `동네톡 시작하기`로 완료한다. '먼저 둘러볼게요'로 닫을 수도 있다 */
   function finishWelcome() {
     var v = $('#welcome-nick').value.trim() || '동네주민';
     state.profile.nick = v.slice(0, 12);
@@ -2750,7 +2774,15 @@
         save();
         closeSheet('sheet-welcome');
         refreshProfileViews();
-        serverAfterLogin().then(function () { applyDeepLink(); });
+        syncGuestUi();
+        serverAfterLogin().then(function () {
+          // 가입 전에 구경하던 방이 열려 있으면 바로 입장(join)하고 대화를 이어갈 수 있게 한다
+          if (currentRoom) {
+            var fresh = findRoom(currentRoom.id);
+            if (fresh) { currentRoom = fresh; serverEnterRoom(currentRoom); }
+          }
+          applyDeepLink();
+        });
         toast(pendingAvatar ? '프로필 사진을 등록하고 시작했어요' : '동네톡을 시작해요');
       };
       if (!SERVER.user) {
@@ -2816,7 +2848,6 @@
     // 홈 상단 세그먼트: 오픈채팅방 / 동네 토크
     $$('#home-mode .seg-btn').forEach(function (b) {
       b.addEventListener('click', function () {
-        if (needsSignup()) return;
         homeMode = b.getAttribute('data-mode') === 'talks' ? 'talks' : 'rooms';
         renderHomeMode();
       });
@@ -2872,6 +2903,7 @@
     });
     $('#create-form').addEventListener('submit', function (e) {
       e.preventDefault();
+      if (needsSignup('방을 만들려면 가입해 주세요')) return;
       var title = $('#room-title-input').value.trim();
       if (!title) return;
       if (createMaxCustom && maxInputValue() === null) {
@@ -2899,7 +2931,6 @@
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
-        if (!state.profile.onboarded) return;   // 가입 전에는 시작하기 시트를 ESC로 닫지 않는다
         if (!closeTopSheet() && currentRoom) closeRoom();
       }
     });
@@ -2911,7 +2942,7 @@
 
     $('#composer').addEventListener('submit', function (e) {
       e.preventDefault();
-      if (needsSignup()) return;
+      if (needsSignup('대화에 참여하려면 가입해 주세요')) return;
       if (!currentRoom) return;
       var input = $('#msg-input');
       var text = input.value.trim();
@@ -2949,7 +2980,20 @@
       scheduleLateReply(room);
     });
 
-    $('#btn-photo').addEventListener('click', function () { $('#file-input').click(); });
+    // 게스트가 채팅 입력창·첨부·이모티콘을 누르면 가입 시트를 띄운다 (읽기만 가능)
+    var msgInputEl = $('#msg-input');
+    if (msgInputEl) {
+      msgInputEl.addEventListener('focus', function () {
+        if (!isGuest()) return;
+        var tip = '대화에 참여하려면 가입해 주세요';
+        msgInputEl.blur();
+        needsSignup(tip);
+      });
+    }
+    $('#btn-photo').addEventListener('click', function () {
+      if (needsSignup('사진을 보내려면 가입해 주세요')) return;
+      $('#file-input').click();
+    });
     $('#file-input').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
       if (!f) return;
@@ -2987,6 +3031,7 @@
     });
 
     $('#btn-emoji').addEventListener('click', function () {
+      if (needsSignup('대화에 참여하려면 가입해 주세요')) return;
       var row = $('#emoji-row');
       if (row.hidden) {
         row.innerHTML = EMOJIS.map(function (e) { return '<button type="button" data-emoji="' + e + '">' + e + '</button>'; }).join('');
@@ -3150,6 +3195,12 @@
       submitTalkComment();
     });
     $('#talk-comment-input').addEventListener('input', function () { hideTalkAlert('#talk-comment-alert'); });
+    $('#talk-comment-input').addEventListener('focus', function () {
+      if (!isGuest()) return;
+      var ti = $('#talk-comment-input');
+      ti.blur();
+      needsSignup('댓글을 남기려면 가입해 주세요');
+    });
 
     window.addEventListener('popstate', function () {
       var panel = $('#room-panel');
@@ -3169,6 +3220,7 @@
     state.profile.onboarded = u.onboarded === true;
     state.profile.google = u.google ? { email: u.google.email || u.email || '', name: u.google.name || u.nickname || '', at: Date.now(), demo: false } : null;
     if (u.area_key) { for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === u.area_key) state.areaKey = u.area_key; }
+    syncGuestUi();
   }
 
   function mergeServerRoom(r) {
@@ -3237,7 +3289,8 @@
   }
 
   function serverAreaChanged(key) {
-    api('PUT', '/api/profile', { areaKey: key }).catch(function () {});
+    // 게스트는 내 프로필(area_key)이 없으므로 공개 읽기(bootstrap?area=)만 새로 불러온다
+    if (!isGuest()) api('PUT', '/api/profile', { areaKey: key }).catch(function () {});
     wsSend({ type: 'set_area', areaKey: key });
     serverLoadArea(key).then(function () {
       renderHome();
@@ -3256,6 +3309,25 @@
 
   function serverEnterRoom(room) {
     var rid = room.id;
+    if (isGuest()) {
+      // 게스트: 입장(join) 없이 공개 읽기 API로 대화 내용만 불러온다
+      api('GET', '/api/rooms/' + encodeURIComponent(rid) + '/messages').then(function (d) {
+        if (!d) return;
+        if (d.room) mergeServerRoom(d.room);
+        state.msgs[rid] = d.messages || [];
+        loadedRooms[rid] = true;
+        var fresh = findRoom(rid);
+        if (currentRoom && currentRoom.id === rid) {
+          currentRoom = fresh || currentRoom;
+          paintRoomHeader(currentRoom);
+          renderRoomHost(currentRoom);
+          renderRoomMessages();
+        }
+        renderJoined();
+        renderHome();
+      }).catch(function () {});
+      return;
+    }
     var joinP = room.joined
       ? Promise.resolve()
       : api('POST', '/api/rooms/' + encodeURIComponent(rid) + '/join', {}).then(function (d) {
@@ -3289,7 +3361,13 @@
 
   function serverBoot() {
     api('GET', '/api/auth/me').then(function (me) {
-      applyServerUser(me && me.user);
+      if (me && me.user) {
+        applyServerUser(me.user);
+      } else {
+        // 로그인 세션이 없으면 게스트 — 가입 시트 없이 바로 둘러보기
+        SERVER.user = null;
+        state.profile.onboarded = false;
+      }
       return api('GET', '/api/auth/providers');
     }).then(function (p) {
       SERVER.providers = p || SERVER.providers;
@@ -3299,20 +3377,25 @@
       renderProfile();
       renderHome();
       renderJoined();
-      if (!SERVER.user || !state.profile.onboarded) {
-        openWelcome();
-        return null;
-      }
+      syncGuestUi();
       return serverAfterLogin();
     }).catch(function () {
       renderHome(); renderProfile();
       toast('홈서버에 연결하지 못했어요 · 잠시 후 새로고침해 주세요');
-      if (!state.profile.onboarded) openWelcome();
     });
   }
 
   function serverAfterLogin() {
-    if (!SERVER.user) return Promise.resolve();
+    syncGuestUi();
+    if (!SERVER.user) {
+      // 게스트 둘러보기 — 공개 읽기 API로 방·토크만 불러온다 (WebSocket·푸시는 가입 후)
+      return serverLoadArea(state.areaKey).then(function () {
+        renderHome();
+        renderJoined();
+        renderProfile();
+        setTimeout(applyDeepLink, 120);
+      }).catch(function () {});
+    }
     setupPushSubscription();
     return serverLoadArea(state.areaKey).then(function () {
       renderHome();
@@ -3564,9 +3647,7 @@
     if (SERVER.on) {
       serverBoot();
     } else {
-      // 처음 들어오면 시작하기(회원가입) — 닉네임과 프로필 사진 등록
-      if (!state.profile.onboarded) openWelcome();
-
+      // 첫 접속에도 가입 시트를 강제로 띄우지 않고 바로 홈(방 목록·동네 토크)을 보여준다
       // 알림을 눌러 들어온 경우(?room= / ?talk=) — 가입 완료 상태면 바로 그 방·토크를 연다
       setTimeout(applyDeepLink, 80);
     }
@@ -3585,10 +3666,8 @@
       var googleClientBefore = googleConfig().clientId;
       state = load();
       if (!state.profile.onboarded) {
-        // 회원가입 전 상태(다른 탭 초기화 등)로 돌아가면 방을 닫고 시작하기 시트를 다시 띄운다
+        // 회원가입 전 상태(다른 탭 초기화 등)로 돌아가면 방만 닫고 둘러보기 화면으로 둔다
         if (currentRoom) closeRoom(true);
-        var ww = document.getElementById('sheet-welcome');
-        if (ww && ww.hidden) openWelcome();
       }
       if (openId && !findRoom(openId)) {
         closeRoom(true);

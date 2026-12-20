@@ -522,6 +522,13 @@ function requireAdmin(req, res) {
   if (u.role !== 'admin') { json(res, 403, { error: 'forbidden' }); return null; }
   return u;
 }
+/** 공개 읽기 API용 — 로그인 세션이 있으면 회원으로, 없으면 게스트(viewer=null)로 읽게 한다.
+    이용 정지 회원은 기존과 같이 403을 응답하고 null을 돌려준다. */
+function optionalUser(req, res) {
+  const u = userFromReq(req);
+  if (u && u.status === 'suspended') { json(res, 403, { error: 'suspended' }); return null; }
+  return { user: u || null };
+}
 
 /* ── 감사 로그 ────────────────────────────────────────────────────── */
 function addAudit(adminId, action, targetType, targetId, detail) {
@@ -622,7 +629,8 @@ function serializeRoom(r, viewer) {
 }
 function visibleRoomMessages(roomId, viewer) {
   const rows = q('SELECT * FROM messages WHERE room_id = ? AND deleted_at IS NULL ORDER BY ts ASC, id ASC', [roomId]);
-  const blocked = new Set(q('SELECT blocked_user_id FROM blocks WHERE user_id = ?', [viewer.id]).map((r) => r.blocked_user_id));
+  const blockedIds = viewer ? q('SELECT blocked_user_id FROM blocks WHERE user_id = ?', [viewer.id]).map((r) => r.blocked_user_id) : [];
+  const blocked = new Set(blockedIds);
   const kicked = new Set(q('SELECT user_id FROM room_kicks WHERE room_id = ?', [roomId]).map((r) => r.user_id));
   const suspended = new Set(q("SELECT id FROM users WHERE status = 'suspended'").map((r) => r.id));
   return rows
@@ -1053,36 +1061,39 @@ function setUserSuspended(admin, userId, suspend) {
 
 /* ── bootstrap · admin state ────────────────────────────────────── */
 function bootstrapPayload(user, areaKey) {
-  const area = validArea(areaKey) ? areaKey : (validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
+  const authed = !!user;
+  const area = validArea(areaKey) ? areaKey : (user && validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
   const rooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [area]).map((r) => serializeRoom(r, user));
   const talks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [area]).map((t) => serializeTalk(t, user));
   const joined = {};
-  q('SELECT room_id, joined_at FROM room_members WHERE user_id = ?', [user.id]).forEach((r) => { joined[r.room_id] = r.joined_at; });
-  const joinedRooms = q('SELECT r.* FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? AND r.deleted_at IS NULL ORDER BY m.joined_at DESC', [user.id])
-    .map((r) => serializeRoom(r, user));
-  const blocked = q('SELECT * FROM blocks WHERE user_id = ? ORDER BY created_at DESC', [user.id]).map((b) => ({ uid: b.blocked_user_id, nick: b.blocked_nick || '이웃', at: b.created_at }));
-  const mutedRooms = {};
-  q('SELECT * FROM muted_rooms WHERE user_id = ?', [user.id]).forEach((m) => {
-    const rm = q1('SELECT title FROM rooms WHERE id = ?', [m.room_id]);
-    mutedRooms[m.room_id] = { at: m.created_at, title: rm ? rm.title : '' };
-  });
-  const reports = q('SELECT * FROM reports WHERE reporter_id = ? ORDER BY created_at DESC', [user.id]).map((r) => serializeReport(r, user));
-  const kicked = {};
-  q('SELECT room_id, user_id FROM room_kicks WHERE user_id = ?', [user.id]).forEach((k) => { (kicked[k.room_id] = kicked[k.room_id] || []).push(k.user_id); });
+  let joinedRooms = [], blocked = [], mutedRooms = {}, reports = [], kicked = {}, moderationLog = [];
+  if (authed) {
+    q('SELECT room_id, joined_at FROM room_members WHERE user_id = ?', [user.id]).forEach((r) => { joined[r.room_id] = r.joined_at; });
+    joinedRooms = q('SELECT r.* FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? AND r.deleted_at IS NULL ORDER BY m.joined_at DESC', [user.id])
+      .map((r) => serializeRoom(r, user));
+    blocked = q('SELECT * FROM blocks WHERE user_id = ? ORDER BY created_at DESC', [user.id]).map((b) => ({ uid: b.blocked_user_id, nick: b.blocked_nick || '이웃', at: b.created_at }));
+    q('SELECT * FROM muted_rooms WHERE user_id = ?', [user.id]).forEach((m) => {
+      const rm = q1('SELECT title FROM rooms WHERE id = ?', [m.room_id]);
+      mutedRooms[m.room_id] = { at: m.created_at, title: rm ? rm.title : '' };
+    });
+    reports = q('SELECT * FROM reports WHERE reporter_id = ? ORDER BY created_at DESC', [user.id]).map((r) => serializeReport(r, user));
+    q('SELECT room_id, user_id FROM room_kicks WHERE user_id = ?', [user.id]).forEach((k) => { (kicked[k.room_id] = kicked[k.room_id] || []).push(k.user_id); });
+    moderationLog = q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 30').map((a) => ({ id: String(a.id), at: a.created_at, kind: auditKind(a.action), text: auditText(a) }));
+  }
   const talkRooms = {};
   q('SELECT * FROM talk_rooms').forEach((r) => { talkRooms[r.talk_id] = r.room_id; });
   const moderation = {
     hiddenMsgs: q('SELECT id FROM messages WHERE hidden_at IS NOT NULL').map((r) => r.id)
       .concat(q('SELECT id FROM talk_comments WHERE hidden_at IS NOT NULL').map((r) => r.id)),
     suspended: {}, closedRooms: {},
-    log: q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 30').map((a) => ({ id: String(a.id), at: a.created_at, kind: auditKind(a.action), text: auditText(a) }))
+    log: moderationLog
   };
   q("SELECT id, nickname, suspended_at FROM users WHERE status = 'suspended'").forEach((u) => { moderation.suspended[u.id] = { nick: u.nickname, at: u.suspended_at || 0 }; });
   q('SELECT id, title, closed_at FROM rooms WHERE closed_at IS NOT NULL').forEach((r) => { moderation.closedRooms[r.id] = { at: r.closed_at, title: r.title }; });
   const om = onlineMap();
   const areas = SEEDS.AREAS.map((a) => ({ key: a.key, city: a.city, district: a.district, dong: a.dong, online: om[a.key] || 0 }));
   return {
-    user: publicUser(user), area, areas, rooms, joinedRooms, talks, joined, blocked, mutedRooms, reports, kicked, moderation, talkRooms,
+    user: publicUser(user), guest: !authed, area, areas, rooms, joinedRooms, talks, joined, blocked, mutedRooms, reports, kicked, moderation, talkRooms,
     settings: { notice: getSetting('notice', ''), bannedWords: bannedWordsList() },
     authConfig: { enabled: googleLoginReady(), clientId: googleLoginReady() ? 'server' : '' }
   };
@@ -1456,13 +1467,69 @@ async function handleApi(req, res, url) {
     return json(res, 404, { error: 'not_found' });
   }
 
+  /* ── 공개 읽기 API (비로그인 게스트 둘러보기 허용) ──────────────────
+     방 목록·방 메시지·동네 토크·동네 목록 조회만 세션 없이 허용한다.
+     신고 목록·차단 목록·내 정보·관리자 API 등 개인/관리 데이터와 모든 쓰기는
+     아래 requireAuth 구역에 그대로 둔다. */
+  if (method === 'GET') {
+    const opt = optionalUser(req, res);
+    if (!opt) return;                       // 정지 회원 → 403
+    const viewer = opt.user;                // null = 게스트
+    const areaParam = url.searchParams.get('area');
+    const viewerArea = (viewer && validArea(viewer.area_key)) ? viewer.area_key : 'cheonan-seobuk';
+    const areaKey = validArea(areaParam) ? areaParam : viewerArea;
+
+    if (p === '/api/bootstrap') {
+      return json(res, 200, bootstrapPayload(viewer, url.searchParams.get('area') || (viewer && viewer.area_key) || 'cheonan-seobuk'));
+    }
+    if (p === '/api/rooms') {
+      const rooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [areaKey]).map((r) => serializeRoom(r, viewer));
+      return json(res, 200, { rooms, online: onlineMap()[areaKey] || 0 });
+    }
+    if ((m = p.match(/^\/api\/areas\/([^/]+)\/rooms$/))) {
+      const ak = decodeURIComponent(m[1]);
+      if (!validArea(ak)) return json(res, 404, { error: 'not_found' });
+      const rooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [ak]).map((r) => serializeRoom(r, viewer));
+      return json(res, 200, { rooms, online: onlineMap()[ak] || 0 });
+    }
+    if ((m = p.match(/^\/api\/rooms\/([^/]+)$/))) {
+      const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+      if (!row) return json(res, 404, { error: 'not_found' });
+      return json(res, 200, { room: serializeRoom(row, viewer) });
+    }
+    if ((m = p.match(/^\/api\/rooms\/([^/]+)\/messages$/))) {
+      const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+      if (!row) return json(res, 404, { error: 'not_found' });
+      return json(res, 200, { room: serializeRoom(row, viewer), messages: visibleRoomMessages(row.id, viewer) });
+    }
+    if (p === '/api/talks') {
+      const radius = url.searchParams.get('radius') || '';
+      const tag = url.searchParams.get('tag') || '';
+      const sort = url.searchParams.get('sort') || 'near';
+      let talks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [areaKey]).map((t) => serializeTalk(t, viewer));
+      if (radius && radius !== 'all') { const max = Number(radius); if (isFinite(max)) talks = talks.filter((t) => t.d <= max); }
+      if (tag && tag !== '전체') talks = talks.filter((t) => (t.tags || []).indexOf(tag) !== -1);
+      if (sort === 'active') talks.sort((a, b) => (b.lastActivity - a.lastActivity));
+      else talks.sort((a, b) => (a.d - b.d) || (b.ts - a.ts));
+      return json(res, 200, { talks });
+    }
+    if ((m = p.match(/^\/api\/talks\/([^/]+)$/))) {
+      const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+      if (!row) return json(res, 404, { error: 'not_found' });
+      return json(res, 200, { talk: serializeTalk(row, viewer) });
+    }
+    if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments$/))) {
+      const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+      if (!row) return json(res, 404, { error: 'not_found' });
+      const comments = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL ORDER BY ts ASC', [row.id]).map((c) => serializeTalkComment(c, viewer));
+      return json(res, 200, { comments });
+    }
+  }
+
   /* ── 회원 API (requireAuth: 로그인 + 가입 완료 + 정지 아님) ── */
   const user = requireAuth(req, res);
   if (!user) return;
 
-  if (method === 'GET' && p === '/api/bootstrap') {
-    return json(res, 200, bootstrapPayload(user, url.searchParams.get('area') || user.area_key));
-  }
   if (method === 'PUT' && p === '/api/profile') {
     const b = await readJson(req, 2 * 1024 * 1024);
     const sets = [], vals = [];
@@ -1481,26 +1548,7 @@ async function handleApi(req, res, url) {
     return json(res, 200, { ok: true, user: publicUser(fresh) });
   }
 
-  if ((m = p.match(/^\/api\/areas\/([^/]+)\/rooms$/)) && method === 'GET') {
-    const areaKey = decodeURIComponent(m[1]);
-    if (!validArea(areaKey)) return json(res, 404, { error: 'not_found' });
-    const rooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [areaKey]).map((r) => serializeRoom(r, user));
-    return json(res, 200, { rooms, online: onlineMap()[areaKey] || 0 });
-  }
-
   /* ── 토크 피드 ── */
-  if (method === 'GET' && p === '/api/talks') {
-    const areaKey = validArea(url.searchParams.get('area')) ? url.searchParams.get('area') : (validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
-    const radius = url.searchParams.get('radius') || '';
-    const tag = url.searchParams.get('tag') || '';
-    const sort = url.searchParams.get('sort') || 'near';
-    let talks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [areaKey]).map((t) => serializeTalk(t, user));
-    if (radius && radius !== 'all') { const max = Number(radius); if (isFinite(max)) talks = talks.filter((t) => t.d <= max); }
-    if (tag && tag !== '전체') talks = talks.filter((t) => (t.tags || []).indexOf(tag) !== -1);
-    if (sort === 'active') talks.sort((a, b) => (b.lastActivity - a.lastActivity));
-    else talks.sort((a, b) => (a.d - b.d) || (b.ts - a.ts));
-    return json(res, 200, { talks });
-  }
   if (method === 'POST' && p === '/api/talks') {
     const b = await readJson(req);
     const title = String(b.title || '').trim().slice(0, 40);
@@ -1518,17 +1566,6 @@ async function handleApi(req, res, url) {
     const row = q1('SELECT * FROM talks WHERE id = ?', [id]);
     broadcastTalkCreated(row);
     return json(res, 201, { talk: serializeTalk(row, user) });
-  }
-  if ((m = p.match(/^\/api\/talks\/([^/]+)$/)) && method === 'GET') {
-    const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
-    if (!row) return json(res, 404, { error: 'not_found' });
-    return json(res, 200, { talk: serializeTalk(row, user) });
-  }
-  if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments$/)) && method === 'GET') {
-    const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
-    if (!row) return json(res, 404, { error: 'not_found' });
-    const comments = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL ORDER BY ts ASC', [row.id]).map((c) => serializeTalkComment(c, user));
-    return json(res, 200, { comments });
   }
   if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments$/)) && method === 'POST') {
     const talk = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
@@ -1578,11 +1615,6 @@ async function handleApi(req, res, url) {
   }
 
   /* ── 방 ── */
-  if ((m = p.match(/^\/api\/rooms\/([^/]+)$/)) && method === 'GET') {
-    const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
-    if (!row) return json(res, 404, { error: 'not_found' });
-    return json(res, 200, { room: serializeRoom(row, user) });
-  }
   if (method === 'POST' && p === '/api/rooms') {
     const b = await readJson(req);
     const title = String(b.title || '').trim().slice(0, 40);
@@ -1631,11 +1663,6 @@ async function handleApi(req, res, url) {
     run('DELETE FROM room_members WHERE room_id = ? AND user_id = ?', [row.id, user.id]);
     broadcastRoomUpdate(row);
     return json(res, 200, { ok: true, room: serializeRoom(row, user) });
-  }
-  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/messages$/)) && method === 'GET') {
-    const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
-    if (!row) return json(res, 404, { error: 'not_found' });
-    return json(res, 200, { room: serializeRoom(row, user), messages: visibleRoomMessages(row.id, user) });
   }
   if ((m = p.match(/^\/api\/rooms\/([^/]+)\/messages$/)) && method === 'POST') {
     const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);

@@ -407,13 +407,14 @@
 
   <!-- ═══════════════ 시트: 시작하기 (회원가입) ═══════════════ -->
   <div class="sheet-wrap" id="sheet-welcome" hidden>
-    <div class="sheet-backdrop"></div>
+    <div class="sheet-backdrop" data-close></div>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
       <span class="grab" aria-hidden="true"></span>
       <div class="sheet-head">
         <h2 id="welcome-title">동네톡 시작하기</h2>
-        <p>동네톡은 회원가입 후 이용할 수 있어요 · 닉네임과 프로필 사진을 등록하면 이웃에게 보여요. 사진은 160×160으로 줄여 홈서버에만 저장돼요.</p>
+        <p>동네톡은 로그인 없이도 자유롭게 둘러볼 수 있어요 · 대화에 참여하려면 닉네임과 프로필 사진을 등록해 주세요. 사진은 160×160으로 줄여 홈서버에만 저장돼요.</p>
       </div>
+      <p class="hint is-warn" id="welcome-reason" role="status" hidden></p>
       <div class="google-signup" id="welcome-google-box">
         <button type="button" class="btn-google block" id="welcome-google-btn" hidden>
           <span class="google-g" aria-hidden="true">G</span>
@@ -443,7 +444,8 @@
       <p class="field-label">관심사 태그 <span class="opt">선택 · 최대 3개</span></p>
       <div class="chips wrap" id="welcome-tags" role="group" aria-label="관심사 태그 선택"></div>
       <button class="btn-solid block" id="btn-welcome-done" type="button">동네톡 시작하기</button>
-      <p class="sheet-note">가입을 마쳐야 방 입장·채팅·방 만들기를 이용할 수 있어요 · 사진은 160×160으로 줄여 홈서버에 저장해요 · 언제든 내 정보에서 바꿀 수 있어요</p>
+      <button class="btn-line block" id="btn-welcome-later" type="button" data-close>먼저 둘러볼게요</button>
+      <p class="sheet-note">가입하면 방 만들기·채팅·댓글·신고로 참여할 수 있어요 · 사진은 160×160으로 줄여 홈서버에 저장해요 · 언제든 내 정보에서 바꿀 수 있어요</p>
     </div>
   </div>
 
