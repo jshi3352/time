@@ -52,6 +52,7 @@
     ADMIN_EMAILS=you@example.com          # 첫 관리자 이메일(부트스트랩용)
     VAPID_SUBJECT=mailto:you@example.com  # Web Push 발신자
     DATA_DIR=./data
+    NOMINATIM_URL=https://nominatim.openstreetmap.org/reverse  # (선택) 전국 GPS 역지오코딩 주소(무료 OpenStreetMap)
 
 ■ 동작 요약
 
@@ -59,8 +60,12 @@
                       세션은 HttpOnly 쿠키(30일) — 비밀번호를 저장하지 않습니다.
   · 실시간 채팅     : WebSocket /ws — 같은 방의 여러 기기·브라우저가 실시간으로 대화 공유
   · 동네 토크       : 한 줄 글 · 관심사 태그 · 댓글 · 토크에서 대화방 열기
-  · 위치            : GPS 좌표는 서버 /api/location/resolve 에서 동네 매칭에만 쓰고 저장하지 않음
-                      화면·응답에는 동네 이름과 거리 구간만 표시(좌표·주소 미노출)
+  · 위치(전국 GPS)   : GPS 좌표는 /api/location/resolve 에서 동네(시·구·동) 매칭과 거리 계산에만 쓰고 저장하지 않음
+                        · 먼저 DB areas 에서 1.5km 이내 동네를 찾고, 없으면 OpenStreetMap Nominatim 으로
+                          역지오코딩해 새 동네를 areas 에 자동 추가 + '(시·구) 전체 라운지' 자동 생성
+                        · 방·토크 좌표는 내부용으로만 저장(소수점 3자리 ~100m)하고, 응답에는 동네 이름과
+                          거리 구간(distanceM·distanceBand)만 내려줌 — 화면·응답에 정밀 좌표가 보이지 않음
+                        · ?lat=&lng= 로 목록을 조회하면 실제 Haversine 거리 기준 가까운 순 정렬·반경(500m/1km/3km) 필터
   · 안전장치        : 사기·외부 메신저 유도 패턴(텔레그램·라인·선입금·계좌·카톡ID 등)
                       및 관리자 금칙어를 서버에서 차단, 신고 시 앞뒤 대화 최대 5건 스냅샷 저장
   · 관리자          : 신고 처리(무혐의·메시지 숨김·방 강제 종료·이용 정지) · 채팅방 · 회원 ·
@@ -78,4 +83,4 @@
                         http://localhost:3001 을 연결하면 됩니다.
   · 업데이트 후 화면이 예전 모습 → 정적 파일은 캐시를 거치지 않고 항상 새로 받아오므로
                         한 번 새로고침하면 바로 새 버전이 뜹니다. 그래도 예전이면 Ctrl+F5 한 번.
-                        (새 버전을 낼 때는 index.html·admin.html 의 ?v=20261220-2 버전과 sw.js 의 CACHE 이름을 올리세요.)
+                        (새 버전을 낼 때는 index.html·admin.html 의 ?v=20261220-3 버전과 sw.js 의 CACHE 이름을 올리세요.)

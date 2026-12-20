@@ -43,8 +43,12 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 /* ── 상수 ─────────────────────────────────────────────────────────── */
 const CATS = ['동네수다', '맛집/카페', '운동/산책', '정보/나눔', '번개모임'];
 const TAGS = ['산책', '맛집', '운동', '동네소식', '취미', '반려동물'];
-const AREA_KEYS = SEEDS.AREAS.map((a) => a.key);
 const COOKIE_NAME = 'dt_sid';
+/* 전국 GPS 역지오코딩 — 무료 OpenStreetMap Nominatim (오설정 시 .env 의 NOMINATIM_URL 로 교체 가능) */
+const NOMINATIM_URL = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org/reverse';
+const NOMINATIM_UA = 'DongneTalk/1.0';
+const GEO_FAST_RADIUS_M = 1500;     // DB areas 에서 먼저 찾는 반경(1.5km)
+const GEO_FALLBACK_RADIUS_M = 25000; // Nominatim 장애 시 가장 가까운 기존 동네로 폴백하는 최대 거리
 
 /* 사기·외부 메신저 유도 패턴 — 프론트 app.js 와 같은 규칙 (서버 2차 검사) */
 const SCAM_PATTERNS = [
@@ -86,8 +90,54 @@ function detectScam(text) {
   return null;
 }
 function validEmail(e) { return /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e); }
-function validArea(k) { return SEEDS.AREAS.some((a) => a.key === k); }
-function areaOf(k) { return SEEDS.AREAS.find((a) => a.key === k) || SEEDS.AREAS[0]; }
+/* ── areas (동적 동네) — 서버 기동 시 SEEDS.AREAS 를 DB areas 에 시드하고,
+      GPS 로 새 동네가 잡히면 DB 에 동적으로 추가한다. ── */
+let areaCache = null;
+function invalidateAreas() { areaCache = null; }
+function allAreas() {
+  if (areaCache) return areaCache;
+  areaCache = q('SELECT * FROM areas ORDER BY rowid ASC');
+  return areaCache;
+}
+function validArea(k) { return allAreas().some((a) => a.key === k); }
+function areaOf(k) { const list = allAreas(); return list.find((a) => a.key === k) || list[0] || SEEDS.AREAS[0]; }
+function areaCenter(areaKey) {
+  const a = areaOf(areaKey);
+  if (!a || !isFinite(Number(a.lat)) || !isFinite(Number(a.lng))) return null;
+  return { lat: Number(a.lat), lng: Number(a.lng) };
+}
+function round3(v) { return Math.round(Number(v) * 1000) / 1000; }
+function validCoords(lat, lng) {
+  return typeof lat === 'number' && typeof lng === 'number' && isFinite(lat) && isFinite(lng) &&
+    Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+}
+function parseCoordsParams(sp) {
+  if (!sp || sp.get('lat') === null || sp.get('lng') === null) return null;
+  const lat = Number(sp.get('lat')), lng = Number(sp.get('lng'));
+  return validCoords(lat, lng) ? { lat, lng } : null;
+}
+/* 기준 좌표(동네 중심)에서 meters 만큼 bearing(도) 방향으로 떨어진 좌표 — 시드·이관용 */
+function offsetCoord(lat, lng, meters, bearingDeg) {
+  const R = 6371000, br = bearingDeg * Math.PI / 180;
+  const dLat = (meters * Math.cos(br)) / R * 180 / Math.PI;
+  const dLng = (meters * Math.sin(br)) / (R * Math.cos(lat * Math.PI / 180)) * 180 / Math.PI;
+  return [lat + dLat, lng + dLng];
+}
+function seedBearing(str) {
+  let h = 0;
+  const s = String(str || 'dongnetalk');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 3600;
+  return h / 10;
+}
+function nearestArea(lat, lng, maxM) {
+  let best = null, bestD = Infinity;
+  allAreas().forEach((a) => {
+    const d = haversineM(lat, lng, Number(a.lat), Number(a.lng));
+    if (d < bestD) { bestD = d; best = a; }
+  });
+  if (!best || !isFinite(bestD) || (maxM && bestD > maxM)) return null;
+  return { area: best, distance: bestD };
+}
 function haversineM(aLat, aLng, bLat, bLng) {
   const R = 6371000, toRad = Math.PI / 180;
   const dLat = (bLat - aLat) * toRad, dLng = (bLng - aLng) * toRad;
@@ -99,6 +149,28 @@ function distanceBand(meters) {
   if (meters < 500) return '500m 이내';
   if (meters < 1000) return Math.round(meters / 100) * 100 + 'm';
   return (meters / 1000).toFixed(1) + 'km';
+}
+/* 조회자 위치(loc)와 방·토크 좌표(내부 저장) 사이의 실제 Haversine 거리.
+   응답으로는 100m 단위로 반올림한 distanceM 과 distanceBand 만 내보낸다. */
+function itemDistanceM(row, loc) {
+  if (!row || !loc) return 0;
+  let lat = Number(row.lat), lng = Number(row.lng);
+  if (!isFinite(lat) || !isFinite(lng)) {
+    const c = areaCenter(row.area_key);
+    if (!c) return 0;
+    lat = c.lat; lng = c.lng;
+  }
+  return haversineM(loc.lat, loc.lng, lat, lng);
+}
+/* 요청의 ?lat=&lng= 우선, 없으면 로그인 회원의 선택 동네 중심, 없으면 요청 동네 중심 */
+function viewerLocFor(url, viewer, areaKey) {
+  const qloc = parseCoordsParams(url && url.searchParams);
+  if (qloc) return qloc;
+  if (viewer && viewer.area_key && validArea(viewer.area_key)) {
+    const c = areaCenter(viewer.area_key);
+    if (c) return c;
+  }
+  return areaCenter(areaKey);
 }
 
 /* ── DB (sql.js) ──────────────────────────────────────────────────── */
@@ -161,7 +233,7 @@ CREATE TABLE IF NOT EXISTS rooms (
   owner_id TEXT, host_uid TEXT, host_nick TEXT, host_photo TEXT,
   demo INTEGER NOT NULL DEFAULT 0, members_base INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL, closed_at INTEGER, closed_by TEXT, deleted_at INTEGER,
-  from_talk_id TEXT
+  from_talk_id TEXT, lat REAL, lng REAL
 );
 CREATE INDEX IF NOT EXISTS rooms_area_idx ON rooms(area_key, created_at);
 CREATE TABLE IF NOT EXISTS room_members (
@@ -177,7 +249,7 @@ CREATE INDEX IF NOT EXISTS messages_room_ts_idx ON messages(room_id, ts);
 CREATE TABLE IF NOT EXISTS talks (
   id TEXT PRIMARY KEY, area_key TEXT NOT NULL, user_id TEXT NOT NULL, nick TEXT NOT NULL,
   title TEXT, body TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '[]', dong TEXT, d INTEGER NOT NULL DEFAULT 0,
-  ts INTEGER NOT NULL, demo INTEGER NOT NULL DEFAULT 0, hidden_at INTEGER, deleted_at INTEGER
+  ts INTEGER NOT NULL, demo INTEGER NOT NULL DEFAULT 0, hidden_at INTEGER, deleted_at INTEGER, lat REAL, lng REAL
 );
 CREATE INDEX IF NOT EXISTS talks_area_idx ON talks(area_key, ts);
 CREATE TABLE IF NOT EXISTS talk_comments (
@@ -219,7 +291,22 @@ CREATE TABLE IF NOT EXISTS muted_rooms (
 CREATE TABLE IF NOT EXISTS oauth_states (
   state TEXT PRIMARY KEY, code_verifier TEXT, next TEXT, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS areas (
+  key TEXT PRIMARY KEY, city TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '', dong TEXT NOT NULL DEFAULT '',
+  online INTEGER NOT NULL DEFAULT 0, lat REAL, lng REAL, source TEXT NOT NULL DEFAULT 'seed', created_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS geo_cache (
+  key TEXT PRIMARY KEY, area_key TEXT, ok INTEGER NOT NULL DEFAULT 0,
+  city TEXT, district TEXT, dong TEXT, created_at INTEGER NOT NULL
+);
 `;
+
+function ensureColumn(table, col, ddl) {
+  try {
+    const cols = q('PRAGMA table_info(' + table + ')').map((r) => r.name);
+    if (cols.indexOf(col) === -1) db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + col + ' ' + ddl);
+  } catch (e) { console.warn('[db] 컬럼 추가 실패 ' + table + '.' + col + ':', e.message); }
+}
 
 async function initDb() {
   SQL = await initSqlJs({ locateFile: (f) => path.join(ROOT, 'node_modules', 'sql.js', 'dist', f) });
@@ -229,7 +316,43 @@ async function initDb() {
     db = new SQL.Database();
   }
   db.exec(SCHEMA);
+  // 기존 DB 파일(sqlite)에도 좌표 컬럼을 마이그레이션한다
+  ensureColumn('rooms', 'lat', 'REAL');
+  ensureColumn('rooms', 'lng', 'REAL');
+  ensureColumn('talks', 'lat', 'REAL');
+  ensureColumn('talks', 'lng', 'REAL');
   persistNow();
+}
+
+/* ── areas 시드 · 좌표 이관 ─────────────────────────────────────── */
+function seedAreas() {
+  const t = now();
+  let added = 0;
+  SEEDS.AREAS.forEach((a) => {
+    if (q1('SELECT 1 AS x FROM areas WHERE key = ?', [a.key])) return;
+    run('INSERT INTO areas(key, city, district, dong, online, lat, lng, source, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+      [a.key, a.city || '', a.district || '', a.dong || '', Number(a.online) || 0, a.lat, a.lng, 'seed', t]);
+    added++;
+  });
+  if (added) invalidateAreas();
+}
+/* 시드·기존 DB 의 방·토크에 내부용 좌표를 채워 넣는다.
+   시드 거리 d(m) 만큼 동네 중심에서 결정적인 방향으로 떨어뜨려 실제 거리와 맞춘다. */
+function backfillCoordinates() {
+  let changed = 0;
+  [['rooms', 'SELECT id, area_key, d, lat, lng FROM rooms WHERE lat IS NULL OR lng IS NULL'],
+   ['talks', 'SELECT id, area_key, d, lat, lng FROM talks WHERE lat IS NULL OR lng IS NULL']].forEach((pair) => {
+    q(pair[1]).forEach((row) => {
+      const c = areaCenter(row.area_key);
+      if (!c) return;
+      const d = Math.max(0, Number(row.d) || 0);
+      const pos = d > 0 ? offsetCoord(c.lat, c.lng, d, seedBearing(row.id)) : [c.lat, c.lng];
+      run('UPDATE ' + pair[0] + ' SET lat = ?, lng = ? WHERE id = ?',
+        [d > 0 ? round3(pos[0]) : pos[0], d > 0 ? round3(pos[1]) : pos[1], row.id]);
+      changed++;
+    });
+  });
+  if (changed) console.log('[geo] 내부 좌표 이관 완료 — ' + changed + '건');
 }
 
 /* ── settings ─────────────────────────────────────────────────────── */
@@ -410,6 +533,119 @@ function seedDatabase() {
   console.log(`[seed] 데모 시드 이관 완료 — 방 ${roomCount} · 메시지 ${msgCount} · 토크 ${talkCount} · 댓글 ${cmtCount}`);
 }
 
+/* ── 동적 동네(areas) · 광역 라운지 · Nominatim 역지오코딩 ──────────
+   · 좌표는 서버 내부의 동네 매칭·거리 계산에만 쓰고 응답에는 동네 이름·거리 구간만 내보낸다.
+   · 새 동네는 소수점 3자리(약 100m)로 반올림해 보관하고, 같은 동네는 재사용한다. */
+function areaLabelOf(area) {
+  if (!area) return '';
+  const city = String(area.city || '').trim(), district = String(area.district || '').trim();
+  if (!district || district === city) return city || district || String(area.dong || '');
+  return (city ? city + ' ' : '') + district;
+}
+/* 해당 지역의 광역 라운지 방(`{district} 전체 라운지`)이 없으면 자동 생성 */
+function ensureLoungeForArea(area) {
+  if (!area) return null;
+  const lid = 'lounge-' + area.key;
+  const ex = q1('SELECT * FROM rooms WHERE id = ?', [lid]);
+  if (ex) return ex;
+  const title = areaLabelOf(area) + ' 전체 라운지';
+  const t = now();
+  const c = areaCenter(area.key) || { lat: null, lng: null };
+  const loungeMsgs = [
+    ['u-lg1', '라운지지기', 12, '라운지에 오신 걸 환영해요. 서로 존중하는 말로 인사 나눠 주세요 :)'],
+    ['u-lg2', '이웃사촌', 8, '동네 방에 사람이 없을 때 여기 오면 좋아요'],
+    ['u-lg3', '초코라떼', 4, '오늘 날씨 좋네요. 다들 좋은 하루 보내세요!']
+  ];
+  run('INSERT INTO rooms(id, area_key, cat, title, intro, radius, d, dong, max_members, tags, owner_id, host_uid, host_nick, host_photo, demo, members_base, created_at, lat, lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    [lid, area.key, '동네수다', title, '동네 방이 조용해도 여기선 대화가 이어져요', 5000, 0, area.district || area.dong || '', null, JSON.stringify(['동네소식']), 'sys:demo', 'u-lg1', '라운지지기', null, 1, 10, t, c.lat, c.lng]);
+  loungeMsgs.forEach((m, k) => {
+    run('INSERT INTO messages(id, room_id, user_id, nick, body, img, ts, demo) VALUES (?,?,?,?,?,?,?,?)',
+      [lid + '-s' + k, lid, m[0], m[1], m[3], null, t - m[2] * 60000, 1]);
+  });
+  console.log('[area] 광역 라운지 생성 — ' + title + ' (' + lid + ')');
+  return q1('SELECT * FROM rooms WHERE id = ?', [lid]);
+}
+function findExactArea(city, district, dong) {
+  return q1('SELECT * FROM areas WHERE city = ? AND district = ? AND dong = ?', [city || '', district || '', dong || '']);
+}
+function areaKeyFor(city, district, dong) {
+  return 'gps-' + crypto.createHash('sha1').update((city || '') + '|' + (district || '') + '|' + (dong || '')).digest('hex').slice(0, 10);
+}
+function createDynamicArea(city, district, dong, lat, lng) {
+  const ex = findExactArea(city, district, dong);
+  if (ex) return { area: ex, created: false };
+  const key = areaKeyFor(city, district, dong);
+  const keyEx = q1('SELECT * FROM areas WHERE key = ?', [key]);
+  if (keyEx) return { area: keyEx, created: false };
+  run('INSERT INTO areas(key, city, district, dong, online, lat, lng, source, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    [key, city || '', district || '', dong || '', 0, round3(lat), round3(lng), 'gps', now()]);
+  invalidateAreas();
+  const area = q1('SELECT * FROM areas WHERE key = ?', [key]);
+  ensureLoungeForArea(area);
+  addAudit(null, 'area_created', 'area', key, { city, district, dong });
+  console.log('[area] 새 동네 생성 — ' + [city, district, dong].filter(Boolean).join(' ') + ' (' + key + ')');
+  return { area, created: true };
+}
+/* Nominatim 주소(address) → 시/도(city) · 구/군(district) · 동/읍/면(dong) */
+function parseNominatimAddress(j) {
+  const a = (j && j.address) || {};
+  if (!a || typeof a !== 'object') return null;
+  let city = String(a.city || a.town || a.municipality || a.county || a.province || a.state || a.region || '').trim();
+  let district = String(a.city_district || a.borough || a.district || a.county || '').trim();
+  let dong = String(a.quarter || a.suburb || a.village || a.neighbourhood || a.hamlet || a.town || '').trim();
+  if (!dong) dong = String(a.city_district || a.borough || a.city || a.province || '').trim();
+  if (!district) district = city;
+  if (!city) city = district;
+  city = city.slice(0, 30); district = district.slice(0, 30); dong = dong.slice(0, 30);
+  if (!city && !dong) return null;
+  return { city, district, dong: dong || district || city };
+}
+async function reverseGeocode(lat, lng) {
+  const u = new URL(NOMINATIM_URL);
+  u.searchParams.set('format', 'jsonv2');
+  u.searchParams.set('lat', String(lat));
+  u.searchParams.set('lon', String(lng));
+  u.searchParams.set('accept-language', 'ko');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 5000);
+  try {
+    const r = await fetch(u.toString(), { headers: { 'User-Agent': NOMINATIM_UA, 'Accept': 'application/json', 'Accept-Language': 'ko' }, signal: ctrl.signal });
+    if (!r.ok) { console.warn('[geo] Nominatim HTTP ' + r.status); return null; }
+    const j = await r.json();
+    const parsed = parseNominatimAddress(j);
+    if (!parsed) { console.warn('[geo] Nominatim 주소 해석 실패'); return null; }
+    return parsed;
+  } catch (e) {
+    console.warn('[geo] Nominatim 호출 실패 — ' + (e && e.name === 'AbortError' ? 'timeout(5s)' : (e && e.message)));
+    return null;
+  } finally { clearTimeout(timer); }
+}
+/* /api/location/resolve 응답 — 동네 이름·거리 구간만 담고 좌표는 내보내지 않는다 */
+function resolvePayload(area, rawDistance, source, created) {
+  const om = onlineMap();
+  return {
+    areaKey: area.key, city: area.city, district: area.district, dong: area.dong,
+    distanceM: Math.round(rawDistance / 100) * 100, distanceBand: distanceBand(rawDistance),
+    area: { key: area.key, city: area.city, district: area.district, dong: area.dong, online: om[area.key] || 0 },
+    source: source, created: !!created
+  };
+}
+/* 새 방·토크에 저장할 내부 좌표 — 요청 좌표가 해당 동네 근처(25km)면 3자리 반올림, 아니면 동네 중심 */
+function coordsForNewItem(b, area) {
+  const lat = Number(b && b.lat), lng = Number(b && b.lng);
+  if (area && validCoords(lat, lng) && haversineM(lat, lng, Number(area.lat), Number(area.lng)) <= GEO_FALLBACK_RADIUS_M) {
+    return { lat: round3(lat), lng: round3(lng) };
+  }
+  const c = area && area.key ? areaCenter(area.key) : null;
+  return c ? { lat: c.lat, lng: c.lng } : { lat: null, lng: null };
+}
+/* 새 방·토크를 만든 직후 응답의 기준 위치 — 보낸 좌표를 실제로 저장했으면 그 위치, 아니면 동네 중심 */
+function responseLocFor(b, area) {
+  const lat = Number(b && b.lat), lng = Number(b && b.lng);
+  if (area && validCoords(lat, lng) && haversineM(lat, lng, Number(area.lat), Number(area.lng)) <= GEO_FALLBACK_RADIUS_M) return { lat, lng };
+  return area && area.key ? areaCenter(area.key) : null;
+}
+
 /* ── 인증 · 세션 ──────────────────────────────────────────────────── */
 function parseCookies(req) {
   const h = req.headers.cookie || '';
@@ -540,6 +776,7 @@ function auditKind(action) {
   if (action === 'report_created') return 'report';
   if (action === 'room_created') return 'room';
   if (action === 'user_blocked') return 'block';
+  if (action === 'area_created') return 'area';
   return 'admin';
 }
 function auditText(a) {
@@ -564,6 +801,7 @@ function auditText(a) {
     case 'user_blocked': return '사용자 차단 · ' + (d.nick || '');
     case 'admin_bootstrapped': return '관리자 코드로 관리자 권한 활성화';
     case 'push_sent': return '푸시 알림 발송 · ' + (d.status || '');
+    case 'area_created': return '새 동네 생성 · ' + [d.city, d.district, d.dong].filter(Boolean).join(' ');
     default: return a.action;
   }
 }
@@ -609,16 +847,20 @@ function serializeMessage(m, viewer) {
     ts: m.ts, demo: !!m.demo, hidden, mine
   };
 }
-function serializeRoom(r, viewer) {
+function serializeRoom(r, viewer, loc) {
   if (!r) return null;
   const joined = viewer ? isRoomMember(r.id, viewer.id) : false;
   const members = (Number(r.members_base) || 0) + countRoomMembers(r.id);
   const last = q1('SELECT * FROM messages WHERE room_id = ? AND deleted_at IS NULL ORDER BY ts DESC, id DESC LIMIT 1', [r.id]);
   const ownerMe = !!(viewer && r.owner_id && r.owner_id === viewer.id);
   const joinedRow = joined ? q1('SELECT joined_at FROM room_members WHERE room_id = ? AND user_id = ?', [r.id, viewer.id]) : null;
+  const ref = loc || areaCenter(r.area_key) || null;
+  const rawDist = ref ? itemDistanceM(r, ref) : 0;
+  const distanceM = Math.round(rawDist / 100) * 100;
   return {
     id: r.id, areaKey: r.area_key, cat: r.cat, title: r.title, intro: r.intro || '',
-    radius: r.radius, d: r.d, dong: r.dong || '', members, maxMembers: r.max_members || null,
+    radius: r.radius, d: distanceM, dong: r.dong || '', members, maxMembers: r.max_members || null,
+    distanceM, distanceBand: distanceBand(rawDist),
     tags: jparse(r.tags, []), demo: !!r.demo, ownerMe,
     host: { uid: r.host_uid || null, nick: r.host_nick || '동네지기', photo: r.host_photo || null },
     created: r.created_at, fromTalk: r.from_talk_id || null, closed: !!r.closed_at,
@@ -645,14 +887,17 @@ function serializeTalkComment(c, viewer) {
     demo: !!c.demo, mine, hidden: !!c.hidden_at
   };
 }
-function serializeTalk(t, viewer) {
+function serializeTalk(t, viewer, loc) {
   const cs = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL ORDER BY ts ASC', [t.id]);
   const mine = !!(viewer && t.user_id === viewer.id);
   const comments = cs.map((c) => serializeTalkComment(c, viewer));
   const link = q1('SELECT room_id FROM talk_rooms WHERE talk_id = ?', [t.id]);
+  const ref = loc || areaCenter(t.area_key) || null;
+  const rawDist = ref ? itemDistanceM(t, ref) : 0;
+  const distanceM = Math.round(rawDist / 100) * 100;
   return {
     id: t.id, areaKey: t.area_key, title: t.title || '', text: t.body, tags: jparse(t.tags, []),
-    dong: t.dong || '', d: t.d || 0, ts: t.ts, uid: mine ? 'me' : t.user_id, userId: t.user_id,
+    dong: t.dong || '', d: distanceM, distanceM, distanceBand: distanceBand(rawDist), ts: t.ts, uid: mine ? 'me' : t.user_id, userId: t.user_id,
     nick: t.nick || '이웃', demo: !!t.demo, mine,
     comments, commentsCount: comments.length, roomId: link ? link.room_id : null,
     lastActivity: Math.max(t.ts, comments.length ? comments[comments.length - 1].ts : 0)
@@ -693,7 +938,7 @@ function onlineMap() {
     }
   });
   const m = {};
-  AREA_KEYS.forEach((k) => { m[k] = seen[k] ? seen[k].size : 0; });
+  allAreas().forEach((a) => { m[a.key] = seen[a.key] ? seen[a.key].size : 0; });
   return m;
 }
 function broadcastAll(obj) {
@@ -1060,11 +1305,26 @@ function setUserSuspended(admin, userId, suspend) {
 }
 
 /* ── bootstrap · admin state ────────────────────────────────────── */
-function bootstrapPayload(user, areaKey) {
+function filterAndSortByDistance(items, opts, tsKey) {
+  let out = items;
+  const max = opts && opts.radius && isFinite(Number(opts.radius)) && Number(opts.radius) > 0 ? Number(opts.radius) : null;
+  if (max) out = out.filter((x) => x.distanceM <= max);
+  if (opts && opts.sort === 'active') {
+    out.sort((a, b) => ((tsKey === 'lastTs' ? (b.lastTs || 0) - (a.lastTs || 0) : (b.lastActivity || 0) - (a.lastActivity || 0))));
+  } else {
+    out.sort((a, b) => (a.distanceM - b.distanceM) || (tsKey === 'lastTs' ? ((a.created || 0) - (b.created || 0)) : ((b.ts || 0) - (a.ts || 0))));
+  }
+  return out;
+}
+function bootstrapPayload(user, areaKey, opts) {
+  opts = opts || {};
   const authed = !!user;
   const area = validArea(areaKey) ? areaKey : (user && validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
-  const rooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [area]).map((r) => serializeRoom(r, user));
-  const talks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [area]).map((t) => serializeTalk(t, user));
+  const loc = opts.loc || viewerLocFor(null, user, area);
+  const rooms = filterAndSortByDistance(
+    q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [area]).map((r) => serializeRoom(r, user, loc)), opts, 'lastTs');
+  const talks = filterAndSortByDistance(
+    q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [area]).map((t) => serializeTalk(t, user, loc)), opts, 'lastActivity');
   const joined = {};
   let joinedRooms = [], blocked = [], mutedRooms = {}, reports = [], kicked = {}, moderationLog = [];
   if (authed) {
@@ -1091,7 +1351,7 @@ function bootstrapPayload(user, areaKey) {
   q("SELECT id, nickname, suspended_at FROM users WHERE status = 'suspended'").forEach((u) => { moderation.suspended[u.id] = { nick: u.nickname, at: u.suspended_at || 0 }; });
   q('SELECT id, title, closed_at FROM rooms WHERE closed_at IS NOT NULL').forEach((r) => { moderation.closedRooms[r.id] = { at: r.closed_at, title: r.title }; });
   const om = onlineMap();
-  const areas = SEEDS.AREAS.map((a) => ({ key: a.key, city: a.city, district: a.district, dong: a.dong, online: om[a.key] || 0 }));
+  const areas = allAreas().map((a) => ({ key: a.key, city: a.city, district: a.district, dong: a.dong, online: om[a.key] || 0 }));
   return {
     user: publicUser(user), guest: !authed, area, areas, rooms, joinedRooms, talks, joined, blocked, mutedRooms, reports, kicked, moderation, talkRooms,
     settings: { notice: getSetting('notice', ''), bannedWords: bannedWordsList() },
@@ -1236,19 +1496,40 @@ async function handleApi(req, res, url) {
   if (method === 'GET' && p === '/api/settings/public') {
     return json(res, 200, { notice: getSetting('notice', ''), bannedWords: bannedWordsList(), authConfig: { enabled: googleLoginReady() } });
   }
-  /* GPS 좌표 → 가장 가까운 동네 매칭 (서버 내부 계산에만 사용하고 좌표는 저장하지 않음)
-     응답에는 동네 이름과 대략적 거리 구간만 담는다. */
+  /* GPS 좌표 → 전국 어디서나 동네(시·구·동) 매칭
+     1) DB areas 에서 1.5km 이내 동네를 먼저 찾고(빠른 응답)
+     2) 없으면 OpenStreetMap Nominatim 으로 역지오코딩 → 새 동네를 areas 에 저장 + 광역 라운지 자동 생성
+     3) Nominatim 장애·타임아웃 시 가까운 기존 동네로 폴백
+     좌표는 서버 내부 계산에만 쓰고 응답에는 동네 이름과 거리 구간만 담는다. */
   if (method === 'POST' && p === '/api/location/resolve') {
     const b = await readJson(req);
     const lat = Number(b.lat), lng = Number(b.lng);
-    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return json(res, 400, { error: 'bad_coords' });
-    let best = null, bestD = Infinity;
-    SEEDS.AREAS.forEach((a) => { const d = haversineM(lat, lng, a.lat, a.lng); if (d < bestD) { bestD = d; best = a; } });
-    if (!best || bestD > 25000) return json(res, 404, { error: 'no_area', message: '현재 위치 근처 동네를 찾지 못했어요' });
-    return json(res, 200, {
-      areaKey: best.key, city: best.city, district: best.district, dong: best.dong,
-      distanceM: Math.round(bestD / 100) * 100, distanceBand: distanceBand(bestD)
-    });
+    if (!validCoords(lat, lng)) return json(res, 400, { error: 'bad_coords' });
+    const near = nearestArea(lat, lng, GEO_FAST_RADIUS_M);
+    if (near) return json(res, 200, resolvePayload(near.area, near.distance, 'db', false));
+
+    // 좌표 캐시 — 소수점 3자리 반올림 키 (같은 지역 반복 요청 시 외부 API 부하 방지)
+    const ckey = round3(lat).toFixed(3) + ',' + round3(lng).toFixed(3);
+    const cached = q1('SELECT * FROM geo_cache WHERE key = ?', [ckey]);
+    if (cached && cached.area_key) {
+      const ca = q1('SELECT * FROM areas WHERE key = ?', [cached.area_key]);
+      if (ca) return json(res, 200, resolvePayload(ca, haversineM(lat, lng, Number(ca.lat), Number(ca.lng)), 'cache', false));
+    }
+    const recentMiss = !!(cached && !cached.area_key && (now() - Number(cached.created_at)) < 5 * 60 * 1000);
+    const parsed = recentMiss ? null : await reverseGeocode(lat, lng);
+    if (parsed) {
+      const made = createDynamicArea(parsed.city, parsed.district, parsed.dong, lat, lng);
+      run('INSERT INTO geo_cache(key, area_key, ok, city, district, dong, created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET area_key = excluded.area_key, ok = excluded.ok, city = excluded.city, district = excluded.district, dong = excluded.dong, created_at = excluded.created_at',
+        [ckey, made.area.key, 1, parsed.city, parsed.district, parsed.dong, now()]);
+      return json(res, 200, resolvePayload(made.area, haversineM(lat, lng, Number(made.area.lat), Number(made.area.lng)), 'osm', made.created));
+    }
+    if (!recentMiss) {
+      run('INSERT INTO geo_cache(key, area_key, ok, city, district, dong, created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET area_key = excluded.area_key, ok = excluded.ok, created_at = excluded.created_at',
+        [ckey, null, 0, null, null, null, now()]);
+    }
+    const fb = nearestArea(lat, lng, GEO_FALLBACK_RADIUS_M);
+    if (fb) return json(res, 200, resolvePayload(fb.area, fb.distance, 'fallback', false));
+    return json(res, 502, { error: 'geocode_unavailable', message: '현재 위치의 동네를 확인하지 못했어요 · 잠시 후 다시 시도해 주세요' });
   }
   if (method === 'POST' && p === '/api/admin/bootstrap') {
     const b = await readJson(req);
@@ -1476,47 +1757,59 @@ async function handleApi(req, res, url) {
     if (!opt) return;                       // 정지 회원 → 403
     const viewer = opt.user;                // null = 게스트
     const areaParam = url.searchParams.get('area');
-    const viewerArea = (viewer && validArea(viewer.area_key)) ? viewer.area_key : 'cheonan-seobuk';
-    const areaKey = validArea(areaParam) ? areaParam : viewerArea;
+    const viewerArea = (viewer && validArea(viewer.area_key)) ? viewer.area_key : '';
+    let areaKey = validArea(areaParam) ? areaParam : (viewerArea || 'cheonan-seobuk');
+    const qLoc = parseCoordsParams(url.searchParams);
+    if (!areaParam && !viewerArea && qLoc) {
+      // 게스트가 ?lat=&lng= 만 보내면 그 좌표 근처 동네를 자동으로 고른다
+      const nearQ = nearestArea(qLoc.lat, qLoc.lng, GEO_FAST_RADIUS_M);
+      if (nearQ) areaKey = nearQ.area.key;
+    }
+    const radiusParam = url.searchParams.get('radius') || '';
+    const sortParam = url.searchParams.get('sort') || 'near';
+    const loc = viewerLocFor(url, viewer, areaKey);
+    const roomOptions = { radius: radiusParam, sort: sortParam };
 
     if (p === '/api/bootstrap') {
-      return json(res, 200, bootstrapPayload(viewer, url.searchParams.get('area') || (viewer && viewer.area_key) || 'cheonan-seobuk'));
+      const bootArea = validArea(areaParam) ? areaParam : areaKey;
+      return json(res, 200, bootstrapPayload(viewer, bootArea, { loc: viewerLocFor(url, viewer, bootArea), radius: radiusParam, sort: sortParam }));
     }
     if (p === '/api/rooms') {
-      const rooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [areaKey]).map((r) => serializeRoom(r, viewer));
+      const baseRooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [areaKey]).map((r) => serializeRoom(r, viewer, loc));
+      const rooms = filterAndSortByDistance(baseRooms, roomOptions, 'lastTs');
       return json(res, 200, { rooms, online: onlineMap()[areaKey] || 0 });
     }
     if ((m = p.match(/^\/api\/areas\/([^/]+)\/rooms$/))) {
       const ak = decodeURIComponent(m[1]);
       if (!validArea(ak)) return json(res, 404, { error: 'not_found' });
-      const rooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [ak]).map((r) => serializeRoom(r, viewer));
+      const akLoc = viewerLocFor(url, viewer, ak);
+      const baseRooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [ak]).map((r) => serializeRoom(r, viewer, akLoc));
+      const rooms = filterAndSortByDistance(baseRooms, roomOptions, 'lastTs');
       return json(res, 200, { rooms, online: onlineMap()[ak] || 0 });
     }
     if ((m = p.match(/^\/api\/rooms\/([^/]+)$/))) {
       const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
       if (!row) return json(res, 404, { error: 'not_found' });
-      return json(res, 200, { room: serializeRoom(row, viewer) });
+      return json(res, 200, { room: serializeRoom(row, viewer, loc) });
     }
     if ((m = p.match(/^\/api\/rooms\/([^/]+)\/messages$/))) {
       const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
       if (!row) return json(res, 404, { error: 'not_found' });
-      return json(res, 200, { room: serializeRoom(row, viewer), messages: visibleRoomMessages(row.id, viewer) });
+      return json(res, 200, { room: serializeRoom(row, viewer, loc), messages: visibleRoomMessages(row.id, viewer) });
     }
     if (p === '/api/talks') {
       const radius = url.searchParams.get('radius') || '';
       const tag = url.searchParams.get('tag') || '';
       const sort = url.searchParams.get('sort') || 'near';
-      let talks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [areaKey]).map((t) => serializeTalk(t, viewer));
-      if (radius && radius !== 'all') { const max = Number(radius); if (isFinite(max)) talks = talks.filter((t) => t.d <= max); }
+      const baseTalks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [areaKey]).map((t) => serializeTalk(t, viewer, loc));
+      let talks = filterAndSortByDistance(baseTalks, { radius, sort }, 'lastActivity');
       if (tag && tag !== '전체') talks = talks.filter((t) => (t.tags || []).indexOf(tag) !== -1);
-      if (sort === 'active') talks.sort((a, b) => (b.lastActivity - a.lastActivity));
-      else talks.sort((a, b) => (a.d - b.d) || (b.ts - a.ts));
       return json(res, 200, { talks });
     }
     if ((m = p.match(/^\/api\/talks\/([^/]+)$/))) {
       const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
       if (!row) return json(res, 404, { error: 'not_found' });
-      return json(res, 200, { talk: serializeTalk(row, viewer) });
+      return json(res, 200, { talk: serializeTalk(row, viewer, loc) });
     }
     if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments$/))) {
       const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
@@ -1560,12 +1853,13 @@ async function handleApi(req, res, url) {
     if (chk) return json(res, chk.status, chk.body);
     const areaKey = validArea(b.areaKey) ? b.areaKey : (validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
     const a = areaOf(areaKey);
+    const pos = coordsForNewItem(b, a);
     const id = nid('tk');
-    run('INSERT INTO talks(id, area_key, user_id, nick, title, body, tags, dong, d, ts, demo) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-      [id, areaKey, user.id, user.nickname, title, text, JSON.stringify(tags), a.dong, 0, now(), 0]);
+    run('INSERT INTO talks(id, area_key, user_id, nick, title, body, tags, dong, d, ts, demo, lat, lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, areaKey, user.id, user.nickname, title, text, JSON.stringify(tags), a.dong, 0, now(), 0, pos.lat, pos.lng]);
     const row = q1('SELECT * FROM talks WHERE id = ?', [id]);
     broadcastTalkCreated(row);
-    return json(res, 201, { talk: serializeTalk(row, user) });
+    return json(res, 201, { talk: serializeTalk(row, user, responseLocFor(b, a)) });
   }
   if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments$/)) && method === 'POST') {
     const talk = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
@@ -1603,15 +1897,16 @@ async function handleApi(req, res, url) {
     const title = String(talk.title || talk.body || '동네 이야기').slice(0, 30);
     const id = nid('r');
     const t = now();
-    run('INSERT INTO rooms(id, area_key, cat, title, intro, radius, d, dong, max_members, tags, owner_id, host_uid, host_nick, host_photo, demo, members_base, created_at, from_talk_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      [id, talk.area_key, tagToCat(tags[0]), title, String(talk.body || '').slice(0, 60), 3000, talk.d || 0, talk.dong || areaOf(talk.area_key).dong,
-        null, JSON.stringify(tags), user.id, user.id, user.nickname, user.avatar_url || null, 0, 0, t, talk.id]);
+    const talkPos = (isFinite(Number(talk.lat)) && isFinite(Number(talk.lng))) ? { lat: Number(talk.lat), lng: Number(talk.lng) } : (areaCenter(talk.area_key) || { lat: null, lng: null });
+    run('INSERT INTO rooms(id, area_key, cat, title, intro, radius, d, dong, max_members, tags, owner_id, host_uid, host_nick, host_photo, demo, members_base, created_at, from_talk_id, lat, lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, talk.area_key, tagToCat(tags[0]), title, String(talk.body || '').slice(0, 60), 3000, 0, talk.dong || areaOf(talk.area_key).dong,
+        null, JSON.stringify(tags), user.id, user.id, user.nickname, user.avatar_url || null, 0, 0, t, talk.id, talkPos.lat, talkPos.lng]);
     run('INSERT OR REPLACE INTO talk_rooms(talk_id, room_id) VALUES (?, ?)', [talk.id, id]);
     run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [id, user.id, t]);
     addAudit(user.id, 'room_created', 'room', id, { title, dong: talk.dong || '' });
     const room = q1('SELECT * FROM rooms WHERE id = ?', [id]);
     broadcastAreaRoomCreated(room, user.id);
-    return json(res, 201, { room: serializeRoom(room, user), existing: false });
+    return json(res, 201, { room: serializeRoom(room, user, areaCenter(talk.area_key)), existing: false });
   }
 
   /* ── 방 ── */
@@ -1628,19 +1923,19 @@ async function handleApi(req, res, url) {
       if (Math.round(n) === n && n >= 2 && n <= 100) maxMembers = n;
     }
     const radius = [1000, 3000, 5000].indexOf(Number(b.radius)) !== -1 ? Number(b.radius) : 1000;
-    const d = Math.floor(120 + Math.random() * Math.max(140, Math.round(radius * 0.85)));
     let tags = cleanTags(b.tags);
     if (!tags.length) tags = (SEEDS.CAT_TAGS[cat] || []).slice();
+    const pos = coordsForNewItem(b, a);
     const id = nid('r');
     const t = now();
-    run('INSERT INTO rooms(id, area_key, cat, title, intro, radius, d, dong, max_members, tags, owner_id, host_uid, host_nick, host_photo, demo, members_base, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      [id, areaKey, cat, title, String(b.intro || '').trim().slice(0, 60), radius, d, a.dong, maxMembers, JSON.stringify(tags),
-        user.id, user.id, user.nickname, user.avatar_url || null, 0, 0, t]);
+    run('INSERT INTO rooms(id, area_key, cat, title, intro, radius, d, dong, max_members, tags, owner_id, host_uid, host_nick, host_photo, demo, members_base, created_at, lat, lng) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, areaKey, cat, title, String(b.intro || '').trim().slice(0, 60), radius, 0, a.dong, maxMembers, JSON.stringify(tags),
+        user.id, user.id, user.nickname, user.avatar_url || null, 0, 0, t, pos.lat, pos.lng]);
     run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [id, user.id, t]);
     addAudit(user.id, 'room_created', 'room', id, { title, dong: a.dong });
     const room = q1('SELECT * FROM rooms WHERE id = ?', [id]);
     broadcastAreaRoomCreated(room, user.id);
-    return json(res, 201, { room: serializeRoom(room, user) });
+    return json(res, 201, { room: serializeRoom(room, user, responseLocFor(b, a)) });
   }
   if ((m = p.match(/^\/api\/rooms\/([^/]+)\/join$/)) && method === 'POST') {
     const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
@@ -1891,7 +2186,9 @@ server.on('upgrade', (req, socket, head) => {
 async function main() {
   await initDb();
   initVapid();
+  seedAreas();
   seedDatabase();
+  backfillCoordinates();
   const code = ensureAdminCode();
   server.listen(PORT, () => {
     const host = 'http://localhost:' + PORT;
@@ -1904,6 +2201,7 @@ async function main() {
     console.log('  · DB        : ' + DB_FILE);
     console.log('  · 포트      : ' + PORT + '  (바꾸려면 .env 에 PORT=3001)');
     console.log('  · Web Push  : VAPID 자동 생성됨 ' + vapid.publicKey.slice(0, 16) + '…');
+    console.log('  · 전국 GPS  : ' + allAreas().length + '개 동네 · 새 동네는 Nominatim 역지오코딩으로 자동 생성');
     console.log('');
   });
 }

@@ -19,6 +19,9 @@
     pushKey: null
   };
   var loadedRooms = {};   // 서버에서 메시지를 불러온 방 {roomId: true}
+  /* GPS로 받은 좌표 — 브라우저 메모리에만 임시 보관한다 (localStorage·화면에 저장·노출하지 않음).
+     방·토크 생성 좌표와 목록 거리 계산(?lat=&lng=)에만 쓰고, 서버도 응답에는 동네 이름·거리 구간만 준다. */
+  var gpsLoc = null;
 
   function api(method, url, body) {
     var opts = { method: method, credentials: 'same-origin', headers: {} };
@@ -496,15 +499,48 @@
       return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + ':' + mm;
     }
   }
+  function bandLabel(d) {
+    if (d < 500) return '500m 이내';
+    if (d < 1000) return Math.round(d / 100) * 100 + 'm';
+    return (d / 1000).toFixed(1) + 'km';
+  }
   function distLabel(room) {
-    var d = room.d;
-    if (d < 500) return room.dong + ' · 500m 이내';
-    if (d < 1000) return room.dong + ' · ' + (Math.round(d / 100) * 100) + 'm';
-    return room.dong + ' · ' + (d / 1000).toFixed(1) + 'km';
+    var band = room.distanceBand || bandLabel(room.d || 0);
+    return (room.dong || '') + ' · ' + band;
+  }
+  function areaLabel(a) {
+    if (!a) return '';
+    if (!a.district || a.district === a.city) return a.city || a.district || a.dong || '';
+    return (a.city ? a.city + ' ' : '') + a.district;
   }
   function areaByKey(key) {
     for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === key) return AREAS[i];
     return AREAS[0];
+  }
+  /* 서버가 알려 준 동네가 AREAS 에 없으면 즉시 추가 (동적 동네 — GPS 로 새로 잡힌 동네) */
+  function ensureArea(info) {
+    if (!info || !info.key) return null;
+    var found = null;
+    for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === info.key) { found = AREAS[i]; break; }
+    if (!found) {
+      found = { key: info.key, city: info.city || '', district: info.district || '', dong: info.dong || '내 동네', online: Number(info.online) || 0 };
+      AREAS.push(found);
+    } else {
+      if (info.city) found.city = info.city;
+      if (info.district) found.district = info.district;
+      if (info.dong) found.dong = info.dong;
+      if (info.online !== undefined) found.online = Number(info.online) || 0;
+    }
+    return found;
+  }
+  function gpsQuery() {
+    if (!gpsLoc) return '';
+    return '&lat=' + encodeURIComponent(gpsLoc.lat) + '&lng=' + encodeURIComponent(gpsLoc.lng);
+  }
+  /* 새 방·토크에 보내는 대략적 좌표(소수점 3자리 ~100m 단위) */
+  function gpsBody() {
+    if (!gpsLoc) return {};
+    return { lat: Math.round(gpsLoc.lat * 1000) / 1000, lng: Math.round(gpsLoc.lng * 1000) / 1000 };
   }
   function curArea() { return areaByKey(state.areaKey); }
 
@@ -619,10 +655,8 @@
     return Math.max(talk.ts || 0, last);
   }
   function talkDistLabel(talk) {
-    if (!talk.d) return talk.dong + ' · 내 동네';
-    if (talk.d < 500) return talk.dong + ' · 500m 이내';
-    if (talk.d < 1000) return talk.dong + ' · ' + (Math.round(talk.d / 100) * 100) + 'm';
-    return talk.dong + ' · ' + (talk.d / 1000).toFixed(1) + 'km';
+    if (!talk.d || talk.d < 50) return talk.dong + ' · 내 동네';
+    return talk.dong + ' · ' + (talk.distanceBand || bandLabel(talk.d));
   }
 
   /* ── 정원(최대 인원) ────────────────────────────────── */
@@ -792,7 +826,7 @@
   function renderHome() {
     var a = curArea();
     $('#loc-dong').textContent = a.dong;
-    $('#loc-city').textContent = a.city + ' ' + a.district;
+    $('#loc-city').textContent = areaLabel(a);
     $('#loc-mode').textContent = state.areaMode === 'gps' ? 'GPS로 찾은 내 동네' : '내 동네';
 
     // 관리자 공지 (admin.html 공지·안전 설정에서 저장)
@@ -807,7 +841,7 @@
     var talks = allTalks(a.key);
     $('#stat-strip').innerHTML = '지금 <b>' + a.online + '명</b> 접속 중 · <b>' + rooms.length + '개</b> 방 · <b>' + talks.length + '개</b> 토크 열려 있어요';
 
-    $('#lounge-title').textContent = a.city + ' ' + a.district + ' 전체 라운지';
+    $('#lounge-title').textContent = areaLabel(a) + ' 전체 라운지';
     $('#lounge-count').textContent = (a.online * 2 + 14) + '명';
     var faces = $('#lounge-faces');
     var names = [];
@@ -1211,7 +1245,10 @@
     hideTalkAlert('#talk-safety-alert');
     var a = curArea();
     if (SERVER.on) {
-      api('POST', '/api/talks', { areaKey: a.key, title: title.slice(0, 40), text: text.slice(0, 160), tags: talkTags.slice(), dong: a.dong }).then(function (d) {
+      var talkPayload = { areaKey: a.key, title: title.slice(0, 40), text: text.slice(0, 160), tags: talkTags.slice(), dong: a.dong };
+      var gpt = gpsBody();
+      for (var tgk in gpt) if (Object.prototype.hasOwnProperty.call(gpt, tgk)) talkPayload[tgk] = gpt[tgk];
+      api('POST', '/api/talks', talkPayload).then(function (d) {
         if (d && d.talk) { d.talk._source = 'server'; state.talks.unshift(d.talk); }
         if (filters.tag !== '전체' && talkTags.indexOf(filters.tag) === -1) filters.tag = '전체';
         syncFilterChips();
@@ -1418,7 +1455,7 @@
     paintAvatar($('#me-initial'), state.profile.nick, state.profile.photo);
     $('#btn-avatar-pick').textContent = state.profile.photo ? '사진 변경' : '사진 등록';
     $('#btn-avatar-clear').hidden = !state.profile.photo;
-    $('#profile-area').textContent = a.city + ' ' + a.district + ' ' + a.dong;
+    $('#profile-area').textContent = areaLabel(a) + ' ' + a.dong;
     renderProfileTags();
     if (document.activeElement !== $('#nick-input')) $('#nick-input').value = state.profile.nick;
 
@@ -2145,10 +2182,13 @@
     var a = curArea();
     var max = chosenMax();
     if (SERVER.on) {
-      return api('POST', '/api/rooms', {
+      var roomPayload = {
         areaKey: a.key, cat: createCat, title: title, intro: intro || '', radius: createRadius,
         maxMembers: max || null, tags: createTags.length ? createTags.slice() : (CAT_TAGS[createCat] || []).slice()
-      }).then(function (d) {
+      };
+      var gpr = gpsBody();
+      for (var rgk in gpr) if (Object.prototype.hasOwnProperty.call(gpr, rgk)) roomPayload[rgk] = gpr[rgk];
+      return api('POST', '/api/rooms', roomPayload).then(function (d) {
         var sroom = d && d.room;
         if (!sroom) return null;
         mergeServerRoom(sroom);
@@ -2556,12 +2596,12 @@
   }
 
   /* ── 지역 이동 ────────────────────────────────────────── */
-  function openAreaSheet() {
+  function renderAreaList() {
     var rows = '';
     rows += '<button class="area-item' + (state.areaMode === 'gps' ? ' is-on' : '') + '" type="button" data-area="__gps">' +
       '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.4 2.4"/><path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
       '<span class="area-main"><span class="area-name">현재 GPS 위치 <span class="area-tag">자동</span></span>' +
-      '<span class="area-sub">권한을 허용하면 가장 가까운 동네로 바뀌어요</span></span>' +
+      '<span class="area-sub">권한을 허용하면 전국 어디서든 가까운 동네로 찾아가요</span></span>' +
       '<span class="area-check"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.4 8.4 14 15 6.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
     '</button>';
 
@@ -2570,15 +2610,21 @@
       return '<button class="area-item' + (on ? ' is-on' : '') + '" type="button" data-area="' + esc(a.key) + '">' +
         '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.6s5.4-4.7 5.4-8.7A5.4 5.4 0 0 0 4.6 8.9c0 4 5.4 8.7 5.4 8.7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="10" cy="8.7" r="1.9" stroke="currentColor" stroke-width="1.5"/></svg></span>' +
         '<span class="area-main"><span class="area-name">' + esc(a.dong) + '</span>' +
-        '<span class="area-sub">' + esc(a.city + ' ' + a.district) + ' · ' + a.online + '명 접속 중</span></span>' +
+        '<span class="area-sub">' + esc(areaLabel(a)) + ' · ' + a.online + '명 접속 중</span></span>' +
         '<span class="area-check"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.4 8.4 14 15 6.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
       '</button>';
     }).join('');
 
-    $('#area-list').innerHTML = rows;
+    var listEl = $('#area-list');
+    if (!listEl) return;
+    listEl.innerHTML = rows;
     $$('#area-list .area-item').forEach(function (b) {
       b.addEventListener('click', function () { selectArea(b.getAttribute('data-area')); });
     });
+  }
+
+  function openAreaSheet() {
+    renderAreaList();
     openSheet('sheet-area');
   }
 
@@ -2592,7 +2638,7 @@
     renderHome();
     renderProfile();
     if (SERVER.on) serverAreaChanged(a.key);
-    toast(a.city + ' ' + a.district + ' ' + a.dong + '으로 이동했어요');
+    toast(areaLabel(a) + ' ' + a.dong + '으로 이동했어요');
   }
 
   function useGps() {
@@ -2603,28 +2649,32 @@
     toast('현재 위치를 확인하고 있어요…');
     navigator.geolocation.getCurrentPosition(function (pos) {
       var lat = pos.coords.latitude, lng = pos.coords.longitude;
+      gpsLoc = { lat: lat, lng: lng, at: Date.now() };   // 메모리에만 임시 보관 (저장·노출 안 함)
       if (SERVER.on) {
-        // 좌표는 서버 내부 매칭에만 쓰고 저장하지 않으며, 응답에는 동네 이름·거리 구간만 담긴다
+        // 좌표는 서버 내부의 동네 매칭·거리 계산에만 쓰고 저장하지 않으며, 응답에는 동네 이름·거리 구간만 담긴다
         api('POST', '/api/location/resolve', { lat: lat, lng: lng }).then(function (r) {
-          var hit = null;
-          AREAS.forEach(function (a) { if (a.key === r.areaKey) hit = a; });
+          var hit = ensureArea(r.area || { key: r.areaKey, city: r.city, district: r.district, dong: r.dong });
           if (!hit) { closeSheet('sheet-area'); toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.'); return; }
           state.areaKey = hit.key;
           state.areaMode = 'gps';
           save();
           closeSheet('sheet-area');
+          renderAreaList();
           renderHome();
           renderProfile();
           serverAreaChanged(hit.key);
           toast('GPS로 ' + hit.dong + '을(를) 찾았어요 · ' + (r.distanceBand || ''));
-        }).catch(function () {
+        }).catch(function (e) {
           closeSheet('sheet-area');
-          toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.');
+          var d = e && e.data ? e.data : {};
+          if (d.error === 'geocode_unavailable') toast(d.message || '현재 위치의 동네를 확인하지 못했어요 · 잠시 후 다시 시도해 주세요');
+          else toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.');
         });
         return;
       }
       var best = null, bestD = Infinity;
       AREAS.forEach(function (a) {
+        if (!isFinite(a.lat) || !isFinite(a.lng)) return;
         var d = haversine(lat, lng, a.lat, a.lng);
         if (d < bestD) { bestD = d; best = a; }
       });
@@ -2633,6 +2683,7 @@
         state.areaMode = 'gps';
         save();
         closeSheet('sheet-area');
+        renderAreaList();
         renderHome();
         renderProfile();
         if (SERVER.on) serverAreaChanged(best.key);
@@ -2642,11 +2693,14 @@
         toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.');
       }
     }, function (err) {
-      var msg = (err && err.code === 1)
-        ? '위치 권한이 꺼져 있어요. 지역 목록에서 골라 주세요.'
-        : '위치를 확인하지 못했어요. 지역 목록에서 골라 주세요.';
+      var code = err && err.code;
+      var msg;
+      if (code === 1) msg = '위치 권한이 꺼져 있어요 · 브라우저 설정에서 위치를 허용하거나 지역 목록에서 골라 주세요.';
+      else if (code === 2) msg = '지금은 위치를 확인할 수 없어요 · 실내라면 잠시 후 다시 시도하거나 지역 목록에서 골라 주세요.';
+      else if (code === 3) msg = '위치 확인 시간이 초과됐어요 · 다시 시도하거나 지역 목록에서 골라 주세요.';
+      else msg = '위치를 확인하지 못했어요 · 지역 목록에서 골라 주세요.';
       toast(msg);
-    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   }
 
   /* ── 프로필 사진 (등록·변경·초기화) ─────────────── */
@@ -2821,6 +2875,8 @@
         filters.radius = b.getAttribute('data-radius');
         syncFilterChips();
         refreshFilteredLists();
+        // 서버 모드: 반경 필터를 서버에 실제 좌표 거리 기준으로 다시 적용
+        if (SERVER.on) serverLoadArea(state.areaKey).then(function () { renderHome(); }).catch(function () {});
       });
     });
     $$('#cat-chips .chip').forEach(function (c) {
@@ -3219,7 +3275,10 @@
     state.profile.tags = cleanTags(u.tags || []);
     state.profile.onboarded = u.onboarded === true;
     state.profile.google = u.google ? { email: u.google.email || u.email || '', name: u.google.name || u.nickname || '', at: Date.now(), demo: false } : null;
-    if (u.area_key) { for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === u.area_key) state.areaKey = u.area_key; }
+    if (u.area_key) {
+      var hitA = ensureArea({ key: u.area_key, city: '', district: '', dong: '', online: 0 });
+      if (hitA) state.areaKey = hitA.key;
+    }
     syncGuestUi();
   }
 
@@ -3252,9 +3311,8 @@
     if (!d) return;
     if (d.user) applyServerUser(d.user);
     if (d.areas) {
-      d.areas.forEach(function (sa) {
-        for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === sa.key) AREAS[i].online = sa.online || 0;
-      });
+      // 서버 DB areas(시드 + GPS 로 새로 잡힌 동적 동네)를 AREAS 에 반영
+      d.areas.forEach(function (sa) { ensureArea(sa); });
     }
     if (d.settings) {
       state.notice = d.settings.notice || '';
@@ -3282,7 +3340,9 @@
   }
 
   function serverLoadArea(areaKey) {
-    return api('GET', '/api/bootstrap?area=' + encodeURIComponent(areaKey)).then(function (d) {
+    var qs = '?area=' + encodeURIComponent(areaKey) + gpsQuery();
+    if (filters.radius !== 'all') qs += '&radius=' + encodeURIComponent(filters.radius);
+    return api('GET', '/api/bootstrap' + qs).then(function (d) {
       applyBootstrap(d);
       return d;
     });
@@ -3612,7 +3672,7 @@
       id: 'lounge-' + key,
       areaKey: key,
       cat: '동네수다',
-      title: a.city + ' ' + a.district + ' 전체 라운지',
+      title: areaLabel(a) + ' 전체 라운지',
       intro: '동네 방이 조용해도 여기선 대화가 이어져요',
       dong: a.district,
       d: 0,
@@ -3724,6 +3784,6 @@
       deliverLateReply({ roomId: room.id, roomTitle: room.title, uid: uids[0], nick: cand[uids[0]], cat: room.cat });
       return true;
     },
-    version: '1.4'
+    version: '1.5'
   };
 })();
