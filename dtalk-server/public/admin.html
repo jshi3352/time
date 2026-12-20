@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>동네톡 관리자 · 운영 대시보드</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#F5F6FB">
+<meta name="color-scheme" content="light">
+<meta name="description" content="동네톡 운영 관리자 페이지 — 신고 처리, 채팅방 관리, 회원 관리, 공지·금칙어·구글 로그인 설정.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="ad-body">
+<div class="ad-shell" id="ad-shell">
+
+  <!-- ═══════════════ 사이드바 (모바일에선 상단 바+탭) ═══════════════ -->
+  <aside class="ad-side">
+    <a class="ad-brand" href="admin.html" aria-label="동네톡 관리자 홈">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="18" fill="url(#mkad)"/><path d="M32 12.5c-9.4 0-17 6.6-17 14.8 0 4.7 2.5 8.9 6.5 11.6-.3 2.4-1.4 4.6-3.2 6.4-.5.5-.1 1.4.6 1.3 4.2-.6 7.6-2.2 10-4.2 1 .2 2 .3 3.1.3 9.4 0 17-6.6 17-14.8s-7.6-14.8-17-14.8Z" fill="#fff" fill-opacity=".97"/><path d="M32 20.2c-3.7 0-6.7 2.9-6.7 6.5 0 4.6 6.7 10.4 6.7 10.4s6.7-5.8 6.7-10.4c0-3.6-3-6.5-6.7-6.5Z" fill="url(#mkad)"/><circle cx="32" cy="26.6" r="2.5" fill="#fff"/><defs><linearGradient id="mkad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#5C6BFF"/><stop offset=".55" stop-color="#3F49D8"/><stop offset="1" stop-color="#2A3196"/></linearGradient></defs></svg>
+      </span>
+      <span class="ad-brand-text">
+        <strong>동네톡 <em>관리자</em></strong>
+        <span>운영 대시보드 · 홈서버</span>
+      </span>
+    </a>
+
+    <nav class="ad-nav" id="ad-nav" aria-label="관리자 메뉴">
+      <button type="button" class="ad-nav-btn is-on" data-tab="dashboard" aria-current="page">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="3.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/><rect x="11.2" y="3.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/><rect x="3.2" y="11.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/><rect x="11.2" y="11.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/></svg>
+        <span>대시보드</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="reports">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2 17.6 16.4H2.4L10 3.2Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8v3.6M10 14v.1" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span>신고 관리</span>
+        <span class="ad-nav-count" id="nav-pending" hidden>0</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="rooms">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.6 5.4a1.6 1.6 0 0 1 1.6-1.6h9.6a1.6 1.6 0 0 1 1.6 1.6v6.6a1.6 1.6 0 0 1-1.6 1.6H8.6l-3.6 2.7a.5.5 0 0 1-.8-.4V13.6h-.6a1 1 0 0 1-1-1Z" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span>채팅방 관리</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="members">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.6" cy="7" r="2.7" stroke-width="1.5"/><path d="M3 15.8c.6-2.4 2.3-3.7 4.6-3.7s4 1.3 4.6 3.7" stroke-width="1.5" stroke-linecap="round"/><path d="M13 5a2.4 2.4 0 0 1 0 4.4M14.8 12.4c1.3.5 2.1 1.6 2.5 3.4" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span>회원 관리</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="settings">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8 16.2 5v4.6c0 3.6-2.4 6.4-6.2 7.6-3.8-1.2-6.2-4-6.2-7.6V5L10 2.8Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.2 9.8 9.3 12l3.6-4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>공지·안전 설정</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="google">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="11.4" r="3.7" stroke-width="1.5"/><path d="M10.7 8.7 16 3.4M13.2 6.2l2 2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>구글 로그인</span>
+      </button>
+    </nav>
+
+    <div class="ad-side-foot">
+      <a class="ad-side-link" href="index.html" target="_blank" rel="noopener">
+        동네톡 앱 열기
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5.5h7v7M14.5 5.5 6 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      <p>관리자 권한(role=admin)이 있는 계정만 관리자 화면에 들어올 수 있어요. 첫 관리자는 <code>data/admin-code.txt</code>의 관리자 코드로 시작해요.</p>
+    </div>
+  </aside>
+
+  <!-- ═══════════════ 본문 ═══════════════ -->
+  <main class="ad-main">
+    <header class="ad-top">
+      <div class="ad-top-title">
+        <p class="ad-kicker" id="ad-kicker">대시보드</p>
+        <h1 id="ad-title">운영 현황</h1>
+      </div>
+      <div class="ad-top-actions">
+        <span class="ad-live-pill"><i aria-hidden="true"></i> 홈서버 실시간 연결</span>
+        <button type="button" class="ad-btn line sm" id="ad-refresh">새로고침</button>
+      </div>
+    </header>
+
+    <div class="ad-demo-banner" role="note">
+      <span class="ad-demo-ic" aria-hidden="true">
+        <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M10 9.2v4M10 6.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </span>
+      <p><b>홈서버에 연결됐어요.</b> 신고·채팅방·회원·설정이 모두 서버 DB(<code>data/dongnetalk.sqlite</code>)에 저장되고, <a href="index.html" target="_blank" rel="noopener">동네톡(index.html)</a>과 WebSocket으로 바로 연동돼요. 관리자 권한(<code>role = admin</code>) 계정만 이 화면과 API에 들어올 수 있어요.</p>
+    </div>
+
+    <!-- ── 대시보드 ── -->
+    <section class="ad-panel is-on" id="panel-dashboard" data-panel="dashboard" aria-label="대시보드">
+      <div class="ad-stats" id="dash-stats"></div>
+      <div class="ad-grid-2">
+        <section class="ad-card">
+          <div class="ad-card-head">
+            <h2>최근 활동 요약</h2>
+            <p>신고 접수·방 생성·관리자 조치 기록을 시간순으로 보여 줘요.</p>
+          </div>
+          <div class="ad-feed" id="dash-feed"></div>
+        </section>
+        <section class="ad-card">
+          <div class="ad-card-head">
+            <h2>안전 설정 요약</h2>
+            <p>지금 동네톡에 적용 중인 공지와 금칙어예요.</p>
+          </div>
+          <div class="ad-summary" id="dash-safety"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ── 신고 관리 ── -->
+    <section class="ad-panel" id="panel-reports" data-panel="reports" hidden aria-label="신고 관리">
+      <div class="ad-toolbar">
+        <div class="ad-seg" id="report-filter" role="group" aria-label="신고 상태 필터">
+          <button type="button" class="ad-seg-btn is-on" data-rfilter="all">전체 <b id="rf-all">0</b></button>
+          <button type="button" class="ad-seg-btn" data-rfilter="pending">대기 <b id="rf-pending">0</b></button>
+          <button type="button" class="ad-seg-btn" data-rfilter="resolved">처리 완료 <b id="rf-resolved">0</b></button>
+        </div>
+      </div>
+      <div class="ad-list" id="report-list"></div>
+    </section>
+
+    <!-- ── 채팅방 관리 ── -->
+    <section class="ad-panel" id="panel-rooms" data-panel="rooms" hidden aria-label="채팅방 관리">
+      <div class="ad-toolbar">
+        <div class="ad-seg" id="room-filter" role="group" aria-label="방 종류 필터">
+          <button type="button" class="ad-seg-btn is-on" data-roomfilter="all">전체 <b id="rm-all">0</b></button>
+          <button type="button" class="ad-seg-btn" data-roomfilter="mine">내가 만든 방 <b id="rm-mine">0</b></button>
+          <button type="button" class="ad-seg-btn" data-roomfilter="demo">데모 방 <b id="rm-demo">0</b></button>
+          <button type="button" class="ad-seg-btn" data-roomfilter="closed">종료된 방 <b id="rm-closed">0</b></button>
+        </div>
+      </div>
+      <div class="ad-list" id="room-list-admin"></div>
+    </section>
+
+    <!-- ── 회원 관리 ── -->
+    <section class="ad-panel" id="panel-members" data-panel="members" hidden aria-label="회원 관리">
+      <div class="ad-toolbar">
+        <div class="ad-search">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.4" stroke="currentColor" stroke-width="1.5"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <input type="text" id="member-search" placeholder="닉네임·아이디 검색" autocomplete="off" aria-label="회원 검색">
+        </div>
+        <div class="ad-seg" id="member-filter" role="group" aria-label="회원 상태 필터">
+          <button type="button" class="ad-seg-btn is-on" data-mfilter="all">전체 <b id="mf-all">0</b></button>
+          <button type="button" class="ad-seg-btn" data-mfilter="normal">정상 <b id="mf-normal">0</b></button>
+          <button type="button" class="ad-seg-btn" data-mfilter="suspended">정지 <b id="mf-suspended">0</b></button>
+        </div>
+      </div>
+      <p class="ad-google-note"><span aria-hidden="true">G</span><span><b>회원 계정</b> — Google 로그인으로 가입한 계정과 홈서버 일반 가입 계정이 여기에 표시돼요. 이용 정지·해제가 모든 기기에 바로 반영됩니다.</span></p>
+      <div class="ad-list" id="member-list"></div>
+    </section>
+
+    <!-- ── 공지·안전 설정 ── -->
+    <section class="ad-panel" id="panel-settings" data-panel="settings" hidden aria-label="공지·안전 설정">
+      <div class="ad-grid-2">
+        <section class="ad-card">
+          <div class="ad-card-head">
+            <h2>라운지 공지 문구</h2>
+            <p>저장하면 동네톡 홈 상단과 광역 라운지 상단에 바로 표시돼요.</p>
+          </div>
+          <label class="ad-label" for="notice-input">공지 내용</label>
+          <textarea class="ad-textarea" id="notice-input" rows="3" maxlength="120" placeholder="예) 이번 주말 동네 청소 모임이 있어요. 함께해요!"></textarea>
+          <div class="ad-row-between">
+            <span class="ad-count"><b id="notice-len">0</b>/120</span>
+            <div class="ad-btn-row">
+              <button type="button" class="ad-btn line sm" id="notice-clear">지우기</button>
+              <button type="button" class="ad-btn solid sm" id="notice-save">공지 저장</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="ad-card">
+          <div class="ad-card-head">
+            <h2>금칙어 목록 <span class="ad-count-badge" id="banned-count">0</span></h2>
+            <p>메시지에 금칙어가 들어가면 동네톡에서 전송이 막혀요. 쉼표(,)로 여러 개를 한 번에 추가할 수 있어요.</p>
+          </div>
+          <div class="ad-inline-form">
+            <label class="sr-only" for="banned-input">금칙어 입력</label>
+            <input class="ad-input" id="banned-input" type="text" maxlength="80" placeholder="금칙어 입력 (예: 홍보, 링크)" autocomplete="off">
+            <button type="button" class="ad-btn solid sm" id="banned-add">추가</button>
+          </div>
+          <div class="ad-chips" id="banned-list"></div>
+        </section>
+      </div>
+
+      <section class="ad-card ad-card-quiet">
+        <div class="ad-card-head">
+          <h2>홈서버 안전 기능</h2>
+          <p>이 화면의 모든 조치가 홈서버 API로 처리되고 SQLite(<code>data/dongnetalk.sqlite</code>)에 기록돼요.</p>
+        </div>
+        <ul class="ad-plain-list">
+          <li><b>관리자 권한</b> — <code>ADMIN_EMAILS</code>에 등록된 구글 계정만 관리자 메뉴에 접근하고, 서버 미들웨어가 <code>role === 'admin'</code>을 검사해요.</li>
+          <li><b>신고 처리</b> — 신고 큐, 메시지 숨김, 방 강제 종료, 회원 정지가 서버 DB에 기록돼요.</li>
+          <li><b>사기 패턴 필터</b> — 텔레그램·라인·선입금·계좌·카톡 아이디 등 외부 메신저·금전 유도 패턴을 서버에서도 같은 규칙으로 검사해 차단해요.</li>
+          <li><b>신고 맥락 스냅샷</b> — 신고 접수 시 직전 대화 최대 5건을 <code>reports.context_msgs</code>에 함께 저장해 이 신고 관리 화면에서 보여 줘요.</li>
+          <li><b>공지·금칙어</b> — 서버 설정 테이블에 저장되어 모든 기기에 똑같이 적용돼요.</li>
+        </ul>
+      </section>
+    </section>
+
+    <!-- ── 구글 로그인 설정 ── -->
+    <section class="ad-panel" id="panel-google" data-panel="google" hidden aria-label="구글 로그인 설정">
+      <div class="ad-google-banner">
+        <div class="ad-google-banner-main">
+          <span class="ad-google-key" aria-hidden="true">
+            <svg viewBox="0 0 20 20"><circle cx="8" cy="11.4" r="3.7" stroke="currentColor" stroke-width="1.5"/><path d="M10.7 8.7 16 3.4M13.2 6.2l2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div>
+            <h2>구글 로그인 키 설정</h2>
+            <p>Google Cloud Console에서 받은 OAuth 키를 넣고 저장하세요. 저장하면 동네톡 시작하기 화면에 <b>Google 계정으로 계속하기</b> 버튼이 새로고침 없이 바로 반영돼요.</p>
+          </div>
+        </div>
+        <div class="ad-badge-row" aria-live="polite">
+          <span class="ad-badge brand" id="google-mode-badge">홈서버</span>
+          <span class="ad-badge pending" id="google-status-badge">미설정</span>
+        </div>
+      </div>
+
+      <div class="ad-grid-2">
+        <section class="ad-card ad-auth-card">
+          <div class="ad-card-head">
+            <h2>OAuth 2.0 키</h2>
+            <p>값을 바꾼 뒤 <b>저장하고 바로 반영</b>을 누르면 열려 있는 동네톡 화면에 즉시 적용돼요.</p>
+          </div>
+
+          <label class="ad-switch-row" for="google-enabled">
+            <span class="ad-switch-copy">
+              <b>구글 로그인 사용</b>
+              <small>켜 두면 시작하기 시트와 내 정보에 Google 계정으로 계속하기 버튼이 표시돼요.</small>
+            </span>
+            <span class="ad-switch">
+              <input type="checkbox" id="google-enabled">
+              <span class="ad-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+
+          <div class="ad-field">
+            <label class="ad-label" for="google-client-id">Google Client ID</label>
+            <input class="ad-input" id="google-client-id" type="text" placeholder="예) 1234567890-abc.apps.googleusercontent.com" autocomplete="off" autocapitalize="none" spellcheck="false">
+            <p class="ad-field-help">Google Cloud Console → 사용자 인증 정보 → OAuth 2.0 클라이언트 ID(웹 애플리케이션)에서 복사해 붙여 넣으세요.</p>
+          </div>
+
+          <div class="ad-field">
+            <div class="ad-label-row">
+              <label class="ad-label" for="google-client-secret">Google Client Secret</label>
+              <span class="ad-secret-state" id="google-secret-state">미설정</span>
+            </div>
+            <div class="ad-input-with-btn">
+              <input class="ad-input" id="google-client-secret" type="password" placeholder="Client Secret 입력" autocomplete="new-password" autocapitalize="none" spellcheck="false">
+              <button type="button" class="ad-btn line sm" id="google-secret-clear" hidden>초기화</button>
+            </div>
+            <p class="ad-field-help">저장 후에는 평문 전체를 다시 화면에 보여 주지 않고 <b>설정됨 · ••••••</b> 로만 표시해요. 홈서버가 AES-256-GCM으로 암호화해 보관해요.</p>
+          </div>
+
+          <div class="ad-field">
+            <label class="ad-label" for="google-redirect-uri">Redirect URI</label>
+            <div class="ad-input-with-btn">
+              <input class="ad-input" id="google-redirect-uri" type="url" placeholder="https://talk.example.com/api/auth/google/callback" autocomplete="off" autocapitalize="none" spellcheck="false">
+              <button type="button" class="ad-btn line sm" id="google-redirect-copy">복사</button>
+            </div>
+            <p class="ad-field-help">지금 주소 기준 추천 콜백 주소예요. Google Cloud Console의 <b>승인된 리디렉션 URI</b>에 그대로 붙여 넣으세요.</p>
+          </div>
+
+          <div class="ad-field">
+            <label class="ad-label" for="google-admin-emails">관리자 이메일 (ADMIN_EMAILS)</label>
+            <input class="ad-input" id="google-admin-emails" type="text" placeholder="you@example.com, ops@example.com" autocomplete="off" autocapitalize="none" spellcheck="false">
+            <p class="ad-field-help">관리자로 허용할 구글 이메일을 쉼표(,)로 구분해 입력하세요. 대소문자는 구분하지 않아요.</p>
+          </div>
+
+          <div class="ad-form-error" id="google-form-error" role="alert" hidden></div>
+
+          <div class="ad-auth-actions">
+            <button type="button" class="ad-btn solid" id="google-save">저장하고 바로 반영</button>
+            <span class="ad-save-note">저장 직후 열려 있는 동네톡 화면에 반영돼요</span>
+          </div>
+        </section>
+
+        <aside class="ad-card ad-card-quiet ad-auth-guide">
+          <div class="ad-card-head">
+            <h2>동네톡 화면 미리보기</h2>
+            <p>저장된 설정으로 시작하기 시트가 어떻게 보이는지 확인할 수 있어요.</p>
+          </div>
+          <div class="ad-preview-phone" aria-hidden="true">
+            <span class="ad-preview-grab"></span>
+            <b class="ad-preview-title">동네톡 시작하기</b>
+            <span class="ad-preview-btn is-off" id="google-preview-btn">
+              <span class="ad-preview-g">G</span>
+              <span>Google 계정으로 계속하기</span>
+            </span>
+            <span class="ad-preview-caption" id="google-preview-caption">구글 로그인을 켜고 키를 저장하면 앱에 이 버튼이 나타나요.</span>
+            <span class="ad-preview-line"></span>
+            <span class="ad-preview-line short"></span>
+          </div>
+
+          <ol class="ad-auth-steps">
+            <li><b>Google Cloud Console</b>에서 OAuth 2.0 클라이언트 ID(웹 애플리케이션)를 만듭니다.</li>
+            <li><b>Redirect URI</b>를 복사해 승인된 리디렉션 URI에 추가합니다.</li>
+            <li>Client ID·Client Secret을 넣고 <b>저장하고 바로 반영</b>을 누릅니다.</li>
+            <li>동네톡을 열어 <b>Google 계정으로 계속하기</b> 버튼을 확인합니다.</li>
+          </ol>
+          <a class="ad-console-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console 열기
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5.5h7v7M14.5 5.5 6 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 확인 모달 -->
+<div class="ad-modal" id="ad-confirm" hidden>
+  <div class="ad-modal-backdrop" data-modal-close></div>
+  <div class="ad-modal-card" role="dialog" aria-modal="true" aria-labelledby="ad-confirm-title">
+    <h2 id="ad-confirm-title">확인</h2>
+    <p id="ad-confirm-desc"></p>
+    <div class="ad-btn-row end">
+      <button type="button" class="ad-btn line sm" id="ad-confirm-no">취소</button>
+      <button type="button" class="ad-btn danger sm" id="ad-confirm-yes">확인</button>
+    </div>
+  </div>
+</div>
+
+<div class="ad-toast" id="ad-toast" role="status" aria-live="polite"></div>
+<script src="admin.js"></script>
+</body>
+</html>

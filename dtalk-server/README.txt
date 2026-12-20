@@ -1,0 +1,79 @@
+﻿════════════════════════════════════════════════════════════════════
+  동네톡 홈서버 (dtalk-server) · 포트 3001
+  위치 기반 동네 오픈채팅 · 동네 토크 · 신고/안전장치 · 관리자 · Web Push
+════════════════════════════════════════════════════════════════════
+
+이 폴더 하나만 홈서버 PC에 두고 실행하면 https://dtalk.apexscalping.com
+( → localhost:3001 ) 에서 동네톡이 실제 다중 사용자로 동작합니다.
+
+■ PC에서 실행하는 3단계 (Windows)
+
+  1) Node.js LTS(18 이상) 설치 — https://nodejs.org
+  2) 이 폴더를 홈서버 PC에 복사한 뒤  start.bat  더블클릭
+     · 처음 한 번은 필요한 패키지(sql.js, ws, web-push)를 자동 설치합니다.
+     · 검은 창에 "동네톡 홈서버가 시작됐어요" 와 함께 관리자 코드가 표시됩니다.
+  3) 브라우저에서 열기
+     · 앱        : http://localhost:3001/
+     · 관리자    : http://localhost:3001/admin.html
+     · 외부 도메인: https://dtalk.apexscalping.com  (Cloudflare Tunnel 등으로 localhost:3001 연결)
+
+  ※ 이 검은 창을 닫으면 서버가 멈춥니다. 켜 두면 계속 동작합니다.
+  ※ Linux/macOS 에서는  sh start.sh  (또는 npm install 후 node server.js)
+
+■ 데이터 보관
+
+  · 데이터베이스: data/dongnetalk.sqlite  (SQLite 파일 하나 · sql.js WASM이라 컴파일 불필요)
+  · 관리자 코드 : data/admin-code.txt     (최초 실행 시 자동 생성 · 첫 관리자 로그인에 사용)
+  · 암호화 키   : data/secret.key         (Google Client Secret 암호화용 · 자동 생성)
+  · 백업      : 서버를 끄고 data 폴더를 통째로 복사해 두면 됩니다.
+
+■ 관리자 페이지 들어가기
+
+  · admin.html 을 열면 "운영자 로그인" 화면이 나옵니다.
+  · data/admin-code.txt 의 관리자 코드를 입력하면 관리자로 들어갑니다.
+  · 구글 로그인을 설정한 뒤 "관리자 이메일"에 등록한 Google 계정으로 로그인하면
+    role=admin 이 자동으로 부여되어 바로 관리자 화면으로 들어옵니다.
+
+■ Google 로그인 설정 (무료)
+
+  1) Google Cloud Console → 사용자 인증 정보 → OAuth 2.0 클라이언트 ID(웹 애플리케이션) 생성
+  2) 승인된 리디렉션 URI 에 아래 주소를 그대로 추가
+       https://dtalk.apexscalping.com/api/auth/google/callback
+       (로컬 테스트용: http://localhost:3001/api/auth/google/callback 도 추가 가능)
+  3) 관리자 페이지 → 구글 로그인 탭에서 Client ID · Client Secret · Redirect URI ·
+     관리자 이메일을 넣고 [저장하고 바로 반영] 클릭 → 서버 재시작 없이 즉시 적용됩니다.
+  4) 구글 로그인을 켠 뒤에는 새 가입이 Google 계정으로만 됩니다.
+     (켜기 전에는 시작하기 화면에서 닉네임·사진으로 일반 가입도 가능합니다)
+
+■ 환경 설정 (.env — 선택)
+
+  이 폴더에 .env 파일을 만들어 아래 값을 바꿀 수 있습니다. (.env.example 참고)
+    PORT=3001
+    ADMIN_EMAILS=you@example.com          # 첫 관리자 이메일(부트스트랩용)
+    VAPID_SUBJECT=mailto:you@example.com  # Web Push 발신자
+    DATA_DIR=./data
+
+■ 동작 요약
+
+  · 회원가입/로그인 : Google OAuth 2.0(Authorization Code + PKCE) 또는 (미설정 시) 일반 가입
+                      세션은 HttpOnly 쿠키(30일) — 비밀번호를 저장하지 않습니다.
+  · 실시간 채팅     : WebSocket /ws — 같은 방의 여러 기기·브라우저가 실시간으로 대화 공유
+  · 동네 토크       : 한 줄 글 · 관심사 태그 · 댓글 · 토크에서 대화방 열기
+  · 위치            : GPS 좌표는 클라이언트에서 동네로만 바꿔 전송(서버에 좌표 저장 없음)
+                      화면에는 동네 이름과 거리대만 표시
+  · 안전장치        : 사기·외부 메신저 유도 패턴(텔레그램·라인·선입금·계좌·카톡ID 등)
+                      및 관리자 금칙어를 서버에서 차단, 신고 시 앞뒤 대화 최대 5건 스냅샷 저장
+  · 관리자          : 신고 처리(무혐의·메시지 숨김·방 강제 종료·이용 정지) · 채팅방 · 회원 ·
+                      라운지 공지 · 금칙어 · Google OAuth 키 · 감사 로그
+  · 답장 푸시 알림  : Web Push(VAPID 자동 생성) — 앱을 닫아 둔 기기에도 답장 알림
+                      방별 알림 끄기 지원 (내 정보 → 답장·댓글 알림)
+
+■ 자주 묻는 문제
+
+  · "node 를 찾을 수 없습니다" → Node.js 를 설치하고 start.bat 을 다시 실행하세요.
+  · 포트가 이미 쓰이고 있어요 → .env 에 PORT=3002 처럼 다른 포트를 적으세요.
+  · 관리자 코드를 잃어버렸어요 → data/admin-code.txt 파일을 열어 보세요.
+  · 여러 기기에서 접속 → 같은 도메인(또는 PC의 IP:3001)으로 접속하면 같은 동네 방을 공유합니다.
+                        외부 공개는 Cloudflare Tunnel 로 https://dtalk.apexscalping.com →
+                        http://localhost:3001 을 연결하면 됩니다.
+  · 업데이트 후 화면이 예전 모습 → 브라우저 새로고침(Ctrl+F5) 한 번.

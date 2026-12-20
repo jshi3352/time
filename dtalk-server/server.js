@@ -1,0 +1,1857 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   동네톡 홈서버 — 위치 기반 동네 오픈채팅 · 토크 피드 · 안전장치 · 관리자 · Web Push
+   · 실행: node server.js   (기본 포트 3001, process.env.PORT)
+   · DB: sql.js (순수 WASM SQLite) → data/dongnetalk.sqlite (네이티브 빌드 없음)
+   · 실시간: WebSocket /ws (ws)  · 웹푸시: web-push + VAPID(자동 생성)
+   · 정적 파일: public/ (index.html, admin.html, app.js, admin.js, sw.js …)
+   ═══════════════════════════════════════════════════════════════════════ */
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const initSqlJs = require('sql.js');
+const { WebSocketServer } = require('ws');
+const webpush = require('web-push');
+const SEEDS = require('./seeds.js');
+
+const ROOT = __dirname;
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
+const DB_FILE = path.join(DATA_DIR, 'dongnetalk.sqlite');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const PORT = Number(process.env.PORT) || 3001;
+
+/* .env (선택) — KEY=VALUE 한 줄씩 */
+(function loadEnv() {
+  const f = path.join(ROOT, '.env');
+  if (!fs.existsSync(f)) return;
+  fs.readFileSync(f, 'utf8').split(/\r?\n/).forEach((line) => {
+    const t = line.trim();
+    if (!t || t[0] === '#') return;
+    const i = t.indexOf('=');
+    if (i < 1) return;
+    const k = t.slice(0, i).trim();
+    let v = t.slice(i + 1).trim();
+    if ((v[0] === '"' && v[v.length - 1] === '"') || (v[0] === "'" && v[v.length - 1] === "'")) v = v.slice(1, -1);
+    if (!(k in process.env)) process.env[k] = v;
+  });
+})();
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+/* ── 상수 ─────────────────────────────────────────────────────────── */
+const CATS = ['동네수다', '맛집/카페', '운동/산책', '정보/나눔', '번개모임'];
+const TAGS = ['산책', '맛집', '운동', '동네소식', '취미', '반려동물'];
+const AREA_KEYS = SEEDS.AREAS.map((a) => a.key);
+const COOKIE_NAME = 'dt_sid';
+
+/* 사기·외부 메신저 유도 패턴 — 프론트 app.js 와 같은 규칙 (서버 2차 검사) */
+const SCAM_PATTERNS = [
+  { label: '텔레그램', re: /텔레그램|텔레그람|텔레그렘|telegram|t\.me\//i },
+  { label: '카톡 아이디', re: /카톡\s*(?:아이디|id|ID|주소|오픈)?|카카오톡\s*(?:아이디|id|ID)?|오픈채팅\s*(?:주소|링크)|kakao\s*(?:talk|id|아이디)?/i },
+  { label: '선입금', re: /선\s*입금|먼저\s*입금|입금\s*후/ },
+  { label: '계좌', re: /계좌|송금|이체\s*해|현금\s*거래/ },
+  { label: '입금', re: /입금/ },
+  { label: '조건', re: /조건/ },
+  { label: '외부 메신저 유도', re: /외부\s*메신저|다른\s*앱|디엠|DM\s*주|쪽지\s*주/i },
+  { label: '금전 유도', re: /고수익|리딩방|단기\s*알바|대환대출|선불\s*결제|상품권\s*결제/ },
+  { label: '외부 링크', re: /https?:\/\/|www\.|bit\.ly/i }
+];
+
+/* ── 유틸 ─────────────────────────────────────────────────────────── */
+function nid(prefix) { return prefix + crypto.randomBytes(8).toString('hex'); }
+function now() { return Date.now(); }
+function jparse(s, dflt) { try { const v = JSON.parse(s); return v == null ? dflt : v; } catch (e) { return dflt; } }
+function cleanTags(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  arr.forEach((t) => { if (typeof t === 'string' && TAGS.indexOf(t) !== -1 && out.indexOf(t) === -1) out.push(t); });
+  return out.slice(0, 3);
+}
+function tagToCat(tag) {
+  if (tag === '맛집') return '맛집/카페';
+  if (tag === '산책' || tag === '운동') return '운동/산책';
+  if (tag === '취미') return '번개모임';
+  return '동네수다';
+}
+function detectScam(text) {
+  const s = String(text || '');
+  for (let i = 0; i < SCAM_PATTERNS.length; i++) if (SCAM_PATTERNS[i].re.test(s)) return SCAM_PATTERNS[i].label;
+  let idx = -1;
+  while ((idx = s.indexOf('라인', idx + 1)) !== -1) {
+    const prev = s.charAt(idx - 1);
+    if (prev !== '온' && prev !== '프' && prev !== '임') return '라인';
+  }
+  return null;
+}
+function validEmail(e) { return /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e); }
+function validArea(k) { return SEEDS.AREAS.some((a) => a.key === k); }
+function areaOf(k) { return SEEDS.AREAS.find((a) => a.key === k) || SEEDS.AREAS[0]; }
+
+/* ── DB (sql.js) ──────────────────────────────────────────────────── */
+let SQL = null;
+let db = null;
+let dirty = false;
+let persistTimer = null;
+
+function markDirty() {
+  dirty = true;
+  if (!persistTimer) persistTimer = setTimeout(() => { persistTimer = null; persistNow(); }, 120);
+}
+function persistNow() {
+  if (!db) return;
+  try {
+    const buf = Buffer.from(db.export());
+    const tmp = DB_FILE + '.tmp';
+    fs.writeFileSync(tmp, buf);
+    try {
+      fs.renameSync(tmp, DB_FILE);
+    } catch (e) {
+      // Windows 일부 환경에서 rename 이 일시적으로 막히면 직접 덮어쓰기
+      fs.writeFileSync(DB_FILE, buf);
+      try { fs.unlinkSync(tmp); } catch (err) {}
+    }
+    dirty = false;
+  } catch (e) {
+    console.error('[db] 저장 실패:', e.message);
+  }
+}
+function q(sql, params) {
+  const st = db.prepare(sql);
+  try {
+    if (params) st.bind(params);
+    const rows = [];
+    while (st.step()) rows.push(st.getAsObject());
+    return rows;
+  } finally { st.free(); }
+}
+function q1(sql, params) { const r = q(sql, params); return r[0] || null; }
+function run(sql, params) { db.run(sql, params || []); markDirty(); }
+function lastId() { const r = q1('SELECT last_insert_rowid() AS id'); return r ? Number(r.id) : 0; }
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, google_sub TEXT UNIQUE, email TEXT, nickname TEXT NOT NULL, avatar_url TEXT,
+  interest_tags TEXT NOT NULL DEFAULT '[]', area_key TEXT, onboarded_at INTEGER,
+  role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active', suspended_at INTEGER,
+  created_at INTEGER NOT NULL, last_login_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS users_google_sub_idx ON users(google_sub);
+CREATE INDEX IF NOT EXISTS users_email_idx ON users(email);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rooms (
+  id TEXT PRIMARY KEY, area_key TEXT NOT NULL, cat TEXT NOT NULL, title TEXT NOT NULL, intro TEXT,
+  radius INTEGER NOT NULL DEFAULT 1000, d INTEGER NOT NULL DEFAULT 0, dong TEXT,
+  max_members INTEGER, tags TEXT NOT NULL DEFAULT '[]',
+  owner_id TEXT, host_uid TEXT, host_nick TEXT, host_photo TEXT,
+  demo INTEGER NOT NULL DEFAULT 0, members_base INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL, closed_at INTEGER, closed_by TEXT, deleted_at INTEGER,
+  from_talk_id TEXT
+);
+CREATE INDEX IF NOT EXISTS rooms_area_idx ON rooms(area_key, created_at);
+CREATE TABLE IF NOT EXISTS room_members (
+  room_id TEXT NOT NULL, user_id TEXT NOT NULL, joined_at INTEGER NOT NULL,
+  PRIMARY KEY(room_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY, room_id TEXT NOT NULL, user_id TEXT NOT NULL, nick TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '', img TEXT, ts INTEGER NOT NULL, demo INTEGER NOT NULL DEFAULT 0,
+  hidden_at INTEGER, hidden_by TEXT, deleted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS messages_room_ts_idx ON messages(room_id, ts);
+CREATE TABLE IF NOT EXISTS talks (
+  id TEXT PRIMARY KEY, area_key TEXT NOT NULL, user_id TEXT NOT NULL, nick TEXT NOT NULL,
+  title TEXT, body TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '[]', dong TEXT, d INTEGER NOT NULL DEFAULT 0,
+  ts INTEGER NOT NULL, demo INTEGER NOT NULL DEFAULT 0, hidden_at INTEGER, deleted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS talks_area_idx ON talks(area_key, ts);
+CREATE TABLE IF NOT EXISTS talk_comments (
+  id TEXT PRIMARY KEY, talk_id TEXT NOT NULL, user_id TEXT, nick TEXT NOT NULL, body TEXT NOT NULL,
+  ts INTEGER NOT NULL, demo INTEGER NOT NULL DEFAULT 0, hidden_at INTEGER, deleted_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS talk_comments_talk_idx ON talk_comments(talk_id, ts);
+CREATE TABLE IF NOT EXISTS talk_rooms (talk_id TEXT PRIMARY KEY, room_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY, reporter_id TEXT NOT NULL, target_uid TEXT, target_nick TEXT,
+  message_id TEXT, room_id TEXT, room_title TEXT, reason TEXT NOT NULL, msg_text TEXT,
+  context_msgs TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'pending', result TEXT,
+  created_at INTEGER NOT NULL, resolved_at INTEGER, resolved_by TEXT
+);
+CREATE TABLE IF NOT EXISTS blocks (
+  user_id TEXT NOT NULL, blocked_user_id TEXT NOT NULL, blocked_nick TEXT, created_at INTEGER NOT NULL,
+  PRIMARY KEY(user_id, blocked_user_id)
+);
+CREATE TABLE IF NOT EXISTS room_kicks (
+  room_id TEXT NOT NULL, user_id TEXT NOT NULL, by_user TEXT, created_at INTEGER NOT NULL,
+  PRIMARY KEY(room_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS banned_words (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER);
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, admin_id TEXT, action TEXT NOT NULL, target_type TEXT,
+  target_id TEXT, detail TEXT, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL, auth TEXT NOT NULL, user_agent TEXT, created_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL, failed_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS muted_rooms (
+  user_id TEXT NOT NULL, room_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(user_id, room_id)
+);
+CREATE TABLE IF NOT EXISTS oauth_states (
+  state TEXT PRIMARY KEY, code_verifier TEXT, next TEXT, created_at INTEGER NOT NULL
+);
+`;
+
+async function initDb() {
+  SQL = await initSqlJs({ locateFile: (f) => path.join(ROOT, 'node_modules', 'sql.js', 'dist', f) });
+  if (fs.existsSync(DB_FILE)) {
+    db = new SQL.Database(new Uint8Array(fs.readFileSync(DB_FILE)));
+  } else {
+    db = new SQL.Database();
+  }
+  db.exec(SCHEMA);
+  persistNow();
+}
+
+/* ── settings ─────────────────────────────────────────────────────── */
+function getSetting(key, dflt) {
+  const r = q1('SELECT value FROM settings WHERE key = ?', [key]);
+  if (!r) return dflt;
+  const v = jparse(r.value, undefined);
+  return v === undefined ? dflt : v;
+}
+function setSetting(key, val) {
+  db.run('INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+    [key, JSON.stringify(val), now()]);
+  markDirty();
+}
+
+/* ── 비밀값 암호화 (AES-256-GCM) ─────────────────────────────────── */
+let cachedKey = null;
+function encKey() {
+  if (cachedKey) return cachedKey;
+  if (process.env.AUTH_CONFIG_ENC_KEY) {
+    let b = Buffer.from(process.env.AUTH_CONFIG_ENC_KEY, 'hex');
+    if (b.length !== 32) b = Buffer.from(process.env.AUTH_CONFIG_ENC_KEY, 'base64');
+    if (b.length === 32) { cachedKey = b; return cachedKey; }
+  }
+  const file = path.join(DATA_DIR, 'secret.key');
+  if (fs.existsSync(file)) {
+    const b = Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'hex');
+    if (b.length === 32) { cachedKey = b; return cachedKey; }
+  }
+  const b = crypto.randomBytes(32);
+  fs.writeFileSync(file, b.toString('hex'), { mode: 0o600 });
+  cachedKey = b;
+  return cachedKey;
+}
+function encryptSecret(plain) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', encKey(), iv);
+  const enc = Buffer.concat([c.update(String(plain), 'utf8'), c.final()]);
+  const tag = c.getAuthTag();
+  return 'v1:' + Buffer.concat([iv, tag, enc]).toString('base64');
+}
+function decryptSecret(enc) {
+  try {
+    if (!enc || enc.indexOf('v1:') !== 0) return '';
+    const raw = Buffer.from(enc.slice(3), 'base64');
+    const iv = raw.subarray(0, 12), tag = raw.subarray(12, 28), data = raw.subarray(28);
+    const d = crypto.createDecipheriv('aes-256-gcm', encKey(), iv);
+    d.setAuthTag(tag);
+    return Buffer.concat([d.update(data), d.final()]).toString('utf8');
+  } catch (e) { return ''; }
+}
+
+/* ── Google OAuth 설정 · 관리자 이메일 ──────────────────────────── */
+function getAuthConfig() {
+  const c = getSetting('google_oauth', null) || {};
+  return {
+    enabled: c.enabled === true,
+    google_client_id: c.google_client_id || '',
+    google_client_secret_enc: c.google_client_secret_enc || '',
+    redirect_uri: c.redirect_uri || '',
+    admin_emails: c.admin_emails || '',
+    updated_at: c.updated_at || null
+  };
+}
+function googleLoginReady() {
+  const c = getAuthConfig();
+  return !!(c.enabled && c.google_client_id && c.google_client_secret_enc && c.redirect_uri);
+}
+function adminEmailList() {
+  const c = getAuthConfig();
+  let list = String(c.admin_emails || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (!list.length) list = String(process.env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return list;
+}
+function syncRole(u) {
+  if (!u || !u.email) return u;
+  const list = adminEmailList();
+  if (!list.length) return u;
+  const want = list.indexOf(String(u.email).toLowerCase()) !== -1 ? 'admin' : 'user';
+  if (u.role !== want) { run('UPDATE users SET role = ? WHERE id = ?', [want, u.id]); u.role = want; }
+  return u;
+}
+function syncAllRoles() {
+  const list = adminEmailList();
+  if (!list.length) return;
+  q('SELECT id, email, role FROM users WHERE email IS NOT NULL').forEach((u) => {
+    const want = list.indexOf(String(u.email).toLowerCase()) !== -1 ? 'admin' : 'user';
+    if (u.role !== want) run('UPDATE users SET role = ? WHERE id = ?', [want, u.id]);
+  });
+}
+
+/* ── 관리자 부트스트랩 코드 (data/admin-code.txt) ─────────────────── */
+function adminCodePath() { return path.join(DATA_DIR, 'admin-code.txt'); }
+function ensureAdminCode() {
+  const f = adminCodePath();
+  if (!fs.existsSync(f)) {
+    const rawCode = crypto.randomBytes(6).toString('hex').toUpperCase();
+    const code = rawCode.replace(/(.{4})(?=.)/g, '$1-');
+    fs.writeFileSync(f, code + '\n', { mode: 0o600 });
+  }
+  return fs.readFileSync(f, 'utf8').trim();
+}
+function checkAdminCode(input) {
+  const real = Buffer.from(ensureAdminCode().toUpperCase());
+  const given = Buffer.from(String(input || '').trim().toUpperCase());
+  return given.length === real.length && given.length > 0 && crypto.timingSafeEqual(given, real);
+}
+
+/* ── VAPID (Web Push) ─────────────────────────────────────────────── */
+let vapid = null;
+function initVapid() {
+  let v = getSetting('vapid', null);
+  if (!v || !v.publicKey || !v.privateKey) {
+    const k = webpush.generateVAPIDKeys();
+    v = { publicKey: k.publicKey, privateKey: k.privateKey, subject: process.env.VAPID_SUBJECT || 'mailto:jshi516@gmail.com', created_at: now() };
+    setSetting('vapid', v);
+  }
+  vapid = v;
+  try { webpush.setVapidDetails(v.subject, v.publicKey, v.privateKey); } catch (e) { console.warn('[push] VAPID 설정 경고:', e.message); }
+}
+
+/* ── 시드 데이터 (최초 1회 DB 로 이관) ───────────────────────────── */
+function seedDatabase() {
+  if (getSetting('seeded', null)) return;
+  const base = now();
+  let roomCount = 0, msgCount = 0, talkCount = 0, cmtCount = 0;
+
+  SEEDS.AREAS.forEach((area) => {
+    // 데모 방 + 시드 메시지
+    (SEEDS.DEMO_ROOMS[area.key] || []).forEach((r, i) => {
+      const id = 'demo-' + area.key + '-' + (i + 1);
+      const cat = r[0], title = r[1], dong = r[2], d = r[3], members = r[4], intro = r[5], msgs = r[6] || [];
+      const maxMembers = r[7] ? Number(r[7]) : null;
+      const tags = (SEEDS.DEMO_ROOM_TAGS[title] || SEEDS.CAT_TAGS[cat] || []).slice();
+      const first = msgs[0] || ['u-host', '동네지기'];
+      const radius = d <= 1000 ? 1000 : d <= 3000 ? 3000 : 5000;
+      run('INSERT INTO rooms(id, area_key, cat, title, intro, radius, d, dong, max_members, tags, owner_id, host_uid, host_nick, host_photo, demo, members_base, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [id, area.key, cat, title, intro, radius, d, dong, maxMembers, JSON.stringify(tags), 'sys:demo', first[0], first[1], null, 1, Number(members) || 0, base - 3600 * 1000]);
+      roomCount++;
+      msgs.forEach((m, k) => {
+        run('INSERT INTO messages(id, room_id, user_id, nick, body, img, ts, demo) VALUES (?,?,?,?,?,?,?,?)',
+          [id + '-s' + k, id, m[0], m[1], m[3], null, base - m[2] * 60000, 1]);
+        msgCount++;
+      });
+    });
+    // 광역 라운지 (방이 조용해도 대화가 이어지는 곳)
+    const lid = 'lounge-' + area.key;
+    const loungeMsgs = [
+      ['u-lg1', '라운지지기', 12, '라운지에 오신 걸 환영해요. 서로 존중하는 말로 인사 나눠 주세요 :)'],
+      ['u-lg2', '이웃사촌', 8, '동네 방에 사람이 없을 때 여기 오면 좋아요'],
+      ['u-lg3', '초코라떼', 4, '오늘 날씨 좋네요. 다들 좋은 하루 보내세요!']
+    ];
+    run('INSERT INTO rooms(id, area_key, cat, title, intro, radius, d, dong, max_members, tags, owner_id, host_uid, host_nick, host_photo, demo, members_base, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [lid, area.key, '동네수다', area.city + ' ' + area.district + ' 전체 라운지', '동네 방이 조용해도 여기선 대화가 이어져요', 5000, 0, area.district, null, JSON.stringify(['동네소식']), 'sys:demo', 'u-lg1', '라운지지기', null, 1, Number(area.online) || 10, base - 3600 * 1000]);
+    roomCount++;
+    loungeMsgs.forEach((m, k) => {
+      run('INSERT INTO messages(id, room_id, user_id, nick, body, img, ts, demo) VALUES (?,?,?,?,?,?,?,?)',
+        [lid + '-s' + k, lid, m[0], m[1], m[3], null, base - m[2] * 60000, 1]);
+      msgCount++;
+    });
+    // 동네 토크 + 시드 댓글
+    (SEEDS.DEMO_TALKS[area.key] || []).forEach((t, i) => {
+      const id = 'dtalk-' + area.key + '-' + (i + 1);
+      const tag = t[0], title = t[1], body = t[2], dong = t[3], d = t[4], mins = t[5], uid = t[6], nick = t[7], cs = t[8] || [];
+      run('INSERT INTO talks(id, area_key, user_id, nick, title, body, tags, dong, d, ts, demo) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        [id, area.key, uid, nick, title, body, JSON.stringify([tag]), dong, d, base - mins * 60000, 1]);
+      talkCount++;
+      cs.forEach((c, j) => {
+        run('INSERT INTO talk_comments(id, talk_id, user_id, nick, body, ts, demo) VALUES (?,?,?,?,?,?,?)',
+          [id + '-sc' + j, id, null, c[0], c[2], base - c[1] * 60000, 1]);
+        cmtCount++;
+      });
+    });
+  });
+
+  setSetting('seeded', { at: base });
+  persistNow();
+  console.log(`[seed] 데모 시드 이관 완료 — 방 ${roomCount} · 메시지 ${msgCount} · 토크 ${talkCount} · 댓글 ${cmtCount}`);
+}
+
+/* ── 인증 · 세션 ──────────────────────────────────────────────────── */
+function parseCookies(req) {
+  const h = req.headers.cookie || '';
+  const out = {};
+  h.split(';').forEach((p) => {
+    const i = p.indexOf('=');
+    if (i > 0) {
+      try { out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); } catch (e) { out[p.slice(0, i).trim()] = p.slice(i + 1).trim(); }
+    }
+  });
+  return out;
+}
+function isSecureReq(req) {
+  return req.headers['x-forwarded-proto'] === 'https' || !!(req.socket && req.socket.encrypted);
+}
+function setCookie(req, res, value, maxAge) {
+  const parts = [value, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=' + maxAge];
+  if (isSecureReq(req)) parts.push('Secure');
+  const prev = res.getHeader('Set-Cookie');
+  const arr = prev ? (Array.isArray(prev) ? prev : [String(prev)]) : [];
+  arr.push(parts.join('; '));
+  res.setHeader('Set-Cookie', arr);
+}
+function setSessionCookie(req, res, sid) { setCookie(req, res, COOKIE_NAME + '=' + encodeURIComponent(sid), 30 * 24 * 3600); }
+function clearSessionCookie(req, res) { setCookie(req, res, COOKIE_NAME + '=', 0); }
+
+function createSession(userId) {
+  const sid = crypto.randomBytes(32).toString('hex');
+  const t = now();
+  run('INSERT INTO sessions(id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', [sid, userId, t, t + 30 * 24 * 3600 * 1000]);
+  return sid;
+}
+function deleteSession(sid) { if (sid) run('DELETE FROM sessions WHERE id = ?', [sid]); }
+function sessionRow(sid) {
+  if (!sid) return null;
+  const s = q1('SELECT * FROM sessions WHERE id = ?', [sid]);
+  if (!s) return null;
+  if (Number(s.expires_at) < now()) { run('DELETE FROM sessions WHERE id = ?', [sid]); return null; }
+  return s;
+}
+function userFromReq(req) {
+  const sid = parseCookies(req)[COOKIE_NAME];
+  const s = sessionRow(sid);
+  if (!s) return null;
+  const u = q1('SELECT * FROM users WHERE id = ?', [s.user_id]);
+  if (!u) return null;
+  u._sid = sid;
+  return u;
+}
+function publicUser(u) {
+  if (!u) return null;
+  return {
+    id: u.id, email: u.email || null, nickname: u.nickname, nick: u.nickname,
+    avatar_url: u.avatar_url || null, photo: u.avatar_url || null,
+    tags: jparse(u.interest_tags, []), area_key: u.area_key || 'cheonan-seobuk',
+    role: u.role, status: u.status, onboarded: !!u.onboarded_at, onboarded_at: u.onboarded_at || null,
+    google: u.google_sub ? { email: u.email || '', name: u.nickname } : null,
+    created_at: u.created_at
+  };
+}
+
+function json(res, status, obj) {
+  if (res.headersSent) { try { res.end(); } catch (e) {} return; }
+  const body = JSON.stringify(obj);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.end(body);
+}
+function redirect(res, location) {
+  res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' });
+  res.end();
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > (limit || 4 * 1024 * 1024)) {
+        reject(Object.assign(new Error('too_large'), { status: 413 }));
+        try { req.destroy(); } catch (e) {}
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+async function readJson(req, limit) {
+  const raw = await readBody(req, limit);
+  if (!raw) return {};
+  try { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+}
+
+function requireAuth(req, res) {
+  const u = userFromReq(req);
+  if (!u) { json(res, 401, { error: 'login_required' }); return null; }
+  if (u.status === 'suspended') { json(res, 403, { error: 'suspended' }); return null; }
+  if (!u.onboarded_at) { json(res, 409, { error: 'profile_required' }); return null; }
+  return u;
+}
+function requireAdmin(req, res) {
+  const u = requireAuth(req, res);
+  if (!u) return null;
+  if (u.role !== 'admin') { json(res, 403, { error: 'forbidden' }); return null; }
+  return u;
+}
+
+/* ── 감사 로그 ────────────────────────────────────────────────────── */
+function addAudit(adminId, action, targetType, targetId, detail) {
+  run('INSERT INTO audit_logs(admin_id, action, target_type, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [adminId || null, action, targetType || null, targetId || null, detail ? JSON.stringify(detail) : null, now()]);
+}
+function auditKind(action) {
+  if (!action) return 'admin';
+  if (action === 'report_created') return 'report';
+  if (action === 'room_created') return 'room';
+  if (action === 'user_blocked') return 'block';
+  return 'admin';
+}
+function auditText(a) {
+  const d = jparse(a.detail, {});
+  switch (a.action) {
+    case 'report_created': return '신고 접수 · ' + (d.reason || '') + ' · ' + (d.nick || '');
+    case 'report_resolved': return '신고 처리 · ' + (d.result || d.action || '');
+    case 'report_reopened': return '신고 되돌리기(대기) · ' + (d.nick || '');
+    case 'message_hidden': return '메시지 숨김 · ' + (d.nick || '') + ' · ' + (d.roomTitle || '채팅방');
+    case 'room_closed': return '방 강제 종료 · ' + (d.title || '');
+    case 'room_reopened': return '방 종료 해제 · ' + (d.title || '');
+    case 'room_deleted': return '방 삭제 · ' + (d.title || '');
+    case 'room_created': return '방 생성 · ' + (d.title || '') + (d.dong ? ' · ' + d.dong : '');
+    case 'user_suspended': return '회원 이용 정지 · ' + (d.nick || '');
+    case 'user_unsuspended': return '회원 정지 해제 · ' + (d.nick || '');
+    case 'notice_updated': return d.text ? '공지 변경 · ' + d.text : '공지 삭제';
+    case 'banned_words_added': return '금칙어 ' + (d.added || 0) + '개 추가 · ' + ((d.words || []).join(', '));
+    case 'banned_word_removed': return '금칙어 삭제 · ' + (d.word || '');
+    case 'auth_config_updated': return 'Google 로그인 설정 저장 · ' + (d.summary || '');
+    case 'auth_secret_cleared': return 'Google 로그인 Client Secret 초기화';
+    case 'scam_blocked': return '사기 패턴 자동 차단 · ' + (d.label || '') + ' · ' + (d.surface || '');
+    case 'user_blocked': return '사용자 차단 · ' + (d.nick || '');
+    case 'admin_bootstrapped': return '관리자 코드로 관리자 권한 활성화';
+    case 'push_sent': return '푸시 알림 발송 · ' + (d.status || '');
+    default: return a.action;
+  }
+}
+
+/* ── 금칙어 · 사기 패턴 검사 ─────────────────────────────────────── */
+function bannedWordsList() { return q('SELECT word FROM banned_words ORDER BY id ASC').map((r) => r.word); }
+function bannedWordIn(text) {
+  const words = bannedWordsList();
+  const low = String(text || '').toLowerCase();
+  for (let i = 0; i < words.length; i++) {
+    const w = String(words[i] || '').trim().toLowerCase();
+    if (w && low.indexOf(w) !== -1) return words[i];
+  }
+  return null;
+}
+function checkText(text, surface, user) {
+  const bw = bannedWordIn(text);
+  if (bw) return { status: 400, body: { error: 'banned_word', word: bw } };
+  const hit = detectScam(text);
+  if (hit) {
+    addAudit(null, 'scam_blocked', surface, null, { label: hit, surface, user_id: user ? user.id : null });
+    return { status: 400, body: { error: 'scam_suspected', label: hit } };
+  }
+  return null;
+}
+
+/* ── 직렬화 (프론트 state 모양과 호환) ────────────────────────────── */
+function countRoomMembers(roomId) {
+  const r = q1('SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?', [roomId]);
+  return Number(r && r.n) || 0;
+}
+function isRoomMember(roomId, userId) {
+  return !!q1('SELECT 1 AS x FROM room_members WHERE room_id = ? AND user_id = ?', [roomId, userId]);
+}
+function serializeMessage(m, viewer) {
+  if (!m) return null;
+  const hidden = !!m.hidden_at;
+  const mine = !!(viewer && (m.user_id === viewer.id || m.user_id === 'me'));
+  return {
+    id: m.id, roomId: m.room_id,
+    uid: mine ? 'me' : m.user_id, userId: m.user_id,
+    nick: m.nick, text: hidden ? '' : (m.body || ''), img: hidden ? null : (m.img || null),
+    ts: m.ts, demo: !!m.demo, hidden, mine
+  };
+}
+function serializeRoom(r, viewer) {
+  if (!r) return null;
+  const joined = viewer ? isRoomMember(r.id, viewer.id) : false;
+  const members = (Number(r.members_base) || 0) + countRoomMembers(r.id);
+  const last = q1('SELECT * FROM messages WHERE room_id = ? AND deleted_at IS NULL ORDER BY ts DESC, id DESC LIMIT 1', [r.id]);
+  const ownerMe = !!(viewer && r.owner_id && r.owner_id === viewer.id);
+  const joinedRow = joined ? q1('SELECT joined_at FROM room_members WHERE room_id = ? AND user_id = ?', [r.id, viewer.id]) : null;
+  return {
+    id: r.id, areaKey: r.area_key, cat: r.cat, title: r.title, intro: r.intro || '',
+    radius: r.radius, d: r.d, dong: r.dong || '', members, maxMembers: r.max_members || null,
+    tags: jparse(r.tags, []), demo: !!r.demo, ownerMe,
+    host: { uid: r.host_uid || null, nick: r.host_nick || '동네지기', photo: r.host_photo || null },
+    created: r.created_at, fromTalk: r.from_talk_id || null, closed: !!r.closed_at,
+    joined, joinedAt: joinedRow ? joinedRow.joined_at : null,
+    lastMessage: last ? serializeMessage(last, viewer) : null,
+    lastTs: last ? last.ts : (r.created_at || 0)
+  };
+}
+function visibleRoomMessages(roomId, viewer) {
+  const rows = q('SELECT * FROM messages WHERE room_id = ? AND deleted_at IS NULL ORDER BY ts ASC, id ASC', [roomId]);
+  const blocked = new Set(q('SELECT blocked_user_id FROM blocks WHERE user_id = ?', [viewer.id]).map((r) => r.blocked_user_id));
+  const kicked = new Set(q('SELECT user_id FROM room_kicks WHERE room_id = ?', [roomId]).map((r) => r.user_id));
+  const suspended = new Set(q("SELECT id FROM users WHERE status = 'suspended'").map((r) => r.id));
+  return rows
+    .filter((m) => !blocked.has(m.user_id) && !kicked.has(m.user_id) && !suspended.has(m.user_id))
+    .map((m) => serializeMessage(m, viewer));
+}
+function serializeTalkComment(c, viewer) {
+  const mine = !!(viewer && c.user_id && c.user_id === viewer.id);
+  return {
+    id: c.id, uid: mine ? 'me' : (c.user_id || null), userId: c.user_id || null,
+    nick: c.nick || '이웃', text: c.hidden_at ? '' : (c.body || ''), ts: c.ts,
+    demo: !!c.demo, mine, hidden: !!c.hidden_at
+  };
+}
+function serializeTalk(t, viewer) {
+  const cs = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL ORDER BY ts ASC', [t.id]);
+  const mine = !!(viewer && t.user_id === viewer.id);
+  const comments = cs.map((c) => serializeTalkComment(c, viewer));
+  const link = q1('SELECT room_id FROM talk_rooms WHERE talk_id = ?', [t.id]);
+  return {
+    id: t.id, areaKey: t.area_key, title: t.title || '', text: t.body, tags: jparse(t.tags, []),
+    dong: t.dong || '', d: t.d || 0, ts: t.ts, uid: mine ? 'me' : t.user_id, userId: t.user_id,
+    nick: t.nick || '이웃', demo: !!t.demo, mine,
+    comments, commentsCount: comments.length, roomId: link ? link.room_id : null,
+    lastActivity: Math.max(t.ts, comments.length ? comments[comments.length - 1].ts : 0)
+  };
+}
+function serializeReport(r, viewer) {
+  return {
+    id: r.id, uid: r.target_uid ? (viewer && r.target_uid === viewer.id ? 'me' : r.target_uid) : null,
+    targetUid: r.target_uid || null, nick: r.target_nick || '이웃', reason: r.reason,
+    roomId: r.room_id || null, roomTitle: r.room_title || '채팅방',
+    at: r.created_at, msgId: r.message_id || null, msgText: r.msg_text || '',
+    contextMsgs: jparse(r.context_msgs, []), status: r.status, result: r.result || null,
+    resolvedAt: r.resolved_at || null, reporterId: r.reporter_id
+  };
+}
+
+/* ── WebSocket 실시간 ─────────────────────────────────────────────── */
+const wss = new WebSocketServer({ noServer: true });
+const roomSubs = new Map();     // roomId -> Set<ws>
+const pushCooldown = new Map(); // userId:roomId -> lastSentAt
+
+function wsSendJson(ws, obj) {
+  try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); } catch (e) {}
+}
+function subscribedUsers(roomId) {
+  const out = new Set();
+  const set = roomSubs.get(roomId);
+  if (set) set.forEach((ws) => { if (ws._user) out.add(ws._user.id); });
+  return out;
+}
+function onlineMap() {
+  const seen = {};
+  wss.clients.forEach((ws) => {
+    if (ws.readyState === 1 && ws._user) {
+      const ak = ws._areaKey || 'cheonan-seobuk';
+      if (!seen[ak]) seen[ak] = new Set();
+      seen[ak].add(ws._user.id);
+    }
+  });
+  const m = {};
+  AREA_KEYS.forEach((k) => { m[k] = seen[k] ? seen[k].size : 0; });
+  return m;
+}
+function broadcastAll(obj) {
+  wss.clients.forEach((ws) => { if (ws.readyState === 1) wsSendJson(ws, obj); });
+}
+function broadcastOnline() { broadcastAll({ type: 'online', online: onlineMap() }); }
+function broadcastRoomMessage(roomId, mRow) {
+  const set = roomSubs.get(roomId);
+  if (!set) return;
+  set.forEach((ws) => { wsSendJson(ws, { type: 'message', roomId, message: serializeMessage(mRow, ws._user) }); });
+}
+function broadcastRoomActivity(areaKey, roomId, mRow) {
+  const subs = roomSubs.get(roomId) || new Set();
+  wss.clients.forEach((ws) => {
+    if (ws.readyState !== 1 || !ws._user) return;
+    if (ws._areaKey !== areaKey) return;
+    if (subs.has(ws)) return;
+    wsSendJson(ws, { type: 'room_activity', roomId, message: serializeMessage(mRow, ws._user) });
+  });
+}
+function broadcastRoomUpdate(r) {
+  const set = roomSubs.get(r.id);
+  if (set) set.forEach((ws) => { wsSendJson(ws, { type: 'room_update', room: serializeRoom(r, ws._user) }); });
+  wss.clients.forEach((ws) => {
+    if (ws.readyState === 1 && ws._user && ws._areaKey === r.area_key && !(set && set.has(ws))) {
+      wsSendJson(ws, { type: 'room_update', room: serializeRoom(r, ws._user) });
+    }
+  });
+}
+function broadcastAreaRoomCreated(r, exceptUserId) {
+  wss.clients.forEach((ws) => {
+    if (ws.readyState === 1 && ws._user && ws._areaKey === r.area_key && ws._user.id !== exceptUserId) {
+      wsSendJson(ws, { type: 'room_created', room: serializeRoom(r, ws._user) });
+    }
+  });
+}
+function broadcastTalkCreated(t) {
+  wss.clients.forEach((ws) => {
+    if (ws.readyState === 1 && ws._user && ws._areaKey === t.area_key) {
+      wsSendJson(ws, { type: 'talk_created', talk: serializeTalk(t, ws._user) });
+    }
+  });
+}
+function broadcastTalkComment(talkRow, cRow) {
+  wss.clients.forEach((ws) => {
+    if (ws.readyState === 1 && ws._user && ws._areaKey === talkRow.area_key) {
+      wsSendJson(ws, { type: 'talk_comment', talkId: talkRow.id, comment: serializeTalkComment(cRow, ws._user) });
+    }
+  });
+}
+
+wss.on('connection', (ws, req) => {
+  ws._rooms = new Set();
+  ws._isAlive = true;
+  wsSendJson(ws, {
+    type: 'hello',
+    user: { id: ws._user.id, nickname: ws._user.nickname },
+    online: onlineMap()
+  });
+
+  ws.on('pong', () => { ws._isAlive = true; });
+  ws.on('message', (buf) => {
+    let d;
+    try { d = JSON.parse(buf.toString('utf8')); } catch (e) { return; }
+    if (!d || typeof d.type !== 'string') return;
+
+    if (d.type === 'ping') { wsSendJson(ws, { type: 'pong' }); return; }
+    if (d.type === 'set_area') {
+      if (validArea(d.areaKey)) { ws._areaKey = d.areaKey; broadcastOnline(); }
+      return;
+    }
+    if (d.type === 'subscribe' || d.type === 'join_room') {
+      const rid = String(d.roomId || '');
+      if (!rid) return;
+      const rm = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [rid]);
+      if (!rm) { wsSendJson(ws, { type: 'error', error: 'room_not_found', roomId: rid }); return; }
+      if (!ws._rooms.has(rid)) {
+        ws._rooms.add(rid);
+        if (!roomSubs.has(rid)) roomSubs.set(rid, new Set());
+        roomSubs.get(rid).add(ws);
+      }
+      if (ws._areaKey !== rm.area_key) { ws._areaKey = rm.area_key; broadcastOnline(); }
+      wsSendJson(ws, { type: 'subscribed', roomId: rid });
+      return;
+    }
+    if (d.type === 'unsubscribe' || d.type === 'leave_room') {
+      const rid = String(d.roomId || '');
+      const set = roomSubs.get(rid);
+      if (set) { set.delete(ws); if (!set.size) roomSubs.delete(rid); }
+      ws._rooms.delete(rid);
+      return;
+    }
+    if (d.type === 'typing') {
+      const rid = String(d.roomId || '');
+      const set = roomSubs.get(rid);
+      if (!set) return;
+      set.forEach((c) => { if (c !== ws && c.readyState === 1) wsSendJson(c, { type: 'typing', roomId: rid, uid: ws._user.id, nick: ws._user.nickname }); });
+      return;
+    }
+  });
+  ws.on('close', () => {
+    ws._rooms.forEach((rid) => {
+      const set = roomSubs.get(rid);
+      if (set) { set.delete(ws); if (!set.size) roomSubs.delete(rid); }
+    });
+    ws._rooms.clear();
+    broadcastOnline();
+  });
+  ws.on('error', () => {});
+});
+
+setInterval(() => {
+  wss.clients.forEach((ws) => {
+    if (ws._isAlive === false) { try { ws.terminate(); } catch (e) {} return; }
+    ws._isAlive = false;
+    try { ws.ping(); } catch (e) {}
+  });
+}, 30000).unref();
+
+/* ── Web Push 발송 ───────────────────────────────────────────────── */
+function sendPushToUser(userId, payload) {
+  if (!vapid) return Promise.resolve({ sent: 0 });
+  const subs = q('SELECT * FROM push_subscriptions WHERE user_id = ?', [userId]);
+  if (!subs.length) return Promise.resolve({ sent: 0 });
+  const str = JSON.stringify(payload);
+  let sent = 0;
+  return Promise.all(subs.map((s) =>
+    Promise.resolve()
+      .then(() => webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, str, { TTL: 3600, urgency: 'normal' }))
+      .then(() => { sent++; run('UPDATE push_subscriptions SET last_seen_at = ?, failed_count = 0 WHERE id = ?', [now(), s.id]); })
+      .catch((err) => {
+        const sc = err && err.statusCode;
+        if (sc === 404 || sc === 410) run('DELETE FROM push_subscriptions WHERE id = ?', [s.id]);
+        else run('UPDATE push_subscriptions SET failed_count = failed_count + 1 WHERE id = ?', [s.id]);
+      })
+  )).then(() => ({ sent }));
+}
+
+function notifyRoomMessage(room, mRow, sender) {
+  try {
+    const members = q('SELECT user_id FROM room_members WHERE room_id = ?', [room.id]).map((x) => x.user_id).filter((id) => id !== sender.id);
+    if (!members.length) return;
+    const muted = new Set(q('SELECT user_id FROM muted_rooms WHERE room_id = ?', [room.id]).map((x) => x.user_id));
+    const online = subscribedUsers(room.id);
+    const t = now();
+    const body = (sender.nickname || '이웃') + ': ' + (mRow.body || (mRow.img ? '사진을 보냈어요' : ''));
+    members.forEach((uid) => {
+      if (muted.has(uid) || online.has(uid)) return;
+      const ck = uid + ':' + room.id;
+      if (t - (pushCooldown.get(ck) || 0) < 30000) return;
+      const subs = q1('SELECT id FROM push_subscriptions WHERE user_id = ? LIMIT 1', [uid]);
+      if (!subs) return;
+      pushCooldown.set(ck, t);
+      sendPushToUser(uid, {
+        title: '동네톡 · ' + room.title,
+        body: body.slice(0, 120),
+        roomId: room.id, talkId: '',
+        url: './?room=' + encodeURIComponent(room.id)
+      }).then((r) => addAudit(null, 'push_sent', 'room', room.id, { user_id: uid, status: 'sent:' + r.sent }));
+    });
+  } catch (e) { console.error('[push] notify error', e.message); }
+}
+
+/* ── Google OAuth 2.0 (Authorization Code + PKCE) ────────────────── */
+let jwksCache = { at: 0, keys: null };
+async function getGoogleJwks() {
+  if (jwksCache.keys && Date.now() - jwksCache.at < 3600 * 1000) return jwksCache.keys;
+  const r = await fetch('https://www.googleapis.com/oauth2/v3/certs');
+  if (!r.ok) throw new Error('jwks_fetch_failed');
+  const j = await r.json();
+  jwksCache = { at: Date.now(), keys: j.keys || [] };
+  return jwksCache.keys;
+}
+async function verifyGoogleIdToken(idToken, clientId) {
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) throw new Error('bad_id_token');
+  const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+  const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  if (header.alg !== 'RS256') throw new Error('bad_alg');
+  const keys = await getGoogleJwks();
+  const jwk = keys.find((k) => k.kid === header.kid) || keys[0];
+  if (!jwk) throw new Error('no_jwk');
+  const pub = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const ok = crypto.verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), pub, Buffer.from(parts[2], 'base64url'));
+  if (!ok) throw new Error('bad_signature');
+  if (['https://accounts.google.com', 'accounts.google.com'].indexOf(payload.iss) === -1) throw new Error('bad_iss');
+  if (payload.aud !== clientId) throw new Error('bad_aud');
+  if (!payload.exp || payload.exp * 1000 < Date.now() - 60000) throw new Error('expired');
+  return payload;
+}
+function baseUrl(req) {
+  const proto = isSecureReq(req) ? 'https' : 'http';
+  return proto + '://' + (req.headers.host || ('localhost:' + PORT));
+}
+function startGoogleOAuth(req, res, url) {
+  if (!googleLoginReady()) return json(res, 503, { error: 'google_login_disabled' });
+  const c = getAuthConfig();
+  const redirectUri = c.redirect_uri || (baseUrl(req) + '/api/auth/google/callback');
+  const state = crypto.randomBytes(24).toString('hex');
+  const verifier = crypto.randomBytes(48).toString('base64url');
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  let next = String(url.searchParams.get('next') || '/');
+  if (next[0] !== '/' || next.indexOf('//') === 0) next = '/';
+  run('INSERT INTO oauth_states(state, code_verifier, next, created_at) VALUES (?, ?, ?, ?)', [state, verifier, next, now()]);
+  setCookie(req, res, 'dt_oauth_state=' + state, 600);
+  const authUrl = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: c.google_client_id,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    prompt: 'select_account'
+  }).toString();
+  return redirect(res, authUrl);
+}
+async function googleCallback(req, res, url) {
+  const c = getAuthConfig();
+  const errRedirect = (code) => redirect(res, '/?auth_error=' + encodeURIComponent(code));
+  try {
+    if (!googleLoginReady()) return errRedirect('google_disabled');
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state');
+    if (!code || !state) return errRedirect('missing_code');
+    const cookieState = parseCookies(req).dt_oauth_state;
+    if (cookieState && cookieState !== state) return errRedirect('state_mismatch');
+    const row = q1('SELECT * FROM oauth_states WHERE state = ?', [state]);
+    if (!row) return errRedirect('state_missing');
+    run('DELETE FROM oauth_states WHERE state = ?', [state]);
+    if (now() - Number(row.created_at) > 10 * 60 * 1000) return errRedirect('state_expired');
+
+    const redirectUri = c.redirect_uri || (baseUrl(req) + '/api/auth/google/callback');
+    const secret = decryptSecret(c.google_client_secret_enc);
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: c.google_client_id,
+        client_secret: secret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+        code_verifier: row.code_verifier || ''
+      }).toString()
+    });
+    const tokenJson = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok) { console.error('[oauth] token exchange failed', tokenRes.status, tokenJson.error); return errRedirect('token_exchange'); }
+
+    let info = null;
+    if (tokenJson.id_token) {
+      info = await verifyGoogleIdToken(tokenJson.id_token, c.google_client_id);
+    } else if (tokenJson.access_token) {
+      const ur = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + tokenJson.access_token } });
+      if (!ur.ok) return errRedirect('userinfo');
+      const uj = await ur.json();
+      info = { sub: uj.sub, email: uj.email, name: uj.name, picture: uj.picture };
+    }
+    if (!info || !info.sub) return errRedirect('no_sub');
+
+    let user = q1('SELECT * FROM users WHERE google_sub = ?', [info.sub]);
+    const email = info.email ? String(info.email).toLowerCase() : null;
+    if (!user && email) user = q1('SELECT * FROM users WHERE email = ? AND google_sub IS NULL', [email]);
+    const t = now();
+    if (user) {
+      run('UPDATE users SET google_sub = ?, email = COALESCE(?, email), last_login_at = ? WHERE id = ?', [info.sub, email, t, user.id]);
+    } else {
+      const id = nid('u');
+      const nick = String(info.name || (email ? email.split('@')[0] : '구글이웃')).trim().slice(0, 12) || '구글이웃';
+      run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [id, info.sub, email, nick, info.picture || null, '[]', 'cheonan-seobuk', null, 'user', 'active', t, t]);
+      user = q1('SELECT * FROM users WHERE id = ?', [id]);
+    }
+    user = syncRole(q1('SELECT * FROM users WHERE id = ?', [user.id]));
+    if (user.status === 'suspended') return errRedirect('suspended');
+    const sid = createSession(user.id);
+    deleteSession(userFromReq(req) ? userFromReq(req)._sid : null);
+    setSessionCookie(req, res, sid);
+    setCookie(req, res, 'dt_oauth_state=', 0);
+    const next = row.next && row.next[0] === '/' ? row.next : '/';
+    return redirect(res, next);
+  } catch (e) {
+    console.error('[oauth] callback error', e.message);
+    return errRedirect('oauth_failed');
+  }
+}
+
+/* ── 로컬 가입 (구글 로그인 미설정 시) ───────────────────────────── */
+async function localSignup(req, res) {
+  if (googleLoginReady()) return json(res, 403, { error: 'google_required' });
+  const b = await readJson(req, 2 * 1024 * 1024);
+  const nickname = String(b.nickname || '').trim().slice(0, 12) || '동네주민';
+  let photo = null;
+  if (typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0 && b.photo.length < 500000) photo = b.photo;
+  const tags = cleanTags(b.tags);
+  const areaKey = validArea(b.areaKey) ? b.areaKey : 'cheonan-seobuk';
+  const t = now();
+  let user = userFromReq(req);
+  if (user) {
+    run('UPDATE users SET nickname = ?, avatar_url = COALESCE(?, avatar_url), interest_tags = ?, area_key = ?, onboarded_at = COALESCE(onboarded_at, ?), last_login_at = ? WHERE id = ?',
+      [nickname, photo, JSON.stringify(tags), areaKey, t, t, user.id]);
+  } else {
+    const id = nid('u');
+    run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, null, null, nickname, photo, JSON.stringify(tags), areaKey, t, 'user', 'active', t, t]);
+    user = q1('SELECT * FROM users WHERE id = ?', [id]);
+    const sid = createSession(id);
+    setSessionCookie(req, res, sid);
+  }
+  user = q1('SELECT * FROM users WHERE id = ?', [user.id]);
+  return json(res, 200, { ok: true, user: publicUser(user) });
+}
+
+/* ── 신고 · 맥락 스냅샷 ──────────────────────────────────────────── */
+function buildReportSnapshot(roomId, messageId, reporter) {
+  if (!roomId) return [];
+  let rows = q('SELECT * FROM messages WHERE room_id = ? AND deleted_at IS NULL ORDER BY ts ASC, id ASC', [roomId]);
+  const blocked = new Set(q('SELECT blocked_user_id FROM blocks WHERE user_id = ?', [reporter.id]).map((r) => r.blocked_user_id));
+  rows = rows.filter((m) => !blocked.has(m.user_id));
+  let idx = rows.findIndex((m) => m.id === messageId);
+  if (idx === -1) idx = rows.length - 1;
+  if (idx < 0) return [];
+  const len = rows.length;
+  const start = Math.max(0, Math.min(idx - 2, len - 5));
+  const end = Math.min(len, start + 5);
+  return rows.slice(start, end).map((m) => ({
+    id: m.id, uid: m.user_id === reporter.id ? 'me' : m.user_id, nick: m.nick,
+    text: String(m.body || (m.img ? '사진' : '')).slice(0, 200),
+    ts: m.ts, mine: m.user_id === reporter.id, target: m.id === messageId
+  }));
+}
+
+/* ── 관리자 조치 ─────────────────────────────────────────────────── */
+function closeRoomAdmin(admin, roomId) {
+  const rm = q1('SELECT * FROM rooms WHERE id = ?', [roomId]);
+  if (!rm || rm.deleted_at) return null;
+  if (!rm.closed_at) run('UPDATE rooms SET closed_at = ?, closed_by = ? WHERE id = ?', [now(), admin.id, roomId]);
+  addAudit(admin.id, 'room_closed', 'room', roomId, { title: rm.title });
+  broadcastAll({ type: 'room_closed', roomId, title: rm.title });
+  return rm;
+}
+function reopenRoomAdmin(admin, roomId) {
+  const rm = q1('SELECT * FROM rooms WHERE id = ?', [roomId]);
+  if (!rm) return null;
+  run('UPDATE rooms SET closed_at = NULL, closed_by = NULL WHERE id = ?', [roomId]);
+  addAudit(admin.id, 'room_reopened', 'room', roomId, { title: rm.title });
+  const fresh = q1('SELECT * FROM rooms WHERE id = ?', [roomId]);
+  broadcastAll({ type: 'room_reopened', roomId });
+  return fresh;
+}
+function setUserSuspended(admin, userId, suspend) {
+  const u = q1('SELECT * FROM users WHERE id = ?', [userId]);
+  if (!u) return null;
+  if (suspend) {
+    run("UPDATE users SET status = 'suspended', suspended_at = ? WHERE id = ?", [now(), userId]);
+    addAudit(admin.id, 'user_suspended', 'user', userId, { nick: u.nickname });
+    broadcastAll({ type: 'user_suspended', userId, nick: u.nickname });
+  } else {
+    run("UPDATE users SET status = 'active', suspended_at = NULL WHERE id = ?", [userId]);
+    addAudit(admin.id, 'user_unsuspended', 'user', userId, { nick: u.nickname });
+    broadcastAll({ type: 'user_unsuspended', userId });
+  }
+  return q1('SELECT * FROM users WHERE id = ?', [userId]);
+}
+
+/* ── bootstrap · admin state ────────────────────────────────────── */
+function bootstrapPayload(user, areaKey) {
+  const area = validArea(areaKey) ? areaKey : (validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
+  const rooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [area]).map((r) => serializeRoom(r, user));
+  const talks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [area]).map((t) => serializeTalk(t, user));
+  const joined = {};
+  q('SELECT room_id, joined_at FROM room_members WHERE user_id = ?', [user.id]).forEach((r) => { joined[r.room_id] = r.joined_at; });
+  const joinedRooms = q('SELECT r.* FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? AND r.deleted_at IS NULL ORDER BY m.joined_at DESC', [user.id])
+    .map((r) => serializeRoom(r, user));
+  const blocked = q('SELECT * FROM blocks WHERE user_id = ? ORDER BY created_at DESC', [user.id]).map((b) => ({ uid: b.blocked_user_id, nick: b.blocked_nick || '이웃', at: b.created_at }));
+  const mutedRooms = {};
+  q('SELECT * FROM muted_rooms WHERE user_id = ?', [user.id]).forEach((m) => {
+    const rm = q1('SELECT title FROM rooms WHERE id = ?', [m.room_id]);
+    mutedRooms[m.room_id] = { at: m.created_at, title: rm ? rm.title : '' };
+  });
+  const reports = q('SELECT * FROM reports WHERE reporter_id = ? ORDER BY created_at DESC', [user.id]).map((r) => serializeReport(r, user));
+  const kicked = {};
+  q('SELECT room_id, user_id FROM room_kicks WHERE user_id = ?', [user.id]).forEach((k) => { (kicked[k.room_id] = kicked[k.room_id] || []).push(k.user_id); });
+  const talkRooms = {};
+  q('SELECT * FROM talk_rooms').forEach((r) => { talkRooms[r.talk_id] = r.room_id; });
+  const moderation = {
+    hiddenMsgs: q('SELECT id FROM messages WHERE hidden_at IS NOT NULL').map((r) => r.id)
+      .concat(q('SELECT id FROM talk_comments WHERE hidden_at IS NOT NULL').map((r) => r.id)),
+    suspended: {}, closedRooms: {},
+    log: q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 30').map((a) => ({ id: String(a.id), at: a.created_at, kind: auditKind(a.action), text: auditText(a) }))
+  };
+  q("SELECT id, nickname, suspended_at FROM users WHERE status = 'suspended'").forEach((u) => { moderation.suspended[u.id] = { nick: u.nickname, at: u.suspended_at || 0 }; });
+  q('SELECT id, title, closed_at FROM rooms WHERE closed_at IS NOT NULL').forEach((r) => { moderation.closedRooms[r.id] = { at: r.closed_at, title: r.title }; });
+  const om = onlineMap();
+  const areas = SEEDS.AREAS.map((a) => ({ key: a.key, city: a.city, district: a.district, dong: a.dong, online: om[a.key] || 0 }));
+  return {
+    user: publicUser(user), area, areas, rooms, joinedRooms, talks, joined, blocked, mutedRooms, reports, kicked, moderation, talkRooms,
+    settings: { notice: getSetting('notice', ''), bannedWords: bannedWordsList() },
+    authConfig: { enabled: googleLoginReady(), clientId: googleLoginReady() ? 'server' : '' }
+  };
+}
+
+function adminRoomView(r, adminUser) {
+  return {
+    id: r.id, areaKey: r.area_key, cat: r.cat, title: r.title, dong: r.dong || '', d: r.d || 0,
+    members: (Number(r.members_base) || 0) + countRoomMembers(r.id), maxMembers: r.max_members || null,
+    hostUid: r.host_uid || 'me', hostNick: r.host_nick || '동네지기', hostPhoto: r.host_photo || null,
+    mine: r.owner_id === adminUser.id, demo: !!r.demo, created: r.created_at,
+    closed: !!r.closed_at, closedAt: r.closed_at || 0
+  };
+}
+function adminState(adminUser) {
+  const rooms = q('SELECT * FROM rooms WHERE deleted_at IS NULL ORDER BY created_at DESC').map((r) => adminRoomView(r, adminUser));
+  const users = q('SELECT * FROM users ORDER BY created_at DESC');
+  const members = users.map((u) => {
+    const me = u.id === adminUser.id;
+    const hostCount = Number((q1('SELECT COUNT(*) AS n FROM rooms WHERE owner_id = ? AND deleted_at IS NULL', [u.id]) || {}).n) || 0;
+    const msgCount = Number((q1('SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND deleted_at IS NULL', [u.id]) || {}).n) || 0;
+    const reportCount = Number((q1('SELECT COUNT(*) AS n FROM reports WHERE target_uid = ?', [u.id]) || {}).n) || 0;
+    return {
+      uid: me ? 'me' : u.id, userId: u.id, nick: u.nickname, photo: u.avatar_url || null,
+      me, sample: false, hostCount, msgCount, reportCount,
+      email: u.email || null, role: u.role, status: u.status, google: !!u.google_sub,
+      created: u.created_at, suspendedAt: u.suspended_at || null
+    };
+  });
+  const items = [];
+  q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 50').forEach((a) => items.push({ at: a.created_at, kind: auditKind(a.action), text: auditText(a) }));
+  q('SELECT * FROM reports ORDER BY created_at DESC LIMIT 40').forEach((r) => items.push({ at: r.created_at, kind: 'report', text: '신고 접수 · ' + r.reason + ' · ' + (r.target_nick || '이웃') + (r.room_title ? ' (' + r.room_title + ')' : '') }));
+  q('SELECT * FROM rooms WHERE demo = 0 AND owner_id LIKE ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20', ['u%']).forEach((r) => items.push({ at: r.created_at, kind: 'room', text: '방 생성 · ' + r.title + (r.dong ? ' · ' + r.dong : '') }));
+  items.sort((a, b) => b.at - a.at);
+  const auth = getAuthConfig();
+  const moderation = {
+    hiddenMsgs: q('SELECT id FROM messages WHERE hidden_at IS NOT NULL').map((r) => r.id),
+    suspended: {}, closedRooms: {},
+    log: q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 60').map((a) => ({ id: String(a.id), at: a.created_at, kind: auditKind(a.action), text: auditText(a) }))
+  };
+  users.forEach((u) => { if (u.status === 'suspended') moderation.suspended[u.id] = { nick: u.nickname, at: u.suspended_at || 0 }; });
+  q('SELECT id, title, closed_at FROM rooms WHERE closed_at IS NOT NULL').forEach((r) => { moderation.closedRooms[r.id] = { at: r.closed_at, title: r.title }; });
+  return {
+    profile: { nick: adminUser.nickname, photo: adminUser.avatar_url || null, onboarded: true },
+    areaKey: adminUser.area_key || 'cheonan-seobuk',
+    rooms,
+    joined: {}, msgs: {}, talks: [], talkComments: {}, talkRooms: {}, blocked: [], kicked: {}, demoBase: {},
+    reports: q('SELECT * FROM reports ORDER BY created_at DESC').map((r) => serializeReport(r, adminUser)),
+    notice: getSetting('notice', ''),
+    bannedWords: bannedWordsList(),
+    moderation,
+    authConfig: {
+      enabled: auth.enabled, clientId: auth.google_client_id, clientSecret: '',
+      clientSecretSet: !!auth.google_client_secret_enc, redirectUri: auth.redirect_uri, adminEmails: auth.admin_emails
+    },
+    serverMembers: members,
+    serverActivity: items.slice(0, 20)
+  };
+}
+function adminAuthConfigView(c) {
+  return {
+    enabled: c.enabled,
+    clientId: c.google_client_id, google_client_id: c.google_client_id,
+    clientSecret: '', google_client_secret: '',
+    clientSecretSet: !!c.google_client_secret_enc, google_client_secret_set: !!c.google_client_secret_enc,
+    redirectUri: c.redirect_uri, google_redirect_uri: c.redirect_uri,
+    adminEmails: c.admin_emails, google_admin_emails: c.admin_emails,
+    updatedAt: c.updated_at || null
+  };
+}
+function adminDashboard() {
+  const rooms = q('SELECT * FROM rooms WHERE deleted_at IS NULL');
+  const openRooms = rooms.filter((r) => !r.closed_at);
+  const reports = q('SELECT * FROM reports');
+  const pending = reports.filter((r) => r.status !== 'resolved');
+  const users = q('SELECT * FROM users');
+  const hidden = Number((q1('SELECT COUNT(*) AS n FROM messages WHERE hidden_at IS NOT NULL') || {}).n) || 0;
+  const activity = q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 10').map((a) => ({ at: a.created_at, kind: auditKind(a.action), text: auditText(a) }));
+  return {
+    openRooms: openRooms.length,
+    demoRooms: openRooms.filter((r) => r.demo).length,
+    userRooms: openRooms.filter((r) => !r.demo).length,
+    totalRooms: rooms.length,
+    closedRooms: rooms.filter((r) => r.closed_at).length,
+    pendingReports: pending.length,
+    totalReports: reports.length,
+    resolvedReports: reports.length - pending.length,
+    users: users.length,
+    suspendedUsers: users.filter((u) => u.status === 'suspended').length,
+    hiddenMessages: hidden,
+    notice: getSetting('notice', ''),
+    bannedWords: bannedWordsList().length,
+    googleReady: googleLoginReady(),
+    recentActivity: activity
+  };
+}
+
+/* ── API 핸들러 ──────────────────────────────────────────────────── */
+async function handleApi(req, res, url) {
+  const method = req.method.toUpperCase();
+  const p = url.pathname;
+  let m;
+
+  // 간단한 Origin 검사 (SameSite=Lax 쿠키와 함께 CSRF 방지)
+  if (method !== 'GET' && method !== 'HEAD') {
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        const o = new URL(origin);
+        const host = req.headers.host || '';
+        if (o.host !== host) { json(res, 403, { error: 'bad_origin' }); return; }
+      } catch (e) { json(res, 403, { error: 'bad_origin' }); return; }
+    }
+  }
+
+  /* ── 공개 (비로그인 허용) ── */
+  if (method === 'GET' && p === '/api/health') return json(res, 200, { ok: true, name: 'dongnetalk-homeserver', port: PORT, time: now() });
+
+  if (method === 'GET' && p === '/api/auth/providers') {
+    const ready = googleLoginReady();
+    return json(res, 200, { google: { enabled: ready }, local: { enabled: !ready } });
+  }
+  if (method === 'GET' && p === '/api/auth/me') {
+    let u = userFromReq(req);
+    if (u) { u = syncRole(u); return json(res, 200, { authenticated: true, user: publicUser(u) }); }
+    return json(res, 200, { authenticated: false, user: null });
+  }
+  if (method === 'GET' && p === '/api/auth/google') return startGoogleOAuth(req, res, url);
+  if (method === 'GET' && p === '/api/auth/google/callback') return googleCallback(req, res, url);
+  if (method === 'POST' && p === '/api/auth/local') return localSignup(req, res);
+  if (method === 'POST' && p === '/api/auth/logout') {
+    const u = userFromReq(req);
+    if (u) deleteSession(u._sid);
+    clearSessionCookie(req, res);
+    return json(res, 200, { ok: true });
+  }
+  if (method === 'GET' && (p === '/api/push/vapid-public-key' || p === '/api/push/key')) {
+    return json(res, 200, { publicKey: vapid.publicKey, key: vapid.publicKey });
+  }
+  if (method === 'GET' && p === '/api/settings/public') {
+    return json(res, 200, { notice: getSetting('notice', ''), bannedWords: bannedWordsList(), authConfig: { enabled: googleLoginReady() } });
+  }
+  if (method === 'POST' && p === '/api/admin/bootstrap') {
+    const b = await readJson(req);
+    if (!checkAdminCode(b.code)) return json(res, 401, { error: 'invalid_code' });
+    let u = userFromReq(req);
+    if (u) {
+      if (!u.onboarded_at) run('UPDATE users SET onboarded_at = ? WHERE id = ?', [now(), u.id]);
+      run("UPDATE users SET role = 'admin' WHERE id = ?", [u.id]);
+    } else {
+      const id = nid('u');
+      const t = now();
+      run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        [id, null, null, '운영자', null, '[]', 'cheonan-seobuk', t, 'admin', 'active', t, t]);
+      u = q1('SELECT * FROM users WHERE id = ?', [id]);
+      const sid = createSession(id);
+      setSessionCookie(req, res, sid);
+    }
+    addAudit(u.id, 'admin_bootstrapped', 'user', u.id, { nick: u.nickname });
+    const fresh = q1('SELECT * FROM users WHERE id = ?', [u.id]);
+    return json(res, 200, { ok: true, user: publicUser(fresh) });
+  }
+
+  /* ── 관리자 API (requireAdmin) ── */
+  if (p.indexOf('/api/admin/') === 0) {
+    const admin = requireAdmin(req, res);
+    if (!admin) return;
+
+    if (method === 'GET' && p === '/api/admin/state') return json(res, 200, { state: adminState(admin) });
+    if (method === 'GET' && p === '/api/admin/dashboard') return json(res, 200, adminDashboard());
+
+    if (method === 'GET' && p === '/api/admin/reports') {
+      const st = url.searchParams.get('status') || '';
+      let rows = q('SELECT * FROM reports ORDER BY created_at DESC');
+      if (st === 'pending') rows = rows.filter((r) => r.status !== 'resolved');
+      else if (st === 'resolved') rows = rows.filter((r) => r.status === 'resolved');
+      return json(res, 200, { reports: rows.map((r) => serializeReport(r, admin)) });
+    }
+    if ((m = p.match(/^\/api\/admin\/reports\/([^/]+)\/resolve$/)) && method === 'POST') {
+      const rid = decodeURIComponent(m[1]);
+      const b = await readJson(req);
+      const r = q1('SELECT * FROM reports WHERE id = ?', [rid]);
+      if (!r) return json(res, 404, { error: 'not_found' });
+      const action = String(b.action || 'dismiss');
+      let result;
+      if (action === 'dismiss' || action === 'none') {
+        result = '처리 완료(무혐의)';
+      } else if (action === 'hide_message') {
+        if (!r.message_id) return json(res, 400, { error: 'no_message' });
+        run('UPDATE messages SET hidden_at = ?, hidden_by = ? WHERE id = ?', [now(), admin.id, r.message_id]);
+        addAudit(admin.id, 'message_hidden', 'message', r.message_id, { nick: r.target_nick, roomTitle: r.room_title, roomId: r.room_id });
+        broadcastAll({ type: 'message_hidden', roomId: r.room_id, messageId: r.message_id });
+        result = '메시지 숨김';
+      } else if (action === 'close_room') {
+        if (!r.room_id) return json(res, 400, { error: 'no_room' });
+        if (!closeRoomAdmin(admin, r.room_id)) return json(res, 404, { error: 'room_not_found' });
+        result = '방 강제 종료';
+      } else if (action === 'suspend_user') {
+        if (!r.target_uid) return json(res, 400, { error: 'no_target' });
+        if (r.target_uid === admin.id) return json(res, 400, { error: 'cannot_suspend_self' });
+        if (!setUserSuspended(admin, r.target_uid, true)) return json(res, 404, { error: 'user_not_found' });
+        result = '작성자 이용 정지';
+      } else {
+        return json(res, 400, { error: 'bad_action' });
+      }
+      run('UPDATE reports SET status = ?, result = ?, resolved_at = ?, resolved_by = ? WHERE id = ?', ['resolved', result, now(), admin.id, rid]);
+      addAudit(admin.id, 'report_resolved', 'report', rid, { result, action, nick: r.target_nick });
+      return json(res, 200, { ok: true, report: serializeReport(q1('SELECT * FROM reports WHERE id = ?', [rid]), admin) });
+    }
+    if ((m = p.match(/^\/api\/admin\/reports\/([^/]+)\/reopen$/)) && method === 'POST') {
+      const rid = decodeURIComponent(m[1]);
+      const r = q1('SELECT * FROM reports WHERE id = ?', [rid]);
+      if (!r) return json(res, 404, { error: 'not_found' });
+      run("UPDATE reports SET status = 'pending', result = NULL, resolved_at = NULL, resolved_by = NULL WHERE id = ?", [rid]);
+      addAudit(admin.id, 'report_reopened', 'report', rid, { nick: r.target_nick });
+      return json(res, 200, { ok: true, report: serializeReport(q1('SELECT * FROM reports WHERE id = ?', [rid]), admin) });
+    }
+
+    if (method === 'GET' && p === '/api/admin/rooms') {
+      const filter = url.searchParams.get('filter') || 'all';
+      let rows = q('SELECT * FROM rooms WHERE deleted_at IS NULL ORDER BY created_at DESC').map((r) => adminRoomView(r, admin));
+      if (filter === 'open') rows = rows.filter((r) => !r.closed);
+      else if (filter === 'closed') rows = rows.filter((r) => r.closed);
+      else if (filter === 'demo') rows = rows.filter((r) => r.demo);
+      else if (filter === 'mine') rows = rows.filter((r) => r.mine);
+      return json(res, 200, { rooms: rows });
+    }
+    if ((m = p.match(/^\/api\/admin\/rooms\/([^/]+)\/close$/)) && method === 'POST') {
+      const rid = decodeURIComponent(m[1]);
+      if (!closeRoomAdmin(admin, rid)) return json(res, 404, { error: 'not_found' });
+      return json(res, 200, { ok: true });
+    }
+    if ((m = p.match(/^\/api\/admin\/rooms\/([^/]+)\/reopen$/)) && method === 'POST') {
+      const rid = decodeURIComponent(m[1]);
+      if (!reopenRoomAdmin(admin, rid)) return json(res, 404, { error: 'not_found' });
+      return json(res, 200, { ok: true });
+    }
+    if ((m = p.match(/^\/api\/admin\/rooms\/([^/]+)$/)) && method === 'DELETE') {
+      const rid = decodeURIComponent(m[1]);
+      const rm = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [rid]);
+      if (!rm) return json(res, 404, { error: 'not_found' });
+      run('UPDATE rooms SET deleted_at = ? WHERE id = ?', [now(), rid]);
+      addAudit(admin.id, 'room_deleted', 'room', rid, { title: rm.title });
+      broadcastAll({ type: 'room_deleted', roomId: rid });
+      return json(res, 200, { ok: true });
+    }
+
+    if (method === 'GET' && p === '/api/admin/users') {
+      const st = adminState(admin).serverMembers;
+      const qs = (url.searchParams.get('q') || '').trim().toLowerCase();
+      const status = url.searchParams.get('status') || '';
+      let list = st;
+      if (status === 'suspended') list = list.filter((x) => x.status === 'suspended');
+      else if (status === 'normal' || status === 'active') list = list.filter((x) => x.status !== 'suspended');
+      if (qs) list = list.filter((x) => ((x.nick + ' ' + x.uid + ' ' + (x.email || '')).toLowerCase().indexOf(qs) !== -1));
+      return json(res, 200, { users: list });
+    }
+    if ((m = p.match(/^\/api\/admin\/users\/([^/]+)\/suspend$/)) && method === 'POST') {
+      const uid = decodeURIComponent(m[1]);
+      if (uid === admin.id) return json(res, 400, { error: 'cannot_suspend_self' });
+      const u = setUserSuspended(admin, uid, true);
+      if (!u) return json(res, 404, { error: 'not_found' });
+      return json(res, 200, { ok: true, user: publicUser(u) });
+    }
+    if ((m = p.match(/^\/api\/admin\/users\/([^/]+)\/unsuspend$/)) && method === 'POST') {
+      const uid = decodeURIComponent(m[1]);
+      const u = setUserSuspended(admin, uid, false);
+      if (!u) return json(res, 404, { error: 'not_found' });
+      return json(res, 200, { ok: true, user: publicUser(u) });
+    }
+
+    if (method === 'GET' && p === '/api/admin/settings/notice') return json(res, 200, { notice: getSetting('notice', '') });
+    if (method === 'PUT' && p === '/api/admin/settings/notice') {
+      const b = await readJson(req);
+      const text = String(b.text || '').trim().slice(0, 120);
+      setSetting('notice', text);
+      addAudit(admin.id, 'notice_updated', 'settings', 'notice', { text });
+      broadcastAll({ type: 'notice_updated', text });
+      return json(res, 200, { ok: true, notice: text });
+    }
+    if (method === 'GET' && p === '/api/admin/settings/banned-words') {
+      return json(res, 200, { bannedWords: bannedWordsList() });
+    }
+    if (method === 'POST' && p === '/api/admin/settings/banned-words') {
+      const b = await readJson(req);
+      let incoming = [];
+      if (Array.isArray(b.words)) incoming = b.words;
+      else if (typeof b.word === 'string') incoming = [b.word];
+      const existing = new Set(bannedWordsList().map((w) => w.toLowerCase()));
+      const added = [];
+      incoming.forEach((part) => {
+        const w = String(part || '').trim().slice(0, 20);
+        if (!w || existing.has(w.toLowerCase())) return;
+        existing.add(w.toLowerCase());
+        added.push(w);
+        run('INSERT OR IGNORE INTO banned_words(word, created_at) VALUES (?, ?)', [w, now()]);
+      });
+      if (added.length) {
+        addAudit(admin.id, 'banned_words_added', 'settings', 'banned_words', { added: added.length, words: added });
+        broadcastAll({ type: 'banned_words_updated', words: bannedWordsList() });
+      }
+      return json(res, 200, { ok: true, added, bannedWords: bannedWordsList() });
+    }
+    if ((m = p.match(/^\/api\/admin\/settings\/banned-words\/(.+)$/)) && method === 'DELETE') {
+      const key = decodeURIComponent(m[1]);
+      const row = /^\d+$/.test(key) ? q1('SELECT * FROM banned_words WHERE id = ?', [Number(key)]) : q1('SELECT * FROM banned_words WHERE word = ?', [key]);
+      if (row) {
+        run('DELETE FROM banned_words WHERE id = ?', [row.id]);
+        addAudit(admin.id, 'banned_word_removed', 'settings', 'banned_words', { word: row.word });
+        broadcastAll({ type: 'banned_words_updated', words: bannedWordsList() });
+      }
+      return json(res, 200, { ok: true, bannedWords: bannedWordsList() });
+    }
+
+    if (method === 'GET' && p === '/api/admin/auth-config') {
+      return json(res, 200, { authConfig: adminAuthConfigView(getAuthConfig()), googleReady: googleLoginReady() });
+    }
+    if (method === 'PUT' && p === '/api/admin/auth-config') {
+      const b = await readJson(req);
+      const cur = getAuthConfig();
+      const enabled = b.enabled === true || b.enabled === 'true';
+      const clientId = String(b.clientId !== undefined ? b.clientId : (b.google_client_id || '')).trim();
+      const redirectUri = String(b.redirectUri !== undefined ? b.redirectUri : (b.google_redirect_uri || b.redirect_uri || '')).trim();
+      const emailRaw = b.adminEmails !== undefined ? b.adminEmails : (b.google_admin_emails || b.admin_emails || '');
+      const emails = String(emailRaw || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+      if (enabled && !clientId) return json(res, 400, { error: 'client_id_required' });
+      if (redirectUri && !/^https?:\/\//.test(redirectUri)) return json(res, 400, { error: 'bad_redirect_uri' });
+      const bad = emails.find((e) => !validEmail(e));
+      if (bad) return json(res, 400, { error: 'bad_email', email: bad });
+      let secretEnc = cur.google_client_secret_enc;
+      const clearSecret = b.clearSecret === true || b.clear_secret === true || b.clearSecretOnly === true;
+      if (clearSecret) { secretEnc = ''; addAudit(admin.id, 'auth_secret_cleared', 'settings', 'google_oauth', {}); }
+      const newSecret = String(typeof b.clientSecret === 'string' ? b.clientSecret : (b.google_client_secret || '')).trim();
+      if (newSecret) secretEnc = encryptSecret(newSecret);
+      const next = {
+        enabled, google_client_id: clientId, google_client_secret_enc: secretEnc,
+        redirect_uri: redirectUri, admin_emails: emails.join(', '), updated_at: now(), updated_by: admin.id
+      };
+      setSetting('google_oauth', next);
+      addAudit(admin.id, 'auth_config_updated', 'settings', 'google_oauth', {
+        summary: (enabled ? '사용' : '사용 안 함') + (clientId ? ' · Client ID 설정' : ' · Client ID 없음') + (secretEnc ? ' · Client Secret 설정됨' : ' · Client Secret 없음')
+      });
+      syncAllRoles();
+      const ready = googleLoginReady();
+      broadcastAll({ type: 'auth_config_updated', enabled: ready });
+      return json(res, 200, { ok: true, authConfig: adminAuthConfigView(getAuthConfig()), googleReady: ready });
+    }
+
+    if (method === 'GET' && p === '/api/admin/audit-logs') {
+      const limit = Math.max(1, Math.min(200, Number(url.searchParams.get('limit')) || 50));
+      const logs = q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT ?', [limit]).map((a) => ({
+        id: a.id, adminId: a.admin_id, action: a.action, targetType: a.target_type, targetId: a.target_id,
+        detail: jparse(a.detail, {}), at: a.created_at, kind: auditKind(a.action), text: auditText(a)
+      }));
+      return json(res, 200, { logs });
+    }
+    return json(res, 404, { error: 'not_found' });
+  }
+
+  /* ── 회원 API (requireAuth: 로그인 + 가입 완료 + 정지 아님) ── */
+  const user = requireAuth(req, res);
+  if (!user) return;
+
+  if (method === 'GET' && p === '/api/bootstrap') {
+    return json(res, 200, bootstrapPayload(user, url.searchParams.get('area') || user.area_key));
+  }
+  if (method === 'PUT' && p === '/api/profile') {
+    const b = await readJson(req, 2 * 1024 * 1024);
+    const sets = [], vals = [];
+    if (typeof b.nickname === 'string' && b.nickname.trim()) { sets.push('nickname = ?'); vals.push(b.nickname.trim().slice(0, 12)); }
+    if (b.photo === null) { sets.push('avatar_url = ?'); vals.push(null); }
+    else if (typeof b.photo === 'string') {
+      if (b.photo.indexOf('data:image/') !== 0 || b.photo.length >= 500000) return json(res, 400, { error: 'invalid_photo' });
+      sets.push('avatar_url = ?'); vals.push(b.photo);
+    }
+    if (Array.isArray(b.tags)) { sets.push('interest_tags = ?'); vals.push(JSON.stringify(cleanTags(b.tags))); }
+    if (typeof b.areaKey === 'string' && validArea(b.areaKey)) { sets.push('area_key = ?'); vals.push(b.areaKey); }
+    if (b.onboarded === true && !user.onboarded_at) { sets.push('onboarded_at = ?'); vals.push(now()); }
+    if (sets.length) run('UPDATE users SET ' + sets.join(', ') + ' WHERE id = ?', vals.concat([user.id]));
+    const fresh = q1('SELECT * FROM users WHERE id = ?', [user.id]);
+    run('UPDATE rooms SET host_nick = ?, host_photo = ? WHERE owner_id = ?', [fresh.nickname, fresh.avatar_url || null, fresh.id]);
+    return json(res, 200, { ok: true, user: publicUser(fresh) });
+  }
+
+  if ((m = p.match(/^\/api\/areas\/([^/]+)\/rooms$/)) && method === 'GET') {
+    const areaKey = decodeURIComponent(m[1]);
+    if (!validArea(areaKey)) return json(res, 404, { error: 'not_found' });
+    const rooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [areaKey]).map((r) => serializeRoom(r, user));
+    return json(res, 200, { rooms, online: onlineMap()[areaKey] || 0 });
+  }
+
+  /* ── 토크 피드 ── */
+  if (method === 'GET' && p === '/api/talks') {
+    const areaKey = validArea(url.searchParams.get('area')) ? url.searchParams.get('area') : (validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
+    const radius = url.searchParams.get('radius') || '';
+    const tag = url.searchParams.get('tag') || '';
+    const sort = url.searchParams.get('sort') || 'near';
+    let talks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [areaKey]).map((t) => serializeTalk(t, user));
+    if (radius && radius !== 'all') { const max = Number(radius); if (isFinite(max)) talks = talks.filter((t) => t.d <= max); }
+    if (tag && tag !== '전체') talks = talks.filter((t) => (t.tags || []).indexOf(tag) !== -1);
+    if (sort === 'active') talks.sort((a, b) => (b.lastActivity - a.lastActivity));
+    else talks.sort((a, b) => (a.d - b.d) || (b.ts - a.ts));
+    return json(res, 200, { talks });
+  }
+  if (method === 'POST' && p === '/api/talks') {
+    const b = await readJson(req);
+    const title = String(b.title || '').trim().slice(0, 40);
+    const text = String(b.text || '').trim().slice(0, 160);
+    const tags = cleanTags(b.tags);
+    if (!text) return json(res, 400, { error: 'text_required' });
+    if (!tags.length) return json(res, 400, { error: 'tags_required' });
+    const chk = checkText(title + ' ' + text, 'talk', user);
+    if (chk) return json(res, chk.status, chk.body);
+    const areaKey = validArea(b.areaKey) ? b.areaKey : (validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
+    const a = areaOf(areaKey);
+    const id = nid('tk');
+    run('INSERT INTO talks(id, area_key, user_id, nick, title, body, tags, dong, d, ts, demo) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      [id, areaKey, user.id, user.nickname, title, text, JSON.stringify(tags), a.dong, 0, now(), 0]);
+    const row = q1('SELECT * FROM talks WHERE id = ?', [id]);
+    broadcastTalkCreated(row);
+    return json(res, 201, { talk: serializeTalk(row, user) });
+  }
+  if ((m = p.match(/^\/api\/talks\/([^/]+)$/)) && method === 'GET') {
+    const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    return json(res, 200, { talk: serializeTalk(row, user) });
+  }
+  if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments$/)) && method === 'GET') {
+    const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    const comments = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL ORDER BY ts ASC', [row.id]).map((c) => serializeTalkComment(c, user));
+    return json(res, 200, { comments });
+  }
+  if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments$/)) && method === 'POST') {
+    const talk = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!talk) return json(res, 404, { error: 'not_found' });
+    const b = await readJson(req);
+    const text = String(b.text || '').trim().slice(0, 120);
+    if (!text) return json(res, 400, { error: 'text_required' });
+    const chk = checkText(text, 'talk_comment', user);
+    if (chk) return json(res, chk.status, chk.body);
+    const id = nid('tc');
+    run('INSERT INTO talk_comments(id, talk_id, user_id, nick, body, ts, demo) VALUES (?,?,?,?,?,?,?)', [id, talk.id, user.id, user.nickname, text, now(), 0]);
+    const cRow = q1('SELECT * FROM talk_comments WHERE id = ?', [id]);
+    broadcastTalkComment(talk, cRow);
+    if (talk.user_id && talk.user_id !== user.id) {
+      const subs = q1('SELECT id FROM push_subscriptions WHERE user_id = ? LIMIT 1', [talk.user_id]);
+      if (subs) {
+        sendPushToUser(talk.user_id, {
+          title: '동네톡 · 동네 토크 댓글', body: (user.nickname || '이웃') + ': ' + text.slice(0, 100),
+          talkId: talk.id, roomId: '', url: './?talk=' + encodeURIComponent(talk.id)
+        });
+        addAudit(null, 'push_sent', 'talk', talk.id, { user_id: talk.user_id, status: 'sent' });
+      }
+    }
+    return json(res, 201, { comment: serializeTalkComment(cRow, user) });
+  }
+  if ((m = p.match(/^\/api\/talks\/([^/]+)\/room$/)) && method === 'POST') {
+    const talk = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!talk) return json(res, 404, { error: 'not_found' });
+    const link = q1('SELECT * FROM talk_rooms WHERE talk_id = ?', [talk.id]);
+    if (link) {
+      const existing = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [link.room_id]);
+      if (existing && !existing.closed_at) return json(res, 200, { room: serializeRoom(existing, user), existing: true });
+    }
+    const tags = jparse(talk.tags, []);
+    const title = String(talk.title || talk.body || '동네 이야기').slice(0, 30);
+    const id = nid('r');
+    const t = now();
+    run('INSERT INTO rooms(id, area_key, cat, title, intro, radius, d, dong, max_members, tags, owner_id, host_uid, host_nick, host_photo, demo, members_base, created_at, from_talk_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, talk.area_key, tagToCat(tags[0]), title, String(talk.body || '').slice(0, 60), 3000, talk.d || 0, talk.dong || areaOf(talk.area_key).dong,
+        null, JSON.stringify(tags), user.id, user.id, user.nickname, user.avatar_url || null, 0, 0, t, talk.id]);
+    run('INSERT OR REPLACE INTO talk_rooms(talk_id, room_id) VALUES (?, ?)', [talk.id, id]);
+    run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [id, user.id, t]);
+    addAudit(user.id, 'room_created', 'room', id, { title, dong: talk.dong || '' });
+    const room = q1('SELECT * FROM rooms WHERE id = ?', [id]);
+    broadcastAreaRoomCreated(room, user.id);
+    return json(res, 201, { room: serializeRoom(room, user), existing: false });
+  }
+
+  /* ── 방 ── */
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)$/)) && method === 'GET') {
+    const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    return json(res, 200, { room: serializeRoom(row, user) });
+  }
+  if (method === 'POST' && p === '/api/rooms') {
+    const b = await readJson(req);
+    const title = String(b.title || '').trim().slice(0, 40);
+    if (!title) return json(res, 400, { error: 'title_required' });
+    const cat = CATS.indexOf(b.cat) !== -1 ? b.cat : '동네수다';
+    const areaKey = validArea(b.areaKey) ? b.areaKey : (validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
+    const a = areaOf(areaKey);
+    let maxMembers = null;
+    if (b.maxMembers !== null && b.maxMembers !== undefined && b.maxMembers !== '') {
+      const n = Number(b.maxMembers);
+      if (Math.round(n) === n && n >= 2 && n <= 100) maxMembers = n;
+    }
+    const radius = [1000, 3000, 5000].indexOf(Number(b.radius)) !== -1 ? Number(b.radius) : 1000;
+    const d = Math.floor(120 + Math.random() * Math.max(140, Math.round(radius * 0.85)));
+    let tags = cleanTags(b.tags);
+    if (!tags.length) tags = (SEEDS.CAT_TAGS[cat] || []).slice();
+    const id = nid('r');
+    const t = now();
+    run('INSERT INTO rooms(id, area_key, cat, title, intro, radius, d, dong, max_members, tags, owner_id, host_uid, host_nick, host_photo, demo, members_base, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, areaKey, cat, title, String(b.intro || '').trim().slice(0, 60), radius, d, a.dong, maxMembers, JSON.stringify(tags),
+        user.id, user.id, user.nickname, user.avatar_url || null, 0, 0, t]);
+    run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [id, user.id, t]);
+    addAudit(user.id, 'room_created', 'room', id, { title, dong: a.dong });
+    const room = q1('SELECT * FROM rooms WHERE id = ?', [id]);
+    broadcastAreaRoomCreated(room, user.id);
+    return json(res, 201, { room: serializeRoom(room, user) });
+  }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/join$/)) && method === 'POST') {
+    const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    if (row.closed_at) return json(res, 409, { error: 'room_closed' });
+    if (!isRoomMember(row.id, user.id)) {
+      const members = (Number(row.members_base) || 0) + countRoomMembers(row.id);
+      if (row.max_members && members >= row.max_members) {
+        broadcastRoomUpdate(row);
+        return json(res, 409, { error: 'room_full' });
+      }
+      run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [row.id, user.id, now()]);
+      broadcastRoomUpdate(row);
+    }
+    return json(res, 200, { ok: true, room: serializeRoom(row, user) });
+  }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/leave$/)) && method === 'POST') {
+    const row = q1('SELECT * FROM rooms WHERE id = ?', [decodeURIComponent(m[1])]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    run('DELETE FROM room_members WHERE room_id = ? AND user_id = ?', [row.id, user.id]);
+    broadcastRoomUpdate(row);
+    return json(res, 200, { ok: true, room: serializeRoom(row, user) });
+  }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/messages$/)) && method === 'GET') {
+    const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    return json(res, 200, { room: serializeRoom(row, user), messages: visibleRoomMessages(row.id, user) });
+  }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/messages$/)) && method === 'POST') {
+    const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    if (row.closed_at) return json(res, 409, { error: 'room_closed' });
+    if (!isRoomMember(row.id, user.id)) return json(res, 403, { error: 'not_joined' });
+    const b = await readJson(req);
+    const text = String(b.text || '').trim().slice(0, 1000);
+    let img = null;
+    if (typeof b.img === 'string' && b.img.indexOf('data:image/') === 0 && b.img.length < 1200000) img = b.img;
+    if (!text && !img) return json(res, 400, { error: 'empty_message' });
+    if (text) {
+      const chk = checkText(text, 'room_message', user);
+      if (chk) return json(res, chk.status, chk.body);
+    }
+    const id = nid('m');
+    run('INSERT INTO messages(id, room_id, user_id, nick, body, img, ts, demo) VALUES (?,?,?,?,?,?,?,?)',
+      [id, row.id, user.id, user.nickname, text, img, now(), 0]);
+    const mRow = q1('SELECT * FROM messages WHERE id = ?', [id]);
+    broadcastRoomMessage(row.id, mRow);
+    broadcastRoomActivity(row.area_key, row.id, mRow);
+    notifyRoomMessage(row, mRow, user);
+    return json(res, 201, { message: serializeMessage(mRow, user) });
+  }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/messages\/([^/]+)$/)) && method === 'DELETE') {
+    const roomId = decodeURIComponent(m[1]), mid = decodeURIComponent(m[2]);
+    const row = q1('SELECT * FROM messages WHERE id = ? AND room_id = ? AND deleted_at IS NULL', [mid, roomId]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    if (row.user_id !== user.id) return json(res, 403, { error: 'forbidden' });
+    run('UPDATE messages SET deleted_at = ? WHERE id = ?', [now(), mid]);
+    broadcastAll({ type: 'message_deleted', roomId, messageId: mid });
+    return json(res, 200, { ok: true });
+  }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/kick$/)) && method === 'POST') {
+    const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    if (row.owner_id !== user.id) return json(res, 403, { error: 'forbidden' });
+    const b = await readJson(req);
+    const target = String(b.uid || b.userId || '').trim();
+    if (!target || target === user.id) return json(res, 400, { error: 'bad_target' });
+    run('INSERT OR IGNORE INTO room_kicks(room_id, user_id, by_user, created_at) VALUES (?, ?, ?, ?)', [row.id, target, user.id, now()]);
+    const tmsg = q1('SELECT nick FROM messages WHERE user_id = ? AND room_id = ? ORDER BY ts DESC LIMIT 1', [target, row.id]);
+    broadcastAll({ type: 'user_kicked', roomId: row.id, userId: target, nick: b.nick || (tmsg ? tmsg.nick : '') });
+    return json(res, 200, { ok: true });
+  }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/mute$/)) && (method === 'PUT' || method === 'POST')) {
+    const rid = decodeURIComponent(m[1]);
+    const b = await readJson(req);
+    const muted = b.muted === true || b.muted === 'true' || b.muted === 1;
+    if (muted) run('INSERT OR IGNORE INTO muted_rooms(user_id, room_id, created_at) VALUES (?, ?, ?)', [user.id, rid, now()]);
+    else run('DELETE FROM muted_rooms WHERE user_id = ? AND room_id = ?', [user.id, rid]);
+    return json(res, 200, { ok: true, muted });
+  }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)$/)) && method === 'DELETE') {
+    const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!row) return json(res, 404, { error: 'not_found' });
+    if (row.owner_id !== user.id) return json(res, 403, { error: 'forbidden' });
+    run('UPDATE rooms SET deleted_at = ? WHERE id = ?', [now(), row.id]);
+    addAudit(user.id, 'room_deleted', 'room', row.id, { title: row.title });
+    broadcastAll({ type: 'room_deleted', roomId: row.id });
+    return json(res, 200, { ok: true });
+  }
+
+  /* ── 신고 · 차단 ── */
+  if (method === 'POST' && p === '/api/reports') {
+    const b = await readJson(req);
+    const reason = String(b.reason || '').trim().slice(0, 60);
+    if (!reason) return json(res, 400, { error: 'reason_required' });
+    const rm = b.roomId ? q1('SELECT * FROM rooms WHERE id = ?', [String(b.roomId)]) : null;
+    const msgId = b.messageId ? String(b.messageId) : null;
+    const msg = msgId ? q1('SELECT * FROM messages WHERE id = ?', [msgId]) : null;
+    if (!msg && !rm) return json(res, 400, { error: 'target_required' });
+    const rid = nid('rep');
+    const ctx = rm ? buildReportSnapshot(rm.id, msgId, user) : [];
+    const targetUid = msg ? msg.user_id : (b.targetUid ? String(b.targetUid) : null);
+    const targetNick = msg ? msg.nick : (b.targetNick ? String(b.targetNick) : '이웃');
+    run('INSERT INTO reports(id, reporter_id, target_uid, target_nick, message_id, room_id, room_title, reason, msg_text, context_msgs, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      [rid, user.id, targetUid, targetNick, msgId, rm ? rm.id : null, rm ? rm.title : '', reason,
+        msg ? String(msg.body || (msg.img ? '사진' : '')).slice(0, 80) : String(b.msgText || '').slice(0, 80),
+        JSON.stringify(ctx), 'pending', now()]);
+    addAudit(user.id, 'report_created', 'report', rid, { reason, nick: targetNick, roomTitle: rm ? rm.title : '' });
+    return json(res, 201, { report: serializeReport(q1('SELECT * FROM reports WHERE id = ?', [rid]), user) });
+  }
+  if (method === 'GET' && p === '/api/reports/mine') {
+    const reports = q('SELECT * FROM reports WHERE reporter_id = ? ORDER BY created_at DESC', [user.id]).map((r) => serializeReport(r, user));
+    return json(res, 200, { reports });
+  }
+  if (method === 'POST' && p === '/api/blocks') {
+    const b = await readJson(req);
+    const uid = String(b.uid || '').trim();
+    if (!uid || uid === user.id || uid === 'me') return json(res, 400, { error: 'bad_target' });
+    const nick = String(b.nick || '이웃').slice(0, 20);
+    run('INSERT INTO blocks(user_id, blocked_user_id, blocked_nick, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, blocked_user_id) DO UPDATE SET blocked_nick = excluded.blocked_nick',
+      [user.id, uid, nick, now()]);
+    addAudit(user.id, 'user_blocked', 'user', uid, { nick });
+    return json(res, 200, { ok: true });
+  }
+  if ((m = p.match(/^\/api\/blocks\/([^/]+)\/delete$/)) && method === 'POST') {
+    run('DELETE FROM blocks WHERE user_id = ? AND blocked_user_id = ?', [user.id, decodeURIComponent(m[1])]);
+    return json(res, 200, { ok: true });
+  }
+  if ((m = p.match(/^\/api\/blocks\/([^/]+)$/)) && method === 'DELETE') {
+    run('DELETE FROM blocks WHERE user_id = ? AND blocked_user_id = ?', [user.id, decodeURIComponent(m[1])]);
+    return json(res, 200, { ok: true });
+  }
+
+  /* ── 푸시 구독 ── */
+  if (method === 'POST' && p === '/api/push/subscribe') {
+    const b = await readJson(req);
+    const sub = (b.subscription && typeof b.subscription === 'object') ? b.subscription : b;
+    const keys = sub.keys || {};
+    const endpoint = String(sub.endpoint || b.endpoint || '');
+    const p256dh = String(keys.p256dh || b.p256dh || '');
+    const auth = String(keys.auth || b.auth || '');
+    if (!endpoint || !p256dh || !auth) return json(res, 400, { error: 'bad_subscription' });
+    const ua = String(b.user_agent || req.headers['user-agent'] || '').slice(0, 300);
+    const existing = q1('SELECT * FROM push_subscriptions WHERE endpoint = ?', [endpoint]);
+    if (existing) {
+      run('UPDATE push_subscriptions SET user_id = ?, p256dh = ?, auth = ?, user_agent = ?, last_seen_at = ?, failed_count = 0 WHERE id = ?', [user.id, p256dh, auth, ua, now(), existing.id]);
+      return json(res, 200, { ok: true, id: existing.id });
+    }
+    run('INSERT INTO push_subscriptions(user_id, endpoint, p256dh, auth, user_agent, created_at, last_seen_at) VALUES (?,?,?,?,?,?,?)', [user.id, endpoint, p256dh, auth, ua, now(), now()]);
+    return json(res, 201, { ok: true, id: lastId() });
+  }
+  if (method === 'DELETE' && p === '/api/push/subscribe') {
+    let endpoint = url.searchParams.get('endpoint') || '';
+    if (!endpoint) { const b = await readJson(req); endpoint = String(b.endpoint || ''); }
+    if (endpoint) run('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?', [endpoint, user.id]);
+    return json(res, 200, { ok: true });
+  }
+  if (method === 'POST' && p === '/api/push/test') {
+    const subs = q('SELECT id FROM push_subscriptions WHERE user_id = ?', [user.id]);
+    if (!subs.length) return json(res, 200, { ok: true, sent: 0, subscriptions: 0 });
+    const r = await sendPushToUser(user.id, { title: '동네톡', body: '답장·댓글 알림 테스트예요', roomId: '', talkId: '', url: './' });
+    addAudit(null, 'push_sent', 'user', user.id, { status: 'test:' + r.sent });
+    return json(res, 200, { ok: true, sent: r.sent, subscriptions: subs.length });
+  }
+
+  return json(res, 404, { error: 'not_found' });
+}
+
+/* ── 정적 파일 ───────────────────────────────────────────────────── */
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+  '.wasm': 'application/wasm'
+};
+function serveStatic(req, res, pathname) {
+  let p = pathname;
+  if (p === '/' || p === '') p = '/index.html';
+  if (p === '/admin') p = '/admin.html';
+  let decoded;
+  try { decoded = decodeURIComponent(p); } catch (e) { decoded = '/'; }
+  const rel = path.normalize(decoded).replace(/^([/\\]|\.\.[/\\])+/, '');
+  const file = path.join(PUBLIC_DIR, rel);
+  if (file.indexOf(PUBLIC_DIR) !== 0) { res.writeHead(403); res.end('forbidden'); return; }
+  fs.readFile(file, (err, data) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('404 Not Found');
+      return;
+    }
+    const ext = path.extname(file).toLowerCase();
+    const noCache = ext === '.html' || ext === '.js' || ext === '.css' || rel === 'sw.js' || rel === 'manifest.webmanifest';
+    const headers = {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin'
+    };
+    if (rel === 'sw.js') headers['Service-Worker-Allowed'] = '/';
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') res.end(); else res.end(data);
+  });
+}
+
+/* ── 서버 기동 ────────────────────────────────────────────────────── */
+const server = http.createServer((req, res) => {
+  let url;
+  try { url = new URL(req.url, 'http://' + (req.headers.host || 'localhost')); } catch (e) { res.writeHead(400); res.end('Bad Request'); return; }
+  if (url.pathname.indexOf('/api/') === 0) {
+    handleApi(req, res, url).catch((e) => {
+      console.error('[api] 처리 오류', req.method, url.pathname, e);
+      if (!res.headersSent) json(res, 500, { error: 'server_error' });
+      else { try { res.end(); } catch (err) {} }
+    });
+    return;
+  }
+  if (req.method === 'GET' || req.method === 'HEAD') { serveStatic(req, res, url.pathname); return; }
+  res.writeHead(405, { Allow: 'GET, HEAD' });
+  res.end('Method Not Allowed');
+});
+
+server.on('upgrade', (req, socket, head) => {
+  let url;
+  try { url = new URL(req.url, 'http://localhost'); } catch (e) { socket.destroy(); return; }
+  if (url.pathname !== '/ws') { socket.destroy(); return; }
+  const u = userFromReq(req);
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    if (!u) { try { ws.close(4401, 'login_required'); } catch (e) {} return; }
+    if (u.status === 'suspended') { try { ws.close(4403, 'suspended'); } catch (e) {} return; }
+    if (!u.onboarded_at) { try { ws.close(4409, 'profile_required'); } catch (e) {} return; }
+    ws._user = { id: u.id, nickname: u.nickname, email: u.email, role: u.role };
+    ws._areaKey = validArea(u.area_key) ? u.area_key : 'cheonan-seobuk';
+    wss.emit('connection', ws, req);
+  });
+});
+
+async function main() {
+  await initDb();
+  initVapid();
+  seedDatabase();
+  const code = ensureAdminCode();
+  server.listen(PORT, () => {
+    const host = 'http://localhost:' + PORT;
+    console.log('');
+    console.log('  동네톡 홈서버가 시작됐어요');
+    console.log('  ─────────────────────────────────────────────');
+    console.log('  · 앱        : ' + host + '/');
+    console.log('  · 관리자    : ' + host + '/admin.html');
+    console.log('  · 관리자 코드: ' + code + '   (data/admin-code.txt)');
+    console.log('  · DB        : ' + DB_FILE);
+    console.log('  · 포트      : ' + PORT + '  (바꾸려면 .env 에 PORT=3001)');
+    console.log('  · Web Push  : VAPID 자동 생성됨 ' + vapid.publicKey.slice(0, 16) + '…');
+    console.log('');
+  });
+}
+
+function shutdown() {
+  try { if (db) { persistNow(); } } catch (e) {}
+  try { server.close(); } catch (e) {}
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+process.on('exit', () => { try { if (db && dirty) persistNow(); } catch (e) {} });
+
+main().catch((e) => { console.error('서버 시작 실패:', e); process.exit(1); });

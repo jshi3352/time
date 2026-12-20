@@ -1,0 +1,1588 @@
+/* ═══════════════════════════════════════════════════════════════
+   동네톡 · 관리자 페이지 (데모)
+   · index.html 과 같은 localStorage('dongnetalk.v1') 를 읽고 써서
+     신고 처리·방 종료·회원 정지·공지·금칙어가 실제로 연동됩니다.
+   · 서버 연결 전 데모라서 로그인 없이 이 기기의 데이터만 다룹니다.
+     (실서버에서는 서버 미들웨어가 role === 'admin' 을 검사합니다)
+   ═══════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  /* ── 홈서버 관리자 모드 ──────────────────────────────────────
+     이 파일은 동네톡 홈서버(dtalk-server/public/admin.html)에서 동작합니다.
+     모든 데이터·조치는 같은 주소의 /api/admin/* 에서 오고, 서버가 role==='admin'을 검사합니다. */
+  var SERVER = { on: true, user: null, providers: { google: { enabled: false } } };
+  function api(method, url, body) {
+    var opts = { method: method, credentials: 'same-origin', headers: {} };
+    if (body !== undefined && body !== null) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(url, opts).then(function (r) {
+      return r.text().then(function (t) {
+        var data = {};
+        try { data = t ? JSON.parse(t) : {}; } catch (e) { data = {}; }
+        if (!r.ok) {
+          var err = new Error(data.error || ('HTTP ' + r.status));
+          err.status = r.status;
+          err.data = data;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  var LS_KEY = 'dongnetalk.v1';
+
+  var AREAS = {
+    'cheonan-seobuk': { city: '천안시', district: '서북구', dong: '성정동' },
+    'cheonan-dongnam': { city: '천안시', district: '동남구', dong: '청수동' },
+    'seoul-gangnam': { city: '서울시', district: '강남구', dong: '역삼동' },
+    'seoul-mapo': { city: '서울시', district: '마포구', dong: '서교동' },
+    'busan-haeundae': { city: '부산시', district: '해운대구', dong: '우동' },
+    'daejeon-seogu': { city: '대전시', district: '서구', dong: '둔산동' }
+  };
+
+  /* app.js 의 DEMO_ROOMS 시드 요약 (id = 'demo-' + areaKey + '-' + 번호) */
+  var DEMO_ROOMS = [
+    { id: 'demo-cheonan-seobuk-1', areaKey: 'cheonan-seobuk', cat: '동네수다', title: '성정동 저녁 같이 먹을 사람', dong: '성정동', d: 380, members: 8, maxMembers: null, hostUid: 'u-sh', hostNick: '성정동주민' },
+    { id: 'demo-cheonan-seobuk-2', areaKey: 'cheonan-seobuk', cat: '맛집/카페', title: '성정동 심야 배달 맛집 공유', dong: '성정동', d: 460, members: 12, maxMembers: 15, hostUid: 'u-dn', hostNick: '동네지기' },
+    { id: 'demo-cheonan-seobuk-3', areaKey: 'cheonan-seobuk', cat: '맛집/카페', title: '두정동 카페 신상 정보방', dong: '두정동', d: 1100, members: 14, maxMembers: null, hostUid: 'u-ch', hostNick: '초코라떼' },
+    { id: 'demo-cheonan-seobuk-4', areaKey: 'cheonan-seobuk', cat: '운동/산책', title: '불당동 아침 산책 메이트', dong: '불당동', d: 2400, members: 6, maxMembers: 6, hostUid: 'u-bm', hostNick: '밤산책' },
+    { id: 'demo-cheonan-seobuk-5', areaKey: 'cheonan-seobuk', cat: '정보/나눔', title: '백석동 나눔·정보 공유방', dong: '백석동', d: 3200, members: 21, maxMembers: null, hostUid: 'u-mj', hostNick: '민지' },
+    { id: 'demo-cheonan-seobuk-6', areaKey: 'cheonan-seobuk', cat: '번개모임', title: '천안 주말 번개 모임', dong: '청수동', d: 5200, members: 9, maxMembers: null, hostUid: 'u-rk', hostNick: '러너김' },
+    { id: 'demo-cheonan-dongnam-1', areaKey: 'cheonan-dongnam', cat: '동네수다', title: '청수동 동네 수다', dong: '청수동', d: 260, members: 5, maxMembers: null, hostUid: 'u-cd', hostNick: '청수주민' },
+    { id: 'demo-cheonan-dongnam-2', areaKey: 'cheonan-dongnam', cat: '맛집/카페', title: '청수 카페 이야기', dong: '청수동', d: 1100, members: 7, maxMembers: null, hostUid: 'u-hs', hostNick: '행복한하루' },
+    { id: 'demo-cheonan-dongnam-3', areaKey: 'cheonan-dongnam', cat: '정보/나눔', title: '동남구 정보 공유', dong: '청수동', d: 2900, members: 11, maxMembers: null, hostUid: 'u-cd', hostNick: '청수주민' },
+    { id: 'demo-seoul-gangnam-1', areaKey: 'seoul-gangnam', cat: '동네수다', title: '역삼동 점심 같이 드실 분', dong: '역삼동', d: 320, members: 11, maxMembers: null, hostUid: 'u-ys', hostNick: '역삼직장인' },
+    { id: 'demo-seoul-gangnam-2', areaKey: 'seoul-gangnam', cat: '맛집/카페', title: '선릉·역삼 카페 투어', dong: '선릉', d: 780, members: 16, maxMembers: 20, hostUid: 'u-lk', hostNick: '이웃사촌' },
+    { id: 'demo-seoul-gangnam-3', areaKey: 'seoul-gangnam', cat: '운동/산책', title: '강남 러닝크루 (평일 저녁)', dong: '역삼동', d: 1500, members: 23, maxMembers: null, hostUid: 'u-rn', hostNick: '런런' },
+    { id: 'demo-seoul-gangnam-4', areaKey: 'seoul-gangnam', cat: '정보/나눔', title: '논현동 무료 나눔', dong: '논현동', d: 2600, members: 9, maxMembers: null, hostUid: 'u-nh', hostNick: '논현동민' },
+    { id: 'demo-seoul-gangnam-5', areaKey: 'seoul-gangnam', cat: '번개모임', title: '주말 한강 번개', dong: '한강', d: 4200, members: 14, maxMembers: null, hostUid: 'u-rn', hostNick: '런런' },
+    { id: 'demo-seoul-mapo-1', areaKey: 'seoul-mapo', cat: '동네수다', title: '서교동 골목 수다방', dong: '서교동', d: 280, members: 13, maxMembers: null, hostUid: 'u-sk', hostNick: '서교주민' },
+    { id: 'demo-seoul-mapo-2', areaKey: 'seoul-mapo', cat: '맛집/카페', title: '연남동 카페·베이커리', dong: '연남동', d: 620, members: 19, maxMembers: null, hostUid: 'u-yn', hostNick: '연남아저씨' },
+    { id: 'demo-seoul-mapo-3', areaKey: 'seoul-mapo', cat: '정보/나눔', title: '합정 정보 나눔', dong: '합정동', d: 2400, members: 8, maxMembers: null, hostUid: 'u-sk', hostNick: '서교주민' },
+    { id: 'demo-busan-haeundae-1', areaKey: 'busan-haeundae', cat: '동네수다', title: '우동 동네 수다', dong: '우동', d: 300, members: 9, maxMembers: null, hostUid: 'u-hd', hostNick: '해운대푸들' },
+    { id: 'demo-busan-haeundae-2', areaKey: 'busan-haeundae', cat: '운동/산책', title: '해운대 새벽 러닝', dong: '우동', d: 400, members: 12, maxMembers: 12, hostUid: 'u-sj', hostNick: '바다사랑' },
+    { id: 'demo-busan-haeundae-3', areaKey: 'busan-haeundae', cat: '맛집/카페', title: '광안리 카페 추천', dong: '광안동', d: 1200, members: 15, maxMembers: null, hostUid: 'u-hd', hostNick: '해운대푸들' },
+    { id: 'demo-busan-haeundae-4', areaKey: 'busan-haeundae', cat: '정보/나눔', title: '센텀 정보 공유', dong: '우동', d: 3800, members: 18, maxMembers: null, hostUid: 'u-sj', hostNick: '바다사랑' },
+    { id: 'demo-daejeon-seogu-1', areaKey: 'daejeon-seogu', cat: '동네수다', title: '둔산동 저녁 수다', dong: '둔산동', d: 340, members: 10, maxMembers: null, hostUid: 'u-dj', hostNick: '둔산직장인' },
+    { id: 'demo-daejeon-seogu-2', areaKey: 'daejeon-seogu', cat: '맛집/카페', title: '둔산 맛집 탐방', dong: '둔산동', d: 900, members: 13, maxMembers: null, hostUid: 'u-mn', hostNick: '민들레' },
+    { id: 'demo-daejeon-seogu-3', areaKey: 'daejeon-seogu', cat: '정보/나눔', title: '둔산 정보 공유', dong: '둔산동', d: 3100, members: 7, maxMembers: null, hostUid: 'u-dj', hostNick: '둔산직장인' }
+  ];
+
+  /* 데모 방·라운지에 등장하는 샘플 이웃 (회원 관리 목록용) */
+  var SAMPLE_USERS = [
+    ['u-sh', '성정동주민'], ['u-dn', '동네지기'], ['u-ch', '초코라떼'], ['u-mj', '민지'], ['u-bm', '밤산책'], ['u-rk', '러너김'],
+    ['u-cd', '청수주민'], ['u-hs', '행복한하루'], ['u-ys', '역삼직장인'], ['u-lk', '이웃사촌'], ['u-hj', '지우'], ['u-rn', '런런'],
+    ['u-nh', '논현동민'], ['u-sk', '서교주민'], ['u-yn', '연남아저씨'], ['u-hd', '해운대푸들'], ['u-sj', '바다사랑'], ['u-dj', '둔산직장인'],
+    ['u-mn', '민들레'], ['u-lg1', '라운지지기'], ['u-lg2', '이웃사촌'], ['u-lg3', '초코라떼']
+  ];
+
+  var TAB_META = {
+    dashboard: { kicker: '대시보드', title: '운영 현황' },
+    reports: { kicker: '신고 관리', title: '접수된 신고 처리' },
+    rooms: { kicker: '채팅방 관리', title: '채팅방 목록' },
+    members: { kicker: '회원 관리', title: '회원 목록' },
+    settings: { kicker: '공지·안전 설정', title: '공지·금칙어' },
+    google: { kicker: '구글 로그인 설정', title: 'Google OAuth 키 설정' }
+  };
+
+  var KIND_CHAR = { admin: '관', report: '신', room: '방', block: '차' };
+  var KIND_LABEL = { admin: '관리자 조치', report: '신고 접수', room: '방 생성', block: '차단' };
+
+  var AVATAR_TONES = [
+    ['#6A78FF', '#3D48DE'], ['#FF9A6C', '#E4572E'], ['#3FCBA6', '#0E8A6C'],
+    ['#A47CFF', '#6D28D9'], ['#F5C24C', '#D98800'], ['#5AB4FF', '#1F6FD0']
+  ];
+
+  /* ── 상태 저장 (app.js 와 같은 키·같은 모양) ─────────── */
+  function defaults() {
+    return {
+      profile: { nick: '동네주민', photo: null, onboarded: false, tags: [] },
+      areaKey: 'cheonan-seobuk',
+      areaMode: 'manual',
+      rooms: [],
+      msgs: {},
+      blocked: [],
+      reports: [],
+      talks: [],
+      talkComments: {},
+      talkRooms: {},
+      joined: {},
+      kicked: {},
+      demoBase: {},
+      notice: '',
+      bannedWords: [],
+      moderation: { hiddenMsgs: [], suspended: {}, closedRooms: {}, log: [] },
+      authConfig: defaultAuthConfig(),
+      serverMembers: [],
+      serverActivity: []
+    };
+  }
+
+  function defaultAuthConfig() {
+    return { enabled: false, clientId: '', clientSecret: '', redirectUri: '', adminEmails: '' };
+  }
+
+  function normalizeAuthConfig(raw) {
+    var base = defaultAuthConfig();
+    if (!raw || typeof raw !== 'object') return base;
+    base.enabled = raw.enabled === true;
+    base.clientId = typeof raw.clientId === 'string' ? raw.clientId.trim() : '';
+    base.clientSecret = typeof raw.clientSecret === 'string' ? raw.clientSecret.trim() : '';
+    base.clientSecretSet = raw.clientSecretSet === true;
+    base.redirectUri = typeof raw.redirectUri === 'string' ? raw.redirectUri.trim() : '';
+    base.adminEmails = typeof raw.adminEmails === 'string' ? raw.adminEmails.trim() : '';
+    return base;
+  }
+
+  function normalize(parsed) {
+    var base = defaults();
+    if (!parsed || typeof parsed !== 'object') return base;
+    Object.keys(base).forEach(function (k) {
+      if (parsed[k] === undefined || parsed[k] === null) parsed[k] = base[k];
+    });
+    if (!parsed.profile || typeof parsed.profile !== 'object') parsed.profile = base.profile;
+    if (!parsed.profile.nick) parsed.profile.nick = base.profile.nick;
+    if (typeof parsed.profile.photo !== 'string' || parsed.profile.photo.indexOf('data:image/') !== 0) parsed.profile.photo = null;
+    if (!Array.isArray(parsed.rooms)) parsed.rooms = [];
+    parsed.rooms.forEach(function (r) {
+      var n = Number(r.maxMembers);
+      r.maxMembers = (isFinite(n) && Math.round(n) === n && n >= 2 && n <= 100) ? n : null;
+    });
+    if (!Array.isArray(parsed.blocked)) parsed.blocked = [];
+    if (!parsed.msgs || typeof parsed.msgs !== 'object') parsed.msgs = {};
+    if (!parsed.joined || typeof parsed.joined !== 'object') parsed.joined = {};
+    if (!parsed.kicked || typeof parsed.kicked !== 'object') parsed.kicked = {};
+    if (!parsed.demoBase || typeof parsed.demoBase !== 'object') parsed.demoBase = {};
+    if (!Array.isArray(parsed.reports)) parsed.reports = [];
+    parsed.reports.forEach(function (r) {
+      if (!r || typeof r !== 'object') return;
+      if (r.status !== 'resolved') r.status = 'pending';
+      if (typeof r.msgId !== 'string') r.msgId = null;
+      if (typeof r.msgText !== 'string') r.msgText = '';
+      /* 신고 시 자동 첨부된 맥락 대화 스냅샷 (최대 5건) */
+      var ctx = Array.isArray(r.contextMsgs) ? r.contextMsgs : [];
+      r.contextMsgs = ctx.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) {
+        return {
+          id: typeof c.id === 'string' ? c.id : null,
+          uid: typeof c.uid === 'string' ? c.uid : null,
+          nick: typeof c.nick === 'string' ? c.nick : '이웃',
+          text: typeof c.text === 'string' ? c.text : '',
+          ts: typeof c.ts === 'number' ? c.ts : 0,
+          mine: c.mine === true,
+          target: c.target === true
+        };
+      }).slice(0, 5);
+    });
+    if (typeof parsed.notice !== 'string') parsed.notice = '';
+    if (!Array.isArray(parsed.bannedWords)) parsed.bannedWords = [];
+    parsed.bannedWords = parsed.bannedWords.filter(function (w) { return typeof w === 'string' && w.trim(); });
+    if (!parsed.moderation || typeof parsed.moderation !== 'object') parsed.moderation = base.moderation;
+    var mod = parsed.moderation;
+    if (!Array.isArray(mod.hiddenMsgs)) mod.hiddenMsgs = [];
+    if (!mod.suspended || typeof mod.suspended !== 'object') mod.suspended = {};
+    if (!mod.closedRooms || typeof mod.closedRooms !== 'object') mod.closedRooms = {};
+    if (!Array.isArray(mod.log)) mod.log = [];
+    parsed.authConfig = normalizeAuthConfig(parsed.authConfig);
+    return parsed;
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (!raw) return defaults();
+      return normalize(JSON.parse(raw));
+    } catch (e) {
+      return defaults();
+    }
+  }
+
+  function save() {
+    if (SERVER.on) return true;
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      toast('저장 공간이 부족해 저장하지 못했어요');
+      return false;
+    }
+  }
+
+  var state = SERVER.on ? defaults() : load();
+  var tab = 'dashboard';
+  var reportFilter = 'all';
+  var roomFilter = 'all';
+  var memberFilter = 'all';
+  var memberQuery = '';
+
+  /* ── 유틸 ─────────────────────────────────────────────── */
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function uid(p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function initial(nick) { return (String(nick || '?').trim().charAt(0) || '?').toUpperCase(); }
+  function toneOf(nick) {
+    var s = String(nick || '?'), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+    return AVATAR_TONES[h % AVATAR_TONES.length];
+  }
+  function avatarHtml(nick, photo, extraCls) {
+    var cls = 'ad-avatar' + (extraCls ? ' ' + extraCls : '');
+    if (photo) return '<span class="' + cls + '" aria-hidden="true"><img src="' + esc(photo) + '" alt=""></span>';
+    var t = toneOf(nick);
+    return '<span class="' + cls + '" aria-hidden="true" style="background:linear-gradient(150deg,' + t[0] + ',' + t[1] + ')">' + esc(initial(nick)) + '</span>';
+  }
+  function relTime(ts) {
+    if (!ts) return '-';
+    var d = Math.max(0, Date.now() - ts);
+    var m = Math.floor(d / 60000);
+    if (m < 1) return '방금 전';
+    if (m < 60) return m + '분 전';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + '시간 전';
+    return Math.floor(h / 24) + '일 전';
+  }
+  function fullTime(ts) {
+    if (!ts) return '';
+    try {
+      return new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ts));
+    } catch (e) { return relTime(ts); }
+  }
+  function distLabel(room) {
+    var d = room.d;
+    if (d < 500) return room.dong + ' · 500m 이내';
+    if (d < 1000) return room.dong + ' · ' + (Math.round(d / 100) * 100) + 'm';
+    return room.dong + ' · ' + (d / 1000).toFixed(1) + 'km';
+  }
+  function areaOf(key) { return AREAS[key] || AREAS['cheonan-seobuk']; }
+  function areaName(keyOrRoom) { var k = keyOrRoom || state.areaKey; var a = areaOf(k); return a.city + ' ' + a.district + ' ' + a.dong; }
+
+  function mod() {
+    if (!state.moderation || typeof state.moderation !== 'object') state.moderation = defaults().moderation;
+    var m = state.moderation;
+    if (!Array.isArray(m.hiddenMsgs)) m.hiddenMsgs = [];
+    if (!m.suspended || typeof m.suspended !== 'object') m.suspended = {};
+    if (!m.closedRooms || typeof m.closedRooms !== 'object') m.closedRooms = {};
+    if (!Array.isArray(m.log)) m.log = [];
+    return m;
+  }
+  function logAction(kind, text) {
+    var m = mod();
+    m.log.unshift({ id: uid('log'), at: Date.now(), kind: kind || 'admin', text: text });
+    if (m.log.length > 60) m.log.length = 60;
+  }
+
+  /* ── 토스트·확인 모달 ─────────────────────────────────── */
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('#ad-toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('is-on');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2400);
+  }
+
+  var confirmResolve = null;
+  function askConfirm(opts) {
+    $('#ad-confirm-title').textContent = opts.title || '확인';
+    $('#ad-confirm-desc').textContent = opts.desc || '';
+    var yes = $('#ad-confirm-yes');
+    yes.textContent = opts.yes || '확인';
+    yes.className = 'ad-btn sm ' + (opts.safe ? 'solid' : 'soft-danger');
+    $('#ad-confirm').hidden = false;
+    return new Promise(function (resolve) { confirmResolve = resolve; });
+  }
+  function closeConfirm(result) {
+    $('#ad-confirm').hidden = true;
+    var r = confirmResolve;
+    confirmResolve = null;
+    if (r) r(result);
+  }
+
+  /* ── 탭 이동 ──────────────────────────────────────────── */
+  function setTab(name) {
+    if (!TAB_META[name]) name = 'dashboard';
+    tab = name;
+    $$('#ad-nav .ad-nav-btn').forEach(function (b) {
+      var on = b.getAttribute('data-tab') === name;
+      b.classList.toggle('is-on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    $$('.ad-panel').forEach(function (p) {
+      var on = p.getAttribute('data-panel') === name;
+      p.hidden = !on;
+      p.classList.toggle('is-on', on);
+    });
+    $('#ad-kicker').textContent = TAB_META[name].kicker;
+    $('#ad-title').textContent = TAB_META[name].title;
+    renderCurrent();
+  }
+
+  function renderNavCounts() {
+    var pending = state.reports.filter(function (r) { return r.status !== 'resolved'; }).length;
+    var badge = $('#nav-pending');
+    badge.hidden = pending === 0;
+    badge.textContent = pending > 99 ? '99+' : String(pending);
+  }
+
+  function renderCurrent() {
+    renderNavCounts();
+    if (tab === 'dashboard') renderDashboard();
+    else if (tab === 'reports') renderReports();
+    else if (tab === 'rooms') renderRooms();
+    else if (tab === 'members') renderMembers();
+    else if (tab === 'settings') renderSettings();
+    else if (tab === 'google') renderGoogle();
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     1) 대시보드
+     ═══════════════════════════════════════════════════════ */
+  function activityFeed() {
+    if (SERVER.on) return (state.serverActivity || []).slice(0, 9);
+    var items = [];
+    mod().log.forEach(function (l) {
+      items.push({ at: l.at, kind: l.kind || 'admin', text: l.text });
+    });
+    state.reports.forEach(function (r) {
+      items.push({
+        at: r.at, kind: 'report',
+        text: '신고 접수 · ' + r.reason + ' · ' + r.nick + (r.roomTitle ? ' (' + r.roomTitle + ')' : '')
+      });
+    });
+    state.rooms.forEach(function (r) {
+      if (r.created) items.push({ at: r.created, kind: 'room', text: '방 생성 · ' + r.title + (r.dong ? ' · ' + r.dong : '') });
+    });
+    state.blocked.forEach(function (b) {
+      if (b.at) items.push({ at: b.at, kind: 'block', text: '사용자 차단 · ' + b.nick });
+    });
+    return items.filter(function (i) { return i.at && isFinite(i.at); })
+      .sort(function (a, b) { return b.at - a.at; })
+      .slice(0, 9);
+  }
+
+  function renderDashboard() {
+    var m = mod();
+    var demoOpen = SERVER.on
+      ? state.rooms.filter(function (r) { return r.demo && !m.closedRooms[r.id]; }).length
+      : DEMO_ROOMS.filter(function (r) { return !m.closedRooms[r.id]; }).length;
+    var mineOpen = SERVER.on
+      ? state.rooms.filter(function (r) { return !r.demo && !m.closedRooms[r.id]; }).length
+      : state.rooms.filter(function (r) { return !m.closedRooms[r.id]; }).length;
+    var openRooms = demoOpen + mineOpen;
+    var reports = state.reports;
+    var pending = reports.filter(function (r) { return r.status !== 'resolved'; }).length;
+    var resolved = reports.length - pending;
+    var members = buildMembers();
+    var suspendedCount = members.filter(function (x) { return !x.me && m.suspended[x.uid]; }).length;
+    var closedCount = Object.keys(m.closedRooms).length;
+    var hiddenCount = m.hiddenMsgs.length;
+
+    var stats = [
+      {
+        tone: '', label: '열린 방', num: openRooms, unit: '개',
+        sub: '데모 방 ' + demoOpen + ' · 내가 만든 방 ' + mineOpen,
+        icon: '<rect x="3.4" y="4.4" width="13.2" height="9.4" rx="2.4" stroke-width="1.5"/><path d="M7 16.8 9.6 14M13 16.8 10.4 14" stroke-width="1.5" stroke-linecap="round"/>'
+      },
+      {
+        tone: 'amber', label: '신고 대기', num: pending, unit: '건',
+        sub: '전체 신고 ' + reports.length + '건 · 처리 완료 ' + resolved + '건',
+        icon: '<path d="M10 3.2 17.6 16.4H2.4L10 3.2Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8v3.6M10 14v.1" stroke-width="1.6" stroke-linecap="round"/>'
+      },
+      {
+        tone: 'green', label: SERVER.on ? '등록 회원' : '등록 회원 (데모)', num: members.length, unit: '명',
+        sub: (SERVER.on ? '홈서버 계정' : '구글 연동 예정') + ' · 정지 ' + suspendedCount + '명',
+        icon: '<circle cx="7.6" cy="7" r="2.7" stroke-width="1.5"/><path d="M3 15.8c.6-2.4 2.3-3.7 4.6-3.7s4 1.3 4.6 3.7M13 5a2.4 2.4 0 0 1 0 4.4M14.8 12.4c1.3.5 2.1 1.6 2.5 3.4" stroke-width="1.5" stroke-linecap="round"/>'
+      },
+      {
+        tone: 'red', label: '숨긴 메시지', num: hiddenCount, unit: '개',
+        sub: '종료된 방 ' + closedCount + '곳 · 정지 회원 ' + suspendedCount + '명',
+        icon: '<circle cx="10" cy="10" r="6.2" stroke-width="1.5"/><path d="M5.7 14.3 14.3 5.7" stroke-width="1.5" stroke-linecap="round"/>'
+      }
+    ];
+
+    $('#dash-stats').innerHTML = stats.map(function (s) {
+      return '' +
+        '<div class="ad-stat' + (s.tone ? ' tone-' + s.tone : '') + '">' +
+          '<span class="ad-stat-ic" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor">' + s.icon + '</svg></span>' +
+          '<p class="ad-stat-label">' + esc(s.label) + '</p>' +
+          '<p class="ad-stat-num">' + s.num + '<small>' + esc(s.unit) + '</small></p>' +
+          '<p class="ad-stat-sub">' + esc(s.sub) + '</p>' +
+        '</div>';
+    }).join('');
+
+    var feed = activityFeed();
+    $('#dash-feed').innerHTML = feed.length ? feed.map(function (f) {
+      return '' +
+        '<div class="ad-feed-item">' +
+          '<span class="ad-feed-dot kind-' + esc(f.kind) + '" title="' + esc(KIND_LABEL[f.kind] || '활동') + '" aria-hidden="true">' + esc(KIND_CHAR[f.kind] || '·') + '</span>' +
+          '<div class="ad-feed-main">' +
+            '<p class="ad-feed-text">' + esc(f.text) + '</p>' +
+            '<p class="ad-feed-time" title="' + esc(fullTime(f.at)) + '">' + esc(relTime(f.at)) + ' · ' + esc(KIND_LABEL[f.kind] || '활동') + '</p>' +
+          '</div>' +
+        '</div>';
+    }).join('') : '<p class="ad-empty">아직 활동 기록이 없어요. 동네톡에서 신고하거나 방을 만들면 여기에 표시돼요.</p>';
+
+    var notice = String(state.notice || '').trim();
+    var words = state.bannedWords || [];
+    var googleStatus = googleReadiness();
+    var safety = [
+      ['라운지 공지', notice || '설정 없음'],
+      ['금칙어', words.length ? words.length + '개 · ' + words.slice(0, 3).join(', ') + (words.length > 3 ? ' 외' : '') : '설정 없음'],
+      ['Google 로그인', googleStatus.ready ? '연동 준비됨' : '미설정'],
+      ['신고 대기', pending + '건'],
+      ['종료된 방', closedCount + '곳'],
+      ['정지 회원', suspendedCount + '명']
+    ];
+    $('#dash-safety').innerHTML = safety.map(function (row) {
+      return '<div class="ad-summary-row"><span>' + esc(row[0]) + '</span><b>' + esc(row[1]) + '</b></div>';
+    }).join('');
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     2) 신고 관리
+     ═══════════════════════════════════════════════════════ */
+  function findReport(id) {
+    for (var i = 0; i < state.reports.length; i++) if (state.reports[i].id === id) return state.reports[i];
+    return null;
+  }
+  function markResolved(report, result) {
+    report.status = 'resolved';
+    report.result = result;
+    report.resolvedAt = Date.now();
+  }
+
+  function snapshotHtml(r) {
+    var list = Array.isArray(r.contextMsgs) ? r.contextMsgs : [];
+    if (!list.length) {
+      return '<p class="ad-snapshot-empty">신고 시점의 맥락 대화 스냅샷이 없어요.</p>';
+    }
+    var rows = list.map(function (c) {
+      return '' +
+        '<li class="ad-snapshot-msg' + (c.target ? ' is-target' : '') + (c.mine ? ' is-mine' : '') + '">' +
+          '<span class="ad-snapshot-who">' + esc(c.nick || '이웃') +
+            (c.target ? '<em>신고 메시지</em>' : '') +
+            (c.mine ? '<i>내 메시지</i>' : '') +
+          '</span>' +
+          '<span class="ad-snapshot-text">' + esc(c.text || '내용 없음') + '</span>' +
+          '<span class="ad-snapshot-time">' + esc(c.ts ? fullTime(c.ts) : '') + '</span>' +
+        '</li>';
+    }).join('');
+    return '' +
+      '<details class="ad-snapshot" open>' +
+        '<summary>최근 대화 스냅샷 ' + list.length + '건 <small>신고 메시지 앞뒤 맥락</small></summary>' +
+        '<ol class="ad-snapshot-list">' + rows + '</ol>' +
+      '</details>';
+  }
+
+  function renderReports() {
+    var m = mod();
+    var all = state.reports.slice().sort(function (a, b) { return b.at - a.at; });
+    var pending = all.filter(function (r) { return r.status !== 'resolved'; });
+    var resolved = all.filter(function (r) { return r.status === 'resolved'; });
+    $('#rf-all').textContent = all.length;
+    $('#rf-pending').textContent = pending.length;
+    $('#rf-resolved').textContent = resolved.length;
+
+    var list = reportFilter === 'pending' ? pending : reportFilter === 'resolved' ? resolved : all;
+    var box = $('#report-list');
+
+    if (!list.length) {
+      box.innerHTML = '<p class="ad-empty">' + (reportFilter === 'all'
+        ? '아직 접수된 신고가 없어요.\n동네톡(index.html)에서 메시지를 신고하면 여기에 바로 나타나요.'
+        : reportFilter === 'pending' ? '대기 중인 신고가 없어요.' : '처리 완료된 신고가 없어요.') + '</p>';
+      return;
+    }
+
+    box.innerHTML = list.map(function (r) {
+      var done = r.status === 'resolved';
+      var isDismissed = done && r.result === '처리 완료(무혐의)';
+      var msgHidden = !!r.msgId && m.hiddenMsgs.indexOf(r.msgId) !== -1;
+      var roomClosed = !!(r.roomId && m.closedRooms[r.roomId]);
+      var userSuspended = !!m.suspended[r.uid];
+      var isMe = r.uid === 'me';
+
+      var actions = '';
+      actions += '<button type="button" class="ad-btn sm ' + (isDismissed ? 'is-done' : 'line') + '" data-rep-act="dismiss" data-id="' + esc(r.id) + '"' + (isDismissed ? ' disabled' : '') + '>' + (isDismissed ? '처리 완료(무혐의)' : '처리 완료(무혐의)') + '</button>';
+      actions += '<button type="button" class="ad-btn sm ' + (msgHidden ? 'is-done' : 'danger') + '" data-rep-act="hideMsg" data-id="' + esc(r.id) + '"' + (msgHidden || !r.msgId ? ' disabled' : '') + (r.msgId ? '' : ' title="이 신고에는 메시지 정보가 없어요"') + '>' + (msgHidden ? '메시지 숨김됨' : (r.msgId ? '메시지 숨김' : '메시지 정보 없음')) + '</button>';
+      actions += '<button type="button" class="ad-btn sm ' + (roomClosed ? 'is-done' : 'danger') + '" data-rep-act="closeRoom" data-id="' + esc(r.id) + '"' + (roomClosed ? ' disabled' : '') + '>' + (roomClosed ? '방 종료됨' : '방 강제 종료') + '</button>';
+      actions += '<button type="button" class="ad-btn sm ' + (userSuspended ? 'is-done' : 'danger') + '" data-rep-act="suspend" data-id="' + esc(r.id) + '"' + (userSuspended || isMe ? ' disabled' : '') + '>' + (userSuspended ? '정지 중' : (isMe ? '내 계정은 정지 불가' : '작성자 이용 정지')) + '</button>';
+      if (done) {
+        actions += '<button type="button" class="ad-btn ghost sm" data-rep-act="reopen" data-id="' + esc(r.id) + '">대기로 되돌리기</button>';
+      }
+
+      return '' +
+        '<article class="ad-item" data-report-card="' + esc(r.id) + '">' +
+          '<div class="ad-item-top">' +
+            '<div class="ad-item-tags">' +
+              '<span class="ad-badge danger">' + esc(r.reason) + '</span>' +
+              '<span class="ad-badge ' + (done ? 'resolved' : 'pending') + '">' + (done ? '처리 완료' : '대기 중') + '</span>' +
+            '</div>' +
+            '<span class="ad-item-time" title="' + esc(fullTime(r.at)) + '">' + esc(relTime(r.at)) + '</span>' +
+          '</div>' +
+          '<div class="ad-rep-target">' +
+            avatarHtml(r.nick, null) +
+            '<div class="ad-rep-user">' +
+              '<p class="ad-rep-nick">' + esc(r.nick) + '님</p>' +
+              '<p class="ad-rep-meta">' + esc(r.roomTitle || '채팅방') + ' · 신고 사유: ' + esc(r.reason) + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<p class="ad-quote' + (r.msgText ? '' : ' is-empty') + '">' + (r.msgText ? esc(r.msgText) : '신고 당시 메시지 내용이 저장되지 않았어요.') + '</p>' +
+          snapshotHtml(r) +
+          '<p class="ad-rep-result' + (done ? '' : ' is-pending') + '">' +
+            (done
+              ? '✓ <b>' + esc(r.result || '처리 완료') + '</b> · ' + esc(relTime(r.resolvedAt || r.at))
+              : '검토가 필요한 신고예요') +
+          '</p>' +
+          '<div class="ad-item-actions">' + actions + '</div>' +
+        '</article>';
+    }).join('');
+  }
+
+  function serverResolveReport(id, action, okMsg) {
+    return api('POST', '/api/admin/reports/' + encodeURIComponent(id) + '/resolve', { action: action })
+      .then(function () { return loadServerState(); })
+      .then(function () { toast(okMsg); })
+      .catch(function () { toast('처리하지 못했어요 · 잠시 후 다시 시도해 주세요'); });
+  }
+  function serverReopenReport(id) {
+    return api('POST', '/api/admin/reports/' + encodeURIComponent(id) + '/reopen', {})
+      .then(function () { return loadServerState(); })
+      .then(function () { toast('신고를 대기 상태로 되돌렸어요 · 이미 실행한 조치는 유지돼요'); })
+      .catch(function () { toast('되돌리지 못했어요'); });
+  }
+
+  function onReportAction(act, id) {
+    var r = findReport(id);
+    if (!r) return;
+
+    if (SERVER.on) {
+      if (act === 'dismiss') { serverResolveReport(id, 'dismiss', '신고를 무혐의로 처리했어요'); return; }
+      if (act === 'reopen') { serverReopenReport(id); return; }
+      if (act === 'hideMsg') {
+        if (!r.msgId) return;
+        askConfirm({
+          title: '메시지를 숨길까요?',
+          desc: '"' + r.nick + '"님의 이 메시지를 동네톡 모든 기기에서 숨겨요.\n신고는 처리 완료로 바뀝니다.',
+          yes: '메시지 숨김'
+        }).then(function (ok) {
+          if (!ok) return;
+          serverResolveReport(id, 'hide_message', '메시지를 숨겼어요 · 동네톡에서 바로 사라져요');
+        });
+        return;
+      }
+      if (act === 'closeRoom') {
+        if (!r.roomId) return;
+        askConfirm({
+          title: '방을 강제 종료할까요?',
+          desc: '"' + (r.roomTitle || r.roomId) + '" 방을 동네톡 목록에서 바로 숨겨요.\n채팅방 관리 탭에서 종료 해제로 되돌릴 수 있어요.',
+          yes: '방 강제 종료'
+        }).then(function (ok) {
+          if (!ok) return;
+          serverResolveReport(id, 'close_room', '방을 강제 종료했어요 · 동네톡 목록에서 사라져요');
+        });
+        return;
+      }
+      if (act === 'suspend') {
+        if (!r.uid || r.uid === 'me') return;
+        askConfirm({
+          title: r.nick + '님을 이용 정지할까요?',
+          desc: '정지하면 이 사용자의 메시지가 동네톡 모든 방에서 바로 숨겨져요.\n회원 관리 탭에서 정지 해제로 되돌릴 수 있어요.',
+          yes: '이용 정지'
+        }).then(function (ok) {
+          if (!ok) return;
+          serverResolveReport(id, 'suspend_user', r.nick + '님을 이용 정지했어요 · 메시지가 모든 방에서 숨겨져요');
+        });
+        return;
+      }
+      return;
+    }
+
+    if (act === 'dismiss') {
+      markResolved(r, '처리 완료(무혐의)');
+      logAction('admin', '신고 처리 완료(무혐의) · ' + r.nick + ' · ' + r.reason);
+      save();
+      renderCurrent();
+      toast('신고를 무혐의로 처리했어요');
+      return;
+    }
+    if (act === 'reopen') {
+      r.status = 'pending';
+      delete r.result;
+      delete r.resolvedAt;
+      logAction('admin', '신고 되돌리기(대기) · ' + r.nick + ' · ' + r.reason);
+      save();
+      renderCurrent();
+      toast('신고를 대기 상태로 되돌렸어요 · 이미 실행한 조치는 유지돼요');
+      return;
+    }
+    if (act === 'hideMsg') {
+      if (!r.msgId) return;
+      askConfirm({
+        title: '메시지를 숨길까요?',
+        desc: '"' + r.nick + '"님의 이 메시지를 동네톡 모든 기기에서 숨겨요.\n신고는 처리 완료로 바뀝니다.',
+        yes: '메시지 숨김'
+      }).then(function (ok) {
+        if (!ok) return;
+        var mm = mod();
+        if (mm.hiddenMsgs.indexOf(r.msgId) === -1) mm.hiddenMsgs.push(r.msgId);
+        markResolved(r, '메시지 숨김');
+        logAction('admin', '메시지 숨김 · ' + r.nick + ' · ' + (r.roomTitle || '채팅방'));
+        save();
+        renderCurrent();
+        toast('메시지를 숨겼어요 · 동네톡에서 바로 사라져요');
+      });
+      return;
+    }
+    if (act === 'closeRoom') {
+      if (!r.roomId) return;
+      askConfirm({
+        title: '방을 강제 종료할까요?',
+        desc: '"' + (r.roomTitle || r.roomId) + '" 방을 동네톡 목록에서 바로 숨겨요.\n채팅방 관리 탭에서 종료 해제로 되돌릴 수 있어요.',
+        yes: '방 강제 종료'
+      }).then(function (ok) {
+        if (!ok) return;
+        mod().closedRooms[r.roomId] = { at: Date.now(), title: r.roomTitle || r.roomId };
+        markResolved(r, '방 강제 종료');
+        logAction('admin', '방 강제 종료 · ' + (r.roomTitle || r.roomId));
+        save();
+        renderCurrent();
+        toast('방을 강제 종료했어요 · 동네톡 목록에서 사라져요');
+      });
+      return;
+    }
+    if (act === 'suspend') {
+      if (!r.uid || r.uid === 'me') return;
+      askConfirm({
+        title: r.nick + '님을 이용 정지할까요?',
+        desc: '정지하면 이 사용자의 메시지가 동네톡 모든 방에서 바로 숨겨져요.\n회원 관리 탭에서 정지 해제로 되돌릴 수 있어요.',
+        yes: '이용 정지'
+      }).then(function (ok) {
+        if (!ok) return;
+        mod().suspended[r.uid] = { nick: r.nick, at: Date.now() };
+        markResolved(r, '작성자 이용 정지');
+        logAction('admin', '회원 이용 정지 · ' + r.nick);
+        save();
+        renderCurrent();
+        toast(r.nick + '님을 이용 정지했어요 · 메시지가 모든 방에서 숨겨져요');
+      });
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     3) 채팅방 관리
+     ═══════════════════════════════════════════════════════ */
+  function roomMemberCount(room) {
+    var n = (Number(room.members) || 0) + (room.demo && state.joined && state.joined[room.id] ? 1 : 0);
+    if (room.maxMembers) n = Math.min(n, room.maxMembers);
+    return n;
+  }
+  function roomMemberLabel(room) {
+    var n = roomMemberCount(room);
+    return room.maxMembers ? n + '/' + room.maxMembers + '명' : n + '명';
+  }
+
+  function allAdminRooms() {
+    if (SERVER.on) return (state.rooms || []).slice();
+    var m = mod();
+    var list = [];
+    state.rooms.slice().sort(function (a, b) { return (b.created || 0) - (a.created || 0); }).forEach(function (r) {
+      list.push({
+        id: r.id, areaKey: r.areaKey || state.areaKey, cat: r.cat || '동네수다', title: r.title || '이름 없는 방',
+        dong: r.dong || areaOf(r.areaKey).dong, d: (typeof r.d === 'number' ? r.d : 0),
+        members: r.members || 1, maxMembers: r.maxMembers || null,
+        hostUid: (r.host && r.host.uid) || 'me',
+        hostNick: (r.host && r.host.nick) || state.profile.nick,
+        hostPhoto: (r.host && r.host.photo) || (r.ownerMe ? state.profile.photo : null),
+        mine: true, demo: false, created: r.created || 0, closed: !!m.closedRooms[r.id]
+      });
+    });
+    DEMO_ROOMS.forEach(function (r) {
+      list.push({
+        id: r.id, areaKey: r.areaKey, cat: r.cat, title: r.title, dong: r.dong, d: r.d,
+        members: r.members, maxMembers: r.maxMembers, hostUid: r.hostUid, hostNick: r.hostNick, hostPhoto: null,
+        mine: false, demo: true, created: 0, closed: !!m.closedRooms[r.id]
+      });
+    });
+    return list;
+  }
+
+  function renderRooms() {
+    var m = mod();
+    var all = allAdminRooms();
+    var mine = all.filter(function (r) { return r.mine; });
+    var demo = all.filter(function (r) { return r.demo; });
+    var closed = all.filter(function (r) { return r.closed; });
+    var open = all.filter(function (r) { return !r.closed; });
+    $('#rm-all').textContent = all.length;
+    $('#rm-mine').textContent = mine.length;
+    $('#rm-demo').textContent = demo.length;
+    $('#rm-closed').textContent = closed.length;
+
+    var list = roomFilter === 'mine' ? mine : roomFilter === 'demo' ? demo : roomFilter === 'closed' ? closed : open.concat(closed);
+    var box = $('#room-list-admin');
+    if (!list.length) {
+      box.innerHTML = '<p class="ad-empty">' + (roomFilter === 'closed'
+        ? '종료된 방이 없어요.'
+        : roomFilter === 'mine' ? '아직 내가 만든 방이 없어요. 동네톡에서 방을 만들면 여기에 나타나요.' : '보여 줄 방이 없어요.') + '</p>';
+      return;
+    }
+
+    box.innerHTML = list.map(function (r) {
+      var a = areaOf(r.areaKey);
+      var actions = '';
+      if (r.closed) {
+        actions += '<button type="button" class="ad-btn sm line" data-room-act="reopen" data-id="' + esc(r.id) + '">종료 해제</button>';
+      } else {
+        actions += '<button type="button" class="ad-btn sm danger" data-room-act="close" data-id="' + esc(r.id) + '">강제 종료</button>';
+      }
+      if (r.mine) {
+        actions += '<button type="button" class="ad-btn sm ghost" data-room-act="delete" data-id="' + esc(r.id) + '">방 삭제</button>';
+      }
+      var closedAt = r.closed && m.closedRooms[r.id] ? m.closedRooms[r.id].at : 0;
+      return '' +
+        '<article class="ad-item' + (r.closed ? ' is-closed' : '') + '" data-room-card="' + esc(r.id) + '">' +
+          '<div class="ad-item-top">' +
+            '<div class="ad-item-tags">' +
+              '<span class="ad-badge brand">' + esc(r.cat) + '</span>' +
+              '<span class="ad-badge ' + (r.mine ? 'resolved' : '') + '">' + (r.mine ? '내가 만든 방' : '데모 방') + '</span>' +
+              (r.closed ? '<span class="ad-badge danger">종료됨</span>' : '') +
+            '</div>' +
+            '<span class="ad-item-time">' + (r.closed && closedAt ? esc(relTime(closedAt)) + ' 종료' : (r.created ? esc(relTime(r.created)) + ' 생성' : '데모 체험 방')) + '</span>' +
+          '</div>' +
+          '<h3 class="ad-item-title">' + esc(r.title) + '</h3>' +
+          '<div class="ad-rep-target">' +
+            avatarHtml(r.hostNick, r.hostPhoto) +
+            '<div class="ad-rep-user">' +
+              '<p class="ad-rep-nick">' + esc(r.hostNick) + ' <span class="ad-badge brand">방장</span></p>' +
+              '<p class="ad-rep-meta">' + esc(a.city + ' ' + a.district + ' · ' + distLabel(r)) + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="ad-room-meta">' +
+            '<span class="ad-chip"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="7.4" r="2.6" stroke="currentColor" stroke-width="1.4"/><path d="M3.4 15.4c.7-2.1 2.5-3.2 4.6-3.2s3.9 1.1 4.6 3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M14 6.2a2.2 2.2 0 0 1 0 4.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>인원 ' + esc(roomMemberLabel(r)) + '</span>' +
+            (r.maxMembers ? '<span class="ad-chip">정원 ' + r.maxMembers + '명</span>' : '<span class="ad-chip">정원 제한 없음</span>') +
+            '<span class="ad-chip">' + esc(a.dong) + '</span>' +
+          '</div>' +
+          '<div class="ad-item-actions">' + actions + '</div>' +
+        '</article>';
+    }).join('');
+  }
+
+  function findAdminRoom(id) {
+    if (id && id.indexOf('lounge-') === 0) {
+      var key = id.slice(7);
+      var a = areaOf(key);
+      return { id: id, title: a.city + ' ' + a.district + ' 전체 라운지', mine: false, demo: true };
+    }
+    var all = allAdminRooms();
+    for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
+    return null;
+  }
+
+  function onRoomAction(act, id) {
+    var r = findAdminRoom(id);
+    if (!r) return;
+
+    if (SERVER.on) {
+      if (act === 'close') {
+        askConfirm({
+          title: '방을 강제 종료할까요?',
+          desc: '"' + r.title + '" 방을 동네톡 목록에서 바로 숨겨요.\n언제든 종료 해제로 되돌릴 수 있어요.',
+          yes: '강제 종료'
+        }).then(function (ok) {
+          if (!ok) return;
+          api('POST', '/api/admin/rooms/' + encodeURIComponent(id) + '/close', {})
+            .then(function () { return loadServerState(); })
+            .then(function () { toast('방을 강제 종료했어요 · 동네톡 목록에서 사라져요'); })
+            .catch(function () { toast('방을 종료하지 못했어요'); });
+        });
+        return;
+      }
+      if (act === 'reopen') {
+        api('POST', '/api/admin/rooms/' + encodeURIComponent(id) + '/reopen', {})
+          .then(function () { return loadServerState(); })
+          .then(function () { toast('방을 다시 열었어요 · 동네톡에 다시 보여요'); })
+          .catch(function () { toast('방을 다시 열지 못했어요'); });
+        return;
+      }
+      if (act === 'delete') {
+        if (!r.mine) return;
+        askConfirm({
+          title: '방을 삭제할까요?',
+          desc: '"' + r.title + '" 방과 대화가 홈서버에서 숨겨져요.\n되돌릴 수 없어요.',
+          yes: '방 삭제'
+        }).then(function (ok) {
+          if (!ok) return;
+          api('DELETE', '/api/admin/rooms/' + encodeURIComponent(id))
+            .then(function () { return loadServerState(); })
+            .then(function () { toast('방을 삭제했어요'); })
+            .catch(function () { toast('방을 삭제하지 못했어요'); });
+        });
+        return;
+      }
+      return;
+    }
+
+    if (act === 'close') {
+      askConfirm({
+        title: '방을 강제 종료할까요?',
+        desc: '"' + r.title + '" 방을 동네톡 목록에서 바로 숨겨요.\n언제든 종료 해제로 되돌릴 수 있어요.',
+        yes: '강제 종료'
+      }).then(function (ok) {
+        if (!ok) return;
+        mod().closedRooms[id] = { at: Date.now(), title: r.title };
+        logAction('admin', '방 강제 종료 · ' + r.title);
+        save();
+        renderCurrent();
+        toast('방을 강제 종료했어요 · 동네톡 목록에서 사라져요');
+      });
+      return;
+    }
+    if (act === 'reopen') {
+      delete mod().closedRooms[id];
+      logAction('admin', '방 종료 해제 · ' + r.title);
+      save();
+      renderCurrent();
+      toast('방을 다시 열었어요 · 동네톡에 다시 보여요');
+      return;
+    }
+    if (act === 'delete') {
+      if (!r.mine) return;
+      askConfirm({
+        title: '방을 삭제할까요?',
+        desc: '"' + r.title + '" 방과 이 기기에 저장된 대화가 지워져요.\n되돌릴 수 없어요.',
+        yes: '방 삭제'
+      }).then(function (ok) {
+        if (!ok) return;
+        state.rooms = state.rooms.filter(function (x) { return x.id !== id; });
+        if (state.msgs) delete state.msgs[id];
+        if (state.joined) delete state.joined[id];
+        if (state.kicked) delete state.kicked[id];
+        delete mod().closedRooms[id];
+        logAction('admin', '방 삭제 · ' + r.title);
+        save();
+        renderCurrent();
+        toast('방을 삭제했어요');
+      });
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     4) 회원 관리
+     ═══════════════════════════════════════════════════════ */
+  function buildMembers() {
+    if (SERVER.on) return (state.serverMembers || []).slice();
+    var map = {};
+    var order = [];
+    function add(uidv, nick, extra) {
+      if (!uidv || uidv === 'me') return null;
+      if (!map[uidv]) {
+        map[uidv] = { uid: uidv, nick: nick || '이웃', photo: null, sample: false, hostCount: 0, msgCount: 0, reportCount: 0, me: false };
+        order.push(uidv);
+      }
+      var mm = map[uidv];
+      if (nick) mm.nick = nick;
+      if (extra) {
+        if (extra.photo) mm.photo = extra.photo;
+        if (extra.sample) mm.sample = true;
+        if (extra.hostCount) mm.hostCount += extra.hostCount;
+        if (extra.msgCount) mm.msgCount += extra.msgCount;
+        if (extra.reportCount) mm.reportCount += extra.reportCount;
+      }
+      return mm;
+    }
+
+    SAMPLE_USERS.forEach(function (s) { add(s[0], s[1], { sample: true }); });
+
+    state.rooms.forEach(function (r) {
+      if (r.host && r.host.uid && r.host.uid !== 'me') add(r.host.uid, r.host.nick, { photo: r.host.photo || null, hostCount: 1 });
+    });
+    Object.keys(state.msgs || {}).forEach(function (rid) {
+      (state.msgs[rid] || []).forEach(function (msg) {
+        if (!msg || msg.uid === 'me') return;
+        add(msg.uid, msg.nick, { msgCount: 1 });
+      });
+    });
+    state.reports.forEach(function (r) { if (r.uid && r.uid !== 'me') add(r.uid, r.nick, { reportCount: 1 }); });
+    state.blocked.forEach(function (b) { if (b.uid && b.uid !== 'me') add(b.uid, b.nick, {}); });
+
+    var myMsgCount = 0;
+    Object.keys(state.msgs || {}).forEach(function (rid) {
+      (state.msgs[rid] || []).forEach(function (msg) { if (msg && msg.uid === 'me') myMsgCount++; });
+    });
+
+    var list = [{
+      uid: 'me', nick: state.profile.nick, photo: state.profile.photo, me: true, sample: false,
+      hostCount: state.rooms.length, msgCount: myMsgCount,
+      reportCount: state.reports.filter(function (r) { return r.uid === 'me'; }).length
+    }];
+    order.forEach(function (k) {
+      // 샘플 목록에 있던 기본 닉네임이 저장된 메시지 닉네임으로 덮였을 수 있음 — 그대로 사용
+      list.push(map[k]);
+    });
+    return list;
+  }
+
+  function memberActivityText(mm) {
+    if (mm.me) return '내 프로필 · ' + areaName(state.areaKey);
+    var bits = [];
+    if (mm.hostCount) bits.push('방장 ' + mm.hostCount);
+    if (mm.msgCount) bits.push('메시지 ' + mm.msgCount);
+    if (mm.reportCount) bits.push('신고 ' + mm.reportCount);
+    if (!bits.length) bits.push(mm.sample ? '데모 이웃' : '참여 이웃');
+    return bits.join(' · ');
+  }
+
+  function renderMembers() {
+    var m = mod();
+    var all = buildMembers();
+    var susCount = all.filter(function (x) { return !x.me && m.suspended[x.uid]; }).length;
+    var normalCount = all.length - susCount;
+    $('#mf-all').textContent = all.length;
+    $('#mf-normal').textContent = normalCount;
+    $('#mf-suspended').textContent = susCount;
+
+    var q = memberQuery.trim().toLowerCase();
+    var list = all.filter(function (x) {
+      var suspended = !x.me && !!m.suspended[x.uid];
+      if (memberFilter === 'normal' && suspended) return false;
+      if (memberFilter === 'suspended' && !suspended) return false;
+      if (q && (x.nick + ' ' + x.uid).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+
+    var box = $('#member-list');
+    if (!list.length) {
+      box.innerHTML = '<p class="ad-empty">조건에 맞는 회원이 없어요.</p>';
+      return;
+    }
+
+    box.innerHTML = list.map(function (x) {
+      var suspended = !x.me && !!m.suspended[x.uid];
+      var susInfo = suspended ? m.suspended[x.uid] : null;
+      var action;
+      if (x.me) {
+        action = '<button type="button" class="ad-btn sm line" disabled title="내 프로필은 여기서 정지할 수 없어요">내 프로필</button>';
+      } else if (suspended) {
+        action = '<button type="button" class="ad-btn sm line" data-member-act="unsuspend" data-uid="' + esc(x.uid) + '">정지 해제</button>';
+      } else {
+        action = '<button type="button" class="ad-btn sm danger" data-member-act="suspend" data-uid="' + esc(x.uid) + '" data-nick="' + esc(x.nick) + '">이용 정지</button>';
+      }
+      return '' +
+        '<article class="ad-item ad-member' + (suspended ? ' is-suspended' : '') + '" data-member-card="' + esc(x.uid) + '">' +
+          avatarHtml(x.nick, x.photo, ' lg') +
+          '<div class="ad-member-main">' +
+            '<p class="ad-member-nick">' + esc(x.nick) +
+              (x.me ? '<span class="ad-badge brand">내 프로필</span>' : '') +
+              (SERVER.on
+                ? ((x.role === 'admin' ? '<span class="ad-badge brand">관리자</span>' : '') + (x.google ? '<span class="ad-badge brand">Google</span>' : ''))
+                : '<span class="ad-badge brand">구글 연동 예정</span>') +
+              '<span class="ad-badge ' + (suspended ? 'suspended' : 'normal') + '">' + (suspended ? '정지' : '정상') + '</span>' +
+            '</p>' +
+            '<p class="ad-member-sub">' +
+              '<code>' + esc(x.uid) + '</code>' +
+              '<span>' + esc(memberActivityText(x)) + '</span>' +
+              (suspended ? '<span>정지 ' + esc(relTime(susInfo.at)) + '</span>' : '') +
+            '</p>' +
+          '</div>' +
+          '<div class="ad-member-actions">' + action + '</div>' +
+        '</article>';
+    }).join('');
+  }
+
+  function onMemberAction(act, uidv) {
+    if (uidv === 'me') return;
+    var mm = null;
+    buildMembers().forEach(function (x) { if (x.uid === uidv) mm = x; });
+    if (!mm) return;
+
+    if (SERVER.on) {
+      var targetId = uidv.replace(/^u:/, '');
+      if (act === 'suspend') {
+        askConfirm({
+          title: mm.nick + '님을 이용 정지할까요?',
+          desc: '정지하면 이 사용자의 메시지가 동네톡 모든 방에서 바로 숨겨져요.\n언제든 정지 해제로 되돌릴 수 있어요.',
+          yes: '이용 정지'
+        }).then(function (ok) {
+          if (!ok) return;
+          api('POST', '/api/admin/users/' + encodeURIComponent(targetId) + '/suspend', {})
+            .then(function () { return loadServerState(); })
+            .then(function () { toast(mm.nick + '님을 이용 정지했어요'); })
+            .catch(function () { toast('이용 정지하지 못했어요'); });
+        });
+        return;
+      }
+      if (act === 'unsuspend') {
+        api('POST', '/api/admin/users/' + encodeURIComponent(targetId) + '/unsuspend', {})
+          .then(function () { return loadServerState(); })
+          .then(function () { toast(mm.nick + '님의 정지를 해제했어요'); })
+          .catch(function () { toast('정지를 해제하지 못했어요'); });
+        return;
+      }
+      return;
+    }
+
+    if (act === 'suspend') {
+      askConfirm({
+        title: mm.nick + '님을 이용 정지할까요?',
+        desc: '정지하면 이 사용자의 메시지가 동네톡 모든 방에서 바로 숨겨져요.\n언제든 정지 해제로 되돌릴 수 있어요.',
+        yes: '이용 정지'
+      }).then(function (ok) {
+        if (!ok) return;
+        mod().suspended[uidv] = { nick: mm.nick, at: Date.now() };
+        logAction('admin', '회원 이용 정지 · ' + mm.nick);
+        save();
+        renderCurrent();
+        toast(mm.nick + '님을 이용 정지했어요');
+      });
+      return;
+    }
+    if (act === 'unsuspend') {
+      delete mod().suspended[uidv];
+      logAction('admin', '회원 정지 해제 · ' + mm.nick);
+      save();
+      renderCurrent();
+      toast(mm.nick + '님의 정지를 해제했어요');
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     5) 공지·안전 설정
+     ═══════════════════════════════════════════════════════ */
+  function renderSettings() {
+    var input = $('#notice-input');
+    if (document.activeElement !== input) input.value = state.notice || '';
+    $('#notice-len').textContent = String((input.value || '').length);
+
+    var words = state.bannedWords || [];
+    $('#banned-count').textContent = String(words.length);
+    $('#banned-list').innerHTML = words.length
+      ? words.map(function (w) {
+          return '<span class="ad-word">' + esc(w) +
+            '<button type="button" data-word-remove="' + esc(w) + '" aria-label="' + esc(w) + ' 삭제">×</button></span>';
+        }).join('')
+      : '<p class="ad-empty" style="flex:1 0 100%">등록된 금칙어가 없어요. 위에 단어를 입력해 추가해 보세요.</p>';
+  }
+
+  function saveNotice() {
+    var val = ($('#notice-input').value || '').trim().slice(0, 120);
+    if (SERVER.on) {
+      api('PUT', '/api/admin/settings/notice', { text: val }).then(function () { return loadServerState(); }).then(function () {
+        renderSettings();
+        toast(val ? '공지가 저장됐어요 · 동네톡 홈 상단과 라운지에 표시돼요' : '공지를 지웠어요');
+      }).catch(function () { toast('공지를 저장하지 못했어요'); });
+      return;
+    }
+    state.notice = val;
+    $('#notice-input').value = val;
+    logAction('admin', val ? '공지 변경 · ' + val : '공지 삭제');
+    save();
+    renderSettings();
+    toast(val ? '공지가 저장됐어요 · 동네톡 홈 상단과 라운지에 표시돼요' : '공지를 지웠어요');
+  }
+  function clearNotice() {
+    if (SERVER.on) {
+      if (!state.notice && !($('#notice-input').value || '').trim()) { toast('이미 공지가 비어 있어요'); return; }
+      api('PUT', '/api/admin/settings/notice', { text: '' }).then(function () { return loadServerState(); }).then(function () {
+        renderSettings();
+        toast('공지를 지웠어요');
+      }).catch(function () { toast('공지를 지우지 못했어요'); });
+      return;
+    }
+    if (!state.notice && !($('#notice-input').value || '').trim()) { toast('이미 공지가 비어 있어요'); return; }
+    state.notice = '';
+    $('#notice-input').value = '';
+    logAction('admin', '공지 삭제');
+    save();
+    renderSettings();
+    toast('공지를 지웠어요');
+  }
+  function addBannedWords() {
+    var inp = $('#banned-input');
+    var raw = (inp.value || '').split(/[,\n]/);
+    if (SERVER.on) {
+      var toAdd = raw.map(function (p) { return p.trim().slice(0, 20); }).filter(Boolean);
+      if (!toAdd.length) { toast('금칙어를 입력해 주세요'); return; }
+      api('POST', '/api/admin/settings/banned-words', { words: toAdd }).then(function (d) {
+        var added = (d && d.added) || [];
+        if (!added.length) { toast('이미 등록된 금칙어예요'); return null; }
+        inp.value = '';
+        return loadServerState().then(function () {
+          renderSettings();
+          toast('금칙어 ' + added.length + '개를 추가했어요');
+        });
+      }).catch(function () { toast('금칙어를 추가하지 못했어요'); });
+      return;
+    }
+    var words = state.bannedWords || [];
+    var added = [];
+    raw.forEach(function (part) {
+      var w = part.trim().slice(0, 20);
+      if (!w) return;
+      var dup = words.some(function (x) { return x.toLowerCase() === w.toLowerCase(); });
+      if (dup) return;
+      words.push(w);
+      added.push(w);
+    });
+    if (!added.length) {
+      toast(raw.some(function (p) { return p.trim(); }) ? '이미 등록된 금칙어예요' : '금칙어를 입력해 주세요');
+      return;
+    }
+    state.bannedWords = words;
+    logAction('admin', '금칙어 ' + added.length + '개 추가 · ' + added.join(', '));
+    save();
+    inp.value = '';
+    renderSettings();
+    toast('금칙어 ' + added.length + '개를 추가했어요');
+  }
+  function removeBannedWord(word) {
+    if (SERVER.on) {
+      api('DELETE', '/api/admin/settings/banned-words/' + encodeURIComponent(word)).then(function () { return loadServerState(); }).then(function () {
+        renderSettings();
+        toast('금칙어를 삭제했어요');
+      }).catch(function () { toast('금칙어를 삭제하지 못했어요'); });
+      return;
+    }
+    state.bannedWords = (state.bannedWords || []).filter(function (w) { return w !== word; });
+    logAction('admin', '금칙어 삭제 · ' + word);
+    save();
+    renderSettings();
+    toast('금칙어를 삭제했어요');
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     6) 구글 로그인 설정
+     ═══════════════════════════════════════════════════════ */
+  function authConfig() {
+    if (!state.authConfig || typeof state.authConfig !== 'object') state.authConfig = defaultAuthConfig();
+    var c = state.authConfig;
+    if (typeof c.enabled !== 'boolean') c.enabled = false;
+    ['clientId', 'clientSecret', 'redirectUri', 'adminEmails'].forEach(function (k) {
+      if (typeof c[k] !== 'string') c[k] = '';
+    });
+    if (typeof c.clientSecretSet !== 'boolean') c.clientSecretSet = false;
+    return c;
+  }
+
+  function suggestedRedirectUri() {
+    try {
+      return new URL('./api/auth/google/callback', location.href).href;
+    } catch (e) {
+      return location.origin + '/api/auth/google/callback';
+    }
+  }
+
+  function googleReadiness() {
+    var c = authConfig();
+    var missing = [];
+    if (!c.clientId) missing.push('Client ID');
+    if (!c.clientSecret && !c.clientSecretSet) missing.push('Client Secret');
+    if (!c.redirectUri) missing.push('Redirect URI');
+    return { ready: !!c.enabled && missing.length === 0, missing: missing };
+  }
+
+  function validRedirectUri(v) {
+    try {
+      var u = new URL(v);
+      return u.protocol === 'https:' || u.protocol === 'http:';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function parseAdminEmails(raw) {
+    var seen = {};
+    var list = [];
+    var bad = [];
+    String(raw || '').split(',').forEach(function (part) {
+      var e = part.trim().toLowerCase();
+      if (!e || seen[e]) return;
+      seen[e] = true;
+      list.push(e);
+      if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e)) bad.push(e);
+    });
+    return { list: list, bad: bad };
+  }
+
+  function setGoogleError(msg) {
+    var box = $('#google-form-error');
+    if (!box) return;
+    box.textContent = msg || '';
+    box.hidden = !msg;
+  }
+
+  function updateGoogleBadge() {
+    var ready = googleReadiness().ready;
+    var badge = $('#google-status-badge');
+    if (badge) {
+      badge.className = 'ad-badge ' + (ready ? 'resolved' : 'pending');
+      badge.textContent = ready ? '연동 준비됨' : '미설정';
+    }
+    var mode = $('#google-mode-badge');
+    if (mode) mode.textContent = SERVER.on ? '홈서버' : '데모';
+    var preview = $('#google-preview-btn');
+    if (preview) preview.classList.toggle('is-off', !ready);
+    var cap = $('#google-preview-caption');
+    if (cap) {
+      var c = authConfig();
+      if (ready) cap.textContent = '저장됨 · 동네톡 시작하기 화면에 이 버튼이 바로 표시돼요.';
+      else if (!c.enabled) cap.textContent = '구글 로그인을 켜고 키를 저장하면 앱에 이 버튼이 나타나요.';
+      else {
+        var miss = googleReadiness().missing;
+        cap.textContent = (miss.length ? miss.join('·') + '을(를) ' : '키를 ') + '마저 저장하면 버튼이 나타나요.';
+      }
+    }
+  }
+
+  function renderGoogle() {
+    var c = authConfig();
+    var enabled = $('#google-enabled');
+    var id = $('#google-client-id');
+    var secret = $('#google-client-secret');
+    var redirect = $('#google-redirect-uri');
+    var emails = $('#google-admin-emails');
+    if (!enabled || !id) return;
+
+    if (document.activeElement !== enabled) enabled.checked = !!c.enabled;
+    if (document.activeElement !== id) id.value = c.clientId || '';
+    if (document.activeElement !== redirect) redirect.value = c.redirectUri || suggestedRedirectUri();
+    if (document.activeElement !== emails) emails.value = c.adminEmails || '';
+
+    var hasSecret = !!c.clientSecret || c.clientSecretSet === true;
+    if (document.activeElement !== secret) secret.value = '';
+    secret.placeholder = hasSecret ? '설정됨 · •••••• (바꾸려면 새 값 입력)' : 'Client Secret 입력';
+    $('#google-secret-clear').hidden = !hasSecret;
+    var secretState = $('#google-secret-state');
+    secretState.textContent = hasSecret ? '설정됨 · ••••••' : '미설정';
+    secretState.classList.toggle('is-set', hasSecret);
+
+    setGoogleError('');
+    updateGoogleBadge();
+  }
+
+  function saveGoogleSettings() {
+    setGoogleError('');
+    var c = authConfig();
+    var enabled = $('#google-enabled').checked;
+    var clientId = ($('#google-client-id').value || '').trim();
+    var enteredSecret = ($('#google-client-secret').value || '').trim();
+    var secret = enteredSecret || c.clientSecret;
+    var redirect = ($('#google-redirect-uri').value || '').trim() || suggestedRedirectUri();
+    var mail = parseAdminEmails($('#google-admin-emails').value);
+
+    if (enabled && !clientId) {
+      setGoogleError('구글 로그인을 켜려면 Google Client ID를 먼저 입력해 주세요.');
+      $('#google-client-id').focus();
+      return;
+    }
+    if (!validRedirectUri(redirect)) {
+      setGoogleError('Redirect URI는 https:// 또는 http://로 시작하는 주소여야 해요.');
+      $('#google-redirect-uri').focus();
+      return;
+    }
+    if (mail.bad.length) {
+      setGoogleError('관리자 이메일 형식을 확인해 주세요: ' + mail.bad.join(', '));
+      $('#google-admin-emails').focus();
+      return;
+    }
+
+    if (SERVER.on) {
+      api('PUT', '/api/admin/auth-config', {
+        enabled: enabled, clientId: clientId, clientSecret: enteredSecret || '',
+        redirectUri: redirect, adminEmails: mail.list.join(', ')
+      }).then(function () {
+        return loadServerState();
+      }).then(function () {
+        $('#google-client-secret').value = '';
+        renderGoogle();
+        toast(enabled
+          ? '저장했어요 · 동네톡에 Google 로그인 버튼이 바로 반영돼요'
+          : '저장했어요 · 구글 로그인을 사용 안 함으로 바꿨어요');
+      }).catch(function (e) {
+        var code = e && e.data && e.data.error;
+        setGoogleError(code === 'client_id_required' ? '구글 로그인을 켜려면 Google Client ID를 먼저 입력해 주세요.'
+          : code === 'bad_email' ? '관리자 이메일 형식을 확인해 주세요.'
+            : code === 'bad_redirect_uri' ? 'Redirect URI는 https:// 또는 http://로 시작하는 주소여야 해요.'
+              : '저장하지 못했어요 · 잠시 후 다시 시도해 주세요');
+      });
+      return;
+    }
+    state.authConfig = {
+      enabled: enabled,
+      clientId: clientId,
+      clientSecret: secret,
+      redirectUri: redirect,
+      adminEmails: mail.list.join(', ')
+    };
+    logAction('admin', 'Google 로그인 설정 저장 · ' + (enabled ? '사용' : '사용 안 함') +
+      (clientId ? ' · Client ID 설정' : ' · Client ID 없음') +
+      (secret ? ' · Client Secret 설정됨' : ' · Client Secret 없음'));
+    if (!save()) return;
+
+    $('#google-client-secret').value = '';
+    $('#google-redirect-uri').value = redirect;
+    $('#google-admin-emails').value = mail.list.join(', ');
+    renderGoogle();
+    toast(enabled
+      ? '저장했어요 · 동네톡에 Google 로그인 버튼이 바로 반영돼요'
+      : '저장했어요 · 구글 로그인을 사용 안 함으로 바꿨어요');
+  }
+
+  function clearGoogleSecret() {
+    var c = authConfig();
+    if (!c.clientSecret && !c.clientSecretSet) { toast('저장된 Client Secret이 없어요'); return; }
+    askConfirm({
+      title: 'Client Secret을 초기화할까요?',
+      desc: SERVER.on
+        ? '홈서버에 암호화 저장된 Google Client Secret을 지워요.\n구글 로그인은 다시 미설정 상태가 돼요.'
+        : '이 브라우저에 저장된 Google Client Secret을 지워요.\n구글 로그인은 다시 미설정 상태가 돼요.',
+      yes: '초기화'
+    }).then(function (ok) {
+      if (!ok) return;
+      if (SERVER.on) {
+        api('PUT', '/api/admin/auth-config', {
+          enabled: c.enabled, clientId: c.clientId, redirectUri: c.redirectUri,
+          adminEmails: c.adminEmails, clearSecret: true
+        }).then(function () { return loadServerState(); }).then(function () {
+          $('#google-client-secret').value = '';
+          renderGoogle();
+          toast('Client Secret을 초기화했어요');
+        }).catch(function () { toast('초기화하지 못했어요'); });
+        return;
+      }
+      state.authConfig.clientSecret = '';
+      $('#google-client-secret').value = '';
+      logAction('admin', 'Google 로그인 Client Secret 초기화');
+      save();
+      renderGoogle();
+      toast('Client Secret을 초기화했어요');
+    });
+  }
+
+  function copyRedirectUri() {
+    var input = $('#google-redirect-uri');
+    var val = (input.value || '').trim() || suggestedRedirectUri();
+    input.value = val;
+    function fallback() {
+      try {
+        input.focus();
+        input.select();
+        var ok = document.execCommand('copy');
+        toast(ok ? 'Redirect URI를 복사했어요' : '복사하지 못했어요 · 직접 선택해 복사해 주세요');
+      } catch (e) {
+        toast('복사하지 못했어요 · 직접 선택해 복사해 주세요');
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).then(function () {
+        toast('Redirect URI를 복사했어요');
+      }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════
+     이벤트 바인딩
+     ═══════════════════════════════════════════════════════ */
+  function bind() {
+    $$('#ad-nav .ad-nav-btn').forEach(function (b) {
+      b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
+    });
+
+    $('#ad-refresh').addEventListener('click', function () {
+      if (SERVER.on) {
+        loadServerState().then(function () { toast('최신 데이터로 새로고침했어요'); }).catch(function () { toast('새로고침하지 못했어요'); });
+        return;
+      }
+      state = load();
+      renderCurrent();
+      toast('최신 데이터로 새로고침했어요');
+    });
+
+    // 신고 필터
+    $$('#report-filter .ad-seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        reportFilter = b.getAttribute('data-rfilter');
+        $$('#report-filter .ad-seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        renderReports();
+      });
+    });
+    $('#report-list').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-rep-act]') : null;
+      if (!btn || btn.disabled) return;
+      onReportAction(btn.getAttribute('data-rep-act'), btn.getAttribute('data-id'));
+    });
+
+    // 방 필터·액션
+    $$('#room-filter .ad-seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        roomFilter = b.getAttribute('data-roomfilter');
+        $$('#room-filter .ad-seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        renderRooms();
+      });
+    });
+    $('#room-list-admin').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-room-act]') : null;
+      if (!btn || btn.disabled) return;
+      onRoomAction(btn.getAttribute('data-room-act'), btn.getAttribute('data-id'));
+    });
+
+    // 회원 검색·필터·액션
+    $('#member-search').addEventListener('input', function (e) {
+      memberQuery = e.target.value || '';
+      renderMembers();
+    });
+    $$('#member-filter .ad-seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        memberFilter = b.getAttribute('data-mfilter');
+        $$('#member-filter .ad-seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        renderMembers();
+      });
+    });
+    $('#member-list').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-member-act]') : null;
+      if (!btn || btn.disabled) return;
+      onMemberAction(btn.getAttribute('data-member-act'), btn.getAttribute('data-uid'));
+    });
+
+    // 공지·금칙어
+    var noticeInput = $('#notice-input');
+    noticeInput.addEventListener('input', function () {
+      $('#notice-len').textContent = String((noticeInput.value || '').length);
+    });
+    $('#notice-save').addEventListener('click', saveNotice);
+    $('#notice-clear').addEventListener('click', clearNotice);
+    $('#banned-add').addEventListener('click', addBannedWords);
+    $('#banned-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); addBannedWords(); }
+    });
+    $('#banned-list').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-word-remove]') : null;
+      if (!btn) return;
+      removeBannedWord(btn.getAttribute('data-word-remove'));
+    });
+
+    // 구글 로그인 설정
+    $('#google-save').addEventListener('click', saveGoogleSettings);
+    $('#google-secret-clear').addEventListener('click', clearGoogleSecret);
+    $('#google-redirect-copy').addEventListener('click', copyRedirectUri);
+    ['#google-enabled', '#google-client-id', '#google-client-secret', '#google-redirect-uri', '#google-admin-emails'].forEach(function (sel) {
+      var el = $(sel);
+      if (!el) return;
+      el.addEventListener('input', function () { setGoogleError(''); });
+      if (el.type === 'checkbox') el.addEventListener('change', function () { setGoogleError(''); });
+    });
+    $('#google-client-secret').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); saveGoogleSettings(); }
+    });
+
+    // 확인 모달
+    $('#ad-confirm-yes').addEventListener('click', function () { closeConfirm(true); });
+    $('#ad-confirm-no').addEventListener('click', function () { closeConfirm(false); });
+    $('#ad-confirm').addEventListener('click', function (e) {
+      if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-modal-close')) closeConfirm(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !$('#ad-confirm').hidden) closeConfirm(false);
+    });
+
+    // index.html(다른 탭)에서 바뀐 내용을 바로 반영 (데모 모드에서만)
+    window.addEventListener('storage', function (e) {
+      if (SERVER.on || e.key !== LS_KEY) return;
+      state = load();
+      renderCurrent();
+    });
+  }
+
+  /* ── 홈서버 관리자 인증 게이트 ─────────────────────────────── */
+  function hideGate() {
+    var g = document.getElementById('ad-gate'); if (g) g.style.display = 'none';
+    var s = document.getElementById('ad-shell'); if (s) s.style.display = '';
+  }
+  function submitGateCode() {
+    var inp = document.getElementById('ad-gate-code');
+    var code = (inp.value || '').trim();
+    if (!code) { toast('관리자 코드를 입력해 주세요'); return; }
+    api('POST', '/api/admin/bootstrap', { code: code }).then(function (d) {
+      if (d && d.user) SERVER.user = d.user;
+      hideGate();
+      return loadServerState().then(function () { toast('관리자로 들어왔어요'); });
+    }).catch(function (e) {
+      toast(e && e.status === 401 ? '관리자 코드가 올바르지 않아요' : '관리자 인증에 실패했어요');
+    });
+  }
+  function showGate(msg) {
+    var s = document.getElementById('ad-shell'); if (s) s.style.display = 'none';
+    var gate = document.getElementById('ad-gate');
+    if (!gate) {
+      gate = document.createElement('div');
+      gate.id = 'ad-gate';
+      gate.style.cssText = 'min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F5F6FB;padding:20px;font-family:Pretendard,system-ui,sans-serif';
+      gate.innerHTML = '' +
+        '<div style="width:100%;max-width:420px;background:#fff;border-radius:22px;padding:28px 24px;box-shadow:0 12px 40px rgba(30,36,90,.12)">' +
+          '<p style="margin:0 0 6px;font-size:12px;font-weight:800;letter-spacing:.08em;color:#4C5BF0">동네톡 관리자</p>' +
+          '<h1 style="margin:0 0 10px;font-size:22px;font-weight:800;color:#141a3a">운영자 로그인</h1>' +
+          '<p id="ad-gate-msg" style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#5a6180"></p>' +
+          '<a id="ad-gate-google" href="/api/auth/google?next=/admin.html" style="display:none;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;padding:13px 16px;margin-bottom:14px;border-radius:14px;background:#fff;border:1.5px solid #d8dcf0;color:#1c2350;font-weight:700;font-size:14px;text-decoration:none">Google 관리자 계정으로 로그인</a>' +
+          '<label for="ad-gate-code" style="display:block;font-size:12px;font-weight:700;color:#39406a;margin-bottom:6px">관리자 코드</label>' +
+          '<input id="ad-gate-code" type="text" autocomplete="off" placeholder="예) AB12-CD34-EF56" style="width:100%;box-sizing:border-box;padding:13px 14px;border-radius:14px;border:1.5px solid #d8dcf0;font-size:15px;letter-spacing:.04em;margin-bottom:10px;outline:none">' +
+          '<button id="ad-gate-code-btn" type="button" style="width:100%;padding:14px;border:0;border-radius:14px;background:#4C5BF0;color:#fff;font-weight:800;font-size:15px;cursor:pointer">관리자 코드로 들어가기</button>' +
+          '<p style="margin:14px 0 0;font-size:12px;line-height:1.6;color:#8a90ad">관리자 코드는 홈서버 폴더의 <code>data/admin-code.txt</code> 파일에 있어요. 관리자 이메일을 등록해 두면 그 Google 계정으로 로그인해도 관리자로 들어올 수 있어요.</p>' +
+        '</div>';
+      document.body.appendChild(gate);
+      document.getElementById('ad-gate-code-btn').addEventListener('click', submitGateCode);
+      document.getElementById('ad-gate-code').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitGateCode(); } });
+    }
+    document.getElementById('ad-gate-msg').textContent = msg || '';
+    var gbtn = document.getElementById('ad-gate-google');
+    var gOn = !!(SERVER.providers && SERVER.providers.google && SERVER.providers.google.enabled);
+    gbtn.style.display = gOn ? 'flex' : 'none';
+  }
+
+  function loadServerState() {
+    return api('GET', '/api/admin/state').then(function (d) {
+      state = (d && d.state) || defaults();
+      if (!state.serverMembers) state.serverMembers = [];
+      if (!state.serverActivity) state.serverActivity = [];
+      renderCurrent();
+    });
+  }
+
+  function serverInit() {
+    api('GET', '/api/auth/me').then(function (me) {
+      SERVER.user = (me && me.user) || null;
+      return api('GET', '/api/auth/providers').then(function (p) { SERVER.providers = p || SERVER.providers; });
+    }).then(function () {
+      if (!SERVER.user) {
+        showGate('관리자 계정으로 로그인해 주세요. 구글 로그인을 설정해 두었다면 관리자 Google 계정으로도 로그인할 수 있어요.');
+        return;
+      }
+      if (SERVER.user.role !== 'admin') {
+        showGate('현재 ' + (SERVER.user.nick || '내 계정') + ' 계정은 관리자가 아니에요. 관리자 코드를 입력하거나 관리자 Google 계정으로 로그인해 주세요.');
+        return;
+      }
+      hideGate();
+      return loadServerState();
+    }).catch(function () {
+      showGate('홈서버에 연결하지 못했어요. 서버가 실행 중인지 확인해 주세요.');
+    });
+  }
+
+  function init() {
+    bind();
+    setTab('dashboard');
+    if (SERVER.on) serverInit();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

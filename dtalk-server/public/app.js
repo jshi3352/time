@@ -1,0 +1,3627 @@
+/* ═══════════════════════════════════════════════════════════════
+   동네톡 · 위치 기반 동네 오픈채팅 — prototype logic
+   · 위치는 "동네 이름 + 거리대"로만 표시 (좌표/주소 미노출)
+   · 모든 기록은 localStorage 에만 저장 (서버 없음)
+   ═══════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  /* ── 홈서버 모드 ─────────────────────────────────────────────
+     이 파일은 동네톡 홈서버(dtalk-server/public/)에서 서빙되는 서버 모드입니다.
+     데이터는 같은 주소의 /api/* 와 /ws(WebSocket)로 주고받습니다. */
+  var SERVER = {
+    on: (typeof location !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:')),
+    user: null,
+    ws: null,
+    wsReady: false,
+    wsRetry: 0,
+    providers: { google: { enabled: false }, local: { enabled: true } },
+    pushKey: null
+  };
+  var loadedRooms = {};   // 서버에서 메시지를 불러온 방 {roomId: true}
+
+  function api(method, url, body) {
+    var opts = { method: method, credentials: 'same-origin', headers: {} };
+    if (body !== undefined && body !== null) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(url, opts).then(function (r) {
+      return r.text().then(function (t) {
+        var data = {};
+        try { data = t ? JSON.parse(t) : {}; } catch (e) { data = {}; }
+        if (!r.ok) {
+          var err = new Error(data.error || ('HTTP ' + r.status));
+          err.status = r.status;
+          err.data = data;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+  function isMineMsg(m) {
+    if (!m) return false;
+    if (m.mine === true) return true;
+    if (SERVER.on && SERVER.user && m.uid === SERVER.user.id) return true;
+    return m.uid === 'me';
+  }
+
+  var LS_KEY = 'dongnetalk.v1';
+  var CATS = ['동네수다', '맛집/카페', '운동/산책', '정보/나눔', '번개모임'];
+  /* 관심사 태그 — 내 정보·방 만들기·토크 작성·필터에서 공통으로 사용 */
+  var TAGS = ['산책', '맛집', '운동', '동네소식', '취미', '반려동물'];
+  var CAT_TAGS = {
+    '동네수다': ['동네소식'],
+    '맛집/카페': ['맛집'],
+    '운동/산책': ['산책', '운동'],
+    '정보/나눔': ['동네소식', '취미'],
+    '번개모임': ['취미']
+  };
+  /* 데모 방 제목별 관심사 태그(카테고리 기본값을 덮어씀) */
+  var DEMO_ROOM_TAGS = {
+    '성정동 저녁 같이 먹을 사람': ['맛집', '동네소식'],
+    '불당동 아침 산책 메이트': ['산책', '반려동물'],
+    '천안 주말 번개 모임': ['취미', '운동'],
+    '백석동 나눔·정보 공유방': ['취미', '동네소식'],
+    '우동 동네 수다': ['반려동물', '동네소식'],
+    '해운대 새벽 러닝': ['운동', '산책'],
+    '서교동 골목 수다방': ['반려동물', '동네소식'],
+    '연남동 카페·베이커리': ['맛집', '취미'],
+    '강남 러닝크루 (평일 저녁)': ['운동', '산책'],
+    '둔산 맛집 탐방': ['맛집', '취미'],
+    '역삼동 점심 같이 드실 분': ['맛집', '동네소식']
+  };
+
+  /* 사기·외부 메신저 유도 패턴 (데모 1차 필터 — 실서버에서도 같은 규칙 검사) */
+  var SCAM_PATTERNS = [
+    { label: '텔레그램', re: /텔레그램|텔레그람|텔레그렘|telegram|t\.me\//i },
+    { label: '카톡 아이디', re: /카톡\s*(?:아이디|id|ID|주소|오픈)?|카카오톡\s*(?:아이디|id|ID)?|오픈채팅\s*(?:주소|링크)|kakao\s*(?:talk|id|아이디)?/i },
+    { label: '선입금', re: /선\s*입금|먼저\s*입금|입금\s*후/ },
+    { label: '계좌', re: /계좌|송금|이체\s*해|현금\s*거래/ },
+    { label: '입금', re: /입금/ },
+    { label: '조건', re: /조건/ },
+    { label: '외부 메신저 유도', re: /외부\s*메신저|다른\s*앱|디엠|DM\s*주|쪽지\s*주/i },
+    { label: '금전 유도', re: /고수익|리딩방|단기\s*알바|대환대출|선불\s*결제|상품권\s*결제/ },
+    { label: '외부 링크', re: /https?:\/\/|www\.|bit\.ly/i }
+  ];
+
+  /* ── 동네 토크 시드 ───────────────────────────────────── */
+  /* [태그, 제목, 내용, 동네, 거리(m), 몇분전, uid, 닉네임, [[닉네임, 몇분전, 댓글], ...]] */
+  var DEMO_TALKS = {
+    'cheonan-seobuk': [
+      ['맛집', '성정동 국수집 추천', '퇴근하고 혼자 먹기 좋은 국수집 아세요?', '성정동', 210, 18, 'u-dn', '동네지기', [['초코라떼', 9, '성정 사거리 쪽 국수집 괜찮아요!']]],
+      ['산책', '저녁 산책 코스 공유', '성정공원 한 바퀴 도는 코스 좋아요', '성정동', 380, 42, 'u-bm', '밤산책', []],
+      ['반려동물', '강아지 산책 친구 찾아요', '오후 7시쯤 같이 산책하실 분 계세요?', '성정동', 460, 64, 'u-sh', '성정동주민', [['밤산책', 28, '저도 그 시간에 매일 산책해요']]],
+      ['동네소식', '재활용 수거일 바뀐 거 아세요?', '이번 주부터 목요일로 바뀌었대요', '성정동', 320, 95, 'u-ch', '초코라떼', []],
+      ['운동', '헬스장 같이 다니실 분', '성정동 헬스장 3개월 같이 끊어요', '성정동', 780, 134, 'u-rk', '러너김', []],
+      ['취미', '사진 찍기 좋은 카페 추천', '주말에 사진 연습할 만한 동네 카페 있나요?', '두정동', 1450, 210, 'u-mj', '민지', []],
+      ['맛집', '두정동 신상 베이커리', '소금빵 진짜 맛있어요', '두정동', 1600, 300, 'u-ch', '초코라떼', [['민지', 150, '저도 가 봤어요!']]],
+      ['동네소식', '천안 버스 노선 변경 안내', '성정동 지나는 노선이 바뀐대요', '성정동', 250, 380, 'u-dn', '동네지기', []],
+      ['산책', '불당 중앙공원 이번 주말', '산책하기 딱 좋은 날씨래요', '불당동', 2400, 460, 'u-bm', '밤산책', []],
+      ['반려동물', '유기견 봉사 같이 가실 분', '토요일 오전에 같이 가요', '백석동', 2800, 520, 'u-mj', '민지', []]
+    ],
+    'cheonan-dongnam': [
+      ['동네소식', '청수동 신입 인사', '청수동에 이사 왔어요 잘 부탁드려요', '청수동', 180, 24, 'u-cd', '청수주민', [['행복한하루', 12, '환영해요!']]],
+      ['산책', '청수천 산책로 어때요?', '아침에 걷기 좋은 코스 추천해 주세요', '청수동', 240, 58, 'u-hs', '행복한하루', []],
+      ['맛집', '청수역 근처 디저트 맛집', '케이크 맛있는 곳 아세요?', '청수동', 620, 88, 'u-hs', '행복한하루', []],
+      ['반려동물', '고양이 키우시는 분 계세요?', '동네 병원 추천 부탁드려요', '청수동', 450, 130, 'u-cd', '청수주민', []],
+      ['취미', '주말 보드게임 모임 있어요?', '청수 쪽에 같이 하실 분', '청수동', 1200, 220, 'u-cd', '청수주민', []],
+      ['운동', '청수 배드민턴 같이 쳐요', '수요일 저녁에 하실 분', '청수동', 2900, 330, 'u-hs', '행복한하루', []]
+    ],
+    'seoul-gangnam': [
+      ['맛집', '역삼 점심 맛집 공유', '1만원 이하 점심 추천해 주세요', '역삼동', 320, 15, 'u-ys', '역삼직장인', [['이웃사촌', 7, '2번 출구 곰탕집 괜찮아요']]],
+      ['운동', '퇴근 후 러닝크루 같이 뛰어요', '저녁 8시에 같이 뛰실 분', '역삼동', 480, 50, 'u-rn', '런런', []],
+      ['취미', '선릉 조용한 카페 추천', '노트북 하기 좋은 곳 있나요?', '선릉', 780, 90, 'u-lk', '이웃사촌', []],
+      ['동네소식', '역삼역 엘리베이터 공사', '이번 주까지 운행 중단이래요', '역삼동', 260, 140, 'u-ys', '역삼직장인', []],
+      ['반려동물', '강아지 유치원 추천', '역삼 쪽에 좋은 곳 아세요?', '역삼동', 1500, 260, 'u-hj', '지우', []],
+      ['산책', '양재천 저녁 산책', '퇴근 후 걷기 좋은 코스예요', '역삼동', 2600, 400, 'u-rn', '런런', []]
+    ],
+    'seoul-mapo': [
+      ['산책', '연남동 골목 산책 추천', '경의선숲길 저녁이 정말 좋아요', '서교동', 280, 20, 'u-sk', '서교주민', []],
+      ['맛집', '연남동 빵집 목록', '베이커리 좋은 곳 공유해요', '연남동', 620, 55, 'u-yn', '연남아저씨', [['서교주민', 33, '감사해요! 주말에 가 볼게요']]],
+      ['반려동물', '반려견 동반 카페', '망원 쪽에 괜찮은 곳 있나요?', '서교동', 420, 100, 'u-sk', '서교주민', []],
+      ['동네소식', '합정 공영주차장 요금', '다음 주부터 바뀐대요', '합정동', 2400, 170, 'u-yn', '연남아저씨', []],
+      ['취미', '주말 사진 산책 모임', '홍대 근처 같이 사진 찍으실 분', '서교동', 900, 260, 'u-sk', '서교주민', []],
+      ['운동', '필라테스 같이 배워요', '합정 쪽 아침반 있으신 분', '합정동', 1800, 360, 'u-yn', '연남아저씨', []]
+    ],
+    'busan-haeundae': [
+      ['동네소식', '우동 바다 안개가 엄청나요', '오늘 풍경 사진 찍기 좋아요', '우동', 300, 16, 'u-hd', '해운대푸들', [['바다사랑', 8, '오 저도 방금 봤어요 ㅎㅎ']]],
+      ['산책', '해운대 해변 새벽 산책', '5시 30분에 같이 걸으실 분', '우동', 480, 45, 'u-sj', '바다사랑', []],
+      ['반려동물', '해운대 강아지 산책 모임', '주말 아침에 해변에서 만나요', '우동', 360, 80, 'u-hd', '해운대푸들', []],
+      ['맛집', '광안리 뷰 좋은 카페', '노을 보기 좋은 곳 추천해요', '광안동', 1200, 150, 'u-hd', '해운대푸들', []],
+      ['운동', '해변 러닝 함께해요', '주 3회 저녁 러닝', '우동', 900, 240, 'u-sj', '바다사랑', []],
+      ['취미', '센텀 야간 진료 정보', '혹시 야간 진료하는 병원 아세요?', '우동', 3800, 320, 'u-sj', '바다사랑', []]
+    ],
+    'daejeon-seogu': [
+      ['맛집', '둔산 국수 맛집 알려드려요', '점심에 줄 서도 먹을 만해요', '둔산동', 340, 22, 'u-mn', '민들레', []],
+      ['동네소식', '주차 요금 인상됐대요', '둔산동 공영주차장 요금 올랐어요', '둔산동', 420, 60, 'u-dj', '둔산직장인', []],
+      ['운동', '둔산 저녁 러닝 같이 해요', '8시에 중앙로 공원에서 뛰어요', '둔산동', 700, 110, 'u-dj', '둔산직장인', []],
+      ['산책', '새벽 산책 코스 추천', '한밭수목원 쪽 어때요?', '둔산동', 1500, 180, 'u-mn', '민들레', []],
+      ['취미', '주말 등산 모임', '계룡산 가실 분 계세요?', '둔산동', 3100, 270, 'u-dj', '둔산직장인', []],
+      ['반려동물', '둔산 소형견 산책 모임', '저녁마다 공원에서 만나요', '둔산동', 450, 350, 'u-mn', '민들레', []]
+    ]
+  };
+
+  /* ── 지역(동 단위) ─────────────────────────────────────── */
+  var AREAS = [
+    { key:'cheonan-seobuk', city:'천안시', district:'서북구', dong:'성정동', online:128, lat:36.8125, lng:127.1130 },
+    { key:'cheonan-dongnam', city:'천안시', district:'동남구', dong:'청수동', online:74,  lat:36.7880, lng:127.1530 },
+    { key:'seoul-gangnam',  city:'서울시', district:'강남구', dong:'역삼동', online:412, lat:37.5006, lng:127.0364 },
+    { key:'seoul-mapo',     city:'서울시', district:'마포구', dong:'서교동', online:286, lat:37.5540, lng:126.9130 },
+    { key:'busan-haeundae', city:'부산시', district:'해운대구', dong:'우동', online:203, lat:35.1631, lng:129.1636 },
+    { key:'daejeon-seogu',  city:'대전시', district:'서구', dong:'둔산동', online:174, lat:36.3510, lng:127.3780 }
+  ];
+
+  /* ── 데모 방 (시·구 단위 시드 데이터) ───────────────────── */
+  /* [카테고리, 방 이름, 동네, 거리(m), 인원, 소개, [[uid, 닉네임, 몇분전, 내용], ...], 최대 인원(생략하면 제한 없음)] */
+  var DEMO_ROOMS = {
+    'cheonan-seobuk': [
+      ['동네수다','성정동 저녁 같이 먹을 사람','성정동',380,8,'퇴근하고 저녁 드실 분',[
+        ['u-sh','성정동주민',26,'오늘 저녁 7시쯤 성정동에서 같이 드실 분 있나요? 혼자 먹기 아쉬워서요'],
+        ['u-dn','동네지기',21,'저요! 근처에 새로 생긴 국수집 가 보실래요?'],
+        ['u-sh','성정동주민',18,'좋아요! 7시에 성정 사거리에서 봬요'],
+        ['u-ch','초코라떼',9,'저도 껴 주세요 🙋‍♀️']
+      ]],
+      ['맛집/카페','성정동 심야 배달 맛집 공유','성정동',460,12,'밤 10시 이후에도 배달되는 곳',[
+        ['u-dn','동네지기',44,'성정동에서 야식 배달 되는 집 정리해 봤어요. 필요하신 분 댓글 주세요'],
+        ['u-bm','밤산책',38,'족발집 하나 추가해 주실 수 있나요?'],
+        ['u-dn','동네지기',33,'좋아요, 정리해서 다시 올릴게요']
+      ], 15],
+      ['맛집/카페','두정동 카페 신상 정보방','두정동',1100,14,'새로 생긴 카페 소식',[
+        ['u-ch','초코라떼',52,'두정동에 새로 생긴 로스터리 다녀왔어요. 원두 향 좋네요'],
+        ['u-mj','민지',47,'주말에 사람 많을까요?']
+      ]],
+      ['운동/산책','불당동 아침 산책 메이트','불당동',2400,6,'평일 7시 30분 산책',[
+        ['u-bm','밤산책',61,'내일 아침 7시 30분 불당 중앙공원 어때요?'],
+        ['u-rk','러너김',58,'저도 갈게요. 5km 정도면 좋겠어요']
+      ], 6],
+      ['정보/나눔','백석동 나눔·정보 공유방','백석동',3200,21,'안 쓰는 물건 나눔',[
+        ['u-mj','민지',73,'이불 두 장 나눔합니다. 원하시는 분 계실까요?'],
+        ['u-sh','성정동주민',70,'필요한 분께 잘 전달되면 좋겠네요']
+      ]],
+      ['번개모임','천안 주말 번개 모임','청수동',5200,9,'주말에 가볍게 모여요',[
+        ['u-rk','러너김',96,'이번 주말에 청수 쪽에서 볼링 한 판 어때요?'],
+        ['u-dn','동네지기',91,'토요일 오후면 좋아요']
+      ]]
+    ],
+    'cheonan-dongnam': [
+      ['동네수다','청수동 동네 수다','청수동',260,5,'가볍게 인사해요',[
+        ['u-cd','청수주민',34,'청수동 신입입니다. 잘 부탁드려요'],
+        ['u-hs','행복한하루',28,'반가워요! 궁금한 거 있으면 물어보세요']
+      ]],
+      ['맛집/카페','청수 카페 이야기','청수동',1100,7,'카페·디저트 정보',[
+        ['u-hs','행복한하루',41,'청수역 근처 디저트 맛집 하나 알려드릴게요']
+      ]],
+      ['정보/나눔','동남구 정보 공유','청수동',2900,11,'행정·생활 정보',[
+        ['u-cd','청수주민',58,'이번 주 재활용 수거일 바뀐 거 아시나요?']
+      ]]
+    ],
+    'seoul-gangnam': [
+      ['동네수다','역삼동 점심 같이 드실 분','역삼동',320,11,'12시~1시 점심',[
+        ['u-ys','역삼직장인',19,'오늘 점심 12시에 같이 드실 분 계세요?'],
+        ['u-lk','이웃사촌',14,'저요! 1번 출구 쪽 어때요?'],
+        ['u-ys','역삼직장인',11,'좋아요 12시에 봬요 🙂']
+      ]],
+      ['맛집/카페','선릉·역삼 카페 투어','선릉',780,16,'조용한 카페 공유',[
+        ['u-lk','이웃사촌',36,'선릉 쪽에 조용한 카페 있는데 공유해요'],
+        ['u-hj','지우',30,'위치 알려 주실 수 있나요?']
+      ], 20],
+      ['운동/산책','강남 러닝크루 (평일 저녁)','역삼동',1500,23,'8시 강남대로 러닝',[
+        ['u-rn','런런',48,'저녁 8시에 6km 정도 뛰실 분?'],
+        ['u-hj','지우',44,'저 초보인데 괜찮을까요?']
+      ]],
+      ['정보/나눔','논현동 무료 나눔','논현동',2600,9,'책·생활용품 나눔',[
+        ['u-nh','논현동민',64,'책 10권 정도 나눔합니다. 가져가실 분?']
+      ]],
+      ['번개모임','주말 한강 번개','한강',4200,14,'토요일 저녁 한강',[
+        ['u-rn','런런',88,'이번 주말 한강에서 치킨 괜찮으신 분?']
+      ]]
+    ],
+    'seoul-mapo': [
+      ['동네수다','서교동 골목 수다방','서교동',280,13,'망원·연남 이웃이에요',[
+        ['u-sk','서교주민',22,'연남동 산책하다가 좋은 가게 봤어요'],
+        ['u-yn','연남아저씨',17,'어딘데요? 공유 좀 해 주세요']
+      ]],
+      ['맛집/카페','연남동 카페·베이커리','연남동',620,19,'베이커리 지도 공유',[
+        ['u-yn','연남아저씨',39,'연남동 빵집 목록 정리해 봤어요']
+      ]],
+      ['정보/나눔','합정 정보 나눔','합정동',2400,8,'주차·병원 정보',[
+        ['u-sk','서교주민',57,'합정 근처 야간 진료하는 곳 아시는 분?']
+      ]]
+    ],
+    'busan-haeundae': [
+      ['동네수다','우동 동네 수다','우동',300,9,'해운대 이웃 인사',[
+        ['u-hd','해운대푸들',25,'오늘 바다 안개 엄청 끼었네요'],
+        ['u-sj','바다사랑',20,'그러게요 ㅎㅎ 사진 찍으면 예쁠 것 같아요']
+      ]],
+      ['운동/산책','해운대 새벽 러닝','우동',400,12,'5시 30분 러닝',[
+        ['u-sj','바다사랑',42,'내일 새벽 5시 30분 해변 러닝 가실 분?']
+      ], 12],
+      ['맛집/카페','광안리 카페 추천','광안동',1200,15,'뷰 좋은 카페',[
+        ['u-hd','해운대푸들',51,'광안리 뷰 좋은 카페 하나 추천해요']
+      ]],
+      ['정보/나눔','센텀 정보 공유','우동',3800,18,'병원·학원 정보',[
+        ['u-sj','바다사랑',67,'센텀 근처 야간 진료 병원 공유해요']
+      ]]
+    ],
+    'daejeon-seogu': [
+      ['동네수다','둔산동 저녁 수다','둔산동',340,10,'퇴근 후 잡담',[
+        ['u-dj','둔산직장인',29,'오늘 퇴근하고 한잔 하실 분?'],
+        ['u-mn','민들레',24,'저요! 둔산 어느 쪽이세요?']
+      ]],
+      ['맛집/카페','둔산 맛집 탐방','둔산동',900,13,'점심 맛집 공유',[
+        ['u-mn','민들레',46,'둔산동 국수 맛집 알려드릴게요']
+      ]],
+      ['정보/나눔','둔산 정보 공유','둔산동',3100,7,'생활 정보',[
+        ['u-dj','둔산직장인',69,'주차 요금 인상된 거 아시나요?']
+      ]]
+    ]
+  };
+
+  var DEMO_REPLIES = {
+    '동네수다': ['오 저도 그 시간 괜찮아요 :)', '반가워요! 저도 이 동네 산 지 얼마 안 됐어요', '좋아요, 그때 봬요 🙌', '동네에 이런 방이 있어서 좋네요'],
+    '맛집/카페': ['오 저기 저도 가 봤어요. 괜찮았어요', '정보 감사해요! 주말에 가 볼게요', '저는 다른 곳도 추천해요 ☕️'],
+    '운동/산책': ['저도 껴 주세요! 몇 시에 모여요?', '초보도 괜찮을까요?', '이번 주는 어려운데 다음에 같이 해요'],
+    '정보/나눔': ['필요했던 정보예요. 감사합니다', '저도 하나 나눔할 게 있어요', '확인해 볼게요!'],
+    '번개모임': ['좋아요! 시간 정해서 공지해 주세요', '저도 갈게요 🙋', '이번엔 못 가지만 다음엔 꼭요']
+  };
+
+  var EMOJIS = ['😀','😊','😂','👍','🙏','🔥','☕️','🍜','🌙','🐶','😅','🎉'];
+
+  /* ── 상태 ─────────────────────────────────────────────── */
+  var state = load();
+  var filters = { radius: 'all', cat: '전체', tag: '전체', sort: 'near' };
+  var homeMode = 'rooms';
+  var currentRoom = null;
+  var currentTalk = null;
+  var editingMsg = null;
+  var reportMsg = null;
+  var pendingImage = null;
+  var confirmCb = null;
+  var roomPushed = false;
+  var replyTimers = [];
+  var lateReplies = [];   // 내가 방을 나간 뒤 도착하는 이웃 답장(알림 데모)
+  var inappTimer = null;
+
+  /* 늦은 답장이 도착하기까지의 시간(ms) — 데모에서 방을 나간 뒤 알림을 볼 수 있게 */
+  var LATE_REPLY_MIN = 6000;
+  var LATE_REPLY_MAX = 9000;
+  var INAPP_NOTIF_MS = 12000;
+
+  function defaultAuthConfig() {
+    return { enabled: false, clientId: '', clientSecret: '', redirectUri: '', adminEmails: '' };
+  }
+
+  function defaults() {
+    return {
+      profile: { nick: '동네주민', photo: null, onboarded: false, google: null, tags: [], pushEnabled: false, pushAt: null },
+      areaKey: 'cheonan-seobuk',
+      areaMode: 'manual',
+      rooms: [],        // 사용자가 만든 방
+      msgs: {},         // 방별 메시지 (내가 보낸 것 + 시뮬레이션 응답)
+      blocked: [],      // [{uid,nick,at}]
+      reports: [],      // [{id,uid,nick,reason,roomId,roomTitle,at,msgId,msgText,contextMsgs,status,result,resolvedAt}]
+      talks: [],        // 내가 올린 동네 토크 [{id,areaKey,title,text,tags,dong,d,ts,uid,nick}]
+      talkComments: {}, // {talkId: [{id,uid,nick,text,ts}]}
+      talkRooms: {},    // {talkId: roomId} — 토크에서 연 대화방 연결
+      joined: {},       // {roomId: ts}
+      mutedRooms: {},   // {roomId: {at, title}} — 이 방만 답장 알림 끔
+      kicked: {},       // {roomId:[uid]}
+      demoBase: {},     // {roomId: ts} — 데모 메시지 기준 시각
+      notice: '',       // 관리자 공지 문구 (홈 상단·라운지에 표시)
+      bannedWords: [],  // 금칙어 목록 (메시지 전송 시 검사)
+      authConfig: defaultAuthConfig(), // 관리자 페이지가 저장한 Google OAuth 설정 (데모)
+      moderation: {     // 관리자 페이지(admin.html)가 쓰는 조치 기록
+        hiddenMsgs: [],   // [messageId] 관리자가 숨김/삭제한 메시지
+        suspended: {},    // {uid: {nick, at}} 이용 정지 회원
+        closedRooms: {},  // {roomId: {at, title}} 강제 종료한 방
+        log: []           // [{id, at, kind, text}] 관리자 조치 기록
+      }
+    };
+  }
+
+  function cleanTags(arr) {
+    if (!Array.isArray(arr)) return [];
+    var out = [];
+    arr.forEach(function (t) {
+      if (typeof t === 'string' && TAGS.indexOf(t) !== -1 && out.indexOf(t) === -1) out.push(t);
+    });
+    return out.slice(0, 3);
+  }
+  function cleanContext(arr) {
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) {
+      return {
+        id: typeof c.id === 'string' ? c.id : null,
+        uid: typeof c.uid === 'string' ? c.uid : null,
+        nick: typeof c.nick === 'string' ? c.nick : '이웃',
+        text: typeof c.text === 'string' ? c.text : '',
+        ts: typeof c.ts === 'number' ? c.ts : 0,
+        mine: c.mine === true,
+        target: c.target === true
+      };
+    }).slice(0, 5);
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      if (!raw) return defaults();
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return defaults();
+      var base = defaults();
+      Object.keys(base).forEach(function (k) {
+        if (parsed[k] === undefined || parsed[k] === null) parsed[k] = base[k];
+      });
+      if (!parsed.profile || typeof parsed.profile !== 'object') parsed.profile = base.profile;
+      if (!parsed.profile.nick) parsed.profile.nick = base.profile.nick;
+      if (typeof parsed.profile.photo !== 'string' || parsed.profile.photo.indexOf('data:image/') !== 0) parsed.profile.photo = null;
+      parsed.profile.onboarded = parsed.profile.onboarded === true;
+      parsed.profile.tags = cleanTags(parsed.profile.tags);
+      parsed.profile.pushEnabled = parsed.profile.pushEnabled === true;
+      if (typeof parsed.profile.pushAt !== 'number') parsed.profile.pushAt = null;
+      if (!parsed.mutedRooms || typeof parsed.mutedRooms !== 'object' || Array.isArray(parsed.mutedRooms)) parsed.mutedRooms = {};
+      if (!parsed.profile.google || typeof parsed.profile.google !== 'object' || typeof parsed.profile.google.email !== 'string' || !parsed.profile.google.email.trim()) {
+        parsed.profile.google = null;
+      }
+      if (!Array.isArray(parsed.rooms)) parsed.rooms = [];
+      parsed.rooms.forEach(function (r) {
+        var n = Number(r.maxMembers);
+        r.maxMembers = validMax(n) ? n : null;
+        r.tags = cleanTags(r.tags);
+      });
+      if (!Array.isArray(parsed.talks)) parsed.talks = [];
+      parsed.talks = parsed.talks.filter(function (t) { return t && typeof t === 'object'; }).map(function (t) {
+        t.tags = cleanTags(t.tags);
+        if (t.tags.length === 0 && TAGS.indexOf(t.tag) !== -1) t.tags = [t.tag];
+        if (typeof t.title !== 'string') t.title = '';
+        if (typeof t.text !== 'string') t.text = '';
+        if (typeof t.d !== 'number') t.d = 0;
+        if (typeof t.ts !== 'number') t.ts = Date.now();
+        return t;
+      }).filter(function (t) { return t.id && t.text; });
+      if (!parsed.talkComments || typeof parsed.talkComments !== 'object') parsed.talkComments = {};
+      Object.keys(parsed.talkComments).forEach(function (k) {
+        if (!Array.isArray(parsed.talkComments[k])) parsed.talkComments[k] = [];
+      });
+      if (!parsed.talkRooms || typeof parsed.talkRooms !== 'object') parsed.talkRooms = {};
+      if (!Array.isArray(parsed.blocked)) parsed.blocked = [];
+      if (!Array.isArray(parsed.reports)) parsed.reports = [];
+      parsed.reports.forEach(function (r) {
+        if (!r || typeof r !== 'object') return;
+        if (r.status !== 'resolved') r.status = 'pending';
+        if (typeof r.msgId !== 'string') r.msgId = null;
+        if (typeof r.msgText !== 'string') r.msgText = '';
+        r.contextMsgs = cleanContext(r.contextMsgs);
+      });
+      if (typeof parsed.notice !== 'string') parsed.notice = '';
+      if (!Array.isArray(parsed.bannedWords)) parsed.bannedWords = [];
+      parsed.bannedWords = parsed.bannedWords.filter(function (w) { return typeof w === 'string' && w.trim(); });
+      var ac = parsed.authConfig && typeof parsed.authConfig === 'object' ? parsed.authConfig : defaultAuthConfig();
+      parsed.authConfig = {
+        enabled: ac.enabled === true,
+        clientId: typeof ac.clientId === 'string' ? ac.clientId.trim() : '',
+        clientSecret: typeof ac.clientSecret === 'string' ? ac.clientSecret.trim() : '',
+        redirectUri: typeof ac.redirectUri === 'string' ? ac.redirectUri.trim() : '',
+        adminEmails: typeof ac.adminEmails === 'string' ? ac.adminEmails.trim() : ''
+      };
+      if (!parsed.moderation || typeof parsed.moderation !== 'object') parsed.moderation = base.moderation;
+      var mod = parsed.moderation;
+      if (!Array.isArray(mod.hiddenMsgs)) mod.hiddenMsgs = [];
+      if (!mod.suspended || typeof mod.suspended !== 'object') mod.suspended = {};
+      if (!mod.closedRooms || typeof mod.closedRooms !== 'object') mod.closedRooms = {};
+      if (!Array.isArray(mod.log)) mod.log = [];
+      return parsed;
+    } catch (e) {
+      return defaults();
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      toast('저장 공간이 부족해요. 사진이나 기록 일부를 지워 주세요.');
+      return false;
+    }
+  }
+
+  /* ── 유틸 ─────────────────────────────────────────────── */
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function uid(p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function rnd(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function initial(nick) { return (String(nick || '?').trim().charAt(0) || '?').toUpperCase(); }
+
+  /* ── 아바타 (사진 · 기본 아바타) ─────────────────────── */
+  /* 닉네임을 해시해 정해지는 색 — 데모 방장도 빈 아바타 없이 보이게 */
+  var AVATAR_TONES = [
+    ['#6A78FF', '#3D48DE'], ['#FF9A6C', '#E4572E'], ['#3FCBA6', '#0E8A6C'],
+    ['#A47CFF', '#6D28D9'], ['#F5C24C', '#D98800'], ['#5AB4FF', '#1F6FD0']
+  ];
+  function toneOf(nick) {
+    var s = String(nick || '?'), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+    return AVATAR_TONES[h % AVATAR_TONES.length];
+  }
+  function toneStyle(nick) {
+    var t = toneOf(nick);
+    return ' style="background:linear-gradient(150deg,' + t[0] + ',' + t[1] + ');color:#fff"';
+  }
+  /** 아바타 안쪽 — 등록한 사진이 있으면 사진, 없으면 이니셜 */
+  function avatarInner(nick, photo) {
+    if (photo) return '<img src="' + esc(photo) + '" alt="">';
+    return esc(initial(nick));
+  }
+  /** 아바타 한 덩어리. tone=true 면 닉네임 색 그라데이션(사진이 없을 때만) */
+  function avatarTag(nick, photo, cls, tone) {
+    return '<span class="' + cls + '"' + (!photo && tone ? toneStyle(nick) : '') + ' aria-hidden="true">' +
+      avatarInner(nick, photo) + '</span>';
+  }
+  function paintAvatar(el, nick, photo) {
+    if (!el) return;
+    if (photo) {
+      el.innerHTML = '<img src="' + esc(photo) + '" alt="">';
+      el.style.background = '';
+    } else {
+      el.innerHTML = esc(initial(nick));
+      el.style.background = '';
+    }
+  }
+
+  function relTime(ts) {
+    var d = Math.max(0, Date.now() - ts);
+    var m = Math.floor(d / 60000);
+    if (m < 1) return '방금 전';
+    if (m < 60) return m + '분 전';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + '시간 전';
+    var day = Math.floor(h / 24);
+    return day + '일 전';
+  }
+  function clockTime(ts) {
+    try {
+      return new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' }).format(new Date(ts));
+    } catch (e) {
+      var dt = new Date(ts);
+      var h = dt.getHours(), mm = String(dt.getMinutes()).padStart(2, '0');
+      return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + ':' + mm;
+    }
+  }
+  function distLabel(room) {
+    var d = room.d;
+    if (d < 500) return room.dong + ' · 500m 이내';
+    if (d < 1000) return room.dong + ' · ' + (Math.round(d / 100) * 100) + 'm';
+    return room.dong + ' · ' + (d / 1000).toFixed(1) + 'km';
+  }
+  function areaByKey(key) {
+    for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === key) return AREAS[i];
+    return AREAS[0];
+  }
+  function curArea() { return areaByKey(state.areaKey); }
+
+  /* ── 관심사 태그 도우미 ───────────────────────────────── */
+  function roomTags(room) {
+    if (!room) return [];
+    if (Array.isArray(room.tags) && room.tags.length) {
+      var own = room.tags.filter(function (t) { return TAGS.indexOf(t) !== -1; });
+      if (own.length) return own.slice(0, 3);
+    }
+    if (DEMO_ROOM_TAGS[room.title]) return DEMO_ROOM_TAGS[room.title];
+    return CAT_TAGS[room.cat] || [];
+  }
+  function tagPills(tags, max) {
+    return (tags || []).slice(0, max || 2).map(function (t) {
+      return '<span class="itag" data-tag="' + esc(t) + '">#' + esc(t) + '</span>';
+    }).join('');
+  }
+  function tagChipsHtml(selected, attr) {
+    return TAGS.map(function (t) {
+      var on = selected.indexOf(t) !== -1;
+      return '<button type="button" class="chip tag-chip' + (on ? ' is-on' : '') + '" ' + attr + '="' + esc(t) + '" aria-pressed="' + (on ? 'true' : 'false') + '">#' + esc(t) + '</button>';
+    }).join('');
+  }
+  function toggleInTags(arr, t, max) {
+    var i = arr.indexOf(t);
+    if (i !== -1) { arr.splice(i, 1); return true; }
+    if (arr.length >= (max || 3)) { toast('관심사 태그는 최대 ' + (max || 3) + '개까지 고를 수 있어요'); return false; }
+    arr.push(t);
+    return true;
+  }
+  function tagToCat(tag) {
+    if (tag === '맛집') return '맛집/카페';
+    if (tag === '산책' || tag === '운동') return '운동/산책';
+    if (tag === '취미') return '번개모임';
+    return '동네수다';
+  }
+
+  /* ── 사기·외부 메신저 유도 패턴 감지 ─────────────────── */
+  /* '라인'은 '온라인·오프라인·타임라인' 같은 일반 단어를 피해서 따로 본다 */
+  function detectScam(text) {
+    var s = String(text || '');
+    for (var i = 0; i < SCAM_PATTERNS.length; i++) {
+      if (SCAM_PATTERNS[i].re.test(s)) return SCAM_PATTERNS[i].label;
+    }
+    var idx = -1;
+    while ((idx = s.indexOf('라인', idx + 1)) !== -1) {
+      var prev = s.charAt(idx - 1);
+      if (prev !== '온' && prev !== '프' && prev !== '임') return '라인';
+    }
+    return null;
+  }
+
+  /* ── 동네 토크 도우미 ─────────────────────────────────── */
+  function talkBase(areaKey) {
+    var key = 'talk-' + areaKey;
+    if (!state.demoBase[key]) {
+      state.demoBase[key] = Date.now();
+      save();
+    }
+    return state.demoBase[key];
+  }
+  function demoTalksFor(areaKey) {
+    var base = talkBase(areaKey);
+    return (DEMO_TALKS[areaKey] || []).map(function (t, i) {
+      return {
+        id: 'dtalk-' + areaKey + '-' + (i + 1),
+        tag: t[0], tags: [t[0]], title: t[1], text: t[2], dong: t[3], d: t[4],
+        ts: base - t[5] * 60000, uid: t[6], nick: t[7], demo: true, areaKey: areaKey,
+        seedComments: (t[8] || []).map(function (c) {
+          return { nick: c[0], text: c[2], ts: base - c[1] * 60000, demo: true };
+        })
+      };
+    });
+  }
+  function allTalks(areaKey) {
+    if (SERVER.on) {
+      return state.talks.filter(function (t) { return t._source === 'server' && t.areaKey === areaKey; });
+    }
+    var mine = state.talks.filter(function (t) { return t.areaKey === areaKey; });
+    return demoTalksFor(areaKey).concat(mine);
+  }
+  function findTalk(id) {
+    for (var i = 0; i < state.talks.length; i++) if (state.talks[i].id === id) return state.talks[i];
+    if (SERVER.on) return null;
+    var keys = Object.keys(DEMO_TALKS);
+    if (keys.indexOf(state.areaKey) === -1) keys.unshift(state.areaKey);
+    for (var k = 0; k < keys.length; k++) {
+      var all = demoTalksFor(keys[k]);
+      for (var j = 0; j < all.length; j++) if (all[j].id === id) return all[j];
+    }
+    return null;
+  }
+  function talkCommentsOf(talk) {
+    if (talk && Array.isArray(talk.comments)) {
+      return talk.comments.slice().sort(function (a, b) { return a.ts - b.ts; });
+    }
+    var out = [];
+    (talk.seedComments || []).forEach(function (c, i) {
+      out.push({ id: talk.id + '-sc' + i, uid: null, nick: c.nick, text: c.text, ts: c.ts, demo: true });
+    });
+    (state.talkComments[talk.id] || []).forEach(function (c) { out.push(c); });
+    out.sort(function (a, b) { return a.ts - b.ts; });
+    return out;
+  }
+  function talkAuthor(talk) {
+    return talk.uid === 'me' ? state.profile.nick : (talk.nick || '이웃');
+  }
+  function talkLastActivity(talk) {
+    var cs = talkCommentsOf(talk);
+    var last = cs.length ? cs[cs.length - 1].ts : 0;
+    return Math.max(talk.ts || 0, last);
+  }
+  function talkDistLabel(talk) {
+    if (!talk.d) return talk.dong + ' · 내 동네';
+    if (talk.d < 500) return talk.dong + ' · 500m 이내';
+    if (talk.d < 1000) return talk.dong + ' · ' + (Math.round(talk.d / 100) * 100) + 'm';
+    return talk.dong + ' · ' + (talk.d / 1000).toFixed(1) + 'km';
+  }
+
+  /* ── 정원(최대 인원) ────────────────────────────────── */
+  var MAX_MIN = 2;
+  var MAX_MAX = 100;
+
+  /** 화면에 보이는 현재 인원 (데모 방은 내가 들어가면 +1, 정원을 넘지 않게) */
+  function roomMembers(room) {
+    if (SERVER.on && room._source === 'server') {
+      var sn = Number(room.members) || 0;
+      if (room.maxMembers) sn = Math.min(sn, room.maxMembers);
+      return sn;
+    }
+    var m = room.members + (room.demo && state.joined[room.id] ? 1 : 0);
+    if (room.maxMembers) m = Math.min(m, room.maxMembers);
+    return m;
+  }
+  /** `1/8명` (정원 있음) 또는 `12명` (제한 없음) */
+  function memberLabel(room) {
+    var m = roomMembers(room);
+    return room.maxMembers ? m + '/' + room.maxMembers + '명' : m + '명';
+  }
+  /** 정원이 찼고 아직 들어가지 않은 방 */
+  function isRoomFull(room) {
+    if (!room.maxMembers) return false;
+    if (state.joined[room.id]) return false;
+    return roomMembers(room) >= room.maxMembers;
+  }
+  function validMax(v) {
+    return typeof v === 'number' && isFinite(v) && Math.round(v) === v && v >= 2 && v <= 100;
+  }
+
+  function haversine(aLat, aLng, bLat, bLng) {
+    var R = 6371000, toRad = Math.PI / 180;
+    var dLat = (bLat - aLat) * toRad, dLng = (bLng - aLng) * toRad;
+    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(aLat * toRad) * Math.cos(bLat * toRad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+  }
+
+  /* ── 방 목록 구성 ─────────────────────────────────────── */
+  function demoRoomsFor(areaKey) {
+    var seed = DEMO_ROOMS[areaKey] || [];
+    return seed.map(function (r, i) {
+      var msgs = r[6] || [];
+      var hp = msgs[0] || ['u-host', '동네지기'];
+      return {
+        id: 'demo-' + areaKey + '-' + (i + 1),
+        cat: r[0], title: r[1], dong: r[2], d: r[3], members: r[4], intro: r[5],
+        maxMembers: r[7] ? Number(r[7]) : null,
+        tags: (DEMO_ROOM_TAGS[r[1]] || CAT_TAGS[r[0]] || []).slice(),
+        demo: true, ownerMe: false, areaKey: areaKey,
+        host: { uid: hp[0], nick: hp[1] },
+        seedMsgs: msgs
+      };
+    });
+  }
+
+  function allRooms(areaKey) {
+    if (SERVER.on) {
+      return state.rooms.filter(function (r) { return r._source === 'server' && r.areaKey === areaKey && !isRoomClosed(r.id); });
+    }
+    var mine = state.rooms.filter(function (r) { return r.areaKey === areaKey && !isRoomClosed(r.id); });
+    return demoRoomsFor(areaKey).filter(function (r) { return !isRoomClosed(r.id); }).concat(mine);
+  }
+  function findRoom(id) {
+    if (SERVER.on) {
+      for (var si = 0; si < state.rooms.length; si++) if (state.rooms[si].id === id && state.rooms[si]._source === 'server') return state.rooms[si];
+      return null;
+    }
+    var d = demoRoomsFor(state.areaKey).filter(function (r) { return r.id === id; });
+    if (d.length) return d[0];
+    for (var k in DEMO_ROOMS) {
+      var dd = demoRoomsFor(k).filter(function (r) { return r.id === id; });
+      if (dd.length) return dd[0];
+    }
+    for (var i = 0; i < state.rooms.length; i++) if (state.rooms[i].id === id) return state.rooms[i];
+    return null;
+  }
+
+  function demoBase(roomId) {
+    if (!state.demoBase[roomId]) {
+      state.demoBase[roomId] = Date.now();
+      save();
+    }
+    return state.demoBase[roomId];
+  }
+
+  /** 방의 전체 메시지 (데모 시드 + 저장된 메시지) 시간순 */
+  function messagesOf(room) {
+    if (!room) return [];
+    if (SERVER.on && room._source === 'server') {
+      var srv = loadedRooms[room.id] ? (state.msgs[room.id] || []).slice() : (room.lastMessage ? [room.lastMessage] : []);
+      srv.sort(function (a, b) { return a.ts - b.ts; });
+      return srv;
+    }
+    var out = [];
+    if (room.demo && room.seedMsgs) {
+      var base = demoBase(room.id);
+      room.seedMsgs.forEach(function (m, i) {
+        out.push({
+          id: room.id + '-s' + i, uid: m[0], nick: m[1], text: m[3],
+          ts: base - m[2] * 60000, demo: true, mine: false
+        });
+      });
+    }
+    var saved = state.msgs[room.id] || [];
+    saved.forEach(function (m) { out.push(m); });
+    out.sort(function (a, b) { return a.ts - b.ts; });
+    return out;
+  }
+
+  function isRoomClosed(roomId) {
+    return !!(state.moderation && state.moderation.closedRooms && state.moderation.closedRooms[roomId]);
+  }
+  function hiddenMsgIds() {
+    return (state.moderation && state.moderation.hiddenMsgs) || [];
+  }
+  function hiddenUids(roomId) {
+    var blocked = state.blocked.map(function (b) { return b.uid; });
+    var kicked = state.kicked[roomId] || [];
+    var suspended = Object.keys((state.moderation && state.moderation.suspended) || {});
+    return blocked.concat(kicked, suspended);
+  }
+  function isSuspended(uidv) {
+    return !!(state.moderation && state.moderation.suspended && state.moderation.suspended[uidv]);
+  }
+  function visibleMessages(room) {
+    var hide = hiddenUids(room.id);
+    var hiddenIds = hiddenMsgIds();
+    return messagesOf(room).filter(function (m) { return hide.indexOf(m.uid) === -1 && hiddenIds.indexOf(m.id) === -1; });
+  }
+  /** 금칙어(관리자 페이지에서 설정)가 들어 있는지 */
+  function bannedWordIn(text) {
+    var words = state.bannedWords || [];
+    var low = String(text || '').toLowerCase();
+    for (var i = 0; i < words.length; i++) {
+      var w = String(words[i] || '').trim().toLowerCase();
+      if (w && low.indexOf(w) !== -1) return words[i];
+    }
+    return null;
+  }
+  function isBlocked(uidv) {
+    return state.blocked.some(function (b) { return b.uid === uidv; });
+  }
+  function isKicked(roomId, uidv) {
+    return (state.kicked[roomId] || []).indexOf(uidv) !== -1;
+  }
+
+  /** 방을 만든 사람(방장) — 내가 만든 방에는 지금 내 프로필 사진이 그대로 쓰임 */
+  function hostOf(room) {
+    if (!room) return null;
+    if (room.ownerMe) return { uid: (SERVER.on && SERVER.user) ? SERVER.user.id : 'me', nick: state.profile.nick, photo: state.profile.photo, me: true };
+    if (room.host && room.host.nick) {
+      return { uid: room.host.uid || null, nick: room.host.nick, photo: room.host.photo || null, me: false };
+    }
+    if (room.demo) {
+      var first = (room.seedMsgs || [])[0];
+      return first
+        ? { uid: first[0], nick: first[1], photo: null, me: false }
+        : { uid: null, nick: '동네지기', photo: null, me: false };
+    }
+    return { uid: 'me', nick: state.profile.nick, photo: state.profile.photo, me: true };
+  }
+
+  /* ── 홈 렌더 ──────────────────────────────────────────── */
+  function renderHome() {
+    var a = curArea();
+    $('#loc-dong').textContent = a.dong;
+    $('#loc-city').textContent = a.city + ' ' + a.district;
+    $('#loc-mode').textContent = state.areaMode === 'gps' ? 'GPS로 찾은 내 동네' : '내 동네';
+
+    // 관리자 공지 (admin.html 공지·안전 설정에서 저장)
+    var notice = String(state.notice || '').trim();
+    var noticeEl = $('#home-notice');
+    if (noticeEl) {
+      noticeEl.hidden = !notice;
+      if (notice) $('#home-notice-text').textContent = notice;
+    }
+
+    var rooms = allRooms(a.key);
+    var talks = allTalks(a.key);
+    $('#stat-strip').innerHTML = '지금 <b>' + a.online + '명</b> 접속 중 · <b>' + rooms.length + '개</b> 빙 · <b>' + talks.length + '개</b> 토크 열려 있어요';
+
+    $('#lounge-title').textContent = a.city + ' ' + a.district + ' 전체 라운지';
+    $('#lounge-count').textContent = (a.online * 2 + 14) + '명';
+    var faces = $('#lounge-faces');
+    var names = [];
+    rooms.forEach(function (r) { if (names.indexOf(r.dong) === -1) names.push(r.dong); });
+    names = names.slice(0, 3);
+    faces.innerHTML = names.map(function (n) {
+      return '<span title="' + esc(n) + '">' + esc(n.charAt(0)) + '</span>';
+    }).join('') + '<span class="more">+' + Math.max(0, a.online - 3) + '</span>';
+
+    renderHomeMode();
+  }
+
+  /** 홈 상단 세그먼트(오픈채팅방 / 동네 토크)에 따라 보이는 섹션과 필터를 동기화 */
+  function renderHomeMode() {
+    var talksMode = homeMode === 'talks';
+    var roomSec = $('#room-section');
+    var talkSec = $('#talk-section');
+    var lounge = $('#lounge-card');
+    var cats = $('#cat-chips');
+    if (roomSec) roomSec.hidden = talksMode;
+    if (talkSec) talkSec.hidden = !talksMode;
+    if (lounge) lounge.hidden = talksMode;
+    if (cats) cats.hidden = talksMode;
+    $$('#home-mode .seg-btn').forEach(function (b) {
+      var on = b.getAttribute('data-mode') === homeMode;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (talksMode) renderTalkList();
+    else renderRoomList(allRooms(state.areaKey));
+  }
+
+  /** 홈 필터(반경·정렬·카테고리·관심사 태그) 버튼 상태를 한 번에 맞춤 */
+  function syncFilterChips() {
+    $$('#radius-seg .seg-btn').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-radius') === String(filters.radius));
+    });
+    $$('#cat-chips .chip').forEach(function (c) {
+      c.classList.toggle('is-on', c.getAttribute('data-cat') === filters.cat);
+    });
+    $$('#sort-chips .sort-chip').forEach(function (c) {
+      var on = c.getAttribute('data-sort') === filters.sort;
+      c.classList.toggle('is-on', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var tc = $('#tag-chips');
+    if (tc) {
+      tc.innerHTML = ['전체'].concat(TAGS).map(function (t) {
+        var on = filters.tag === t;
+        return '<button type="button" class="chip tag-chip' + (on ? ' is-on' : '') + '" data-tag="' + esc(t) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+          (t === '전체' ? '관심사 전체' : '#' + esc(t)) + '</button>';
+      }).join('');
+    }
+  }
+  function refreshFilteredLists() {
+    if (homeMode === 'talks') renderTalkList();
+    else renderRoomList(allRooms(state.areaKey));
+  }
+  function syncCreateTagChips() {
+    var box = $('#create-tags');
+    if (box) box.innerHTML = tagChipsHtml(createTags, 'data-ctag');
+  }
+  function syncWelcomeTagChips() {
+    var box = $('#welcome-tags');
+    if (box) box.innerHTML = tagChipsHtml(pendingTags, 'data-wtag');
+  }
+
+  function renderRoomList(rooms) {
+    var list = $('#room-list');
+    var max = filters.radius === 'all' ? Infinity : Number(filters.radius);
+    var shown = rooms.filter(function (r) {
+      if (r.d > max) return false;
+      if (filters.cat !== '전체' && r.cat !== filters.cat) return false;
+      if (filters.tag !== '전체' && roomTags(r).indexOf(filters.tag) === -1) return false;
+      return true;
+    });
+    var acts = {};
+    shown.forEach(function (r) {
+      var ms = visibleMessages(r);
+      var last = ms[ms.length - 1];
+      acts[r.id] = last ? last.ts : (r.created || 0);
+    });
+    shown.sort(function (a, b) {
+      if (filters.sort === 'active') {
+        var diff = (acts[b.id] || 0) - (acts[a.id] || 0);
+        if (diff) return diff;
+      }
+      return a.d - b.d;
+    });
+
+    list.innerHTML = shown.map(function (r) {
+      var msgs = visibleMessages(r);
+      var last = msgs[msgs.length - 1];
+      var preview = last ? (last.img && !last.text ? '사진을 보냈어요' : last.text) : (r.intro || '아직 대화가 없어요');
+      var ago = last ? relTime(last.ts) : '방금 전';
+      var full = isRoomFull(r);
+      var metaCls = 'meta' + (full ? ' is-full' : (r.maxMembers ? ' is-cap' : ''));
+      var host = hostOf(r);
+      return '' +
+        '<button class="room' + (full ? ' is-full' : '') + '" type="button" data-room-id="' + esc(r.id) + '"' +
+          (full ? ' aria-disabled="true"' : '') + '>' +
+          '<span class="room-top">' +
+            '<span class="tag" data-cat="' + esc(r.cat) + '">' + esc(r.cat) + '</span>' +
+            (r.demo ? '<span class="badge-demo">데모 체험</span>' : '') +
+            (full ? '<span class="badge-full">정원 마감</span>' : '') +
+            '<span class="dist">' + esc(distLabel(r)) + '</span>' +
+          '</span>' +
+          '<h3>' + esc(r.title) + '</h3>' +
+          (roomTags(r).length ? '<div class="tagrow room-tagrow">' + tagPills(roomTags(r), 3) + '</div>' : '') +
+          '<p class="prev">' + esc(preview) + '</p>' +
+          '<span class="room-foot">' +
+            '<span class="hostchip" title="방장 ' + esc(host.nick) + '">' +
+              avatarTag(host.nick, host.photo, 'avatar', true) +
+              '<span class="hostchip-nick">' + esc(host.nick) + '</span>' +
+            '</span>' +
+            '<span class="' + metaCls + '">' +
+              '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="7.4" r="2.6" stroke="currentColor" stroke-width="1.4"/><path d="M3.4 15.4c.7-2.1 2.5-3.2 4.6-3.2s3.9 1.1 4.6 3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M14 6.2a2.2 2.2 0 0 1 0 4.2M15.6 15.2c-.3-.9-.9-1.6-1.6-2.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>' +
+              esc(memberLabel(r)) +
+            '</span>' +
+            '<span class="sepdot" aria-hidden="true"></span>' +
+            '<span class="meta">' + esc(ago) + '</span>' +
+            (full
+              ? '<span class="go is-closed">마감</span>'
+              : '<span class="go">입장' +
+                '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+              '</span>') +
+          '</span>' +
+        '</button>';
+    }).join('');
+
+    $('#room-empty').hidden = shown.length !== 0;
+    $$('.room', list).forEach(function (el) {
+      el.addEventListener('click', function () { openRoom(el.getAttribute('data-room-id')); });
+    });
+  }
+
+  /* ── 동네 토크 피드 ──────────────────────────────────── */
+  function renderTalkList() {
+    var list = $('#talk-list');
+    if (!list) return;
+    var a = curArea();
+    var max = filters.radius === 'all' ? Infinity : Number(filters.radius);
+    var shown = allTalks(a.key).filter(function (t) {
+      if (t.d > max) return false;
+      if (filters.tag !== '전체' && (t.tags || []).indexOf(filters.tag) === -1) return false;
+      return true;
+    }).sort(function (x, y) {
+      if (filters.sort === 'active') {
+        var diff = talkLastActivity(y) - talkLastActivity(x);
+        if (diff) return diff;
+      }
+      return (x.d - y.d) || (y.ts - x.ts);
+    });
+
+    list.innerHTML = shown.map(function (t) {
+      var cs = talkCommentsOf(t);
+      var nick = talkAuthor(t);
+      var mine = t.uid === 'me';
+      var tags = (t.tags || []).map(function (tg) {
+        return '<span class="itag" data-tag="' + esc(tg) + '">#' + esc(tg) + '</span>';
+      }).join('');
+      return '' +
+        '<article class="talk' + (mine ? ' is-mine' : '') + '" data-talk-id="' + esc(t.id) + '" tabindex="0" role="button" aria-label="' + esc(t.title || t.text) + ' 토크 열기">' +
+          '<div class="talk-top">' +
+            '<span class="tagrow">' + tags + '</span>' +
+            (t.demo ? '<span class="badge-demo">데모</span>' : '') +
+            '<span class="dist">' + esc(talkDistLabel(t)) + '</span>' +
+          '</div>' +
+          '<h3>' + esc(t.title || t.text) + '</h3>' +
+          (t.title ? '<p class="talk-text">' + esc(t.text) + '</p>' : '') +
+          '<div class="talk-foot">' +
+            '<span class="hostchip" title="' + esc(nick) + '">' +
+              avatarTag(nick, mine ? state.profile.photo : null, 'avatar', true) +
+              '<span class="hostchip-nick">' + esc(nick) + '</span>' +
+            '</span>' +
+            '<span class="sepdot" aria-hidden="true"></span>' +
+            '<span class="meta">' + esc(relTime(t.ts)) + '</span>' +
+            '<span class="talk-comment-pill">댓글 ' + cs.length + '</span>' +
+          '</div>' +
+        '</article>';
+    }).join('');
+
+    $('#talk-empty').hidden = shown.length !== 0;
+    $$('.talk', list).forEach(function (el) {
+      el.addEventListener('click', function () { openTalkDetail(el.getAttribute('data-talk-id')); });
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTalkDetail(el.getAttribute('data-talk-id')); }
+      });
+    });
+  }
+
+  function openTalkDetail(id) {
+    if (needsSignup()) return;
+    var t = findTalk(id);
+    if (!t) return;
+    currentTalk = t;
+    hideTalkAlert('#talk-comment-alert');
+    var input = $('#talk-comment-input');
+    if (input) input.value = '';
+    renderTalkDetail();
+    openSheet('sheet-talk-detail');
+  }
+
+  function renderTalkDetail() {
+    var t = currentTalk;
+    if (!t) return;
+    var mine = t.uid === 'me';
+    var nick = talkAuthor(t);
+    var tags = (t.tags || []).map(function (tg) {
+      return '<span class="itag" data-tag="' + esc(tg) + '">#' + esc(tg) + '</span>';
+    }).join('');
+    $('#talk-detail-meta').innerHTML = tags +
+      '<span class="dist">' + esc(talkDistLabel(t)) + '</span>';
+    $('#talk-detail-title').textContent = t.title || t.text;
+    $('#talk-detail-title').classList.toggle('is-single', !t.title);
+    $('#talk-detail-text').textContent = t.text;
+    $('#talk-detail-text').hidden = !t.title;
+
+    var who = $('#talk-detail-meta');
+    if (who && !who.querySelector('.talk-detail-author')) {
+      var a = document.createElement('span');
+      a.className = 'talk-detail-author';
+      who.insertBefore(a, who.firstChild);
+    }
+    var authorEl = who ? who.querySelector('.talk-detail-author') : null;
+    if (authorEl) {
+      authorEl.innerHTML = avatarTag(nick, mine ? state.profile.photo : null, 'avatar', true) +
+        '<b>' + esc(nick) + '</b><span class="meta">' + esc(relTime(t.ts)) + '</span>';
+    }
+
+    var cs = talkCommentsOf(t);
+    $('#talk-comment-count').textContent = cs.length;
+    var box = $('#talk-comments');
+    if (!cs.length) {
+      box.innerHTML = '<p class="talk-comments-empty">아직 댓글이 없어요 · 첫 댓글을 남겨 보세요</p>';
+    } else {
+      box.innerHTML = cs.map(function (c) {
+        var cMine = c.uid === 'me';
+        var cNick = cMine ? state.profile.nick : c.nick;
+        return '' +
+          '<div class="talk-comment' + (cMine ? ' is-mine' : '') + '">' +
+            avatarTag(cNick, cMine ? state.profile.photo : null, 'avatar', true) +
+            '<div class="talk-comment-body">' +
+              '<div class="talk-comment-meta">' +
+                '<b>' + esc(cNick) + '</b>' +
+                (c.demo ? '<span class="msg-demo">데모</span>' : '') +
+                '<span class="msg-time">' + esc(relTime(c.ts)) + '</span>' +
+              '</div>' +
+              '<p>' + esc(c.text) + '</p>' +
+            '</div>' +
+          '</div>';
+      }).join('');
+    }
+
+    var linked = (state.talkRooms[t.id] || t.roomId) && findRoom(state.talkRooms[t.id] || t.roomId);
+    $('#btn-talk-to-room').textContent = linked ? '대화방 다시 열기' : '이 주제로 대화방 열기';
+    $('#talk-detail-roomnote').textContent = linked
+      ? '이 토크로 연 대화방이 있어요 · 누르면 바로 들어가요'
+      : '댓글로 이어가거나, 이 주제로 대화방을 바로 열 수 있어요';
+  }
+
+  function submitTalkComment() {
+    if (!currentTalk || needsSignup()) return;
+    var input = $('#talk-comment-input');
+    var text = input.value.trim();
+    if (!text) { toast('댓글 내용을 입력해 주세요'); return; }
+    if (bannedWordIn(text)) {
+      showAlert('#talk-comment-alert', '사용할 수 없는 표현이 들어 있어 등록할 수 없어요');
+      return;
+    }
+    var hit = detectScam(text);
+    if (hit) {
+      showAlert('#talk-comment-alert', '사기·외부 유도 표현이 감지돼 댓글을 막았어요 · “' + hit + '” — 선입금·외부 메신저 유도는 사기 위험');
+      toast('사기·외부 유도 표현이 감지돼 댓글을 막았어요');
+      return;
+    }
+    hideTalkAlert('#talk-comment-alert');
+    var t = currentTalk;
+    if (SERVER.on && t._source === 'server') {
+      api('POST', '/api/talks/' + encodeURIComponent(t.id) + '/comments', { text: text.slice(0, 120) }).then(function (d) {
+        if (d && d.comment) {
+          if (!Array.isArray(t.comments)) t.comments = [];
+          if (!t.comments.some(function (c) { return c.id === d.comment.id; })) t.comments.push(d.comment);
+        }
+        input.value = '';
+        renderTalkDetail();
+        renderTalkList();
+        toast('댓글을 남겼어요');
+      }).catch(function (e) {
+        if (e.data && e.data.error === 'scam_suspected') { showAlert('#talk-comment-alert', '사기·외부 유도 표현이 감지돼 댓글을 막았어요 · “' + (e.data.label || '') + '”'); toast('사기·외부 유도 표현이 감지돼 댓글을 막았어요'); }
+        else if (e.data && e.data.error === 'banned_word') showAlert('#talk-comment-alert', '사용할 수 없는 표현이 들어 있어 등록할 수 없어요');
+        else toast('댓글을 남기지 못했어요');
+      });
+      return;
+    }
+    if (!state.talkComments[t.id]) state.talkComments[t.id] = [];
+    state.talkComments[t.id].push({
+      id: uid('tc'), uid: 'me', nick: state.profile.nick,
+      text: text.slice(0, 120), ts: Date.now()
+    });
+    save();
+    input.value = '';
+    renderTalkDetail();
+    renderTalkList();
+    toast('댓글을 남겼어요');
+  }
+
+  function talkToRoom() {
+    var t = currentTalk;
+    if (!t || needsSignup()) return;
+    var linkedId = state.talkRooms[t.id] || t.roomId;
+    var existing = linkedId ? findRoom(linkedId) : null;
+    if (existing) {
+      closeSheet('sheet-talk-detail');
+      openRoom(existing.id);
+      return;
+    }
+    if (SERVER.on && t._source === 'server') {
+      api('POST', '/api/talks/' + encodeURIComponent(t.id) + '/room', {}).then(function (d) {
+        if (!d || !d.room) return;
+        mergeServerRoom(d.room);
+        state.talkRooms[t.id] = d.room.id;
+        t.roomId = d.room.id;
+        state.joined[d.room.id] = Date.now();
+        closeSheet('sheet-talk-detail');
+        renderHome();
+        renderJoined();
+        toast('토크 주제로 대화방을 열었어요');
+        openRoom(d.room.id);
+      }).catch(function () { toast('대화방을 열지 못했어요'); });
+      return;
+    }
+    var a = areaByKey(t.areaKey || state.areaKey);
+    var cat = tagToCat((t.tags || [])[0]);
+    var room = {
+      id: 'r' + Date.now().toString(36),
+      areaKey: a.key,
+      cat: cat,
+      title: (t.title || t.text).slice(0, 30),
+      intro: t.text.slice(0, 60),
+      radius: 3000,
+      d: t.d || 0,
+      dong: t.dong || a.dong,
+      members: 1,
+      maxMembers: null,
+      tags: (t.tags || []).slice(),
+      demo: false,
+      ownerMe: true,
+      host: { uid: 'me', nick: state.profile.nick, photo: state.profile.photo },
+      created: Date.now(),
+      fromTalk: t.id
+    };
+    state.rooms.push(room);
+    state.talkRooms[t.id] = room.id;
+    state.joined[room.id] = Date.now();
+    save();
+    closeSheet('sheet-talk-detail');
+    renderHome();
+    renderJoined();
+    toast('토크 주제로 대화방을 열었어요');
+    openRoom(room.id);
+  }
+
+  /* ── 동네 토크 쓰기 ──────────────────────────────────── */
+  var talkTags = [];
+  var pendingTags = [];   // 시작하기(회원가입)에서 고른 관심사 태그
+  var createTags = [];    // 방 만들기에서 고른 관심사 태그
+
+  function syncTalkTagChips() {
+    var box = $('#talk-tags');
+    if (box) box.innerHTML = tagChipsHtml(talkTags, 'data-ttag');
+  }
+  function openTalkSheet() {
+    if (needsSignup()) return;
+    $('#talk-title-input').value = '';
+    $('#talk-input').value = '';
+    talkTags = (state.profile.tags || []).slice(0, 1);
+    syncTalkTagChips();
+    hideTalkAlert('#talk-safety-alert');
+    openSheet('sheet-talk');
+    setTimeout(function () { $('#talk-input').focus({ preventScroll: true }); }, 220);
+  }
+  function submitTalk() {
+    if (needsSignup()) return;
+    var title = $('#talk-title-input').value.trim();
+    var text = $('#talk-input').value.trim();
+    if (!text) { toast('한 줄 내용을 입력해 주세요'); return; }
+    if (talkTags.length === 0) { toast('관심사 태그를 하나 이상 골라 주세요'); return; }
+    var joined = title + ' ' + text;
+    if (bannedWordIn(joined)) {
+      showAlert('#talk-safety-alert', '사용할 수 없는 표현이 들어 있어 올릴 수 없어요');
+      return;
+    }
+    var hit = detectScam(joined);
+    if (hit) {
+      showAlert('#talk-safety-alert', '사기·외부 유도 표현이 감지돼 올리지 못했어요 · “' + hit + '” — 선입금·외부 메신저 유도는 사기 위험');
+      toast('사기·외부 유도 표현이 감지돼 토크를 막았어요');
+      return;
+    }
+    hideTalkAlert('#talk-safety-alert');
+    var a = curArea();
+    if (SERVER.on) {
+      api('POST', '/api/talks', { areaKey: a.key, title: title.slice(0, 40), text: text.slice(0, 160), tags: talkTags.slice(), dong: a.dong }).then(function (d) {
+        if (d && d.talk) { d.talk._source = 'server'; state.talks.unshift(d.talk); }
+        if (filters.tag !== '전체' && talkTags.indexOf(filters.tag) === -1) filters.tag = '전체';
+        syncFilterChips();
+        closeSheet('sheet-talk');
+        renderHome();
+        toast('동네 토크에 올렸어요');
+      }).catch(function (e) {
+        if (e.data && e.data.error === 'scam_suspected') { showAlert('#talk-safety-alert', '사기·외부 유도 표현이 감지돼 올리지 못했어요 · “' + (e.data.label || '') + '” — 선입금·외부 메신저 유도는 사기 위험'); toast('사기·외부 유도 표현이 감지돼 토크를 막았어요'); }
+        else if (e.data && e.data.error === 'banned_word') showAlert('#talk-safety-alert', '사용할 수 없는 표현이 들어 있어 올릴 수 없어요');
+        else toast('토크를 올리지 못했어요');
+      });
+      return;
+    }
+    var t = {
+      id: 'tk' + Date.now().toString(36),
+      areaKey: a.key,
+      title: title.slice(0, 40),
+      text: text.slice(0, 160),
+      tags: talkTags.slice(),
+      dong: a.dong,
+      d: 0,
+      ts: Date.now(),
+      uid: 'me',
+      nick: state.profile.nick,
+      demo: false
+    };
+    state.talks.unshift(t);
+    if (filters.tag !== '전체' && t.tags.indexOf(filters.tag) === -1) filters.tag = '전체';
+    save();
+    syncFilterChips();
+    closeSheet('sheet-talk');
+    renderHome();
+    toast('동네 토크에 올렸어요');
+  }
+
+  /* ── 안전 경고 표시 ─────────────────────────────────── */
+  function showAlert(sel, msg) {
+    var el = $(sel);
+    if (!el) return;
+    el.hidden = false;
+    el.innerHTML = '<span class="safety-alert-ic" aria-hidden="true">!</span><span>' + esc(msg) + '</span>';
+  }
+  function hideTalkAlert(sel) {
+    var el = $(sel);
+    if (el) el.hidden = true;
+  }
+  function showRoomSafetyAlert(label) {
+    showAlert('#room-safety-alert', '사기 의심 표현이 감지돼 전송을 막았어요 · “' + label + '” — 선입금·계좌 이체·외부 메신저(텔레그램·라인·카톡) 유도는 사기 위험이에요.');
+  }
+  function hideRoomSafetyAlert() {
+    var el = $('#room-safety-alert');
+    if (el) el.hidden = true;
+  }
+
+  /* ── 내 채팅 ──────────────────────────────────────────── */
+  function renderJoined() {
+    var ids = Object.keys(state.joined).sort(function (a, b) { return state.joined[b] - state.joined[a]; });
+    var rows = [];
+    ids.forEach(function (id) {
+      var r = findRoom(id);
+      if (r) rows.push(r);
+    });
+    var box = $('#joined-list');
+    box.innerHTML = rows.map(function (r) {
+      var msgs = visibleMessages(r);
+      var last = msgs[msgs.length - 1];
+      var host = hostOf(r);
+      return '' +
+        '<button class="joined" type="button" data-room-id="' + esc(r.id) + '">' +
+          avatarTag(host.nick, host.photo, 'avatar', true) +
+          '<span class="joined-main">' +
+            '<span class="joined-title">' + esc(r.title) + '</span>' +
+            '<span class="joined-sub">' + esc((last ? last.text : (r.intro || '대화를 시작해 보세요')).slice(0, 40)) + ' · ' + esc(relTime(last ? last.ts : (state.joined[r.id] || Date.now()))) + '</span>' +
+          '</span>' +
+          '<span class="joined-go" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>' +
+        '</button>';
+    }).join('');
+    $('#joined-empty').hidden = rows.length !== 0;
+    $$('.joined', box).forEach(function (el) {
+      el.addEventListener('click', function () { openRoom(el.getAttribute('data-room-id')); });
+    });
+    var dot = $('#chat-dot');
+    if (dot) dot.hidden = rows.length === 0;
+  }
+
+  /* ── Google 로그인 (관리자 설정 즉시 반영) ─────────────── */
+  function googleConfig() {
+    var c = state.authConfig || {};
+    return {
+      enabled: c.enabled === true,
+      clientId: typeof c.clientId === 'string' ? c.clientId.trim() : ''
+    };
+  }
+  function googleLoginAvailable() {
+    var c = googleConfig();
+    return c.enabled && !!c.clientId;
+  }
+
+  function renderGoogleUi() {
+    var on = googleLoginAvailable();
+    var welcomeBtn = $('#welcome-google-btn');
+    var welcomeOff = $('#welcome-google-off');
+    var welcomeDivider = $('#welcome-google-divider');
+    var profileBtn = $('#profile-google-btn');
+    var profileOff = $('#profile-google-off');
+    var profileDesc = $('#profile-google-desc');
+    if (welcomeBtn) welcomeBtn.hidden = !on;
+    if (welcomeOff) welcomeOff.hidden = on;
+    if (welcomeDivider) welcomeDivider.hidden = !on;
+    if (profileBtn) profileBtn.hidden = !on;
+    if (profileOff) profileOff.hidden = on;
+    if (profileDesc) {
+      profileDesc.textContent = SERVER.on
+        ? (on ? 'Google 계정으로 로그인해요 · 계정 정보는 홈서버에만 저장돼요.' : '관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속할 수 있어요.')
+        : (on ? 'Google 계정으로 계속할 수 있어요. 지금은 데모 체험 계정으로 연결돼요.' : '관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속할 수 있어요.');
+    }
+
+    var connected = !!(state.profile && state.profile.google && state.profile.google.email);
+    var box = $('#profile-google-state');
+    var email = $('#profile-google-email');
+    var disc = $('#profile-google-disconnect');
+    if (box) box.hidden = !(on && connected);
+    if (box && SERVER.on) { var gb = box.querySelector('b'); if (gb) gb.textContent = 'Google 계정 연결됨'; }
+    if (email) email.textContent = connected ? state.profile.google.email : '';
+    if (disc) disc.hidden = !(on && connected);
+
+    var gSheet = document.getElementById('sheet-google');
+    if (!on && gSheet && !gSheet.hidden) closeSheet('sheet-google');
+  }
+
+  function openGoogleSheet(source) {
+    if (!googleLoginAvailable()) {
+      toast('관리자 페이지에서 구글 로그인 키를 설정하면 사용할 수 있어요');
+      renderGoogleUi();
+      return;
+    }
+    if (SERVER.on) { location.href = '/api/auth/google'; return; }
+    openSheet('sheet-google');
+  }
+
+  function connectDemoGoogle() {
+    if (SERVER.on) { location.href = '/api/auth/google'; return; }
+    var fromWelcome = !!document.querySelector('#sheet-welcome:not([hidden])');
+    state.profile.google = {
+      email: 'demo.user@example.com',
+      name: '구글이웃',
+      at: Date.now(),
+      demo: true
+    };
+    if (!state.profile.onboarded || !state.profile.nick || state.profile.nick === '동네주민') {
+      state.profile.nick = '구글이웃';
+      state.profile.onboarded = true;
+    }
+    if (!save()) return;
+    closeSheet('sheet-google');
+    if (fromWelcome) closeSheet('sheet-welcome');
+    refreshProfileViews();
+    toast('Google 계정으로 연결했어요 · 데모 체험 계정이에요');
+  }
+
+  function disconnectGoogle() {
+    if (SERVER.on) {
+      askConfirm({
+        title: '로그아웃할까요?',
+        desc: '홈서버에 남은 대화와 기록은 그대로 유지되고, 이 기기에서는 로그아웃돼요.',
+        yes: '로그아웃'
+      }).then(function (ok) {
+        if (!ok) return;
+        api('POST', '/api/auth/logout', {}).catch(function () {}).then(function () { location.href = '/'; });
+      });
+      return;
+    }
+    askConfirm({
+      title: 'Google 계정 연결을 해제할까요?',
+      desc: '이 기기에 저장된 데모 Google 연결 정보만 지워져요. 닉네임과 대화 기록은 그대로 남아요.',
+      yes: '연결 해제'
+    }).then(function (ok) {
+      if (!ok) return;
+      state.profile.google = null;
+      save();
+      renderProfile();
+      toast('Google 계정 연결을 해제했어요');
+    });
+  }
+
+  /* ── 내 정보 ──────────────────────────────────────────── */
+  function renderProfileTags() {
+    var box = $('#profile-tags');
+    var tags = state.profile.tags || [];
+    if (box) box.innerHTML = tagChipsHtml(tags, 'data-ptag');
+    var view = $('#profile-tags-view');
+    if (view) {
+      view.hidden = tags.length === 0;
+      view.innerHTML = tags.map(function (t) {
+        return '<span class="itag" data-tag="' + esc(t) + '">#' + esc(t) + '</span>';
+      }).join('');
+    }
+  }
+
+  function renderProfile() {
+    var a = curArea();
+    $('#profile-nick').textContent = state.profile.nick;
+    paintAvatar($('#profile-avatar'), state.profile.nick, state.profile.photo);
+    paintAvatar($('#me-initial'), state.profile.nick, state.profile.photo);
+    $('#btn-avatar-pick').textContent = state.profile.photo ? '사진 변경' : '사진 등록';
+    $('#btn-avatar-clear').hidden = !state.profile.photo;
+    $('#profile-area').textContent = a.city + ' ' + a.district + ' ' + a.dong;
+    renderProfileTags();
+    if (document.activeElement !== $('#nick-input')) $('#nick-input').value = state.profile.nick;
+
+    var blocked = state.blocked;
+    $('#block-count').textContent = blocked.length;
+    $('#block-rows').innerHTML = blocked.map(function (b) {
+      return '' +
+        '<div class="row" data-uid="' + esc(b.uid) + '">' +
+          '<span class="avatar" aria-hidden="true">' + esc(initial(b.nick)) + '</span>' +
+          '<span class="row-main">' +
+            '<span class="row-name">' + esc(b.nick) + '</span>' +
+            '<span class="row-sub">' + esc(relTime(b.at)) + ' 차단</span>' +
+          '</span>' +
+          '<button class="row-btn" type="button" data-unblock="' + esc(b.uid) + '">차단 해제</button>' +
+        '</div>';
+    }).join('');
+    $('#block-empty').hidden = blocked.length !== 0;
+
+    var reports = state.reports.slice().reverse();
+    $('#report-count').textContent = reports.length;
+    $('#report-rows').innerHTML = reports.map(function (r) {
+      var done = r.status === 'resolved';
+      var result = done ? (r.result || '처리 완료') : '검토 대기';
+      return '' +
+        '<div class="row">' +
+          '<span class="avatar" aria-hidden="true">!</span>' +
+          '<span class="row-main">' +
+            '<span class="row-name">' + esc(r.reason) + '</span>' +
+            '<span class="row-sub">' + esc(r.nick) + ' · ' + esc(r.roomTitle || '채팅방') + ' · ' + esc(relTime(r.at)) + '</span>' +
+          '</span>' +
+          '<span class="rep-state' + (done ? ' is-done' : '') + '">' + esc(result) + '</span>' +
+        '</div>';
+    }).join('');
+    $('#report-empty').hidden = reports.length !== 0;
+
+    $$('[data-unblock]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var u = btn.getAttribute('data-unblock');
+        var target = state.blocked.filter(function (b) { return b.uid === u; })[0];
+        state.blocked = state.blocked.filter(function (b) { return b.uid !== u; });
+        save();
+        renderProfile();
+        if (currentRoom) renderRoomMessages();
+        toast((target ? target.nick : '이 사용자') + '님 차단을 해제했어요');
+      });
+    });
+
+    renderNotifSettings();
+    renderGoogleUi();
+  }
+
+  /* ── 뷰 전환 ──────────────────────────────────────────── */
+  function setTab(name) {
+    if (needsSignup()) return;
+    ['home', 'chats', 'profile'].forEach(function (t) {
+      $('#view-' + t).classList.toggle('is-active', t === name);
+    });
+    $$('.tab').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-tab') === name);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ── 채팅방 ───────────────────────────────────────────── */
+  function openRoom(id) {
+    if (needsSignup()) return;
+    var room = findRoom(id);
+    if (!room) {
+      if (SERVER.on && id) {
+        api('GET', '/api/rooms/' + encodeURIComponent(id)).then(function (d) {
+          if (d && d.room) { mergeServerRoom(d.room); openRoom(id); }
+          else toast('방을 찾지 못했어요');
+        }).catch(function () { toast('방을 찾지 못했어요'); });
+      }
+      return;
+    }
+    if (isRoomFull(room)) {
+      toast('정원이 찼어요 · 다른 방을 둘러보세요');
+      return;
+    }
+    currentRoom = room;
+    hideRoomSafetyAlert();
+    if (!SERVER.on) { state.joined[room.id] = Date.now(); save(); }
+
+    var a = areaByKey(room.areaKey || state.areaKey);
+    $('#room-title').textContent = room.title;
+    var isLounge = room.id.indexOf('lounge-') === 0;
+    $('#room-sub').textContent = isLounge
+      ? '광역 라운지 · ' + memberLabel(room)
+      : distLabel(room) + ' · ' + memberLabel(room);
+    var roomNotice = String(state.notice || '').trim();
+    $('#room-notice-text').textContent = isLounge
+      ? (roomNotice ? '공지 · ' + roomNotice : '광역 라운지예요 · 위치는 동네 이름과 거리대만 표시돼요')
+      : room.demo
+        ? '데모 체험 방이에요 · 위치는 동네 이름과 거리대만 표시돼요'
+        : (SERVER.on ? '이웃과 실시간으로 대화해요 · 위치는 동네 이름과 거리대만 표시돼요' : '내가 만든 방이에요 · 이웃 응답은 데모로 표시돼요');
+    renderRoomHost(room);
+
+    var panel = $('#room-panel');
+    panel.classList.add('is-open');
+    panel.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+
+    renderRoomMessages();
+    renderJoined();
+    maybeSeedGuest(room);
+    if (SERVER.on) serverEnterRoom(room);
+    syncToastLayer();
+    hideInAppNotif();
+    var mutedEl = $('#room-muted');
+    if (mutedEl) mutedEl.hidden = !isRoomMuted(room.id);
+
+    if (!roomPushed) {
+      try { history.pushState({ room: room.id }, ''); roomPushed = true; } catch (e) { roomPushed = false; }
+    }
+    setTimeout(function () { $('#msg-input').focus({ preventScroll: true }); scrollBottom(); }, 320);
+  }
+
+  function closeRoom(fromPop) {
+    if (!fromPop && roomPushed) { history.back(); return; }
+    if (SERVER.on && currentRoom) wsSend({ type: 'unsubscribe', roomId: currentRoom.id });
+    clearReplyTimers();
+    var panel = $('#room-panel');
+    panel.classList.remove('is-open');
+    panel.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    currentRoom = null;
+    roomPushed = false;
+    renderHome();
+    renderJoined();
+    renderProfile();
+    syncToastLayer();
+  }
+
+  function clearReplyTimers() {
+    replyTimers.forEach(function (t) { clearTimeout(t); });
+    replyTimers = [];
+  }
+
+  /** 채팅방 안 방장 바 — 방장 프로필 사진 + `방장` 표시 */
+  function renderRoomHost(room) {
+    var bar = $('#room-host');
+    if (!bar) return;
+    var host = hostOf(room);
+    if (!host) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.classList.toggle('is-me', !!host.me);
+
+    var av = $('#room-host-avatar');
+    av.className = 'avatar' + (host.photo ? '' : ' avatar-host');
+    av.innerHTML = avatarInner(host.nick, host.photo);
+    if (host.photo) {
+      av.removeAttribute('style');
+    } else {
+      var t = toneOf(host.nick);
+      av.setAttribute('style', 'background:linear-gradient(150deg,' + t[0] + ',' + t[1] + ')');
+    }
+    $('#room-host-name').textContent = host.nick;
+    $('#room-host-sub').textContent = host.me ? '내가 만든 방' : '이 방을 만든 이웃';
+  }
+
+  function scrollBottom() {
+    var box = $('#msgs');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function renderRoomMessages() {
+    var room = currentRoom;
+    if (!room) return;
+    var box = $('#msgs');
+    var hide = hiddenUids(room.id);
+    var hiddenIds = hiddenMsgIds();
+    var all = messagesOf(room);
+    var shown = all.filter(function (m) { return hide.indexOf(m.uid) === -1 && hiddenIds.indexOf(m.id) === -1; });
+
+    var html = '<div class="day-sep">오늘</div>';
+    var host = hostOf(room);
+    html += shown.map(function (m) {
+      var mine = isMineMsg(m);
+      var who = mine ? state.profile.nick : m.nick;
+      var isHost = !mine && !!host && !!host.uid && host.uid === m.uid;
+      var photo = mine ? state.profile.photo : (isHost ? host.photo : null);
+      var body = m.img
+        ? '<span class="bubble-photo"><img src="' + esc(m.img) + '" alt="첨부 사진"></span>'
+        : '<div class="bubble">' + esc(m.text) + '</div>';
+      var textBubble = m.img && m.text ? '<div class="bubble bubble-follow">' + esc(m.text) + '</div>' : '';
+      return '' +
+        '<div class="msg' + (mine ? ' mine' : '') + '" data-mid="' + esc(m.id) + '" data-uid="' + esc(m.uid) + '">' +
+          avatarTag(who, photo, 'avatar' + (isHost ? ' avatar-host' : ''), isHost) +
+          '<div class="msg-body">' +
+            '<div class="msg-meta">' +
+              '<span class="msg-nick">' + esc(who) + '</span>' +
+              (isHost ? '<span class="msg-host">방장</span>' : '') +
+              (m.demo ? '<span class="msg-demo">데모</span>' : '') +
+              '<span class="msg-time">' + esc(clockTime(m.ts)) + '</span>' +
+              '<button class="msg-more" type="button" data-more="' + esc(m.id) + '" aria-label="' + esc(who) + ' 메시지 관리"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button>' +
+            '</div>' +
+            body + textBubble +
+          '</div>' +
+        '</div>';
+    }).join('');
+
+    if (!shown.length) {
+      html += '<div class="day-sep">첫 대화를 남겨 보세요</div>';
+    }
+    box.innerHTML = html;
+
+    // 메시지 관리
+    $$('.msg-more', box).forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        openActions(b.getAttribute('data-more'));
+      });
+    });
+    // 길게 눌러도 열림
+    $$('.msg', box).forEach(function (el) {
+      var t = null;
+      el.addEventListener('pointerdown', function () {
+        t = setTimeout(function () { openActions(el.getAttribute('data-mid')); }, 480);
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) {
+        el.addEventListener(ev, function () { if (t) { clearTimeout(t); t = null; } });
+      });
+    });
+
+    var hiddenCount = all.length - shown.length;
+    var note = $('#hidden-note');
+    note.hidden = hiddenCount === 0;
+    if (hiddenCount) {
+      $('#hidden-note-btn').innerHTML = '숨겨진 메시지 <b>' + hiddenCount + '</b>개 · 관리';
+    }
+    scrollBottom();
+  }
+
+  function myMessage(room, text, img) {
+    var m = {
+      id: uid('m'), uid: 'me', nick: state.profile.nick, text: text || '',
+      ts: Date.now(), mine: true, demo: false, img: img || null
+    };
+    if (!state.msgs[room.id]) state.msgs[room.id] = [];
+    state.msgs[room.id].push(m);
+    save();
+    return m;
+  }
+
+  /** 내가 만든 방에 이웃이 인사하는 장면(데모)을 한 번 붙여 방장 기능을 확인할 수 있게 함 */
+  function maybeSeedGuest(room) {
+    if (SERVER.on) return;
+    if (!room.ownerMe) return;
+    if (room._guestScheduled) return;
+    var saved = state.msgs[room.id] || [];
+    var hasOther = saved.some(function (m) { return m.uid !== 'me'; });
+    room._guestScheduled = true;
+    if (hasOther) return;
+    var nick = pick(['새로온이웃', '옆집주민', '동네친구']);
+    var t = setTimeout(function () {
+      var m = {
+        id: uid('g'), uid: 'u-guest-' + room.id, nick: nick,
+        text: '안녕하세요! 방 잘 볼게요 :) 이웃 몇 분 더 오시면 좋겠네요',
+        ts: Date.now(), demo: true, mine: false
+      };
+      if (!state.msgs[room.id]) state.msgs[room.id] = [];
+      state.msgs[room.id].push(m);
+      save();
+      if (currentRoom && currentRoom.id === room.id) renderRoomMessages();
+    }, 1800);
+    replyTimers.push(t);
+  }
+
+  function scheduleDemoReply(room) {
+    if (SERVER.on) return;
+    if (!room.demo) return;
+    var candidates = replyCandidates(room);
+    var uids = Object.keys(candidates);
+    if (!uids.length) return;
+
+    var u = pick(uids);
+    var nick = candidates[u];
+    var timer = setTimeout(function () {
+      var box = $('#msgs');
+      var typingId = uid('typing');
+      if (box && currentRoom && currentRoom.id === room.id) {
+        var el = document.createElement('div');
+        el.className = 'msg';
+        el.setAttribute('data-typing', typingId);
+        el.innerHTML = '<span class="avatar" aria-hidden="true">' + esc(initial(nick)) + '</span>' +
+          '<div class="msg-body"><div class="msg-meta"><span class="msg-nick">' + esc(nick) + '</span></div>' +
+          '<div class="typing"><i></i><i></i><i></i></div></div>';
+        box.appendChild(el);
+        scrollBottom();
+      }
+      var replyTimer = setTimeout(function () {
+        var t = document.querySelector('[data-typing="' + typingId + '"]');
+        if (t) t.remove();
+        var m = {
+          id: uid('sim'), uid: u, nick: nick, text: pick(DEMO_REPLIES[room.cat] || DEMO_REPLIES['동네수다']),
+          ts: Date.now(), demo: true, mine: false
+        };
+        if (!state.msgs[room.id]) state.msgs[room.id] = [];
+        state.msgs[room.id].push(m);
+        save();
+        if (currentRoom && currentRoom.id === room.id) {
+          renderRoomMessages();
+        } else {
+          renderJoined();
+        }
+      }, rnd(900, 1700));
+      replyTimers.push(replyTimer);
+    }, rnd(700, 1300));
+    replyTimers.push(timer);
+  }
+
+  /** 방에서 말할 수 있는 데모 이웃(차단·강퇴·정지 제외) */
+  function replyCandidates(room) {
+    var out = {};
+    messagesOf(room).forEach(function (m) {
+      if (m.uid === 'me' || !m.demo) return;
+      if (isBlocked(m.uid) || isKicked(room.id, m.uid) || isSuspended(m.uid)) return;
+      out[m.uid] = m.nick;
+    });
+    if (!Object.keys(out).length) {
+      var host = hostOf(room);
+      if (host && !host.me && host.uid) out[host.uid] = host.nick;
+    }
+    return out;
+  }
+
+  /** 내가 방을 나간 뒤 이웃이 늦게 답장하는 장면을 예약 — 그때 알림이 뜨는지 확인하는 데모 */
+  function scheduleLateReply(room) {
+    if (SERVER.on) return;
+    if (!room || !room.demo) return;
+    var cand = replyCandidates(room);
+    var uids = Object.keys(cand);
+    if (!uids.length) return;
+    var u = pick(uids);
+    var payload = { roomId: room.id, roomTitle: room.title, uid: u, nick: cand[u], cat: room.cat };
+    var t = setTimeout(function () {
+      lateReplies = lateReplies.filter(function (x) { return x.timer !== t; });
+      deliverLateReply(payload);
+    }, rnd(LATE_REPLY_MIN, LATE_REPLY_MAX));
+    lateReplies.push({ roomId: room.id, timer: t });
+  }
+
+  /** 늦은 답장 도착 — 그 방을 보고 있으면 조용히 넣고, 아니면 음소거·알림 설정을 보고 알린다 */
+  function deliverLateReply(p) {
+    var room = findRoom(p.roomId);
+    if (!room || isRoomClosed(room.id)) return;
+    if (isBlocked(p.uid) || isKicked(room.id, p.uid) || isSuspended(p.uid)) return;
+    var text = pick(DEMO_REPLIES[room.cat || p.cat] || DEMO_REPLIES['동네수다']);
+    var m = {
+      id: uid('sim'), uid: p.uid, nick: p.nick, text: text,
+      ts: Date.now(), demo: true, mine: false, late: true
+    };
+    if (!state.msgs[room.id]) state.msgs[room.id] = [];
+    state.msgs[room.id].push(m);
+    save();
+
+    var viewing = !!(currentRoom && currentRoom.id === room.id);
+    if (viewing) { renderRoomMessages(); return; }   // 보고 있는 방은 중복 알림 없음
+    renderJoined();
+
+    if (isRoomMuted(room.id)) return;
+    if (!pushWanted()) return;
+    var s = { roomId: room.id, roomTitle: room.title, nick: p.nick, text: text };
+    showInAppNotif(s);
+    showSystemNotification(s);
+  }
+
+  /* ── 메시지 액션 ──────────────────────────────────────── */
+  function openActions(mid) {
+    if (!currentRoom) return;
+    var room = currentRoom;
+    var m = messagesOf(room).filter(function (x) { return x.id === mid; })[0];
+    if (!m) return;
+    editingMsg = m;
+
+    var isMine = isMineMsg(m);
+    var canKick = !!room.ownerMe && !isMine;
+    $('#actions-target').textContent = isMine
+      ? '내가 보낸 메시지'
+      : (m.nick + ' · ' + clockTime(m.ts));
+
+    var items = '';
+    if (isMine) {
+      items += '<button class="action-item danger" type="button" data-act="delete">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.8 6.4h10.4M8 6.4V4.6h4v1.8M6.4 6.4l.6 8.6a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<span>메시지 삭제<small>이 기기에서만 지워져요</small></span></button>';
+    } else {
+      items += '<button class="action-item danger" type="button" data-act="report">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.4 17.4 16H2.6L10 3.4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8.2v3.4M10 13.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>' +
+        '<span>신고하기<small>스팸·욕설 등 운영팀에 알려요</small></span></button>';
+      items += '<button class="action-item danger" type="button" data-act="block">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5"/><path d="M5.7 14.3 14.3 5.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+        '<span>' + esc(m.nick) + ' 차단하기<small>모든 방에서 이 사람 메시지가 숨겨져요</small></span></button>';
+      if (canKick) {
+        items += '<button class="action-item danger" type="button" data-act="kick">' +
+          '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.6 10h7.2M9.4 7 12.8 10l-3.4 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.6 4.6v10.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+          '<span>방장 권한으로 내보내기<small>이 방에서만 메시지가 숨겨져요</small></span></button>';
+      }
+    }
+    $('#action-list').innerHTML = items;
+    $$('#action-list [data-act]').forEach(function (b) {
+      b.addEventListener('click', function () { runAction(b.getAttribute('data-act')); });
+    });
+    openSheet('sheet-actions');
+  }
+
+  function runAction(act) {
+    var room = currentRoom, m = editingMsg;
+    if (!room || !m) return;
+
+    if (act === 'delete') {
+      closeSheet('sheet-actions');
+      askConfirm({
+        title: '메시지를 삭제할까요?',
+        desc: SERVER.on ? '이 방의 모두에게서 메시지가 사라져요.' : '이 기기에 저장된 기록에서 지워집니다.',
+        yes: '삭제'
+      }).then(function (ok) {
+        if (!ok) return;
+        function removeLocal() {
+          state.msgs[room.id] = (state.msgs[room.id] || []).filter(function (x) { return x.id !== m.id; });
+          save();
+          renderRoomMessages();
+          toast('메시지를 삭제했어요');
+        }
+        if (SERVER.on) {
+          api('DELETE', '/api/rooms/' + encodeURIComponent(room.id) + '/messages/' + encodeURIComponent(m.id)).then(removeLocal).catch(function () {
+            toast('메시지를 삭제하지 못했어요');
+          });
+          return;
+        }
+        removeLocal();
+      });
+      return;
+    }
+
+    if (act === 'report') {
+      closeSheet('sheet-actions');
+      openReport(m);
+      return;
+    }
+
+    if (act === 'block') {
+      closeSheet('sheet-actions');
+      askConfirm({
+        title: m.nick + '님을 차단할까요?',
+        desc: '차단하면 이 사람의 메시지가 모든 방에서 바로 보이지 않아요. 내 정보에서 해제할 수 있어요.',
+        yes: '차단하기'
+      }).then(function (ok) {
+        if (!ok) return;
+        if (!isBlocked(m.uid)) state.blocked.push({ uid: m.uid, nick: m.nick, at: Date.now() });
+        save();
+        if (SERVER.on) api('POST', '/api/blocks', { uid: m.uid, nick: m.nick }).catch(function () {});
+        renderRoomMessages();
+        renderProfile();
+        renderHome();
+        toast(m.nick + '님을 차단했어요');
+      });
+      return;
+    }
+
+    if (act === 'kick') {
+      closeSheet('sheet-actions');
+      askConfirm({
+        title: m.nick + '님을 내보낼까요?',
+        desc: SERVER.on ? '방장 권한으로 이 방에서만 이 사람의 메시지가 모두에게 숨겨져요.' : '방장 권한으로 이 방에서만 메시지가 숨겨져요. 프로토타입에서는 시뮬레이션입니다.',
+        yes: '내보내기'
+      }).then(function (ok) {
+        if (!ok) return;
+        if (!state.kicked[room.id]) state.kicked[room.id] = [];
+        if (state.kicked[room.id].indexOf(m.uid) === -1) state.kicked[room.id].push(m.uid);
+        save();
+        if (SERVER.on) api('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/kick', { uid: m.uid, nick: m.nick }).catch(function () {});
+        renderRoomMessages();
+        toast(m.nick + '님을 내보냈어요');
+      });
+    }
+  }
+
+  /* ── 신고 ─────────────────────────────────────────────── */
+  var REASONS = ['스팸·광고', '욕설·비방', '음란·부적절한 내용', '사기·거래 유도', '기타'];
+  var pickedReason = null;
+
+  function openReport(m) {
+    reportMsg = m;
+    pickedReason = null;
+    $('#report-target').textContent = m.nick + '님의 메시지를 신고합니다';
+    $('#reason-list').innerHTML = REASONS.map(function (r, i) {
+      return '<button type="button" class="reason" data-reason="' + esc(r) + '" role="radio" aria-checked="false">' +
+        '<span class="radio" aria-hidden="true"></span><span>' + esc(r) + '</span></button>';
+    }).join('');
+    $('#btn-send-report').disabled = true;
+    $$('#reason-list .reason').forEach(function (b) {
+      b.addEventListener('click', function () {
+        pickedReason = b.getAttribute('data-reason');
+        $$('#reason-list .reason').forEach(function (x) {
+          var on = x === b;
+          x.classList.toggle('is-on', on);
+          x.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        $('#btn-send-report').disabled = false;
+      });
+    });
+    openSheet('sheet-report');
+  }
+
+  function reportContext(room, m) {
+    var all = visibleMessages(room);
+    var idx = -1;
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].id === m.id) { idx = i; break; }
+    }
+    if (idx === -1) return [];
+    var len = all.length;
+    var start = Math.max(0, Math.min(idx - 2, len - 5));
+    var end = Math.min(len, start + 5);
+    return all.slice(start, end).map(function (x) {
+      return {
+        id: x.id,
+        uid: x.uid,
+        nick: isMineMsg(x) ? state.profile.nick : x.nick,
+        text: String(x.text || (x.img ? '사진' : '')).slice(0, 200),
+        ts: x.ts,
+        mine: isMineMsg(x),
+        target: x.id === m.id
+      };
+    });
+  }
+
+  function submitReport() {
+    if (!reportMsg || !pickedReason || !currentRoom) return;
+    if (SERVER.on) {
+      var sroom = currentRoom, sm = reportMsg;
+      api('POST', '/api/reports', {
+        messageId: sm.id || null, roomId: sroom.id, reason: pickedReason,
+        msgText: String(sm.text || (sm.img ? '사진' : '')).slice(0, 80),
+        contextMsgs: reportContext(sroom, sm)
+      }).then(function (d) {
+        if (d && d.report) state.reports.push(d.report);
+        closeSheet('sheet-report');
+        renderProfile();
+        toast('신고가 접수됐어요. 운영팀이 확인할게요.');
+      }).catch(function () { toast('신고를 접수하지 못했어요 · 잠시 후 다시 시도해 주세요'); });
+      return;
+    }
+    state.reports.push({
+      id: uid('rep'), uid: reportMsg.uid, nick: reportMsg.nick, reason: pickedReason,
+      roomId: currentRoom.id, roomTitle: currentRoom.title, at: Date.now(),
+      msgId: reportMsg.id || null,
+      msgText: String(reportMsg.text || (reportMsg.img ? '사진' : '')).slice(0, 80),
+      contextMsgs: reportContext(currentRoom, reportMsg),
+      status: 'pending'
+    });
+    save();
+    closeSheet('sheet-report');
+    renderProfile();
+    toast('신고가 접수됐어요. 운영팀이 확인할게요.');
+  }
+
+  /* ── 방 메뉴 ──────────────────────────────────────────── */
+  function openRoomMenu() {
+    var room = currentRoom;
+    if (!room) return;
+    $('#roommenu-sub').textContent = room.title + ' · ' + (room.demo ? '데모 체험 방' : '내가 만든 방');
+    var items = '';
+    var muted = isRoomMuted(room.id);
+    items += '<button class="action-item" type="button" data-room-act="mute">' +
+      '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 8.6a4.6 4.6 0 0 1 9.2 0c0 2.4.6 3.6 1.2 4.4H4.2c.6-.8 1.2-2 1.2-4.4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.4 15.2a1.7 1.7 0 0 0 3.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+      (muted ? '<path d="M3.6 3.6l12.8 12.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' : '') +
+      '</svg></span>' +
+      '<span>' + (muted ? '이 방 알림 켜기' : '이 방 알림 끄기') +
+      '<small>' + (muted ? '지금은 이 방 답장 알림이 꺼져 있어요' : '이 방은 답장 알림을 받지 않아요') + '</small></span>' +
+      '<span class="menu-state' + (muted ? '' : ' is-on') + '">' + (muted ? '꺼짐' : '켜짐') + '</span></button>';
+    if (room.ownerMe) {
+      items += '<button class="action-item danger" type="button" data-room-act="delete">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.8 6.4h10.4M8 6.4V4.6h4v1.8M6.4 6.4l.6 8.6a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<span>방 삭제<small>방장인 내가 만든 방이에요</small></span></button>';
+    }
+    items += '<button class="action-item" type="button" data-room-act="leave">' +
+      '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.4 4.6H5.6a1 1 0 0 0-1 1v8.8a1 1 0 0 0 1 1h5.8M12.8 7.4 15.4 10l-2.6 2.6M8.6 10h6.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+      '<span>방 나가기<small>내 채팅 목록에서 빠져요</small></span></button>';
+    items += '<button class="action-item" type="button" data-room-act="info">' +
+      '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v4M10 7.2v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>' +
+      '<span>이 방 정보<small>위치는 동네 이름과 거리대만 공개돼요</small></span></button>';
+    $('#roommenu-list').innerHTML = items;
+    $$('#roommenu-list [data-room-act]').forEach(function (b) {
+      b.addEventListener('click', function () { runRoomAct(b.getAttribute('data-room-act')); });
+    });
+    openSheet('sheet-roommenu');
+  }
+
+  function runRoomAct(act) {
+    var room = currentRoom;
+    if (!room) return;
+    if (act === 'mute') {
+      closeSheet('sheet-roommenu');
+      var nowMuted = !isRoomMuted(room.id);
+      if (nowMuted) {
+        state.mutedRooms[room.id] = { at: Date.now(), title: room.title };
+      } else {
+        delete state.mutedRooms[room.id];
+      }
+      save();
+      if (SERVER.on) api('PUT', '/api/rooms/' + encodeURIComponent(room.id) + '/mute', { muted: nowMuted }).catch(function () {});
+      var badge = $('#room-muted');
+      if (badge) badge.hidden = !nowMuted;
+      renderNotifSettings();
+      toast(nowMuted ? '이 방 답장 알림을 껐어요 · 다른 방은 그대로예요' : '이 방 답장 알림을 켰어요');
+      return;
+    }
+    if (act === 'info') {
+      closeSheet('sheet-roommenu');
+      var host = hostOf(room);
+      toast('방장 ' + host.nick + ' · ' + distLabel(room) + ' · ' + room.cat + ' · ' + memberLabel(room));
+      return;
+    }
+    if (act === 'leave') {
+      closeSheet('sheet-roommenu');
+      askConfirm({ title: '방을 나갈까요?', desc: '내 채팅 목록에서 사라집니다. 대화 기록은 이 기기에 남아요.', yes: '나가기' })
+        .then(function (ok) {
+          if (!ok) return;
+          delete state.joined[room.id];
+          save();
+          if (SERVER.on) api('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/leave', {}).catch(function () {});
+          closeRoom();
+          renderJoined();
+          toast('방에서 나왔어요');
+        });
+      return;
+    }
+    if (act === 'delete') {
+      closeSheet('sheet-roommenu');
+      askConfirm({ title: '방을 삭제할까요?', desc: '방과 대화가 이 기기에서 지워집니다. 되돌릴 수 없어요.', yes: '삭제' })
+        .then(function (ok) {
+          if (!ok) return;
+          function removeLocal() {
+            state.rooms = state.rooms.filter(function (r) { return r.id !== room.id; });
+            delete state.msgs[room.id];
+            delete loadedRooms[room.id];
+            delete state.joined[room.id];
+            save();
+            closeRoom();
+            renderHome();
+            renderJoined();
+            toast('방을 삭제했어요');
+          }
+          if (SERVER.on) {
+            api('DELETE', '/api/rooms/' + encodeURIComponent(room.id)).then(removeLocal).catch(function (e) {
+              toast(e && e.status === 403 ? '내가 만든 방만 삭제할 수 있어요' : '방을 삭제하지 못했어요');
+            });
+            return;
+          }
+          removeLocal();
+        });
+    }
+  }
+
+  /* ── 방 만들기 ────────────────────────────────────────── */
+  var createCat = '동네수다';
+  var createRadius = 1000;
+  var createMax = null;        // null = 제한 없음, 정수 = 최대 인원
+  var createMaxCustom = false; // '직접 입력' 선택 여부
+
+  function maxInputValue() {
+    var v = Number($('#room-max-input').value);
+    return validMax(v) ? v : null;
+  }
+  /** 지금 선택된 최대 인원 (null = 제한 없음) */
+  function chosenMax() {
+    return createMaxCustom ? maxInputValue() : createMax;
+  }
+  /** 제목·최대 인원이 모두 올바를 때만 방 만들기 버튼 활성화 */
+  function updateCreateSubmit() {
+    var titleOk = $('#room-title-input').value.trim().length > 0;
+    var maxOk = !createMaxCustom || maxInputValue() !== null;
+    $('#btn-submit-room').disabled = !(titleOk && maxOk);
+  }
+  function syncMaxChips() {
+    var key = createMaxCustom ? 'custom' : (createMax ? String(createMax) : 'none');
+    $$('#create-max .chip').forEach(function (c) {
+      var on = c.getAttribute('data-max') === key;
+      c.classList.toggle('is-on', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function renderMaxHint() {
+    var hint = $('#create-max-hint');
+    var bad = createMaxCustom && maxInputValue() === null;
+    hint.textContent = bad
+      ? '2명에서 100명 사이 숫자를 입력해 주세요'
+      : '정원이 차면 새 이웃은 들어올 수 없어요 · 2~100명';
+    hint.classList.toggle('is-warn', bad);
+  }
+
+  function openCreate() {
+    if (needsSignup()) return;
+    $('#room-title-input').value = '';
+    $('#room-intro').value = '';
+    createCat = '동네수다';
+    createRadius = 1000;
+    createMax = null;
+    createMaxCustom = false;
+    createTags = [];
+    syncCreateTagChips();
+    $('#room-max-input').value = '';
+    $('#create-max-custom').hidden = true;
+    syncMaxChips();
+    renderMaxHint();
+    $$('#create-cats .chip').forEach(function (c) { c.classList.toggle('is-on', c.getAttribute('data-cat') === '동네수다'); });
+    $$('#create-radius .seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-radius') === '1000'); });
+    updateCreateSubmit();
+    openSheet('sheet-create');
+    setTimeout(function () { $('#room-title-input').focus({ preventScroll: true }); }, 200);
+  }
+
+  function createRoom(title, intro) {
+    var a = curArea();
+    var max = chosenMax();
+    if (SERVER.on) {
+      return api('POST', '/api/rooms', {
+        areaKey: a.key, cat: createCat, title: title, intro: intro || '', radius: createRadius,
+        maxMembers: max || null, tags: createTags.length ? createTags.slice() : (CAT_TAGS[createCat] || []).slice()
+      }).then(function (d) {
+        var sroom = d && d.room;
+        if (!sroom) return null;
+        mergeServerRoom(sroom);
+        state.joined[sroom.id] = Date.now();
+        save();
+        filters.radius = 'all';
+        filters.cat = '전체';
+        if (filters.tag !== '전체' && (sroom.tags || []).indexOf(filters.tag) === -1) filters.tag = '전체';
+        syncFilterChips();
+        renderHome();
+        renderJoined();
+        toast('방을 만들었어요 · ' + (max ? '최대 ' + max + '명' : '인원 제한 없음'));
+        return sroom;
+      });
+    }
+    var room = {
+      id: 'r' + Date.now().toString(36),
+      areaKey: a.key,
+      cat: createCat,
+      title: title,
+      intro: intro || '',
+      radius: createRadius,
+      d: rnd(120, Math.max(260, Math.round(createRadius * 0.85))),
+      dong: a.dong,
+      members: 1,
+      maxMembers: max || null,
+      demo: false,
+      ownerMe: true,
+      host: { uid: 'me', nick: state.profile.nick, photo: state.profile.photo },
+      tags: createTags.length ? createTags.slice() : (CAT_TAGS[createCat] || []).slice(),
+      created: Date.now()
+    };
+    state.rooms.push(room);
+    state.joined[room.id] = Date.now();
+    save();
+    filters.radius = 'all';
+    filters.cat = '전체';
+    if (filters.tag !== '전체' && room.tags.indexOf(filters.tag) === -1) filters.tag = '전체';
+    syncFilterChips();
+    renderHome();
+    renderJoined();
+    toast('방을 만들었어요 · ' + (max ? '최대 ' + max + '명' : '인원 제한 없음'));
+    setTimeout(function () {
+      var el = document.querySelector('[data-room-id="' + room.id + '"]');
+      if (el) { el.classList.add('is-new'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    }, 120);
+    return room;
+  }
+
+  /* ── 시트 공통 ────────────────────────────────────────── */
+  function openSheet(id) {
+    var w = document.getElementById(id);
+    if (!w) return;
+    w.hidden = false;
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () { if (w.querySelector('.sheet')) w.querySelector('.sheet').scrollTop = 0; }, 10);
+    syncToastLayer();
+  }
+  function closeSheet(id) {
+    var w = document.getElementById(id);
+    if (!w) return;
+    // 회원가입(시작하기) 시트는 가입을 마치기 전에는 닫히지 않는다 — 배경 클릭·ESC 모두 막힘
+    if (id === 'sheet-welcome' && !state.profile.onboarded) return;
+    w.hidden = true;
+    if (!document.querySelector('.sheet-wrap:not([hidden])') && !document.querySelector('.room-panel.is-open')) {
+      document.body.style.overflow = '';
+    }
+    if (id === 'sheet-confirm' && confirmCb) {
+      var cb = confirmCb; confirmCb = null; cb(false);
+    }
+    syncToastLayer();
+  }
+  function closeTopSheet() {
+    var open = Array.prototype.slice.call(document.querySelectorAll('.sheet-wrap:not([hidden])'));
+    if (!open.length) return false;
+    for (var i = open.length - 1; i >= 0; i--) {
+      var top = open[i];
+      if (top.id === 'sheet-welcome' && !state.profile.onboarded) return false;
+      closeSheet(top.id);
+      return true;
+    }
+    return false;
+  }
+  /** 회원가입(시작하기)을 마치지 않았으면 true — 시작하기 시트를 유지하고 방 입장·방 만들기·채팅을 막는다 */
+  function needsSignup() {
+    if (state.profile && state.profile.onboarded === true) return false;
+    var w = document.getElementById('sheet-welcome');
+    if (w && w.hidden) openWelcome();
+    return true;
+  }
+  function askConfirm(opts) {
+    $('#confirm-title').textContent = opts.title || '확인';
+    $('#confirm-desc').textContent = opts.desc || '';
+    var yes = $('#confirm-yes');
+    yes.textContent = opts.yes || '확인';
+    return new Promise(function (resolve) {
+      confirmCb = resolve;
+      openSheet('sheet-confirm');
+    });
+  }
+
+  var toastTimer = null;
+  /** 열린 시트/채팅방에 따라 토스트 위치를 다시 정함 (시트 버튼을 가리지 않게) */
+  function syncToastLayer() {
+    var t = $('#toast');
+    if (!t) return;
+    t.classList.toggle('is-over-panel', !!document.querySelector('.room-panel.is-open'));
+    t.classList.toggle('is-over-sheet', !!document.querySelector('.sheet-wrap:not([hidden])'));
+  }
+  function toast(msg) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('is-on');
+    syncToastLayer();
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2400);
+  }
+
+  /* ── 답장·댓글 알림 — 권한 · 인앱 배너 · 기기 알림 ────
+     지금은 데모: 내 기기에서 테스트 알림만 띄웁니다.
+     홈서버 + Web Push(VAPID)를 붙이면 sw.js의 push 핸들러가 같은 showNotification 경로를 씁니다. */
+  var NOTIF = (typeof window !== 'undefined' && 'Notification' in window) ? window.Notification : null;
+
+  function notifPermission() {
+    if (!NOTIF) return 'unsupported';
+    var p = NOTIF.permission;
+    return (p === 'granted' || p === 'denied') ? p : 'default';
+  }
+  function notifPermLabel(p) {
+    if (p === 'granted') return '허용됨';
+    if (p === 'denied') return '차단됨';
+    if (p === 'unsupported') return '미지원';
+    return '미설정';
+  }
+  /** 알림 설정이 켜져 있는지 — 기기 알림은 권한이 허용된 때만, 인앱 배너는 항상 */
+  function pushWanted() {
+    return !!(state.profile && state.profile.pushEnabled === true);
+  }
+  function isRoomMuted(roomId) {
+    return !!(state.mutedRooms && state.mutedRooms[roomId]);
+  }
+  function mutedRoomCount() {
+    return Object.keys(state.mutedRooms || {}).length;
+  }
+
+  /** 내 정보 → 답장·댓글 알림 카드의 권한 상태·토글·음소거 개수 표시 */
+  function renderNotifSettings() {
+    var toggle = $('#btn-notif-toggle');
+    if (!toggle) return;
+    var perm = notifPermission();
+    var on = pushWanted();
+    toggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    toggle.setAttribute('aria-label', on ? '답장·댓글 푸시 알림 끄기' : '답장·댓글 푸시 알림 켜기');
+    toggle.setAttribute('aria-disabled', perm === 'unsupported' ? 'true' : 'false');
+
+    var badge = $('#notif-perm-badge');
+    if (badge) {
+      badge.textContent = notifPermLabel(perm);
+      badge.className = 'perm-badge' + (perm === 'granted' ? ' is-on' : perm === 'denied' ? ' is-blocked' : perm === 'default' ? ' is-warn' : '');
+    }
+    var sub = $('#notif-perm-sub');
+    if (sub) {
+      sub.textContent =
+        perm === 'granted'
+          ? (on ? '브라우저 알림 허용됨 · 기기 알림과 앱 안 배너로 알려드려요' : '브라우저 알림 허용됨 · 켜면 답장 알림이 와요')
+          : perm === 'denied'
+            ? (on ? '기기 알림은 차단됨 · 앱 안 배너로 알려드려요' : '브라우저에서 알림을 차단했어요 · 켜면 앱 안 배너로 알려드려요')
+            : perm === 'unsupported'
+              ? '이 브라우저는 기기 알림을 지원하지 않아요 · 앱 안 배너로 알려드려요'
+              : (on ? '알림 권한이 아직 없어요 · 앱 안 배너로 알려드려요' : '아직 권한을 요청하지 않았어요 · 켜면 브라우저에 물어봐요');
+    }
+    var mute = $('#notif-mute-count');
+    if (mute) {
+      var n = mutedRoomCount();
+      mute.textContent = n ? '알림 끈 방 ' + n + '개' : '알림 끈 방 없음';
+    }
+  }
+
+  function switchPushOn() {
+    state.profile.pushEnabled = true;
+    state.profile.pushAt = Date.now();
+    save();
+    renderNotifSettings();
+  }
+
+  function applyPushPermission(p) {
+    renderNotifSettings();
+    if (p === 'granted') {
+      if (SERVER.on) setupPushSubscription();
+      toast('답장·댓글 알림을 켰어요 · 테스트 버튼으로 확인해 보세요');
+    } else if (p === 'denied') {
+      toast('기기 알림은 차단됐어요 · 앱 안 배너로 알려드릴게요');
+    } else {
+      toast('알림은 켰어요 · 기기 알림은 브라우저 권한을 허용해야 와요');
+    }
+  }
+
+  function togglePushNotifications() {
+    if (pushWanted()) {                        // 켜져 있으면 끄기
+      state.profile.pushEnabled = false;
+      save();
+      if (SERVER.on) serverUnsubscribePush();
+      renderNotifSettings();
+      toast('답장·댓글 알림을 껐어요 · 앱 안 배너도 오지 않아요');
+      return;
+    }
+
+    // 켜기 — 앱 안 배너는 바로 동작하고, 기기 알림은 브라우저 권한이 허용된 때만 옵니다
+    switchPushOn();
+    var perm = notifPermission();
+    if (perm !== 'default') { applyPushPermission(perm); return; }
+
+    var handled = false;
+    function done(p) {
+      if (handled) return;
+      handled = true;
+      applyPushPermission(p);
+    }
+    try {
+      var ret = NOTIF.requestPermission(done);
+      if (ret && typeof ret.then === 'function') {
+        ret.then(done, function () { done(notifPermission()); });
+      }
+    } catch (e) {
+      done(notifPermission());
+    }
+  }
+
+  /** 알림에 넣을 방(지금 방 → 참여한 방 → 데모 방 순) */
+  function pickNotifRoom() {
+    if (currentRoom) return currentRoom;
+    var ids = Object.keys(state.joined || {});
+    for (var i = 0; i < ids.length; i++) {
+      var r = findRoom(ids[i]);
+      if (r) return r;
+    }
+    if (SERVER.on) { var srvList = allRooms(state.areaKey); return srvList[0] || loungeRoom(state.areaKey); }
+    var demo = demoRoomsFor(state.areaKey);
+    return demo[0] || loungeRoom(state.areaKey);
+  }
+
+  function notifSample(room) {
+    var others = visibleMessages(room).filter(function (m) { return m.uid !== 'me'; });
+    var last = others[others.length - 1];
+    var nick = last ? last.nick : '동네지기';
+    var text = pick(DEMO_REPLIES[room.cat] || DEMO_REPLIES['동네수다']);
+    return { roomId: room.id, roomTitle: room.title, nick: nick, text: text };
+  }
+
+  /** 알림 미리보기 카드(내 정보) — 권한이 없어도 모양을 확인할 수 있게 */
+  function renderNotifPreview(s) {
+    var box = $('#notif-preview');
+    if (!box) return;
+    var title = $('#notif-preview-title');
+    if (title) title.textContent = s.roomTitle || '동네톡';
+    var text = $('#notif-preview-text');
+    if (text) text.textContent = (s.nick ? s.nick + ': ' : '') + s.text;
+    box.hidden = false;
+    box.style.animation = 'none';
+    void box.offsetWidth;
+    box.style.animation = '';
+    box.classList.add('is-on');
+  }
+
+  /** 앱 상단 인앱 알림 배너 (누르면 그 방으로 이동) */
+  function showInAppNotif(s) {
+    var bar = $('#inapp-notif');
+    if (!bar) return;
+    bar.setAttribute('data-room', s.roomId || '');
+    var roomEl = $('#inapp-room');
+    if (roomEl) roomEl.textContent = s.roomTitle || '동네톡';
+    var txt = $('#inapp-text');
+    if (txt) txt.textContent = (s.nick ? s.nick + ': ' : '') + (s.text || '새 답장이 도착했어요');
+    paintAvatar($('#inapp-avatar'), s.nick || '동', null);
+    bar.hidden = false;
+    bar.classList.remove('is-on');
+    void bar.offsetWidth;
+    bar.classList.add('is-on');
+    if (inappTimer) clearTimeout(inappTimer);
+    inappTimer = setTimeout(hideInAppNotif, INAPP_NOTIF_MS);
+  }
+  function hideInAppNotif() {
+    var bar = $('#inapp-notif');
+    if (!bar) return;
+    if (inappTimer) { clearTimeout(inappTimer); inappTimer = null; }
+    bar.classList.remove('is-on');
+    bar.setAttribute('data-room', '');
+    setTimeout(function () { if (!bar.classList.contains('is-on')) bar.hidden = true; }, 260);
+  }
+
+  function notificationUrl(s) {
+    var base = location.pathname;
+    if (s.roomId) return base + '?room=' + encodeURIComponent(s.roomId);
+    if (s.talkId) return base + '?talk=' + encodeURIComponent(s.talkId);
+    return base;
+  }
+
+  function webNotification(title, opts) {
+    try {
+      if (!NOTIF) return false;
+      var n = new NOTIF(title, opts);
+      n.onclick = function () {
+        try { window.focus(); } catch (e) {}
+        if (opts.data && opts.data.roomId) openRoom(opts.data.roomId);
+        try { n.close(); } catch (e) {}
+      };
+      setTimeout(function () { try { n.close(); } catch (e) {} }, 9000);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /** 권한이 허용된 경우에만 실제 기기 알림 — 서비스워커가 있으면 showNotification, 없으면 Notification */
+  function showSystemNotification(s) {
+    if (notifPermission() !== 'granted') return false;
+    var title = s.roomTitle ? '동네톡 · ' + s.roomTitle : '동네톡';
+    var opts = {
+      body: (s.nick ? s.nick + ': ' : '') + (s.text || '새 답장이 도착했어요'),
+      tag: 'dongnetalk-reply-' + (s.roomId || s.talkId || 'demo'),
+      renotify: true,
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
+      data: { roomId: s.roomId || '', talkId: s.talkId || '', url: notificationUrl(s) }
+    };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        var settled = false;
+        var guard = setTimeout(function () {
+          if (settled) return;
+          settled = true;
+          webNotification(title, opts);
+        }, 600);
+        navigator.serviceWorker.ready.then(function (reg) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(guard);
+          reg.showNotification(title, opts).catch(function () { webNotification(title, opts); });
+        }, function () {
+          if (settled) return;
+          settled = true;
+          clearTimeout(guard);
+          webNotification(title, opts);
+        });
+        return true;
+      }
+    } catch (e) { /* 아래 Notification 폴백 */ }
+    return webNotification(title, opts);
+  }
+
+  /** 답장 알림 테스트 — 권한이 없어도 토스트·배너·미리보기로 확인 */
+  function testReplyNotification() {
+    var room = pickNotifRoom();
+    if (!room) { toast('알림을 미리 볼 방이 없어요 · 먼저 방에 들어가 보세요'); return; }
+    var s = notifSample(room);
+    renderNotifPreview(s);
+    showInAppNotif(s);
+    var sent = showSystemNotification(s);
+    if (SERVER.on) api('POST', '/api/push/test', {}).catch(function () {});
+    if (sent) toast('테스트 알림을 보냈어요 · 화면 위 배너와 기기 알림을 확인해 보세요');
+    else toast('알림 미리보기예요 · 기기 알림은 브라우저 권한을 허용해야 와요');
+  }
+
+  /** 알림을 눌러 들어온 경우(?room= / ?talk=) 바로 그 방·토크를 연다 */
+  function applyDeepLink() {
+    if (!state.profile || state.profile.onboarded !== true) return false;
+    var q = null;
+    try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
+    if (!q) return false;
+    var roomId = q.get('room');
+    var talkId = q.get('talk');
+    if (roomId) {
+      if (findRoom(roomId)) { openRoom(roomId); return true; }
+      if (SERVER.on) {
+        api('GET', '/api/rooms/' + encodeURIComponent(roomId)).then(function (d) {
+          if (d && d.room) { mergeServerRoom(d.room); openRoom(roomId); }
+          else toast('알림에 있던 방을 찾지 못했어요');
+        }).catch(function () { toast('알림에 있던 방을 찾지 못했어요'); });
+        return true;
+      }
+      toast('알림에 있던 방을 찾지 못했어요');
+      return false;
+    }
+    if (talkId) {
+      if (findTalk(talkId)) { openTalkDetail(talkId); return true; }
+      if (SERVER.on) {
+        api('GET', '/api/talks/' + encodeURIComponent(talkId)).then(function (d) {
+          if (d && d.talk) { d.talk._source = 'server'; if (!findTalk(talkId)) state.talks.push(d.talk); openTalkDetail(talkId); }
+          else toast('알림에 있던 토크를 찾지 못했어요');
+        }).catch(function () { toast('알림에 있던 토크를 찾지 못했어요'); });
+        return true;
+      }
+      toast('알림에 있던 토크를 찾지 못했어요');
+    }
+    return false;
+  }
+
+  /* ── 지역 이동 ────────────────────────────────────────── */
+  function openAreaSheet() {
+    if (needsSignup()) return;
+    var rows = '';
+    rows += '<button class="area-item' + (state.areaMode === 'gps' ? ' is-on' : '') + '" type="button" data-area="__gps">' +
+      '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.4 2.4"/><path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+      '<span class="area-main"><span class="area-name">현재 GPS 위치 <span class="area-tag">자동</span></span>' +
+      '<span class="area-sub">권한을 허용하면 가장 가까운 동네로 바뀌어요</span></span>' +
+      '<span class="area-check"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.4 8.4 14 15 6.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+    '</button>';
+
+    rows += AREAS.map(function (a) {
+      var on = state.areaMode === 'manual' && state.areaKey === a.key;
+      return '<button class="area-item' + (on ? ' is-on' : '') + '" type="button" data-area="' + esc(a.key) + '">' +
+        '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.6s5.4-4.7 5.4-8.7A5.4 5.4 0 0 0 4.6 8.9c0 4 5.4 8.7 5.4 8.7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="10" cy="8.7" r="1.9" stroke="currentColor" stroke-width="1.5"/></svg></span>' +
+        '<span class="area-main"><span class="area-name">' + esc(a.dong) + '</span>' +
+        '<span class="area-sub">' + esc(a.city + ' ' + a.district) + ' · ' + a.online + '명 접속 중</span></span>' +
+        '<span class="area-check"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.4 8.4 14 15 6.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+      '</button>';
+    }).join('');
+
+    $('#area-list').innerHTML = rows;
+    $$('#area-list .area-item').forEach(function (b) {
+      b.addEventListener('click', function () { selectArea(b.getAttribute('data-area')); });
+    });
+    openSheet('sheet-area');
+  }
+
+  function selectArea(key) {
+    if (key === '__gps') { useGps(); return; }
+    var a = areaByKey(key);
+    state.areaKey = a.key;
+    state.areaMode = 'manual';
+    save();
+    closeSheet('sheet-area');
+    renderHome();
+    renderProfile();
+    if (SERVER.on) serverAreaChanged(a.key);
+    toast(a.city + ' ' + a.district + ' ' + a.dong + '으로 이동했어요');
+  }
+
+  function useGps() {
+    if (!navigator.geolocation) {
+      toast('이 브라우저에서는 위치를 쓸 수 없어요. 지역 목록에서 골라 주세요.');
+      return;
+    }
+    toast('현재 위치를 확인하고 있어요…');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var best = null, bestD = Infinity;
+      AREAS.forEach(function (a) {
+        var d = haversine(pos.coords.latitude, pos.coords.longitude, a.lat, a.lng);
+        if (d < bestD) { bestD = d; best = a; }
+      });
+      if (best && bestD <= 25000) {
+        state.areaKey = best.key;
+        state.areaMode = 'gps';
+        save();
+        closeSheet('sheet-area');
+        renderHome();
+        renderProfile();
+        if (SERVER.on) serverAreaChanged(best.key);
+        toast('GPS로 ' + best.dong + '을(를) 찾았어요');
+      } else {
+        closeSheet('sheet-area');
+        toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.');
+      }
+    }, function (err) {
+      var msg = (err && err.code === 1)
+        ? '위치 권한이 꺼져 있어요. 지역 목록에서 골라 주세요.'
+        : '위치를 확인하지 못했어요. 지역 목록에서 골라 주세요.';
+      toast(msg);
+    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+  }
+
+  /* ── 프로필 사진 (등록·변경·초기화) ─────────────── */
+  var AVATAR_SIZE = 160;
+  var pendingAvatar = null;      // 시작하기(회원가입)에서 고른 사진 — 저장 전
+  var avatarTarget = 'profile';  // 'welcome' | 'profile'
+
+  function openAvatarPicker(target) {
+    avatarTarget = target;
+    var inp = $('#avatar-input');
+    if (!inp) return;
+    inp.value = '';
+    inp.click();
+  }
+
+  /** 고른 사진을 정사각형으로 가운데 크롭하고 160×160 JPEG 로 줄여 DataURL 로 */
+  function handleAvatarFile(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type || '')) { toast('사진 파일만 등록할 수 있어요'); return; }
+    if (file.size > 12 * 1024 * 1024) { toast('사진이 너무 커요 · 12MB 이하 사진을 골라 주세요'); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var side = Math.min(img.width, img.height);
+        if (!side) { toast('사진을 읽지 못했어요'); return; }
+        var sx = Math.round((img.width - side) / 2);
+        var sy = Math.round((img.height - side) / 2);
+        var c = document.createElement('canvas');
+        c.width = AVATAR_SIZE; c.height = AVATAR_SIZE;
+        var ctx = c.getContext('2d');
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
+        var url = null;
+        try { url = c.toDataURL('image/jpeg', 0.82); } catch (err) { url = null; }
+        if (!url) { toast('사진을 처리하지 못했어요 · 다른 사진으로 해 보세요'); return; }
+        applyPickedAvatar(url);
+      };
+      img.onerror = function () { toast('사진을 읽지 못했어요'); };
+      img.src = reader.result;
+    };
+    reader.onerror = function () { toast('사진을 읽지 못했어요'); };
+    reader.readAsDataURL(file);
+  }
+
+  function applyPickedAvatar(url) {
+    if (avatarTarget === 'welcome') {
+      pendingAvatar = url;
+      paintWelcomeAvatar();
+      toast('사진을 골랐어요 · 시작하기를 누르면 저장돼요');
+      return;
+    }
+    var prev = state.profile.photo;
+    state.profile.photo = url;
+    if (!save()) { state.profile.photo = prev; return; }
+    if (SERVER.on) api('PUT', '/api/profile', { photo: url }).catch(function () {});
+    refreshProfileViews();
+    toast('프로필 사진을 등록했어요');
+  }
+
+  function clearProfilePhoto() {
+    if (!state.profile.photo) return;
+    askConfirm({
+      title: '기본 아바타로 바꿀까요?',
+      desc: '등록한 사진이 이 기기에서 지워져요. 같은 사진을 다시 등록할 수 있어요.',
+      yes: '기본 아바타'
+    }).then(function (ok) {
+      if (!ok) return;
+      state.profile.photo = null;
+      save();
+      if (SERVER.on) api('PUT', '/api/profile', { photo: null }).catch(function () {});
+      refreshProfileViews();
+      toast('기본 아바타로 바꿨어요');
+    });
+  }
+
+  /** 프로필 사진·닉네임이 바뀌면 보이는 곳을 한 번에 다시 그림 */
+  function refreshProfileViews() {
+    renderProfile();
+    renderHome();
+    renderJoined();
+    if (currentRoom) {
+      renderRoomHost(currentRoom);
+      renderRoomMessages();
+    }
+  }
+
+  /* ── 시작하기 (회원가입) 시트 ─────────────────────── */
+  function openWelcome() {
+    pendingAvatar = state.profile.photo || null;
+    pendingTags = (state.profile.tags || []).slice();
+    syncWelcomeTagChips();
+    var nickIn = $('#welcome-nick');
+    nickIn.value = state.profile.nick === '동네주민' ? '' : state.profile.nick;
+    paintWelcomeAvatar();
+    renderGoogleUi();
+    openSheet('sheet-welcome');
+    setTimeout(function () { nickIn.focus({ preventScroll: true }); }, 260);
+  }
+
+  function paintWelcomeAvatar() {
+    var nickIn = $('#welcome-nick');
+    var nick = (nickIn && nickIn.value.trim()) || state.profile.nick || '동네주민';
+    paintAvatar($('#welcome-avatar'), nick, pendingAvatar);
+    $('#welcome-photo-pick').textContent = pendingAvatar ? '사진 변경' : '사진 등록';
+    $('#welcome-photo-clear').hidden = !pendingAvatar;
+  }
+
+  /* 회원가입은 필수 — 닉네임·사진(선택)을 넣고 `동네톡 시작하기`로만 완료된다(건너뛰기 없음) */
+  function finishWelcome() {
+    var v = $('#welcome-nick').value.trim() || '동네주민';
+    state.profile.nick = v.slice(0, 12);
+    state.profile.photo = pendingAvatar;
+    state.profile.tags = pendingTags.slice();
+    if (SERVER.on) {
+      var payload = { nickname: state.profile.nick, photo: state.profile.photo, tags: state.profile.tags, areaKey: state.areaKey, onboarded: true };
+      var done = function (d) {
+        if (d && d.user) applyServerUser(d.user);
+        state.profile.onboarded = true;
+        save();
+        closeSheet('sheet-welcome');
+        refreshProfileViews();
+        serverAfterLogin().then(function () { applyDeepLink(); });
+        toast(pendingAvatar ? '프로필 사진을 등록하고 시작했어요' : '동네톡을 시작해요');
+      };
+      if (!SERVER.user) {
+        if (state.authConfig && state.authConfig.enabled) {
+          toast('Google 계정으로 계속하기를 눌러 주세요');
+          return;
+        }
+        api('POST', '/api/auth/local', { nickname: state.profile.nick, photo: state.profile.photo, tags: state.profile.tags, areaKey: state.areaKey }).then(done).catch(function (e) {
+          toast(e && e.status === 403 ? 'Google 계정으로 계속하기를 눌러 주세요' : '가입하지 못했어요 · 잠시 후 다시 시도해 주세요');
+        });
+        return;
+      }
+      api('PUT', '/api/profile', payload).then(done).catch(function () { toast('가입을 마치지 못했어요 · 잠시 후 다시 시도해 주세요'); });
+      return;
+    }
+    state.profile.onboarded = true;
+    if (!save()) { state.profile.onboarded = false; return; }
+    closeSheet('sheet-welcome');
+    refreshProfileViews();
+    applyDeepLink();
+    toast(pendingAvatar ? '프로필 사진을 등록하고 시작했어요' : '동네톡을 시작해요');
+  }
+
+  /* ── 이벤트 바인딩 ────────────────────────────────────── */
+  function bind() {
+    // 탭
+    $$('.tab').forEach(function (b) {
+      b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
+    });
+    $('#btn-me').addEventListener('click', function () { setTab('profile'); });
+    $('#go-home').addEventListener('click', function () { setTab('home'); });
+
+    // 필터 (반경 · 정렬 · 카테고리 · 관심사 태그)
+    $$('#radius-seg .seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        filters.radius = b.getAttribute('data-radius');
+        syncFilterChips();
+        refreshFilteredLists();
+      });
+    });
+    $$('#cat-chips .chip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        filters.cat = c.getAttribute('data-cat');
+        syncFilterChips();
+        refreshFilteredLists();
+      });
+    });
+    $$('#sort-chips .sort-chip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        filters.sort = c.getAttribute('data-sort');
+        syncFilterChips();
+        refreshFilteredLists();
+      });
+    });
+    $('#tag-chips').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-tag]') : null;
+      if (!b) return;
+      filters.tag = b.getAttribute('data-tag');
+      syncFilterChips();
+      refreshFilteredLists();
+    });
+
+    // 홈 상단 세그먼트: 오픈채팅방 / 동네 토크
+    $$('#home-mode .seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (needsSignup()) return;
+        homeMode = b.getAttribute('data-mode') === 'talks' ? 'talks' : 'rooms';
+        renderHomeMode();
+      });
+    });
+
+    // 지역 / 라운지
+    $('#btn-area').addEventListener('click', openAreaSheet);
+    $('#lounge-card').addEventListener('click', function () {
+      var a = curArea();
+      openRoom('lounge-' + a.key);
+    });
+
+    // 방 만들기
+    $('#btn-create').addEventListener('click', openCreate);
+    $('#btn-create-empty').addEventListener('click', openCreate);
+    $('#room-title-input').addEventListener('input', updateCreateSubmit);
+    $$('#create-cats .chip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        createCat = c.getAttribute('data-cat');
+        $$('#create-cats .chip').forEach(function (x) { x.classList.toggle('is-on', x === c); });
+      });
+    });
+    $$('#create-radius .seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        createRadius = Number(b.getAttribute('data-radius'));
+        $$('#create-radius .seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+      });
+    });
+    // 최대 인원 (프리셋 + 직접 입력)
+    $$('#create-max .chip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        var v = c.getAttribute('data-max');
+        createMaxCustom = (v === 'custom');
+        if (v === 'none') createMax = null;
+        else if (!createMaxCustom) createMax = Number(v);
+        $('#create-max-custom').hidden = !createMaxCustom;
+        syncMaxChips();
+        renderMaxHint();
+        updateCreateSubmit();
+        if (createMaxCustom) {
+          var box = $('#room-max-input');
+          setTimeout(function () { box.focus({ preventScroll: true }); }, 60);
+        }
+      });
+    });
+    $('#room-max-input').addEventListener('input', function () {
+      renderMaxHint();
+      updateCreateSubmit();
+    });
+    $('#room-max-input').addEventListener('blur', function () {
+      var v = maxInputValue();
+      if (v !== null) $('#room-max-input').value = v;
+    });
+    $('#create-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var title = $('#room-title-input').value.trim();
+      if (!title) return;
+      if (createMaxCustom && maxInputValue() === null) {
+        renderMaxHint();
+        toast('최대 인원을 2~100명 사이로 입력해 주세요');
+        return;
+      }
+      Promise.resolve(createRoom(title, $('#room-intro').value.trim())).then(function (room) {
+        if (!room) return;
+        closeSheet('sheet-create');
+        setTimeout(function () { openRoom(room.id); }, 220);
+      }).catch(function (e) {
+        if (e && e.status === 401) toast('로그인 후 이용할 수 있어요');
+        else toast('방을 만들지 못했어요 · 잠시 후 다시 시도해 주세요');
+      });
+    });
+
+    // 시트 닫기
+    document.addEventListener('click', function (e) {
+      var closer = e.target.closest ? e.target.closest('[data-close]') : null;
+      if (closer) {
+        var wrap = closer.closest('.sheet-wrap');
+        if (wrap) closeSheet(wrap.id);
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        if (!state.profile.onboarded) return;   // 가입 전에는 시작하기 시트를 ESC로 닫지 않는다
+        if (!closeTopSheet() && currentRoom) closeRoom();
+      }
+    });
+
+    // 채팅방
+    $('#room-back').addEventListener('click', function () { closeRoom(); });
+    $('#room-menu').addEventListener('click', openRoomMenu);
+    $('#hidden-note-btn').addEventListener('click', function () { setTab('profile'); toast('차단 목록은 내 정보에서 관리할 수 있어요'); });
+
+    $('#composer').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (needsSignup()) return;
+      if (!currentRoom) return;
+      var input = $('#msg-input');
+      var text = input.value.trim();
+      if (!text && !pendingImage) return;
+      if (text && bannedWordIn(text)) { toast('사용할 수 없는 표현이 들어 있어 보낼 수 없어요'); return; }
+      if (text) {
+        var scamHit = detectScam(text);
+        if (scamHit) {
+          showRoomSafetyAlert(scamHit);
+          toast('사기·외부 유도 표현이 감지돼 보낼 수 없어요');
+          return;
+        }
+      }
+      hideRoomSafetyAlert();
+      var room = currentRoom;
+      var attach = pendingImage;
+      input.value = '';
+      pendingImage = null;
+      $('#attach-preview').hidden = true;
+      $('#emoji-row').hidden = true;
+      if (SERVER.on) {
+        api('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/messages', { text: text, img: attach }).then(function (d) {
+          if (d && d.message) { mergeIncomingMessage(room.id, d.message); renderRoomMessages(); renderJoined(); }
+        }).catch(function (e) {
+          if (e.data && e.data.error === 'scam_suspected') { showRoomSafetyAlert(e.data.label || '사기 의심'); toast('사기·외부 유도 표현이 감지돼 보낼 수 없어요'); }
+          else if (e.data && e.data.error === 'banned_word') toast('사용할 수 없는 표현이 들어 있어 보낼 수 없어요');
+          else if (e.status === 403) toast('방에 입장한 뒤 메시지를 보낼 수 있어요');
+          else toast('메시지를 보내지 못했어요 · 잠시 후 다시 시도해 주세요');
+        });
+        return;
+      }
+      myMessage(room, text, attach);
+      renderRoomMessages();
+      scheduleDemoReply(room);
+      scheduleLateReply(room);
+    });
+
+    $('#btn-photo').addEventListener('click', function () { $('#file-input').click(); });
+    $('#file-input').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      if (!/^image\//.test(f.type)) { toast('사진 파일만 첨부할 수 있어요'); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var max = 640;
+          var w = img.width, h = img.height;
+          if (w > max || h > max) {
+            var r = Math.min(max / w, max / h);
+            w = Math.round(w * r); h = Math.round(h * r);
+          }
+          var c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          try {
+            pendingImage = c.toDataURL('image/jpeg', 0.72);
+          } catch (err) {
+            pendingImage = reader.result;
+          }
+          $('#attach-img').src = pendingImage;
+          $('#attach-preview').hidden = false;
+        };
+        img.onerror = function () { toast('사진을 읽지 못했어요'); };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(f);
+      e.target.value = '';
+    });
+    $('#attach-x').addEventListener('click', function () {
+      pendingImage = null;
+      $('#attach-preview').hidden = true;
+    });
+
+    $('#btn-emoji').addEventListener('click', function () {
+      var row = $('#emoji-row');
+      if (row.hidden) {
+        row.innerHTML = EMOJIS.map(function (e) { return '<button type="button" data-emoji="' + e + '">' + e + '</button>'; }).join('');
+        row.hidden = false;
+        $$('#emoji-row button').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var i = $('#msg-input');
+            i.value += b.getAttribute('data-emoji');
+            i.focus();
+          });
+        });
+      } else {
+        row.hidden = true;
+      }
+    });
+
+    // 답장·댓글 알림 (내 정보 카드 · 인앱 배너)
+    $('#btn-notif-toggle').addEventListener('click', togglePushNotifications);
+    $('#btn-notif-test').addEventListener('click', testReplyNotification);
+    $('#inapp-main').addEventListener('click', function () {
+      var bar = $('#inapp-notif');
+      var id = bar ? bar.getAttribute('data-room') : '';
+      hideInAppNotif();
+      if (id) openRoom(id);
+    });
+    $('#inapp-x').addEventListener('click', hideInAppNotif);
+
+    $('#btn-send-report').addEventListener('click', submitReport);
+
+    // 내 정보
+    $('#btn-save-nick').addEventListener('click', function () {
+      var v = $('#nick-input').value.trim();
+      if (v.length < 1) { toast('닉네임을 입력해 주세요'); return; }
+      state.profile.nick = v.slice(0, 12);
+      save();
+      if (SERVER.on) api('PUT', '/api/profile', { nickname: state.profile.nick }).catch(function () {});
+      refreshProfileViews();
+      toast('닉네임을 저장했어요');
+    });
+    $('#nick-input').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); $('#btn-save-nick').click(); }
+    });
+    $('#btn-reset').addEventListener('click', function () {
+      if (SERVER.on) {
+        askConfirm({
+          title: '앱 설정을 초기화할까요?',
+          desc: '이 기기의 화면 설정(동네 선택·알림 설정)만 지워집니다. 홈서버의 계정과 대화 기록은 그대로 남아요.',
+          yes: '초기화'
+        }).then(function (ok) {
+          if (!ok) return;
+          try { localStorage.removeItem(LS_KEY); } catch (e) {}
+          location.href = '/';
+        });
+        return;
+      }
+      askConfirm({
+        title: '모든 기록을 초기화할까요?',
+        desc: '내가 만든 방, 대화, 차단·신고 기록이 이 기기에서 모두 지워집니다.',
+        yes: '초기화'
+      }).then(function (ok) {
+        if (!ok) return;
+        try { localStorage.removeItem(LS_KEY); } catch (e) {}
+        state = defaults();
+        lateReplies.forEach(function (x) { clearTimeout(x.timer); });
+        lateReplies = [];
+        hideInAppNotif();
+        filters = { radius: 'all', cat: '전체', tag: '전체', sort: 'near' };
+        homeMode = 'rooms';
+        syncFilterChips();
+        if (currentRoom) closeRoom(true);
+        renderHome(); renderProfile(); renderJoined();
+        // 초기화 후에는 회원가입(시작하기) 시트가 다시 뜬다
+        openWelcome();
+        toast('기록을 초기화했어요 · 회원가입부터 다시 시작해요');
+      });
+    });
+
+    // 프로필 사진
+    $('#profile-avatar-btn').addEventListener('click', function () { openAvatarPicker('profile'); });
+    $('#btn-avatar-pick').addEventListener('click', function () { openAvatarPicker('profile'); });
+    $('#btn-avatar-clear').addEventListener('click', clearProfilePhoto);
+    $('#avatar-input').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      handleAvatarFile(f);
+    });
+
+    // Google 로그인 (데모)
+    $('#welcome-google-btn').addEventListener('click', function () { openGoogleSheet('welcome'); });
+    $('#profile-google-btn').addEventListener('click', function () { openGoogleSheet('profile'); });
+    $('#btn-google-continue').addEventListener('click', connectDemoGoogle);
+    $('#profile-google-disconnect').addEventListener('click', disconnectGoogle);
+
+    // 시작하기 (회원가입)
+    $('#welcome-avatar-btn').addEventListener('click', function () { openAvatarPicker('welcome'); });
+    $('#welcome-photo-pick').addEventListener('click', function () { openAvatarPicker('welcome'); });
+    $('#welcome-photo-clear').addEventListener('click', function () {
+      pendingAvatar = null;
+      paintWelcomeAvatar();
+    });
+    $('#welcome-nick').addEventListener('input', function () {
+      if (!pendingAvatar) paintWelcomeAvatar();
+    });
+    $('#btn-welcome-done').addEventListener('click', function () { finishWelcome(); });
+    $('#welcome-nick').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); finishWelcome(); }
+    });
+
+    // 확인 시트
+    $('#confirm-yes').addEventListener('click', function () {
+      var cb = confirmCb;
+      confirmCb = null;
+      closeSheet('sheet-confirm');
+      if (cb) cb(true);
+    });
+
+    // 관심사 태그 — 내 정보 · 시작하기 · 방 만들기 · 토크 작성
+    $('#profile-tags').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-ptag]') : null;
+      if (!b) return;
+      var arr = (state.profile.tags || []).slice();
+      if (!toggleInTags(arr, b.getAttribute('data-ptag'), 3)) return;
+      state.profile.tags = arr;
+      save();
+      if (SERVER.on) api('PUT', '/api/profile', { tags: arr }).catch(function () {});
+      renderProfileTags();
+      toast('관심사 태그를 저장했어요');
+    });
+    $('#welcome-tags').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-wtag]') : null;
+      if (!b) return;
+      if (!toggleInTags(pendingTags, b.getAttribute('data-wtag'), 3)) return;
+      syncWelcomeTagChips();
+    });
+    $('#create-tags').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-ctag]') : null;
+      if (!b) return;
+      if (!toggleInTags(createTags, b.getAttribute('data-ctag'), 3)) return;
+      syncCreateTagChips();
+    });
+    $('#talk-tags').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-ttag]') : null;
+      if (!b) return;
+      if (!toggleInTags(talkTags, b.getAttribute('data-ttag'), 3)) return;
+      syncTalkTagChips();
+      hideTalkAlert('#talk-safety-alert');
+    });
+
+    // 동네 토크
+    $('#btn-talk-write').addEventListener('click', openTalkSheet);
+    $('#btn-talk-empty').addEventListener('click', openTalkSheet);
+    $('#talk-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      submitTalk();
+    });
+    $('#talk-input').addEventListener('input', function () { hideTalkAlert('#talk-safety-alert'); });
+    $('#talk-title-input').addEventListener('input', function () { hideTalkAlert('#talk-safety-alert'); });
+    $('#btn-talk-to-room').addEventListener('click', talkToRoom);
+    $('#talk-comment-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      submitTalkComment();
+    });
+    $('#talk-comment-input').addEventListener('input', function () { hideTalkAlert('#talk-comment-alert'); });
+
+    window.addEventListener('popstate', function () {
+      var panel = $('#room-panel');
+      if (panel && panel.classList.contains('is-open')) closeRoom(true);
+    });
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     홈서버 연동 — API · WebSocket · Web Push
+     ═══════════════════════════════════════════════════════════════ */
+  function applyServerUser(u) {
+    if (!u) return;
+    SERVER.user = u;
+    state.profile.nick = u.nick || u.nickname || state.profile.nick;
+    state.profile.photo = u.photo || u.avatar_url || null;
+    state.profile.tags = cleanTags(u.tags || []);
+    state.profile.onboarded = u.onboarded === true;
+    state.profile.google = u.google ? { email: u.google.email || u.email || '', name: u.google.name || u.nickname || '', at: Date.now(), demo: false } : null;
+    if (u.area_key) { for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === u.area_key) state.areaKey = u.area_key; }
+  }
+
+  function mergeServerRoom(r) {
+    if (!r || !r.id) return null;
+    r._source = 'server';
+    for (var i = 0; i < state.rooms.length; i++) {
+      if (state.rooms[i].id === r.id && state.rooms[i]._source === 'server') { state.rooms[i] = r; return r; }
+    }
+    state.rooms.push(r);
+    return r;
+  }
+
+  function mergeIncomingMessage(roomId, m) {
+    if (!m) return;
+    if (SERVER.user && m.uid === SERVER.user.id) m.mine = true;
+    if (m.uid === 'me') m.mine = true;
+    var room = findRoom(roomId);
+    if (room && (!room.lastMessage || (room.lastMessage.ts || 0) <= (m.ts || 0))) room.lastMessage = m;
+    if (loadedRooms[roomId]) {
+      if (!state.msgs[roomId]) state.msgs[roomId] = [];
+      if (!state.msgs[roomId].some(function (x) { return x.id === m.id; })) {
+        state.msgs[roomId].push(m);
+        state.msgs[roomId].sort(function (a, b) { return a.ts - b.ts; });
+      }
+    }
+  }
+
+  function applyBootstrap(d) {
+    if (!d) return;
+    if (d.user) applyServerUser(d.user);
+    if (d.areas) {
+      d.areas.forEach(function (sa) {
+        for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === sa.key) AREAS[i].online = sa.online || 0;
+      });
+    }
+    if (d.settings) {
+      state.notice = d.settings.notice || '';
+      state.bannedWords = Array.isArray(d.settings.bannedWords) ? d.settings.bannedWords : [];
+    }
+    if (d.authConfig) state.authConfig = { enabled: d.authConfig.enabled === true, clientId: d.authConfig.enabled ? 'server' : '', clientSecret: '', redirectUri: '', adminEmails: '' };
+    var area = d.area || state.areaKey;
+    var incoming = d.rooms || [];
+    state.rooms = state.rooms.filter(function (r) { return !(r._source === 'server' && r.areaKey === area); });
+    incoming.forEach(function (r) { r._source = 'server'; state.rooms.push(r); });
+    if (Array.isArray(d.joinedRooms)) {
+      d.joinedRooms.forEach(function (r) { r._source = 'server'; if (!state.rooms.some(function (x) { return x.id === r.id; })) state.rooms.push(r); });
+    }
+    var areaTalks = d.talks || [];
+    state.talks = state.talks.filter(function (t) { return !(t._source === 'server' && t.areaKey === area); });
+    areaTalks.forEach(function (t) { t._source = 'server'; state.talks.push(t); });
+    if (d.joined) state.joined = d.joined;
+    if (Array.isArray(d.blocked)) state.blocked = d.blocked;
+    if (d.mutedRooms && typeof d.mutedRooms === 'object') state.mutedRooms = d.mutedRooms;
+    if (Array.isArray(d.reports)) state.reports = d.reports;
+    if (d.kicked && typeof d.kicked === 'object') state.kicked = d.kicked;
+    if (d.talkRooms && typeof d.talkRooms === 'object') state.talkRooms = d.talkRooms;
+    if (d.moderation && typeof d.moderation === 'object') state.moderation = d.moderation;
+    save();
+  }
+
+  function serverLoadArea(areaKey) {
+    return api('GET', '/api/bootstrap?area=' + encodeURIComponent(areaKey)).then(function (d) {
+      applyBootstrap(d);
+      return d;
+    });
+  }
+
+  function serverAreaChanged(key) {
+    api('PUT', '/api/profile', { areaKey: key }).catch(function () {});
+    wsSend({ type: 'set_area', areaKey: key });
+    serverLoadArea(key).then(function () {
+      renderHome();
+      renderJoined();
+      renderProfile();
+      if (homeMode === 'talks') renderTalkList();
+    }).catch(function () {});
+  }
+
+  function paintRoomHeader(room) {
+    if (!room) return;
+    var isLounge = room.id.indexOf('lounge-') === 0;
+    $('#room-title').textContent = room.title;
+    $('#room-sub').textContent = isLounge ? '광역 라운지 · ' + memberLabel(room) : distLabel(room) + ' · ' + memberLabel(room);
+  }
+
+  function serverEnterRoom(room) {
+    var rid = room.id;
+    var joinP = room.joined
+      ? Promise.resolve()
+      : api('POST', '/api/rooms/' + encodeURIComponent(rid) + '/join', {}).then(function (d) {
+          if (d && d.room) mergeServerRoom(d.room);
+        }).catch(function (e) {
+          if (e && e.data && e.data.error === 'room_full') toast('정원이 찼어요 · 다른 방을 둘러보세요');
+          else if (e && e.data && e.data.error === 'room_closed') toast('종료된 방이에요');
+          else if (e && e.status === 401) toast('로그인 후 이용할 수 있어요');
+          return null;
+        });
+    joinP.then(function () {
+      return api('GET', '/api/rooms/' + encodeURIComponent(rid) + '/messages');
+    }).then(function (d) {
+      if (!d) return;
+      if (d.room) mergeServerRoom(d.room);
+      state.msgs[rid] = d.messages || [];
+      loadedRooms[rid] = true;
+      var fresh = findRoom(rid);
+      if (fresh && !state.joined[rid]) state.joined[rid] = fresh.joinedAt || Date.now();
+      if (currentRoom && currentRoom.id === rid) {
+        currentRoom = fresh || currentRoom;
+        paintRoomHeader(currentRoom);
+        renderRoomHost(currentRoom);
+        renderRoomMessages();
+      }
+      wsSubscribe(rid);
+      renderJoined();
+      renderHome();
+    }).catch(function () {});
+  }
+
+  function serverBoot() {
+    api('GET', '/api/auth/me').then(function (me) {
+      applyServerUser(me && me.user);
+      return api('GET', '/api/auth/providers');
+    }).then(function (p) {
+      SERVER.providers = p || SERVER.providers;
+      var gOn = !!(p && p.google && p.google.enabled);
+      state.authConfig = { enabled: gOn, clientId: gOn ? 'server' : '', clientSecret: '', redirectUri: '', adminEmails: '' };
+      renderGoogleUi();
+      renderProfile();
+      renderHome();
+      renderJoined();
+      if (!SERVER.user || !state.profile.onboarded) {
+        openWelcome();
+        return null;
+      }
+      return serverAfterLogin();
+    }).catch(function () {
+      renderHome(); renderProfile();
+      toast('홈서버에 연결하지 못했어요 · 잠시 후 새로고침해 주세요');
+      if (!state.profile.onboarded) openWelcome();
+    });
+  }
+
+  function serverAfterLogin() {
+    if (!SERVER.user) return Promise.resolve();
+    setupPushSubscription();
+    return serverLoadArea(state.areaKey).then(function () {
+      renderHome();
+      renderJoined();
+      renderProfile();
+      wsConnect();
+      setTimeout(applyDeepLink, 120);
+    }).catch(function () {});
+  }
+
+  /* ── WebSocket ── */
+  function wsSend(obj) {
+    try { if (SERVER.ws && SERVER.ws.readyState === 1) SERVER.ws.send(JSON.stringify(obj)); } catch (e) {}
+  }
+  function wsSubscribe(roomId) { wsSend({ type: 'subscribe', roomId: roomId }); }
+
+  function wsConnect() {
+    if (!SERVER.on || !SERVER.user || !state.profile.onboarded) return;
+    if (SERVER.ws && (SERVER.ws.readyState === 0 || SERVER.ws.readyState === 1)) return;
+    var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    var ws;
+    try { ws = new WebSocket(proto + '//' + location.host + '/ws'); } catch (e) { return; }
+    SERVER.ws = ws;
+    ws.onopen = function () {
+      SERVER.wsReady = true;
+      SERVER.wsRetry = 0;
+      wsSend({ type: 'set_area', areaKey: state.areaKey });
+      if (currentRoom) wsSubscribe(currentRoom.id);
+    };
+    ws.onmessage = function (ev) {
+      var d = null;
+      try { d = JSON.parse(ev.data); } catch (e) { return; }
+      if (d && d.type) handleWsEvent(d);
+    };
+    ws.onclose = function (e) {
+      SERVER.wsReady = false;
+      SERVER.ws = null;
+      if (e && (e.code === 4401 || e.code === 4403 || e.code === 4409)) return;
+      SERVER.wsRetry = Math.min((SERVER.wsRetry || 0) + 1, 6);
+      setTimeout(wsConnect, 1500 * SERVER.wsRetry);
+    };
+    ws.onerror = function () {};
+  }
+
+  function handleWsEvent(d) {
+    if (d.type === 'hello') {
+      if (d.online) {
+        Object.keys(d.online).forEach(function (k) { for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === k) AREAS[i].online = d.online[k] || 0; });
+        if (!currentRoom) renderHome();
+      }
+      return;
+    }
+    if (d.type === 'online' && d.online) {
+      Object.keys(d.online).forEach(function (k) { for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === k) AREAS[i].online = d.online[k] || 0; });
+      if (!currentRoom) renderHome();
+      return;
+    }
+    if (d.type === 'message' && d.roomId && d.message) {
+      var m = d.message;
+      var viewing = !!(currentRoom && currentRoom.id === d.roomId);
+      var room = findRoom(d.roomId);
+      var mine = isMineMsg(m);
+      mergeIncomingMessage(d.roomId, m);
+      if (viewing) {
+        renderRoomMessages();
+      } else {
+        renderHome();
+        renderJoined();
+        if (!mine && room && state.joined[d.roomId] && !isRoomMuted(d.roomId) && pushWanted()) {
+          var s = { roomId: room.id, roomTitle: room.title, nick: m.nick, text: m.text || (m.img ? '사진을 보냈어요' : '') };
+          showInAppNotif(s);
+          showSystemNotification(s);
+        }
+      }
+      return;
+    }
+    if (d.type === 'room_activity' && d.roomId && d.message) {
+      var ra = findRoom(d.roomId);
+      if (ra && !(currentRoom && currentRoom.id === d.roomId)) {
+        if (!ra.lastMessage || (ra.lastMessage.ts || 0) <= (d.message.ts || 0)) ra.lastMessage = d.message;
+        renderHome();
+        renderJoined();
+      }
+      return;
+    }
+    if (d.type === 'message_deleted') {
+      if (loadedRooms[d.roomId]) state.msgs[d.roomId] = (state.msgs[d.roomId] || []).filter(function (x) { return x.id !== d.messageId; });
+      if (currentRoom && currentRoom.id === d.roomId) renderRoomMessages();
+      return;
+    }
+    if (d.type === 'message_hidden') {
+      if (state.moderation && Array.isArray(state.moderation.hiddenMsgs) && state.moderation.hiddenMsgs.indexOf(d.messageId) === -1) state.moderation.hiddenMsgs.push(d.messageId);
+      if (currentRoom && currentRoom.id === d.roomId) renderRoomMessages();
+      return;
+    }
+    if (d.type === 'room_update' || d.type === 'room_created') {
+      if (d.room) {
+        mergeServerRoom(d.room);
+        renderHome(); renderJoined();
+        if (currentRoom && currentRoom.id === d.room.id) {
+          currentRoom = findRoom(d.room.id) || currentRoom;
+          paintRoomHeader(currentRoom);
+          renderRoomHost(currentRoom);
+          renderRoomMessages();
+        }
+      }
+      return;
+    }
+    if (d.type === 'room_reopened') { if (state.moderation && state.moderation.closedRooms) delete state.moderation.closedRooms[d.roomId]; renderHome(); return; }
+    if (d.type === 'room_closed' || d.type === 'room_deleted') {
+      if (!state.moderation) state.moderation = { hiddenMsgs: [], suspended: {}, closedRooms: {}, log: [] };
+      if (!state.moderation.closedRooms) state.moderation.closedRooms = {};
+      state.moderation.closedRooms[d.roomId] = { at: Date.now(), title: d.title || '' };
+      if (currentRoom && currentRoom.id === d.roomId) {
+        closeRoom(true);
+        toast(d.type === 'room_closed' ? '관리자가 이 방을 종료했어요' : '이 방이 삭제됐어요');
+      }
+      if (d.type === 'room_deleted') {
+        state.rooms = state.rooms.filter(function (r) { return r.id !== d.roomId; });
+        delete state.joined[d.roomId];
+      }
+      renderHome(); renderJoined();
+      return;
+    }
+    if (d.type === 'user_kicked') {
+      if (!state.kicked) state.kicked = {};
+      if (!state.kicked[d.roomId]) state.kicked[d.roomId] = [];
+      if (state.kicked[d.roomId].indexOf(d.userId) === -1) state.kicked[d.roomId].push(d.userId);
+      if (currentRoom && currentRoom.id === d.roomId) renderRoomMessages();
+      return;
+    }
+    if (d.type === 'user_suspended') {
+      if (!state.moderation) state.moderation = { hiddenMsgs: [], suspended: {}, closedRooms: {}, log: [] };
+      if (!state.moderation.suspended) state.moderation.suspended = {};
+      state.moderation.suspended[d.userId] = { nick: d.nick || '', at: Date.now() };
+      if (currentRoom) renderRoomMessages();
+      return;
+    }
+    if (d.type === 'user_unsuspended') {
+      if (state.moderation && state.moderation.suspended) delete state.moderation.suspended[d.userId];
+      if (currentRoom) renderRoomMessages();
+      return;
+    }
+    if (d.type === 'notice_updated') { state.notice = d.text || ''; renderHome(); return; }
+    if (d.type === 'banned_words_updated') { state.bannedWords = d.words || []; return; }
+    if (d.type === 'auth_config_updated') {
+      var en = d.enabled === true;
+      state.authConfig = { enabled: en, clientId: en ? 'server' : '', clientSecret: '', redirectUri: '', adminEmails: '' };
+      renderGoogleUi();
+      return;
+    }
+    if (d.type === 'talk_created' && d.talk) {
+      if (!findTalk(d.talk.id)) { d.talk._source = 'server'; state.talks.unshift(d.talk); }
+      if (homeMode === 'talks') renderTalkList();
+      return;
+    }
+    if (d.type === 'talk_comment' && d.talkId && d.comment) {
+      var t = findTalk(d.talkId);
+      if (t) {
+        if (!Array.isArray(t.comments)) t.comments = [];
+        if (!t.comments.some(function (c) { return c.id === d.comment.id; })) t.comments.push(d.comment);
+        if (currentTalk && currentTalk.id === d.talkId) {
+          currentTalk = t;
+          var ds = document.getElementById('sheet-talk-detail');
+          if (ds && !ds.hidden) renderTalkDetail();
+        }
+        if (homeMode === 'talks') renderTalkList();
+      }
+      return;
+    }
+  }
+
+  /* ── Web Push 구독 ── */
+  function urlBase64ToUint8Array(base64String) {
+    var padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var raw = atob(base64);
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function setupPushSubscription() {
+    if (!SERVER.on || !state.profile.pushEnabled) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    if (notifPermission() !== 'granted') return;
+    navigator.serviceWorker.ready.then(function (reg) {
+      return api('GET', '/api/push/vapid-public-key').then(function (d) {
+        var key = d && (d.publicKey || d.key);
+        if (!key) return null;
+        return reg.pushManager.getSubscription().then(function (sub) {
+          return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) });
+        });
+      }).then(function (sub) {
+        if (!sub) return;
+        var j = sub.toJSON ? sub.toJSON() : sub;
+        return api('POST', '/api/push/subscribe', { subscription: j, user_agent: navigator.userAgent }).catch(function () {});
+      });
+    }).catch(function () {});
+  }
+  function serverUnsubscribePush() {
+    if (!SERVER.on || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      if (sub) return api('DELETE', '/api/push/subscribe', { endpoint: sub.endpoint }).catch(function () {});
+    }).catch(function () {});
+  }
+
+  /* ── 라운지 방 ────────────────────────────────────────── */
+  function loungeRoom(key) {
+    if (SERVER.on) {
+      for (var li = 0; li < state.rooms.length; li++) if (state.rooms[li].id === 'lounge-' + key && state.rooms[li]._source === 'server') return state.rooms[li];
+    }
+    var a = areaByKey(key);
+    return {
+      id: 'lounge-' + key,
+      areaKey: key,
+      cat: '동네수다',
+      title: a.city + ' ' + a.district + ' 전체 라운지',
+      intro: '동네 방이 조용해도 여기선 대화가 이어져요',
+      dong: a.district,
+      d: 0,
+      members: a.online,
+      demo: true,
+      ownerMe: false,
+      host: { uid: 'u-lg1', nick: '라운지지기' },
+      seedMsgs: [
+        ['u-lg1', '라운지지기', 12, '라운지에 오신 걸 환영해요. 서로 존중하는 말로 인사 나눠 주세요 :)'],
+        ['u-lg2', '이웃사촌', 8, '동네 방에 사람이 없을 때 여기 오면 좋아요'],
+        ['u-lg3', '초코라떼', 4, '오늘 날씨 좋네요. 다들 좋은 하루 보내세요!']
+      ]
+    };
+  }
+
+  // findRoom 이 라운지도 찾도록 확장
+  var _findRoom = findRoom;
+  findRoom = function (id) {
+    var room = (id && id.indexOf('lounge-') === 0) ? loungeRoom(id.slice(7)) : _findRoom(id);
+    if (room && isRoomClosed(room.id)) return null;
+    return room;
+  };
+
+  /* ── 시작 ─────────────────────────────────────────────── */
+  function init() {
+    bind();
+    syncFilterChips();
+    renderHome();
+    renderJoined();
+    renderProfile();
+
+    if (SERVER.on) {
+      serverBoot();
+    } else {
+      // 처음 들어오면 시작하기(회원가입) — 닉네임과 프로필 사진 등록
+      if (!state.profile.onboarded) openWelcome();
+
+      // 알림을 눌러 들어온 경우(?room= / ?talk=) — 가입 완료 상태면 바로 그 방·토크를 연다
+      setTimeout(applyDeepLink, 80);
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        var d = e.data || {};
+        if (d.type === 'dongnetalk-open-room' && d.roomId) openRoom(d.roomId);
+      });
+    }
+
+    // 관리자 페이지(admin.html)·다른 탭에서 바꾼 내용을 새로고침 없이 반영
+    window.addEventListener('storage', function (e) {
+      if (SERVER.on || e.key !== LS_KEY) return;
+      var openId = currentRoom ? currentRoom.id : null;
+      var googleWasOn = googleLoginAvailable();
+      var googleClientBefore = googleConfig().clientId;
+      state = load();
+      if (!state.profile.onboarded) {
+        // 회원가입 전 상태(다른 탭 초기화 등)로 돌아가면 방을 닫고 시작하기 시트를 다시 띄운다
+        if (currentRoom) closeRoom(true);
+        var ww = document.getElementById('sheet-welcome');
+        if (ww && ww.hidden) openWelcome();
+      }
+      if (openId && !findRoom(openId)) {
+        closeRoom(true);
+        toast('관리자가 이 방을 종료했어요');
+        return;
+      }
+      renderHome();
+      renderJoined();
+      renderProfile();
+      if (currentRoom) {
+        renderRoomHost(currentRoom);
+        renderRoomMessages();
+      }
+      var detailSheet = document.getElementById('sheet-talk-detail');
+      if (currentTalk && detailSheet && !detailSheet.hidden) {
+        var refreshedTalk = findTalk(currentTalk.id);
+        if (refreshedTalk) { currentTalk = refreshedTalk; renderTalkDetail(); }
+      }
+      var googleNowOn = googleLoginAvailable();
+      if (googleWasOn !== googleNowOn || (googleNowOn && googleClientBefore !== googleConfig().clientId)) {
+        toast(googleNowOn
+          ? '관리자 설정으로 Google 로그인이 활성화됐어요'
+          : '관리자 설정으로 Google 로그인이 꺼졌어요');
+      }
+    });
+
+
+    // 서비스워커 (PWA 설치 지원 · 홈서버 https 또는 localhost)
+    var swAllowed = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if ('serviceWorker' in navigator && swAllowed) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+  /* 데모 검증용 — 늦은 답장을 기다리지 않고 바로 도착시킴(알림 확인). 화면에는 영향 없음 */
+  window.__dongneTalk = {
+    lateReply: function (roomId) {
+      var id = roomId || (currentRoom ? currentRoom.id : '') || Object.keys(state.joined || {})[0];
+      var room = findRoom(id);
+      if (!room) return false;
+      var cand = replyCandidates(room);
+      var uids = Object.keys(cand);
+      if (!uids.length) return false;
+      deliverLateReply({ roomId: room.id, roomTitle: room.title, uid: uids[0], nick: cand[uids[0]], cat: room.cat });
+      return true;
+    },
+    version: '1.4'
+  };
+})();
