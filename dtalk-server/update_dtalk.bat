@@ -25,7 +25,6 @@ set "DTALK_ZIP=https://raw.githubusercontent.com/jshi3352/time/main/dtalk-homese
 set "WORK=%TEMP%\dtalk_update_%RANDOM%%RANDOM%"
 set "DTALK_WORK=%WORK%"
 set "SRC=%WORK%\extract\dtalk-server"
-set "DTALK_SRC=%SRC%"
 
 echo.
 echo [동네톡 자동 업데이트] 최신 버전을 내려받아 반영합니다.
@@ -45,14 +44,16 @@ if errorlevel 1 (
   exit /b 1
 )
 
+if not exist "%SRC%\server.js" set "SRC=%WORK%\extract"
 if not exist "%SRC%\server.js" (
   echo.
-  echo [오류] 압축을 풀었는데 dtalk-server\server.js 를 찾지 못했어요.
+  echo [오류] 압축을 풀었는데 server.js 를 찾지 못했어요.
   if exist "%WORK%" rd /s /q "%WORK%" >nul 2>nul
   echo.
   pause
   exit /b 1
 )
+set "DTALK_SRC=%SRC%"
 
 echo [2/3] 코드 파일을 복사하고 있어요 (data 폴더 · .env 보존)...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $src=$env:DTALK_SRC; $dst=(Get-Location).Path; Get-ChildItem -LiteralPath $src -Force | Where-Object { $_.Name -ne 'data' -and $_.Name -ne '.env' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dst $_.Name) -Recurse -Force }"
