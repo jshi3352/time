@@ -88,6 +88,18 @@ function detectScam(text) {
 function validEmail(e) { return /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e); }
 function validArea(k) { return SEEDS.AREAS.some((a) => a.key === k); }
 function areaOf(k) { return SEEDS.AREAS.find((a) => a.key === k) || SEEDS.AREAS[0]; }
+function haversineM(aLat, aLng, bLat, bLng) {
+  const R = 6371000, toRad = Math.PI / 180;
+  const dLat = (bLat - aLat) * toRad, dLng = (bLng - aLng) * toRad;
+  const s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(aLat * toRad) * Math.cos(bLat * toRad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+function distanceBand(meters) {
+  if (meters < 500) return '500m 이내';
+  if (meters < 1000) return Math.round(meters / 100) * 100 + 'm';
+  return (meters / 1000).toFixed(1) + 'km';
+}
 
 /* ── DB (sql.js) ──────────────────────────────────────────────────── */
 let SQL = null;
@@ -1212,6 +1224,20 @@ async function handleApi(req, res, url) {
   }
   if (method === 'GET' && p === '/api/settings/public') {
     return json(res, 200, { notice: getSetting('notice', ''), bannedWords: bannedWordsList(), authConfig: { enabled: googleLoginReady() } });
+  }
+  /* GPS 좌표 → 가장 가까운 동네 매칭 (서버 내부 계산에만 사용하고 좌표는 저장하지 않음)
+     응답에는 동네 이름과 대략적 거리 구간만 담는다. */
+  if (method === 'POST' && p === '/api/location/resolve') {
+    const b = await readJson(req);
+    const lat = Number(b.lat), lng = Number(b.lng);
+    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return json(res, 400, { error: 'bad_coords' });
+    let best = null, bestD = Infinity;
+    SEEDS.AREAS.forEach((a) => { const d = haversineM(lat, lng, a.lat, a.lng); if (d < bestD) { bestD = d; best = a; } });
+    if (!best || bestD > 25000) return json(res, 404, { error: 'no_area', message: '현재 위치 근처 동네를 찾지 못했어요' });
+    return json(res, 200, {
+      areaKey: best.key, city: best.city, district: best.district, dong: best.dong,
+      distanceM: Math.round(bestD / 100) * 100, distanceBand: distanceBand(bestD)
+    });
   }
   if (method === 'POST' && p === '/api/admin/bootstrap') {
     const b = await readJson(req);

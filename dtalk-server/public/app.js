@@ -2584,9 +2584,30 @@
     }
     toast('현재 위치를 확인하고 있어요…');
     navigator.geolocation.getCurrentPosition(function (pos) {
+      var lat = pos.coords.latitude, lng = pos.coords.longitude;
+      if (SERVER.on) {
+        // 좌표는 서버 내부 매칭에만 쓰고 저장하지 않으며, 응답에는 동네 이름·거리 구간만 담긴다
+        api('POST', '/api/location/resolve', { lat: lat, lng: lng }).then(function (r) {
+          var hit = null;
+          AREAS.forEach(function (a) { if (a.key === r.areaKey) hit = a; });
+          if (!hit) { closeSheet('sheet-area'); toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.'); return; }
+          state.areaKey = hit.key;
+          state.areaMode = 'gps';
+          save();
+          closeSheet('sheet-area');
+          renderHome();
+          renderProfile();
+          serverAreaChanged(hit.key);
+          toast('GPS로 ' + hit.dong + '을(를) 찾았어요 · ' + (r.distanceBand || ''));
+        }).catch(function () {
+          closeSheet('sheet-area');
+          toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.');
+        });
+        return;
+      }
       var best = null, bestD = Infinity;
       AREAS.forEach(function (a) {
-        var d = haversine(pos.coords.latitude, pos.coords.longitude, a.lat, a.lng);
+        var d = haversine(lat, lng, a.lat, a.lng);
         if (d < bestD) { bestD = d; best = a; }
       });
       if (best && bestD <= 25000) {
