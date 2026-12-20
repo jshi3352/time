@@ -1833,13 +1833,23 @@ function serveStatic(req, res, pathname) {
       return;
     }
     const ext = path.extname(file).toLowerCase();
-    const noCache = ext === '.html' || ext === '.js' || ext === '.css' || rel === 'sw.js' || rel === 'manifest.webmanifest';
+    const noCache = ext === '.html' || ext === '.js' || ext === '.css' || ext === '.webmanifest' || rel === 'sw.js' || rel === 'manifest.webmanifest';
     const headers = {
       'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'same-origin'
     };
+    if (noCache) {
+      // 브라우저·서비스워커·Cloudflare Edge 캐시 어디에도 옛 HTML/JS/CSS가 남지 않게 함
+      headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0';
+      headers['Pragma'] = 'no-cache';
+      headers['Expires'] = '0';
+      headers['CDN-Cache-Control'] = 'no-store';
+      headers['Cloudflare-CDN-Cache-Control'] = 'no-store';
+      headers['Surrogate-Control'] = 'no-store';
+    } else {
+      headers['Cache-Control'] = 'public, max-age=3600';
+    }
     if (rel === 'sw.js') headers['Service-Worker-Allowed'] = '/';
     res.writeHead(200, headers);
     if (req.method === 'HEAD') res.end(); else res.end(data);

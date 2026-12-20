@@ -805,7 +805,7 @@
 
     var rooms = allRooms(a.key);
     var talks = allTalks(a.key);
-    $('#stat-strip').innerHTML = '지금 <b>' + a.online + '명</b> 접속 중 · <b>' + rooms.length + '개</b> 빙 · <b>' + talks.length + '개</b> 토크 열려 있어요';
+    $('#stat-strip').innerHTML = '지금 <b>' + a.online + '명</b> 접속 중 · <b>' + rooms.length + '개</b> 방 · <b>' + talks.length + '개</b> 토크 열려 있어요';
 
     $('#lounge-title').textContent = a.city + ' ' + a.district + ' 전체 라운지';
     $('#lounge-count').textContent = (a.online * 2 + 14) + '명';
@@ -3699,7 +3699,9 @@
     var swAllowed = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
     if ('serviceWorker' in navigator && swAllowed) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function () {});
+        navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          try { reg.update(); } catch (e) {}
+        }).catch(function () {});
       });
     }
   }

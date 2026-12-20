@@ -1,32 +1,74 @@
-/* 동네톡 · 서비스워커 (프로토타입)
-   정적 자산만 캐시하고, 네트워크를 우선으로 두어 새 배포가 바로 반영되게 합니다.
+/* 동네톡 · 서비스워커
+   업데이트 때마다 브라우저·Cloudflare 캐시 때문에 옛 app.js/CSS가 뜨지 않도록,
+   HTML·JS·CSS 같은 정적 코드는 항상 네트워크에서 no-store 로 새로 받아요.
+   캐시는 오프라인일 때만 쓰는 최소 폴백이고, 새 버전이 설치되면 이전 캐시는 즉시 삭제합니다.
    Web Push 수신(push)과 알림 클릭(notificationclick) 핸들러를 미리 넣어 두어,
    홈서버에 Web Push(VAPID)를 붙이면 이 파일을 고치지 않고 그대로 쓸 수 있습니다. */
-const CACHE = 'dongnetalk-v8';
+const CACHE = 'dongnetalk-v9';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './admin.html', './admin.css', './admin.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()).catch(() => {}));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.all(ASSETS.map((u) =>
+        fetch(new Request(u, { cache: 'no-store' }))
+          .then((r) => (r && r.ok ? c.put(u, r.clone()) : null))
+          .catch(() => null)
+      )))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
+self.addEventListener('message', (e) => {
+  if (e.data === 'SKIP_WAITING' || (e.data && e.data.type === 'SKIP_WAITING')) self.skipWaiting();
+});
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
   // API·WebSocket 응답은 캐시하지 않고 항상 서버에서 읽어요 (오프라인 폴백도 정적 자산만)
-  if (new URL(req.url).pathname.indexOf('/api/') === 0) return;
+  if (url.pathname.indexOf('/api/') === 0) return;
+
+  const ext = (url.pathname.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
+  const isCode = ext === '.html' || ext === '.js' || ext === '.css' || ext === '.webmanifest' || req.mode === 'navigate';
+
+  if (isCode) {
+    // Network-Only: 캐시에서 먼저 돌려주지 않고 항상 네트워크에서 새 파일을 받아요 (HTTP 캐시도 무시)
+    e.respondWith(
+      fetch(req, { cache: 'no-store' }).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() =>
+        // 오프라인일 때만 최소 폴백 (버전 쿼리가 붙은 요청도 이전 프리캐시에서 찾도록 ignoreSearch)
+        caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('./index.html'))
+      )
+    );
+    return;
+  }
+
+  // 이미지·아이콘 등: 네트워크 우선, 실패 시에만 캐시
   e.respondWith(
     fetch(req).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      }
       return res;
-    }).catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+    }).catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });
 
