@@ -69,7 +69,13 @@ const V = {
   pointers: new Map(), gesture: null,
   hintTimer: null, rafId: 0, dragPdfItem: null,
   busy: false,
+  search: defaultSearchState(),
+  pdfTextCache: {},
 };
+
+function defaultSearchState() {
+  return { open: false, query: '', matches: [], index: -1, busy: false, searched: false, navigated: false, hasText: null, noText: false, status: '', token: 0 };
+}
 
 const el = {};
 let inited = false;
@@ -109,6 +115,18 @@ export function initViewer() {
   el.toolRow = document.getElementById('toolRow');
   el.toolOpts = document.getElementById('toolOpts');
   el.ctx = el.canvas.getContext('2d');
+  // v1.1.0: PDF 글자 검색 (상단 툴바 검색 버튼 · 검색 바)
+  el.searchBtn = document.getElementById('vSearch');
+  el.searchBtnIc = document.getElementById('vSearchIc');
+  el.searchBar = document.getElementById('pdfSearchBar');
+  el.searchInput = document.getElementById('pdfSearchInput');
+  el.searchPrev = document.getElementById('pdfSearchPrev');
+  el.searchNext = document.getElementById('pdfSearchNext');
+  el.searchClose = document.getElementById('pdfSearchClose');
+  el.searchStatus = document.getElementById('pdfSearchStatus');
+  el.searchIc = document.getElementById('pdfSearchIc');
+  if (el.searchBtnIc) el.searchBtnIc.innerHTML = icon('search');
+  if (el.searchIc) el.searchIc.innerHTML = icon('search');
 
   // 아이콘 버튼 (v1.0.6: 자체 뒤로가기 버튼 제거 — 뒤로가기는 토스 내비게이션 바·시스템 뒤로가기로 처리)
   el.undo.innerHTML = icon('undo');
@@ -128,6 +146,23 @@ export function initViewer() {
   el.pageLabel.addEventListener('click', openPagePicker);
   el.layersBtn.addEventListener('click', toggleLayersPanel);
   el.bgBtn.addEventListener('click', toggleBg);
+
+  if (el.searchBtn) {
+    el.searchBtn.addEventListener('click', () => togglePdfSearch());
+    el.searchClose.addEventListener('click', closePdfSearch);
+    el.searchInput.addEventListener('input', onPdfSearchInput);
+    el.searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); gotoSearchMatch(e.shiftKey ? -1 : 1); }
+      else if (e.key === 'Escape') { e.preventDefault(); closePdfSearch(); }
+    });
+    el.searchPrev.addEventListener('click', () => gotoSearchMatch(-1));
+    el.searchNext.addEventListener('click', () => gotoSearchMatch(1));
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'f' || e.key === 'F') && V.open && V.kind === 'pdf' && V.mode === 'canvas') {
+        e.preventDefault(); openPdfSearch();
+      }
+    });
+  }
 
   el.canvas.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove, { passive: false });
@@ -171,6 +206,12 @@ function resetState() {
   V.tool = 'hand'; V.color = COLORS[0].hex; V.penSize = 3; V.shape = 'rect'; V.memoSize = 'md'; V.memoWeight = 'normal';
   V.eraserMode = 'white'; V.memoOrigAdjust = 0;
   V.scale = null; V.pendingP1 = null; V.pointers.clear(); V.gesture = null; V.busy = false;
+  V.search = defaultSearchState();
+  V.pdfTextCache = {};
+  if (el.searchBar) el.searchBar.hidden = true;
+  if (el.searchInput) el.searchInput.value = '';
+  if (el.searchStatus) el.searchStatus.textContent = '';
+  if (el.searchBtn) el.searchBtn.hidden = true;
   if (V.hintTimer) { clearTimeout(V.hintTimer); V.hintTimer = null; }
   el.hint.hidden = true;
   el.loading.hidden = true;
@@ -213,7 +254,7 @@ function updateHeader(metaText) {
 }
 
 /* ───────────── 뷰어 열기 (캔버스) ───────────── */
-export async function openCanvasFile({ name, size, bytes, kind }) {
+export async function openCanvasFile({ name, size, bytes, kind, metaPrefix = '' }) {
   resetState();
   V.open = true; V.mode = 'canvas'; V.kind = kind; V.name = name; V.size = size;
   el.viewer.classList.add('is-open');
@@ -225,7 +266,7 @@ export async function openCanvasFile({ name, size, bytes, kind }) {
   el.loading.hidden = false; el.loadingText.textContent = '여는 중…';
 
   try {
-    if (kind === 'dxf') await openDxf(name, size, bytes);
+    if (kind === 'dxf') await openDxf(name, size, bytes, metaPrefix);
     else if (kind === 'image') await openImage(name, size, bytes);
     else if (kind === 'pdf') await openPdf(name, size, bytes);
     else throw new Error('지원하지 않는 형식이에요.');
@@ -249,14 +290,14 @@ function mimeOf(name) {
   return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' }[ext] || 'application/octet-stream';
 }
 
-async function openDxf(name, size, bytes) {
+async function openDxf(name, size, bytes, metaPrefix = '') {
   const model = parseDxfBuffer(bytes);
   V.dxf = model;
   V.content = { w: Math.max(1e-6, model.bounds.maxX - model.bounds.minX), h: Math.max(1e-6, model.bounds.maxY - model.bounds.minY) };
   V.layerVisible = {};
   for (const n of Object.keys(model.layers)) V.layerVisible[n] = model.layers[n].visible !== false;
   V.bg = 'dark';
-  updateHeader(`DXF 도면 · ${fmtBytes(size)} · 레이어 ${Object.keys(model.layers).length}개 · 도형 ${model.entities.length}개`);
+  updateHeader(`${metaPrefix ? metaPrefix + ' · ' : ''}DXF 도면 · ${fmtBytes(size)} · 레이어 ${Object.keys(model.layers).length}개 · 도형 ${model.entities.length}개`);
   el.dxfHud.hidden = false;
   el.pageNav.hidden = true;
   el.stage.classList.remove('bg-light');
@@ -312,8 +353,10 @@ async function openPdf(name, size, bytes) {
     throw new Error('PDF를 열지 못했어요. 손상되었거나 암호가 걸린 파일일 수 있어요.');
   }
   V.pdf = { doc: pdf, numPages: pdf.numPages, pageIndex: 0, pages: [] };
+  V.pdfTextCache = {};
   updateHeader(`PDF · ${fmtBytes(size)} · ${pdf.numPages}쪽`);
   el.dxfHud.hidden = true;
+  if (el.searchBtn) { el.searchBtn.hidden = false; }
   el.stage.classList.remove('bg-light');
   el.save.innerHTML = `${icon('download')}<span>저장</span>`;
   V.tool = 'hand';
@@ -689,6 +732,10 @@ function paintScene(ctx, view, o) {
     }
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  if (!o.export && V.kind === 'pdf' && V.search.open && V.search.matches.length) {
+    drawSearchHighlights(ctx, view, dpr, o.pageIndex != null ? o.pageIndex : V.pdf.pageIndex);
+  }
 
   const annos = o.export ? (o.annos || []) : [...V.annos, ...(V.draft ? [V.draft] : [])];
   for (const a of annos) drawAnno(ctx, a, view, dpr, o);
@@ -1661,13 +1708,13 @@ async function exportAnnotatedPdf() {
 }
 
 /* ───────────── 문서(HTML) 뷰어 ───────────── */
-export function showDoc(doc, { name, size, kind, rawText, editable }) {
+export function showDoc(doc, { name, size, kind, rawText, editable, headerNote = '' }) {
   resetState();
   V.open = true; V.mode = 'doc'; V.kind = kind; V.name = name; V.size = size;
   V.doc = doc; V.rawText = rawText || ''; V.editable = !!editable; V.editing = false;
   el.viewer.classList.add('is-open');
   el.viewer.setAttribute('aria-hidden', 'false');
-  updateHeader(`${KIND_LABEL[kind] || '문서'} · ${fmtBytes(size)}`);
+  updateHeader(`${KIND_LABEL[kind] || '문서'} · ${fmtBytes(size)}${headerNote ? ' · ' + headerNote : ''}`);
   el.canvas.style.display = 'none';
   el.dxfHud.hidden = true; el.pageNav.hidden = true; el.zoomHud.hidden = true; el.scaleBadge.hidden = true;
   el.layersPanel.hidden = true; el.notice.hidden = true;
@@ -1771,6 +1818,293 @@ export function showNotice({ title, message, kind = 'info', fileName = '', onOpe
   const backBtn = el.notice.querySelector('#vNoticeBack');
   openBtn.addEventListener('click', () => { const cb = onOpenOther; closeViewer(); if (cb) cb(); });
   backBtn.addEventListener('click', () => closeViewer());
+}
+
+/* ───────────── 변환 중 화면 (홈서버 변환 대기) ───────────── */
+export function showBusy({ title = '변환 중…', message = '', fileName = '' } = {}) {
+  resetState();
+  V.open = true; V.mode = 'busy'; V.kind = 'busy'; V.name = fileName || title;
+  el.viewer.classList.add('is-open');
+  el.viewer.setAttribute('aria-hidden', 'false');
+  updateHeader(fileName ? `변환 중 · ${fileName}` : title);
+  el.canvas.style.display = 'none';
+  el.dxfHud.hidden = true; el.pageNav.hidden = true; el.zoomHud.hidden = true; el.scaleBadge.hidden = true;
+  el.layersPanel.hidden = true; el.notice.hidden = true; el.docScroll.hidden = true;
+  el.vtools.style.display = 'none';
+  el.undo.hidden = true; el.clear.hidden = true; el.save.hidden = true;
+  el.loading.hidden = false;
+  el.loadingText.textContent = message || title;
+}
+export function updateBusyText(text) {
+  if (V.mode === 'busy' && el.loadingText) el.loadingText.textContent = text;
+}
+
+/* ───────────── PDF 글자 검색 (v1.1.0) ─────────────
+   pdfjs getTextContent()의 텍스트 아이템을 줄 단위로 합쳐 대소문자를 무시하고 찾는다.
+   찾은 위치는 캔버스(content 좌표)에 반투명 하이라이트로 그려 확대·이동을 따라간다. */
+const DASH_RE = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
+function normSearchChar(ch) {
+  let n = ch;
+  try { if (ch.normalize) n = ch.normalize('NFKC'); } catch (e) { /* 무시 */ }
+  return n.replace(DASH_RE, '-').toLowerCase();
+}
+function normalizeSearchQuery(q) {
+  let out = '';
+  const s = String(q || '').replace(/\u00a0/g, ' ');
+  for (const ch of s) out += normSearchChar(ch);
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function searchLinesFromItems(items) {
+  const lines = [];
+  for (const it of items || []) {
+    if (!it || !it.str || !it.str.trim()) continue;
+    const tol = Math.max(3, (it.fs || 12) * 0.5);
+    let line = null;
+    for (let k = lines.length - 1; k >= 0 && k >= lines.length - 8; k--) {
+      if (Math.abs(lines[k].baseline - it.baseline) <= tol) { line = lines[k]; break; }
+    }
+    if (!line) { line = { baseline: it.baseline, items: [] }; lines.push(line); }
+    line.items.push(it);
+  }
+  for (const ln of lines) ln.items.sort((a, b) => a.x - b.x);
+  return lines;
+}
+
+function buildLineNorm(line) {
+  let norm = '';
+  const map = [];
+  let raw = '';
+  line.items.forEach((it, idx) => {
+    if (idx > 0) {
+      const prev = line.items[idx - 1];
+      const gap = it.x - (prev.x + prev.w);
+      if (gap > (it.fs || 12) * 0.22 && !/\s$/.test(raw) && !/^\s/.test(it.str)) {
+        norm += ' '; map.push(null); raw += ' ';
+      }
+    }
+    raw += it.str;
+    for (let o = 0; o < it.str.length; o++) {
+      const n = normSearchChar(it.str[o]);
+      for (let j = 0; j < n.length; j++) {
+        const c = n[j];
+        if (/\s/.test(c)) {
+          if (!norm.length || norm[norm.length - 1] === ' ') continue;
+          norm += ' '; map.push({ i: idx, o, len: it.str.length });
+        } else {
+          norm += c; map.push({ i: idx, o, len: it.str.length });
+        }
+      }
+    }
+  });
+  return { norm, map, raw };
+}
+
+function findMatchesInItems(items, normQuery, pageIndex) {
+  const out = [];
+  if (!normQuery) return out;
+  for (const line of searchLinesFromItems(items)) {
+    const ln = buildLineNorm(line);
+    if (!ln.norm) continue;
+    let from = 0;
+    while (from <= ln.norm.length - normQuery.length) {
+      const at = ln.norm.indexOf(normQuery, from);
+      if (at < 0) break;
+      const end = at + normQuery.length;
+      // 일치 구간을 텍스트 아이템별 사각형으로 분해
+      const groups = [];
+      for (let k = at; k < end; k++) {
+        const m = ln.map[k];
+        if (!m) continue;
+        let g = groups[groups.length - 1];
+        if (!g || g.i !== m.i) { g = { i: m.i, o1: m.o, o2: m.o + 1 }; groups.push(g); }
+        else { g.o1 = Math.min(g.o1, m.o); g.o2 = Math.max(g.o2, m.o + 1); }
+      }
+      const rects = [];
+      for (const g of groups) {
+        const it = line.items[g.i];
+        if (!it) continue;
+        const len = Math.max(1, it.str.length);
+        const x1 = it.x + it.w * (g.o1 / len);
+        const x2 = it.x + it.w * (g.o2 / len);
+        rects.push({ x: x1 - 1.5, y: it.y - 1.5, w: Math.max(3, x2 - x1 + 3), h: Math.max(6, (it.h || it.fs * 1.2)) + 3 });
+      }
+      if (rects.length) out.push({ pageIndex, rects, text: ln.raw.trim().slice(0, 120), at });
+      from = at + Math.max(1, normQuery.length);
+    }
+  }
+  return out;
+}
+
+async function getPageTextItemsForSearch(i) {
+  if (V.pdfTextCache && V.pdfTextCache[i]) return V.pdfTextCache[i];
+  if (V.pdf.pages[i] && Array.isArray(V.pdf.pages[i].textItems)) {
+    V.pdfTextCache[i] = V.pdf.pages[i].textItems;
+    return V.pdfTextCache[i];
+  }
+  const page = await V.pdf.doc.getPage(i + 1);
+  const viewport = page.getViewport({ scale: PDF_RENDER_SCALE });
+  const info = await extractPdfTextItems(page, viewport);
+  try { page.cleanup(); } catch (e) {}
+  if (!V.pdfTextCache) V.pdfTextCache = {};
+  V.pdfTextCache[i] = info.items || [];
+  return V.pdfTextCache[i];
+}
+
+function updateSearchUi() {
+  if (!el.searchBar) return;
+  const st = V.search;
+  el.searchBar.hidden = !st.open;
+  const hasMatches = st.searched && st.matches.length > 0 && st.index >= 0;
+  let text = st.status || '';
+  if (hasMatches) text = `${st.index + 1} / ${st.matches.length} · ${st.matches[st.index].pageIndex + 1}p`;
+  if (el.searchStatus) {
+    el.searchStatus.textContent = text;
+    el.searchStatus.classList.toggle('warn', !!(st.noText || (st.searched && !st.busy && !st.matches.length && st.query && st.query.trim())));
+  }
+  const canNav = st.searched && st.matches.length > 0 && !st.busy;
+  if (el.searchPrev) el.searchPrev.disabled = !canNav;
+  if (el.searchNext) el.searchNext.disabled = !canNav;
+  if (el.searchBtn) el.searchBtn.classList.toggle('on', !!st.open);
+}
+
+function openPdfSearch() {
+  if (V.kind !== 'pdf' || !V.pdf.doc || V.mode !== 'canvas') return;
+  V.search.open = true;
+  updateSearchUi();
+  setTimeout(() => { try { el.searchInput.focus(); el.searchInput.select(); } catch (e) {} }, 40);
+}
+
+function closePdfSearch() {
+  if (!V.search.open) return;
+  V.search.token++;
+  V.search.open = false;
+  V.search.busy = false;
+  updateSearchUi();
+  render();
+}
+
+function togglePdfSearch() { if (V.search.open) closePdfSearch(); else openPdfSearch(); }
+
+let searchDebounce = 0;
+function onPdfSearchInput() {
+  const q = (el.searchInput && el.searchInput.value) || '';
+  if (searchDebounce) { clearTimeout(searchDebounce); searchDebounce = 0; }
+  const st = V.search;
+  st.token++;
+  st.query = q; st.matches = []; st.index = -1; st.searched = false; st.navigated = false; st.busy = false; st.noText = false; st.status = '';
+  if (!q.trim()) { updateSearchUi(); render(); return; }
+  updateSearchUi();
+  searchDebounce = setTimeout(() => { searchDebounce = 0; runPdfSearch(q); }, 200);
+}
+
+async function runPdfSearch(rawQuery) {
+  if (V.kind !== 'pdf' || !V.pdf.doc) return;
+  const normQuery = normalizeSearchQuery(rawQuery);
+  const st = V.search;
+  if (!normQuery) return;
+  const token = ++st.token;
+  st.query = rawQuery; st.matches = []; st.index = -1; st.searched = false; st.navigated = false; st.noText = false; st.busy = true; st.status = '검색 중…';
+  updateSearchUi(); render();
+  const matches = [];
+  let hasText = false;
+  let done = 0;
+  try {
+    for (let i = 0; i < V.pdf.numPages; i++) {
+      if (V.search !== st || token !== st.token) return;
+      const items = await getPageTextItemsForSearch(i);
+      if (V.search !== st || token !== st.token) return;
+      if (!hasText && items.some((it) => it && it.str && it.str.trim())) hasText = true;
+      const found = findMatchesInItems(items, normQuery, i);
+      for (const m of found) matches.push(m);
+      done++;
+      st.status = `검색 중… ${done}/${V.pdf.numPages}쪽`;
+      updateSearchUi();
+      if (i % 3 === 2) await new Promise((r) => setTimeout(r, 0));
+    }
+  } catch (e) {
+    if (V.search !== st || token !== st.token) return;
+    st.busy = false; st.searched = true;
+    st.status = '검색하는 중 문제가 생겼어요. 다시 시도해 주세요.';
+    updateSearchUi(); return;
+  }
+  if (V.search !== st || token !== st.token) return;
+  st.busy = false; st.searched = true; st.hasText = hasText; st.matches = matches;
+  if (!hasText) {
+    st.noText = true; st.index = -1;
+    st.status = '텍스트 정보가 없는 이미지 PDF라 문자 검색을 할 수 없습니다';
+    updateSearchUi(); render(); return;
+  }
+  if (!matches.length) {
+    st.index = -1;
+    st.status = `"${String(rawQuery).trim()}" 검색 결과가 없습니다`;
+    updateSearchUi(); render(); return;
+  }
+  st.index = 0; st.navigated = false;
+  updateSearchUi(); render();
+}
+
+async function gotoSearchMatch(dir) {
+  if (V.kind !== 'pdf' || !V.pdf.doc) return;
+  const st = V.search;
+  if (searchDebounce) { clearTimeout(searchDebounce); searchDebounce = 0; if (el.searchInput && el.searchInput.value.trim()) await runPdfSearch(el.searchInput.value); }
+  if (st.busy) return;
+  if (!st.searched) {
+    if (!String(el.searchInput && el.searchInput.value || st.query || '').trim()) return;
+    await runPdfSearch((el.searchInput && el.searchInput.value) || st.query);
+  }
+  if (V.search !== st || !st.matches.length) return;
+  if (!st.navigated) {
+    st.navigated = true;
+    st.index = dir >= 0 ? Math.max(0, st.index) : st.matches.length - 1;
+  } else {
+    st.index = (st.index + dir + st.matches.length) % st.matches.length;
+  }
+  updateSearchUi();
+  await focusSearchMatch(st.matches[st.index]);
+  if (V.search === st) updateSearchUi();
+}
+
+async function focusSearchMatch(m) {
+  if (!m) return;
+  if (m.pageIndex !== V.pdf.pageIndex) await gotoPdfPage(m.pageIndex);
+  if (!V.open || V.kind !== 'pdf' || V.pdf.pageIndex !== m.pageIndex) return;
+  if (!m.rects.length) return;
+  let minX = m.rects[0].x, minY = m.rects[0].y, maxX = m.rects[0].x + m.rects[0].w, maxY = m.rects[0].y + m.rects[0].h;
+  for (const q of m.rects) { minX = Math.min(minX, q.x); minY = Math.min(minY, q.y); maxX = Math.max(maxX, q.x + q.w); maxY = Math.max(maxY, q.y + q.h); }
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  // 찾은 글자가 눈에 띄게: 너무 축소돼 있으면 약 2배로 키워 보여 주고, 이미 확대돼 있으면 배율은 유지한다.
+  const want = Math.max(V.fitS * 2.0, 1e-6);
+  const maxS = Math.max(V.fitS * 160, 30);
+  if (V.view.s < want) V.view.s = Math.min(want, maxS);
+  V.view.tx = V.cssW / 2 - cx * V.view.s;
+  V.view.ty = V.cssH / 2 - cy * V.view.s;
+  updateZoomLabel();
+  render();
+}
+
+function drawSearchHighlights(ctx, view, dpr, pageIndex) {
+  const st = V.search;
+  if (!st.matches.length) return;
+  const k = view.s * dpr;
+  const ox = view.tx * dpr, oy = view.ty * dpr;
+  const active = (st.navigated && st.index >= 0) ? st.matches[st.index] : null;
+  ctx.save();
+  for (const m of st.matches) {
+    if (m.pageIndex !== pageIndex) continue;
+    const isActive = active === m;
+    for (const r of m.rects) {
+      const x = r.x * k + ox, y = r.y * k + oy, w = r.w * k, h = r.h * k;
+      ctx.fillStyle = isActive ? 'rgba(249,115,22,.56)' : 'rgba(250,204,21,.42)';
+      ctx.fillRect(x, y, w, h);
+      if (isActive) {
+        ctx.strokeStyle = 'rgba(234,88,12,.95)';
+        ctx.lineWidth = Math.max(1.5 * dpr, 2 * dpr);
+        ctx.strokeRect(x, y, w, h);
+      }
+    }
+  }
+  ctx.restore();
 }
 
 /* ───────────── 테스트/디버그용 ───────────── */

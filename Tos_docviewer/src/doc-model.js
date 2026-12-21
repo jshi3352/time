@@ -364,15 +364,25 @@ export function renderBlocksHtml(blocks) {
       case 'code': out.push(`<pre><code>${esc(b.text)}</code></pre>`); break;
       case 'hr': out.push('<hr>'); break;
       case 'spacer': out.push('<div style="height:10px"></div>'); break;
-      case 'table': out.push(renderTableHtml(b.rows, b.md)); break;
+      case 'table': out.push(renderTableHtml(b.rows, b.md, b.hwp ? { hwp: true } : null)); break;
       default: break;
     }
   }
   return out.join('\n');
 }
 
-export function renderTableHtml(rows, md) {
+export function renderTableHtml(rows, md, opts) {
   if (!rows || !rows.length) return '';
+  // 구형 HWP 표: 병합(rowSpan·colSpan)을 그대로 살리고, 병합으로 가려진 자리(hidden)는 건너뛴다.
+  if (opts && opts.hwp) {
+    const body = rows.map((row) => `<tr>${(row || []).filter((c) => c && !c.hidden).map((c) => {
+      const cs = c.colSpan > 1 ? ` colspan="${c.colSpan}"` : '';
+      const rs = c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : '';
+      const txt = esc(String(c.text == null ? '' : c.text)).replace(/\n/g, '<br>');
+      return `<td${cs}${rs}>${txt || '&nbsp;'}</td>`;
+    }).join('')}</tr>`).join('');
+    return `<table class="hwp-table"><tbody>${body}</tbody></table>`;
+  }
   const head = rows[0];
   const body = rows.slice(1);
   const cell = (c, tag) => {
@@ -426,5 +436,12 @@ export function docToPdfBlocks(doc) {
     });
     return blocks;
   }
-  return (doc.blocks || []).map(b => ({ ...b, md: !!b.md }));
+  return (doc.blocks || []).map(b => {
+    if (b.type === 'table' && b.hwp && Array.isArray(b.rows)) {
+      // PDF 레이아웃은 colSpan만 지원: rowSpan으로 가려진 칸은 빈 칸으로 펴서 행을 맞춘다.
+      const rows = b.rows.map((row) => (row || []).map((c) => (c && !c.hidden) ? { text: String(c.text == null ? '' : c.text), colSpan: c.colSpan || 1 } : { text: '', colSpan: 1 }));
+      return { type: 'table', rows, md: false };
+    }
+    return { ...b, md: !!b.md };
+  });
 }

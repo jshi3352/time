@@ -64,8 +64,7 @@ python3 -m http.server 8791 --bind 127.0.0.1 -d dist
 - **도면** — `.dxf`(핀치·드래그 확대/축소/이동, 레이어 ON/OFF, 다크/라이트 배경, 한글 EUC-KR·`\U+XXXX` 디코딩, 블록(INSERT)·치수(DIMENSION)·MTEXT·스플라인·타원), 이미지 `.png/.jpg/.webp`, `.pdf`(페이지 이동, 고배율 확대)
 - **문서** — `.hwpx`(ZIP+XML), `.docx`, `.xlsx/.xls/.csv`(시트 탭), `.txt/.md`
 - **첫 화면 안내 (v1.0.1)**: 파일 열기 버튼 바로 아래에 ‘지원 파일 & DWG·구형 HWP 안내’ 카드를 두어 바로 열림(DXF·PDF·사진·HWPX·XLSX/XLS/CSV·DOCX·TXT/MD)과 변환 안내(DWG→DXF/PDF, 구형 HWP→HWPX/PDF)를 보여 주고, 사용법 1번 항목에서 엑셀·한글·캐드 형식 차이를 초보자 눈높이로 설명합니다.
-- **DWG · 구형 HWP** — 멈추지 않고 안내 표시:
-  > DWG/구형 HWP는 추후 홈서버 연동 시 지원 예정이며, 현재는 DXF·PDF·HWPX로 변환해 바로 보실 수 있습니다
+- **DWG · 구형 HWP (v1.1.0 업데이트)** — v1.0.x에서는 “추후 홈서버 연동 시 지원 예정” 안내만 띄웠지만, **v1.1.0부터는 홈서버(`https://filevew.apexscalping.com`)가 자동 변환해 바로 열어 줍니다**. `.dwg`는 DXF로 자동 변환해 레이어·치수·마킹이 그대로 동작하고, 구형 `.hwp`는 문단·표(병합 포함)를 문서 화면으로 보여 주며 PDF 저장도 됩니다. 자세한 내용은 아래 8) v1.1.0 항목 참고.
 
 ### 2) 마킹 · 비례 치수 (DXF·이미지·PDF 모든 캔버스 공통)
 - 펜(빨강·파랑·노랑·검정, 굵기 3단계), 사각형·동그라미·화살표, 텍스트 메모, 실행취소(Undo), 초기화
@@ -113,7 +112,20 @@ python3 -m http.server 8791 --bind 127.0.0.1 -d dist
   - **안내 화면**: 보조 버튼 문구를 `닫기`에서 `홈으로`로 바꿔 토스 내비게이션 바의 X(종료) 버튼과 구분했습니다.
   - `apps-in-toss.config.ts`에 `navigationBar: { withBackButton: true, withTitle: true }`를 명시했습니다.
 
-## 검증 (2026-12-18~19, Playwright · 모바일 390×844 · 데스크톱 1440×900)
+### 8) v1.1.0 — 홈서버 연동(DWG · 구형 HWP 자동 변환, PDF → Word) + PDF 글자 검색
+- **홈서버 변환 API 연동 (`src/api.js`)** — `https://filevew.apexscalping.com` (포트 3002, 서버 소스 `../fileview-server/`).
+  - 웹 접속(`filevew.apexscalping.com` · 로컬 `localhost`/`127.0.0.1`)에서는 **같은 오리진** `/api/...`, 토스 미니앱(`apps-in-toss://…`)·안드로이드 WebView(`appassets.androidplatform.net`)에서는 `https://filevew.apexscalping.com/api/...`를 호출합니다.
+  - **`.dwg` 열기**: `/api/convert/dwg`로 DXF를 받아 기존 DXF 뷰어(레이어·치수·마킹·저장)로 바로 엽니다. 헤더에 `DWG→DXF 자동 변환 · AutoCAD 2000` 표시, 실패 시 한국어 사유 + 안내 화면.
+  - **구형 `.hwp` 열기**: `/api/convert/hwp`의 문단·표 블록을 문서 화면으로 보여 줍니다(병합 `colSpan`·`rowSpan` 렌더링, PDF 저장 가능). 암호·배포용·손상 파일은 사유 안내.
+  - **`변환` 탭 · 빠른 작업에 `PDF → Word(.docx)` 추가**: `/api/convert/pdf-to-docx`로 편집 가능한 `.docx`를 받아 저장(결과 카드에 쪽·문단·글자 수 표시). 스캔 이미지 PDF는 “텍스트 정보가 없는 이미지 PDF라…” 안내.
+  - 홈 안내·사용법·개인정보 문구를 실제 동작에 맞게 갱신(대부분 기기 안 처리, DWG·구형 HWP·PDF→Word만 홈서버 처리 후 즉시 삭제).
+- **PDF 글자 검색**: PDF 뷰어 상단 툴바에 `검색` 버튼(PC `Ctrl+F`)과 검색 바를 추가했습니다.
+  - 입력한 도면 번호·키워드(대소문자 무시, 특수 하이픈 U+2011→`-` 정규화)를 `pdfjs` `page.getTextContent()`로 전 페이지에서 찾습니다.
+  - `현재 / 전체 · 페이지`(예: `1 / 5 · 2p`) 표시, `Enter`/`↓`·`↑`/`Shift+Enter` 및 `이전`/`다음` 버튼으로 결과를 순환하며 해당 페이지로 즉시 이동·확대합니다.
+  - 일치 위치에 반투명 노란 하이라이트, 현재 결과에 주황색 테두리(캔버스에 그려 확대·이동을 그대로 따라감). 텍스트가 없는 스캔 PDF는 “텍스트 정보가 없는 이미지 PDF라 문자 검색을 할 수 없습니다” 안내.
+- 빌드 산출물: `dist/` → `../fileview-server/public/`, `fileview.ait`(v1.1.0, 토스 재심사 제출은 보류), `../android-docviewer` APK(`versionCode 6`, `versionName 1.1.0`).
+- 검증: 로컬 `fileview-server` + Playwright 모바일(390×844)·데스크톱(1280×800) 107/107 통과, `eval`/`new Function` 0건.
 
+## 검증 (2026-12-18~19, Playwright · 모바일 390×844 · 데스크톱 1440×900)
 가상 현장 파일(샘플 DXF·2쪽 PDF·HWPX·DOCX·XLSX·CSV·PNG/JPG·TXT/MD·DWG/HWP 더미)을 만들어 자동 검증했습니다.
 상세 결과와 스크린샷은 최종 보고 참고 (`downloads/fileview_*.png`).

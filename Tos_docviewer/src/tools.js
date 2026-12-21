@@ -5,9 +5,11 @@ import {
 } from './util.js';
 import { saveResultBlob } from './viewer.js';
 import { blocksToPdfBytes } from './pdf-layout.js';
+import { apiConvertPdfToDocx } from './api.js';
 
 export const TOOLS = [
   { id: 'topdf', title: '문서·도면 → PDF', short: 'HWPX·DOCX·XLSX·DXF → PDF', desc: '한글·워드·엑셀·텍스트·캐드 도면 파일을 골라 바로 PDF로 저장해요', icon: 'pdf', tone: '' },
+  { id: 'pdftoword', title: 'PDF → Word(.docx)', short: 'PDF를 편집 가능한 Word로', desc: 'PDF의 글자·문단·페이지를 뽑아 편집 가능한 .docx로 만들어요 (홈서버)', icon: 'doc', tone: 'violet' },
   { id: 'photos', title: '사진 → PDF', short: '사진 여러 장을 PDF 하나로', desc: '현장 사진을 순서대로 묶어 PDF 한 파일로 만들어요', icon: 'image', tone: 'green' },
   { id: 'merge', title: 'PDF 합치기', short: 'PDF 여러 개를 하나로', desc: '도면·견적서·확인서 PDF를 순서대로 합쳐요', icon: 'merge', tone: '' },
   { id: 'pages', title: 'PDF 페이지 편집', short: '삭제 · 추출 · 순서', desc: '필요한 페이지만 추출하거나 빼고 순서를 바꿔요', icon: 'pdf', tone: 'red' },
@@ -49,6 +51,7 @@ export function openTool(id) {
   el.panel.setAttribute('aria-hidden', 'false');
   el.body.scrollTop = 0;
   if (id === 'photos') initPhotosTool();
+  else if (id === 'pdftoword') initPdfToWordTool();
   else if (id === 'merge') initMergeTool();
   else if (id === 'pages') initPagesTool();
   else if (id === 'sign') initSignTool();
@@ -95,6 +98,70 @@ function pdfLoadingTask(bytes) {
     cMapUrl: './vendor/pdfjs/cmaps/', cMapPacked: true,
     standardFontDataUrl: './vendor/pdfjs/standard_fonts/', isEvalSupported: false,
   }).promise;
+}
+
+/* ══════════════════════════════════════════════════════════
+   PDF → Word(.docx) 변환 (홈서버)
+   ══════════════════════════════════════════════════════════ */
+function initPdfToWordTool() {
+  cur = { id: 'pdftoword', file: null, busy: false };
+  el.body.innerHTML = `
+    <div class="tpanel-head"><h2>PDF → Word(.docx)</h2><p>PDF에서 글자·문단·페이지를 뽑아 한글·워드에서 편집할 수 있는 Word 문서(.docx)로 만들어요.</p></div>
+    <button class="big-add" id="p2wPick">${icon('plus')}<span>PDF 파일 고르기</span></button>
+    <div id="p2wFileBox" hidden></div>
+    <div class="tcard" id="p2wOpts" hidden style="margin-top:12px">
+      <h3>변환하기 <small>홈서버 처리 · 저장 안 함</small></h3>
+      <button class="btn primary" id="p2wGo">${icon('doc')}Word(.docx)로 변환</button>
+      <div class="p2w-err" id="p2wErr" hidden></div>
+      <p class="p2w-note">글자를 선택·복사할 수 있는 PDF만 변환돼요. 스캔 이미지만 있는 PDF는 변환할 수 없어요. 보낸 파일은 변환 직후 홈서버에서 지워지고 저장되지 않습니다.</p>
+    </div>`;
+  el.body.querySelector('#p2wPick').addEventListener('click', pickPdfToWord);
+  el.body.querySelector('#p2wGo').addEventListener('click', runPdfToWord);
+}
+
+async function pickPdfToWord() {
+  const files = await pickFiles('.pdf,application/pdf', false);
+  const f = files && files[0];
+  if (!f) return;
+  if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { toast('PDF 파일만 변환할 수 있어요'); return; }
+  if (!cur || cur.id !== 'pdftoword') return;
+  cur.file = f;
+  const box = el.body.querySelector('#p2wFileBox');
+  const opts = el.body.querySelector('#p2wOpts');
+  const err = el.body.querySelector('#p2wErr');
+  if (err) err.hidden = true;
+  box.hidden = false;
+  box.innerHTML = `<div class="p2w-file"><span class="pf-ic">${icon('pdf')}</span><span class="pf-tx"><b>${esc(f.name)}</b><small>${esc(fmtBytes(f.size))} · PDF</small></span></div>`;
+  opts.hidden = false;
+  el.body.querySelector('#p2wGo').disabled = false;
+}
+
+async function runPdfToWord() {
+  if (!cur || cur.id !== 'pdftoword' || !cur.file || cur.busy) return;
+  const f = cur.file;
+  const btn = el.body.querySelector('#p2wGo');
+  const err = el.body.querySelector('#p2wErr');
+  cur.busy = true;
+  if (btn) { btn.disabled = true; btn.innerHTML = `<span class="spinner" style="width:18px;height:18px;border-width:2px"></span>변환 중…`; }
+  if (err) err.hidden = true;
+  toast('PDF를 Word 문서로 변환하는 중…', 1800);
+  try {
+    const { blob, meta, fileName } = await apiConvertPdfToDocx(f, f.name || '문서.pdf');
+    logAitEvent('fileview_tool_use', { tool: 'pdftoword' });
+    logAitEvent('fileview_export', { mode: 'server', format: 'docx' });
+    await saveResultBlob(fileName, blob, {
+      title: 'Word 문서(.docx)로 변환했어요',
+      note: '한글·워드에서 바로 편집할 수 있는 .docx 파일이에요.',
+      extra: `${meta.pages || '?'}쪽 · ${meta.paragraphs || 0}문단 · ${Number(meta.chars || 0).toLocaleString()}자`,
+    });
+  } catch (e) {
+    const msg = (e && e.message) ? e.message : 'PDF를 Word로 변환하지 못했어요.';
+    if (err) { err.textContent = msg; err.hidden = false; }
+    toast(msg.length > 44 ? 'PDF를 Word로 변환하지 못했어요' : msg);
+  } finally {
+    cur.busy = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = `${icon('doc')}Word(.docx)로 변환`; }
+  }
 }
 
 /* ══════════════════════════════════════════════════════════

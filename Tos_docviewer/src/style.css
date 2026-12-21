@@ -171,8 +171,8 @@ html[data-theme="dark"] .quick-card.c-violet .qc-ic{background:#2A1E52;color:#B7
 .fmt-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;letter-spacing:.01em;
   border-radius:9px;padding:4px 8px;background:var(--surface);border:1px solid var(--line);color:var(--ink-2)}
 .fmt-chip i{width:7px;height:7px;border-radius:2px;background:var(--accent);display:inline-block}
-.fmt-chip.dxf i{background:#2563EB}.fmt-chip.pdf i{background:#DC2626}.fmt-chip.img i{background:#0C9C6C}
-.fmt-chip.doc i{background:#7C3AED}.fmt-chip.word i{background:#1D4ED8}.fmt-chip.xls i{background:#0C9C6C}.fmt-chip.txt i{background:#64748B}
+.fmt-chip.dxf i{background:#2563EB}.fmt-chip.dwg i{background:#2563EB}.fmt-chip.pdf i{background:#DC2626}.fmt-chip.img i{background:#0C9C6C}
+.fmt-chip.doc i{background:#7C3AED}.fmt-chip.hwp i{background:#7C3AED}.fmt-chip.word i{background:#1D4ED8}.fmt-chip.xls i{background:#0C9C6C}.fmt-chip.txt i{background:#64748B}
 .fmt-chip.soon{opacity:.55;border-style:dashed}
 .fmt-note{margin:10px 2px 0;font-size:11.5px;line-height:1.6;color:var(--muted);font-weight:500;word-break:keep-all}
 
@@ -579,6 +579,58 @@ html[data-theme="dark"] .doc-scroll{background:#0A1120}
 #toastHost{position:fixed;left:0;right:0;bottom:calc(126px + var(--safe-bottom));z-index:90;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;padding:0 16px}
 .toast{max-width:440px;padding:11px 16px;border-radius:14px;background:var(--toast-bg);color:var(--toast-ink);font-size:12.5px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.3);animation:up .2s ease;text-align:center;word-break:keep-all;line-height:1.5}
 .toast.out{opacity:0;transition:opacity .25s}
+
+/* ═══════════════ PDF 글자 검색 (v1.1.0) ═══════════════ */
+.vsearch-btn{
+  display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 10px;border-radius:11px;
+  border:1.5px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:12px;font-weight:800;
+  box-shadow:var(--shadow-sm);transition:background .15s,border-color .15s,color .15s;
+  -webkit-tap-highlight-color:transparent;
+}
+.vsearch-btn .vsb-ic{font-size:15px;display:inline-flex}
+.vsearch-btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-deep)}
+.vsearch-btn:active{transform:scale(.96)}
+.vsearch-btn[hidden]{display:none}
+.vsearch{
+  position:absolute;left:10px;right:10px;top:54px;z-index:9;
+  display:flex;flex-direction:column;gap:5px;padding:7px 8px;
+  background:rgba(12,20,36,.93);border:1px solid rgba(120,165,255,.38);border-radius:16px;
+  color:#EAF1FB;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:0 10px 28px rgba(0,0,0,.38);
+}
+.vsearch[hidden]{display:none}
+.vsearch-row{display:flex;align-items:center;gap:5px}
+.vsearch-ic{flex:0 0 22px;display:grid;place-items:center;font-size:16px;color:#8FB8FF}
+.vsearch input[type=search]{
+  flex:1 1 auto;min-width:0;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.08);color:#F4F8FF;font-size:13.5px;font-weight:700;padding:0 10px;outline:none;
+  -webkit-appearance:none;appearance:none;
+}
+.vsearch input[type=search]::placeholder{color:#93A4BF;font-weight:600}
+.vsearch input[type=search]:focus{border-color:#5C97FF;background:rgba(255,255,255,.14)}
+.vsearch input[type=search]::-webkit-search-cancel-button{display:none}
+.vs-btn{
+  flex:0 0 34px;width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.08);color:#EAF1FB;font-size:15px;font-weight:800;display:grid;place-items:center;padding:0;
+}
+.vs-btn:hover{background:rgba(255,255,255,.16)}
+.vs-btn:active{transform:scale(.94)}
+.vs-btn[disabled]{opacity:.35}
+.vs-btn.close{font-size:13px}
+.vsearch-status{font-size:11.5px;font-weight:800;color:#BFD7FF;padding:0 4px;min-height:14px;line-height:1.35;word-break:keep-all;font-variant-numeric:tabular-nums}
+.vsearch-status:empty{display:none}
+.vsearch-status.warn{color:#FCD34D}
+
+/* 구형 HWP 표 · PDF→Word 도구 */
+.doc-paper table.hwp-table td{vertical-align:top}
+.p2w-err{margin-top:10px;padding:11px 12px;border-radius:13px;background:var(--danger-soft);color:var(--danger);font-size:12px;font-weight:700;line-height:1.55;word-break:keep-all}
+.p2w-err[hidden]{display:none}
+.p2w-file{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);margin:10px 0}
+.p2w-file .pf-ic{width:38px;height:38px;flex:0 0 38px;border-radius:12px;display:grid;place-items:center;background:var(--danger-soft);color:var(--danger);font-size:19px}
+.p2w-file .pf-tx{flex:1 1 auto;min-width:0}
+.p2w-file b{display:block;font-size:13px;font-weight:800;word-break:break-all}
+.p2w-file small{display:block;font-size:11px;color:var(--muted);font-weight:700;margin-top:2px}
+.p2w-note{margin:10px 0 0;font-size:11.5px;color:var(--muted);font-weight:600;line-height:1.55;word-break:keep-all}
 
 /* ═══════════════ DESKTOP ═══════════════ */
 @media (min-width:820px){

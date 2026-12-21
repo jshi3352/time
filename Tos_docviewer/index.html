@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#F3F5F8">
-<meta name="app-version" content="1.0.6">
+<meta name="app-version" content="1.1.0">
 <title>파일뷰 · 현장 도면·문서 통합 뷰어</title>
-<meta name="description" content="카톡으로 받은 DXF 도면·PDF·사진·HWPX·DOCX·XLSX를 로그인 없이 바로 열어 보고, 마킹·비례 치수 측정·PDF 변환까지 하는 현장 통합 뷰어">
+<meta name="description" content="카톡으로 받은 DXF·DWG 도면·PDF·사진·HWPX·구형 HWP·DOCX·XLSX를 로그인 없이 바로 열어 보고, 도면 번호 검색·마킹·비례 치수 측정·PDF 변환까지 하는 현장 통합 뷰어">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="파일뷰">
 </head>
@@ -20,11 +20,11 @@
     <main class="home-scroll">
       <section class="hero">
         <div class="hero-top">
-          <div class="hero-eyebrow"><i></i> 로그인 없이 · 광고 없이 · 기기 안에서만</div>
+          <div class="hero-eyebrow"><i></i> 로그인 없이 · 광고 없이 · 안전하게</div>
           <button class="hero-theme-btn" id="btnTheme" aria-label="밝게/어둡게 바꾸기" title="밝게/어둡게 바꾸기"></button>
         </div>
         <h2 class="hero-title">카톡으로 받은 도면도,<br>현장 문서도 <em>바로 열고</em><br>표시까지 한 번에</h2>
-        <p class="hero-sub">도면·문서·사진을 보고, 치수 재기·PDF 저장까지.</p>
+        <p class="hero-sub">도면·문서·사진을 보고, 글자 검색·치수 재기·PDF 저장까지.</p>
         <button class="open-btn" id="btnOpenFile">
           <span class="open-ic" id="openIc"></span>
           <span class="open-tx"><b>파일 열기</b><small>도면 · 문서 · 사진 모두 열 수 있어요</small></span>
@@ -47,9 +47,9 @@
             <div class="fmt-chips" id="fmtChips"></div>
           </div>
           <div class="fmt-block fmt-convert">
-            <div class="fmt-block-head"><span class="fmt-badge conv">변환해서 열기</span><small>아래처럼 저장하면 바로 열려요</small></div>
+            <div class="fmt-block-head"><span class="fmt-badge conv">홈서버 자동 변환</span><small>인터넷만 있으면 바로 열려요</small></div>
             <div class="fmt-convert-list" id="fmtConvert"></div>
-            <p class="fmt-server-note"><b>추후 홈서버 연동 시</b> DWG 캐드 원본과 구형 HWP를 변환 없이 <b>바로 열기</b>까지 지원 예정이에요.</p>
+            <p class="fmt-server-note"><b>DWG · 구형 HWP는 홈서버가 자동 변환</b>해서 바로 열려요. 파일은 변환 직후 서버에서 지워지고 저장되지 않아요.</p>
           </div>
         </div>
       </section>
@@ -66,7 +66,7 @@
 
       <section class="sec privacy-note">
         <span class="lock-ic" id="lockIc"></span>
-        <p><b>파일은 서버로 보내지 않아요.</b> 열기 · 변환 · 저장 모두 이 기기 안에서 처리됩니다.</p>
+        <p><b>대부분의 열기·변환·저장은 이 기기 안에서 처리돼요.</b> DWG · 구형 HWP 열기와 PDF → Word 변환만 홈서버에서 처리한 뒤 즉시 지우며 저장하지 않아요.</p>
       </section>
     </main>
   </section>
@@ -81,7 +81,7 @@
       <div class="tool-list" id="toolList"></div>
       <section class="sec privacy-note">
         <span class="lock-ic" id="lockIc2"></span>
-        <p>만든 PDF도 이 기기에서만 만들어지고, <b>다운로드 폴더</b>로 바로 저장됩니다.</p>
+        <p>사진 · PDF 합치기 · 서명 같은 변환은 이 기기에서만 처리해요. <b>PDF → Word(.docx)</b> 변환만 홈서버에서 처리한 뒤 바로 지우고, 만든 파일은 <b>다운로드 폴더</b>로 저장돼요.</p>
       </section>
     </main>
   </section>
@@ -104,6 +104,7 @@
     <div class="vtoolbar" id="vToolbar" role="toolbar" aria-label="뷰어 도구">
       <div class="vfile"><b id="vName">파일명</b><small id="vMeta"></small></div>
       <div class="vtoolbar-actions">
+        <button class="vsearch-btn" id="vSearch" aria-label="PDF 글자 검색" title="PDF 글자 검색 (Ctrl+F)" hidden><span class="vsb-ic" id="vSearchIc"></span><span>검색</span></button>
         <button class="icon-btn" id="vUndo" aria-label="실행취소" title="실행취소"></button>
         <button class="icon-btn" id="vClear" aria-label="표시 모두 지우기" title="표시 모두 지우기"></button>
         <button class="save-btn" id="vSave"></button>
@@ -138,6 +139,18 @@
       <div class="v-hint" id="vHint" hidden></div>
 
       <div class="layers-panel" id="layersPanel" hidden></div>
+
+      <!-- PDF 글자 검색 바 (v1.1.0): 도면 번호·키워드로 찾아 페이지 이동 + 하이라이트 -->
+      <div class="vsearch" id="pdfSearchBar" hidden role="search" aria-label="PDF 글자 검색">
+        <div class="vsearch-row">
+          <span class="vsearch-ic" id="pdfSearchIc"></span>
+          <input type="search" id="pdfSearchInput" placeholder="도면 번호·키워드 (예: A-101)" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="PDF에서 글자 검색">
+          <button class="vs-btn" id="pdfSearchPrev" aria-label="이전 결과" title="이전 결과 (Shift+Enter)">↑</button>
+          <button class="vs-btn" id="pdfSearchNext" aria-label="다음 결과" title="다음 결과 (Enter)">↓</button>
+          <button class="vs-btn close" id="pdfSearchClose" aria-label="검색 닫기" title="검색 닫기">✕</button>
+        </div>
+        <div class="vsearch-status" id="pdfSearchStatus" aria-live="polite"></div>
+      </div>
 
       <div class="doc-scroll" id="docScroll" hidden>
         <div class="doc-paper" id="docPaper"></div>

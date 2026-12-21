@@ -1,0 +1,19 @@
+{
+  "name": "fileview-server",
+  "version": "1.1.0",
+  "private": true,
+  "description": "파일뷰(FileView) 홈서버 — 정적 웹 서빙 + 구형 HWP 열기 · PDF→Word(.docx) · DWG→DXF 변환 API (포트 3002)",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "selftest": "node selftest.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@mlightcad/libredwg-web": "^0.9.16",
+    "docx": "^9.18.0",
+    "hwp-convert": "^1.13.0",
+    "pdfjs-dist": "^6.5.438"
+  }
+}

@@ -4,7 +4,7 @@
 공수달력(`android-gongsudiary`)·월급통(`android-wolgeuptong`)과 같은 Gradle 설정·WebView 구조를 따릅니다.
 
 - 앱 이름: **파일뷰** (`res/values/strings.xml` → `app_name`)
-- 패키지: `com.jshi.fileview` · `versionCode 5` · `versionName "1.0.6"`
+- 패키지: `com.jshi.fileview` · `versionCode 6` · `versionName "1.1.0"`
 - minSdk 24 / targetSdk 36 / compileSdk 36 (build-tools 36.0.0)
 - 권한: `INTERNET`, `ACCESS_NETWORK_STATE` 만 사용 (저장소 권한 없음 — MediaStore 사용)
 
