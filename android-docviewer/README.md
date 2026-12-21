@@ -4,7 +4,7 @@
 공수달력(`android-gongsudiary`)·월급통(`android-wolgeuptong`)과 같은 Gradle 설정·WebView 구조를 따릅니다.
 
 - 앱 이름: **파일뷰** (`res/values/strings.xml` → `app_name`)
-- 패키지: `com.jshi.fileview` · `versionCode 6` · `versionName "1.1.0"`
+- 패키지: `com.jshi.fileview` · `versionCode 7` · `versionName "1.1.1"`
 - minSdk 24 / targetSdk 36 / compileSdk 36 (build-tools 36.0.0)
 - 권한: `INTERNET`, `ACCESS_NETWORK_STATE` 만 사용 (저장소 권한 없음 — MediaStore 사용)
 
@@ -42,7 +42,7 @@ export FILEVIEW_KEYSTORE_PROPERTIES=/workspace/downloads/fileview-keystore.prope
 /workspace/.work/gradle-8.13/bin/gradle assembleRelease --no-daemon
 ```
 
-- 산출물: `app/build/outputs/apk/release/app-release.apk` → `downloads/파일뷰_v1.0.6.apk` 로 복사
+- 산출물: `app/build/outputs/apk/release/app-release.apk` → `fileview_android_test.apk` 로 복사 (v1.1.1: versionCode 7 · versionName 1.1.1 — PDF 열자마자 검색창 기본 노출)
 - 업로드 키: `downloads/fileview-upload.jks` (`alias upload`, 새로 만든 전용 키) · 비밀번호는 `downloads/fileview-keystore.properties` (저장소에 커밋하지 않음, 600 권한). **분실하면 같은 패키지로 업데이트할 수 없으니 백업 필수**
 - 아이콘: `res/mipmap-*/ic_launcher(.png/_round.png/_foreground.png)` + `mipmap-anydpi-v26/*.xml` (적응형 배경 `#0F2C6B`). 플레이 스토어용 512px 아이콘 `downloads/fileview_play_icon_512.png`, 토스 콘솔용 600px 로고 `downloads/fileview_logo_600.png`.
 

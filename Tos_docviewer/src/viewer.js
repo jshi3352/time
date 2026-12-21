@@ -357,6 +357,10 @@ async function openPdf(name, size, bytes) {
   updateHeader(`PDF · ${fmtBytes(size)} · ${pdf.numPages}쪽`);
   el.dxfHud.hidden = true;
   if (el.searchBtn) { el.searchBtn.hidden = false; }
+  // v1.1.1: PDF를 열면 글자 검색 바를 기본으로 펼쳐 둔다. 사용자가 ×로 접으면 상단 🔍 검색으로 다시 연다.
+  // 검색 바가 자체 줄을 차지하므로(레이아웃) 아래 fitView 가 줄어든 도면 영역에 맞춰 배치한다.
+  V.search.open = true;
+  updateSearchUi();
   el.stage.classList.remove('bg-light');
   el.save.innerHTML = `${icon('download')}<span>저장</span>`;
   V.tool = 'hand';
@@ -1968,20 +1972,33 @@ function updateSearchUi() {
   if (el.searchBtn) el.searchBtn.classList.toggle('on', !!st.open);
 }
 
+function isViewAtFit() {
+  return V.fitS > 0 && Math.abs(V.view.s - V.fitS) <= Math.max(1e-6, V.fitS * 0.002);
+}
+
+function refitAfterSearchToggle(atFit) {
+  // 검색 바를 열고 닫으면 도면 영역 높이가 바뀐다. 사용자가 확대·이동하지 않은 '맞춤' 상태일 때만 새 영역에 다시 맞춘다.
+  if (!atFit) { render(); return; }
+  requestAnimationFrame(() => { if (V.open && V.mode === 'canvas') fitView(); });
+}
+
 function openPdfSearch() {
   if (V.kind !== 'pdf' || !V.pdf.doc || V.mode !== 'canvas') return;
+  const atFit = isViewAtFit();
   V.search.open = true;
   updateSearchUi();
+  refitAfterSearchToggle(atFit);
   setTimeout(() => { try { el.searchInput.focus(); el.searchInput.select(); } catch (e) {} }, 40);
 }
 
 function closePdfSearch() {
   if (!V.search.open) return;
+  const atFit = isViewAtFit();
   V.search.token++;
   V.search.open = false;
   V.search.busy = false;
   updateSearchUi();
-  render();
+  refitAfterSearchToggle(atFit);
 }
 
 function togglePdfSearch() { if (V.search.open) closePdfSearch(); else openPdfSearch(); }

@@ -126,6 +126,14 @@ python3 -m http.server 8791 --bind 127.0.0.1 -d dist
 - 빌드 산출물: `dist/` → `../fileview-server/public/`, `fileview.ait`(v1.1.0, 토스 재심사 제출은 보류), `../android-docviewer` APK(`versionCode 6`, `versionName 1.1.0`).
 - 검증: 로컬 `fileview-server` + Playwright 모바일(390×844)·데스크톱(1280×800) 107/107 통과, `eval`/`new Function` 0건.
 
+### 9) v1.1.1 — PDF 검색창 기본 노출
+- **PDF를 열면 글자 검색 바가 처음부터 펼쳐진 상태**로 열립니다. 상단 `🔍 검색` 버튼을 누르지 않아도 도면 번호·키워드를 바로 입력해 검색·이동할 수 있습니다.
+- 검색 바는 도면 영역(`.vstage`) 위에 **자체 줄을 차지하는 레이아웃**으로 옮겨, 열려 있을 때도 도면 본문을 가리지 않습니다. 검색 바를 열고 닫으면 남은 영역에 맞춰 도면이 다시 맞춤(맞춤 상태일 때만).
+- `×`로 접으면 도면 영역이 넓어지고, 툴바의 `🔍 검색`을 다시 누르거나 PC에서 `Ctrl+F`를 누르면 다시 열립니다(입력한 검색어 유지).
+- PDF가 아닌 파일(DXF·DWG 변환 도면·이미지·HWPX·구형 HWP·DOCX 등)에서는 검색 바와 검색 버튼이 보이지 않습니다.
+- 빌드 산출물: `dist/` → `../fileview-server/public/`, `fileview.ait`(v1.1.1), `../android-docviewer` APK(`versionCode 7`, `versionName 1.1.1`).
+- 검증: Playwright 모바일(390×844)·데스크톱(1280×800) 70/70 통과, `eval`/`new Function` 0건.
+
 ## 검증 (2026-12-18~19, Playwright · 모바일 390×844 · 데스크톱 1440×900)
 가상 현장 파일(샘플 DXF·2쪽 PDF·HWPX·DOCX·XLSX·CSV·PNG/JPG·TXT/MD·DWG/HWP 더미)을 만들어 자동 검증했습니다.
 상세 결과와 스크린샷은 최종 보고 참고 (`downloads/fileview_*.png`).

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#F3F5F8">
-<meta name="app-version" content="1.1.0">
+<meta name="app-version" content="1.1.1">
 <title>파일뷰 · 현장 도면·문서 통합 뷰어</title>
 <meta name="description" content="카톡으로 받은 DXF·DWG 도면·PDF·사진·HWPX·구형 HWP·DOCX·XLSX를 로그인 없이 바로 열어 보고, 도면 번호 검색·마킹·비례 치수 측정·PDF 변환까지 하는 현장 통합 뷰어">
 <meta name="mobile-web-app-capable" content="yes">
@@ -111,6 +111,19 @@
       </div>
     </div>
 
+    <!-- PDF 글자 검색 바 (v1.1.0 → v1.1.1): PDF를 열면 기본으로 펼쳐지고, ×로 접은 뒤 🔍 검색으로 다시 연다.
+         도면 영역(.vstage) 위에 자기 줄을 차지해 열려 있을 때도 도면 본문을 가리지 않는다. -->
+    <div class="vsearch" id="pdfSearchBar" hidden role="search" aria-label="PDF 글자 검색">
+      <div class="vsearch-row">
+        <span class="vsearch-ic" id="pdfSearchIc"></span>
+        <input type="search" id="pdfSearchInput" placeholder="도면 번호·키워드 (예: A-101)" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="PDF에서 글자 검색">
+        <button class="vs-btn" id="pdfSearchPrev" aria-label="이전 결과" title="이전 결과 (Shift+Enter)">↑</button>
+        <button class="vs-btn" id="pdfSearchNext" aria-label="다음 결과" title="다음 결과 (Enter)">↓</button>
+        <button class="vs-btn close" id="pdfSearchClose" aria-label="검색 닫기" title="검색 닫기">✕</button>
+      </div>
+      <div class="vsearch-status" id="pdfSearchStatus" aria-live="polite"></div>
+    </div>
+
     <div class="vstage" id="vstage">
       <canvas id="vCanvas"></canvas>
 
@@ -139,18 +152,6 @@
       <div class="v-hint" id="vHint" hidden></div>
 
       <div class="layers-panel" id="layersPanel" hidden></div>
-
-      <!-- PDF 글자 검색 바 (v1.1.0): 도면 번호·키워드로 찾아 페이지 이동 + 하이라이트 -->
-      <div class="vsearch" id="pdfSearchBar" hidden role="search" aria-label="PDF 글자 검색">
-        <div class="vsearch-row">
-          <span class="vsearch-ic" id="pdfSearchIc"></span>
-          <input type="search" id="pdfSearchInput" placeholder="도면 번호·키워드 (예: A-101)" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="PDF에서 글자 검색">
-          <button class="vs-btn" id="pdfSearchPrev" aria-label="이전 결과" title="이전 결과 (Shift+Enter)">↑</button>
-          <button class="vs-btn" id="pdfSearchNext" aria-label="다음 결과" title="다음 결과 (Enter)">↓</button>
-          <button class="vs-btn close" id="pdfSearchClose" aria-label="검색 닫기" title="검색 닫기">✕</button>
-        </div>
-        <div class="vsearch-status" id="pdfSearchStatus" aria-live="polite"></div>
-      </div>
 
       <div class="doc-scroll" id="docScroll" hidden>
         <div class="doc-paper" id="docPaper"></div>

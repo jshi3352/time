@@ -28,7 +28,7 @@ pm2 save
 ### `GET /health`
 
 ```json
-{ "ok": true, "service": "fileview-server", "version": "1.1.0", "features": ["hwp", "pdf-to-docx", "dwg"],
+{ "ok": true, "service": "fileview-server", "version": "1.1.1", "features": ["hwp", "pdf-to-docx", "dwg"],
   "limits": { "maxUploadMB": 30 }, "time": "2026-12-21T15:00:00.000Z" }
 ```
 

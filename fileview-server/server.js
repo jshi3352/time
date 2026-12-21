@@ -23,7 +23,7 @@ const PORT = Number(process.env.PORT) || 3002;
 const HOST = process.env.HOST || '0.0.0.0';
 const MAX_UPLOAD_BYTES = Math.max(1024 * 1024, Number(process.env.MAX_UPLOAD_MB || 30) * 1024 * 1024);
 const MAX_DXF_BYTES = 80 * 1024 * 1024;
-const SERVICE_VERSION = '1.1.0';
+const SERVICE_VERSION = '1.1.1';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
