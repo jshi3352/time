@@ -1,0 +1,18 @@
+{
+  "name": "gongsu-server",
+  "version": "1.4.0",
+  "private": true,
+  "description": "공수달력 팀 서버(홈서버, 포트 3005) — 팀 출역 승인 · 원청 미수금/손익 · 서류함(승인 열람) · 노무비 명세서 · 공지/도면 공유방 · 실시간 채팅/쪽지",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "sql.js": "^1.10.3",
+    "ws": "^8.18.0"
+  }
+}

@@ -2775,6 +2775,100 @@
     #prefsSheet .seg-group .seg-btn { flex: 1; padding: 9px 6px; font-size: 12.5px; }
 
     body.drawer-open { overflow: hidden; }
+
+    /* ════════════════════════════════════════════
+       v1.4.0 팀 서버 (홈서버 5종 확장)
+       ════════════════════════════════════════════ */
+    .ts-topbar { display: none; padding: 14px 16px 12px; align-items: center; }
+    .ts-topbar .topbar-title { flex: 1; padding-left: 6px; }
+    .ts-topbar .ts-topbar-sub { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+
+    body.ts-open .topbar:not(.ts-topbar),
+    body.ts-open .mode-switch,
+    body.ts-open .nav-tabs,
+    body.ts-open #tossHomeTip,
+    body.ts-open .bottom-bar { display: none !important; }
+    body.ts-open .app-shell { padding-bottom: 32px; }
+
+    .ts-content { padding-top: 4px; padding-bottom: 48px; gap: 12px; }
+    .ts-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+    .ts-hero { background: linear-gradient(158deg, #eef6ff 0%, #ffffff 55%); border: 1px solid #e1ebf9; }
+    .ts-h { font-size: 14px; font-weight: 800; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; letter-spacing: -0.01em; }
+    .ts-sub { font-size: 12px; color: var(--text-muted); line-height: 1.55; word-break: keep-all; }
+    .ts-role { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; background: var(--blue-soft); color: var(--blue); flex-shrink: 0; }
+    .ts-role.member { background: #eef1f4; color: #5f6b7a; }
+    .ts-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #eef1f4; color: var(--text-secondary); flex-shrink: 0; }
+    .ts-pill.ok { background: #e6f8f1; color: #0b8b62; }
+    .ts-pill.warn { background: #fff4e0; color: #b26a00; }
+    .ts-pill.off { background: #fdecec; color: #c92a2a; }
+    .ts-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 4px; -webkit-overflow-scrolling: touch; }
+    .ts-tab { flex: 0 0 auto; border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary); font-family: inherit; font-size: 12.5px; font-weight: 700; padding: 9px 12px; border-radius: 999px; cursor: pointer; }
+    .ts-tab.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .ts-input, .ts-select, .ts-textarea { width: 100%; box-sizing: border-box; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 11px; font-family: inherit; font-size: 13px; color: var(--text-primary); background: var(--surface); }
+    .ts-textarea { min-height: 72px; resize: vertical; }
+    .ts-input:focus, .ts-select:focus, .ts-textarea:focus { outline: none; border-color: var(--blue); }
+    .ts-label { display: block; font-size: 11.5px; font-weight: 700; color: var(--text-secondary); margin: 8px 0 4px; }
+    .ts-btn { border: none; border-radius: 12px; padding: 11px 12px; font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; background: var(--blue); color: #fff; white-space: nowrap; flex-shrink: 0; }
+    .ts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ts-row > * { min-width: 0; }
+    .ts-btn.secondary { background: var(--blue-soft); color: var(--blue); }
+    .ts-btn.ghost { background: #f2f4f6; color: var(--text-secondary); }
+    .ts-btn.danger { background: #fdecec; color: #c92a2a; }
+    .ts-btn.sm { padding: 7px 10px; font-size: 12px; border-radius: 9px; }
+    .ts-btn:disabled { opacity: 0.5; }
+    .ts-btn.block { width: 100%; }
+    .ts-item { border: 1px solid var(--border); border-radius: 13px; padding: 11px 12px; margin-top: 8px; background: var(--surface); }
+    .ts-item-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+    .ts-item-title { font-size: 13px; font-weight: 800; line-height: 1.4; }
+    .ts-item-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.55; word-break: keep-all; }
+    .ts-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ts-chip { border: 1.5px solid var(--border); background: var(--surface); color: var(--text-secondary); border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 700; font-family: inherit; cursor: pointer; }
+    .ts-chip.active { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); }
+    .ts-kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ts-kpi { background: #f7f9fb; border-radius: 12px; padding: 10px 11px; min-width: 0; }
+    .ts-kpi .k { font-size: 11px; color: var(--text-muted); font-weight: 700; }
+    .ts-kpi .v { font-size: 14.5px; font-weight: 800; margin-top: 2px; word-break: keep-all; }
+    .ts-bar { height: 8px; border-radius: 999px; background: #e9edf1; overflow: hidden; margin-top: 6px; }
+    .ts-bar > i { display: block; height: 100%; background: var(--blue); border-radius: 999px; }
+    .ts-chat-box { max-height: 300px; overflow-y: auto; background: #f7f9fb; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .ts-msg { max-width: 84%; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); font-size: 12.5px; line-height: 1.45; word-break: break-word; align-self: flex-start; }
+    .ts-msg.mine { align-self: flex-end; background: var(--blue-soft); border-color: #cfe3ff; }
+    .ts-msg .who { font-size: 10.5px; font-weight: 800; color: var(--text-secondary); margin-bottom: 2px; }
+    .ts-msg .when { font-size: 10px; color: var(--text-muted); margin-top: 2px; text-align: right; }
+    .ts-link { color: var(--blue); font-weight: 700; text-decoration: none; }
+    .ts-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
+    .ts-badge.pending { background: #fff4e0; color: #b26a00; }
+    .ts-badge.approved { background: #e6f8f1; color: #0b8b62; }
+    .ts-badge.rejected { background: #fdecec; color: #c92a2a; }
+    .ts-notice { font-size: 11.5px; color: var(--text-muted); line-height: 1.55; background: #f7f9fb; border-radius: 10px; padding: 9px 11px; word-break: keep-all; }
+    .ts-notice.error { color: #c92a2a; background: #fdf0f0; }
+    .ts-notice.ok { color: #0b8b62; background: #eefaf4; }
+    .ts-mt { margin-top: 10px; }
+    .ts-mt-sm { margin-top: 6px; }
+    .ts-count { font-size: 11px; font-weight: 700; color: var(--text-muted); }
+    .ts-empty { font-size: 12px; color: var(--text-muted); padding: 8px 2px; }
+    .ts-file-input { font-size: 12px; max-width: 100%; }
+    .ts-print-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; background: #fff; }
+    .ts-print-table th, .ts-print-table td { border: 1px solid #d7dde4; padding: 5px 4px; text-align: right; white-space: nowrap; }
+    .ts-print-table th { background: #f2f4f6; font-weight: 800; text-align: center; }
+    .ts-print-table td:first-child, .ts-print-table th:first-child { text-align: center; }
+    .ts-payroll-doc { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .ts-viewer-img { max-width: 100%; max-height: 60vh; display: block; margin: 0 auto; border-radius: 8px; }
+    .ts-viewer-frame { width: 100%; height: 60vh; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+    .ts-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #adb5bd; margin-right: 4px; }
+    .ts-dot.ok { background: #0b8b62; }
+    .ts-dot.off { background: #c92a2a; }
+    .ts-kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+    .ts-kv:last-child { border-bottom: none; }
+    .ts-kv span:first-child { color: var(--text-muted); }
+    .ts-log-row { font-size: 11.5px; color: var(--text-secondary); padding: 5px 0; border-bottom: 1px dashed var(--border); }
+    .ts-log-row:last-child { border-bottom: none; }
+
+    @media print {
+      body.ts-printing * { visibility: hidden !important; }
+      body.ts-printing #payrollPrintArea, body.ts-printing #payrollPrintArea * { visibility: visible !important; }
+      body.ts-printing #payrollPrintArea { position: absolute; left: 0; top: 0; width: 100%; border: none; }
+    }
   </style>
 </head>
 <body>
@@ -2797,6 +2891,14 @@
       <div class="topbar-title"><span>💰 정산 및 세금</span></div>
       <div class="topbar-actions">
         <button class="icon-btn" id="btnSettleRate" title="세율 상세·조정" aria-label="세율 상세·조정" onclick="openSettleRateSheet()">⚖️</button>
+      </div>
+    </header>
+
+    <header class="topbar ts-topbar" id="tsTopbar" style="display:none;">
+      <button class="settle-back" onclick="closeTeamServer()" aria-label="팀 서버 닫기">‹</button>
+      <div class="topbar-title"><span>🌐 팀 서버</span></div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="btnTsRefresh" title="새로고침" aria-label="팀 서버 새로고침" onclick="tsRefreshAll()">↻</button>
       </div>
     </header>
 
@@ -3129,6 +3231,17 @@
 
     <!-- 팀 관리 뷰 -->
     <main class="content" id="viewTeam" style="display:none;">
+      <!-- v1.4.0 팀 서버 진입 카드 (홈서버 5종 확장) -->
+      <section class="card ts-hero" id="teamServerEntryCard">
+        <div class="section-title">
+          <span>🌐 팀 서버 (실시간 공유·승인)</span>
+          <span class="ts-pill" id="serverStatusPill"><span class="ts-dot"></span>확인 전</span>
+        </div>
+        <div class="ts-sub">팀원 출역 승인 · 원청 미수금/손익 · 서류함(승인 열람) · 노무비 명세서 · 현장 공지·도면·채팅·쪽지</div>
+        <button type="button" class="btn-primary" id="btnOpenTeamServer" style="width:100%; margin-top:10px;" onclick="openTeamServer()">🌐 팀 서버 열기</button>
+        <div class="help-text">인터넷이 없어도 아래의 내 공수 달력·팀 관리(이 휴대폰 저장)는 그대로 동작해요.</div>
+      </section>
+
       <section class="card">
         <div class="month-nav">
           <div class="month-label" id="teamMonthLabel">2026년 12월</div>
@@ -3205,6 +3318,11 @@
       </section>
     </main>
 
+    <!-- v1.4.0 팀 서버 뷰 (홈서버 5종 확장) -->
+    <main class="content ts-content" id="viewTeamServer" style="display:none;">
+      <div id="tsBody"></div>
+    </main>
+
     <div class="bottom-bar" id="bottomPersonal">
       <button class="btn-secondary" onclick="copyLastToToday()">어제 기록 복붙</button>
       <button class="btn-primary" onclick="openDaySheet(todayStr())">+ 오늘 공수 입력</button>
@@ -3238,6 +3356,10 @@
         <span class="menu-ic">👥</span>
         <span class="menu-txt"><b>팀 관리 (반장님 모드)</b><small>팀원 출역·식대·가불·월말 정산</small></span>
         <span class="menu-check" aria-hidden="true">✓</span>
+      </button>
+      <button type="button" class="menu-item" id="menuTeamServer" onclick="openTeamServer()">
+        <span class="menu-ic">🌐</span>
+        <span class="menu-txt"><b>팀 서버 (홈서버)</b><small>출역 승인·미수금·서류함·명세서·공지/채팅</small></span>
       </button>
 
       <div class="drawer-section">내 공수 도구</div>
@@ -3279,8 +3401,19 @@
       </button>
     </div>
 
-    <div class="drawer-foot">v1.3.6 · 기록은 이 휴대폰에만 저장돼요</div>
+    <div class="drawer-foot">v1.4.0 · 기록은 이 휴대폰에만 저장돼요</div>
   </aside>
+
+  <!-- v1.4.0 팀 서버 파일 보기 시트 (서류함 열람 · 도면/이미지/PDF) -->
+  <div class="sheet-backdrop" id="tsViewerSheet">
+    <div class="sheet">
+      <div class="sheet-header">
+        <div class="sheet-title" id="tsViewerTitle">파일 보기</div>
+        <button class="icon-btn" onclick="tsCloseViewer()" aria-label="닫기">✕</button>
+      </div>
+      <div style="padding: 0 16px 20px;" id="tsViewerBody"></div>
+    </div>
+  </div>
 
   <!-- 사진·문자 자동 입력 시트 (v1.3.6 · 메인 버튼에서 바로 진입) -->
   <div class="sheet-backdrop" id="autoSheet">
@@ -8640,6 +8773,8 @@
     //   토스 미니앱·웹 브라우저는 이 함수를 부르지 않으므로 동작이 바뀌지 않는다.
     // ─────────────────────────────────────────────
     function handleAndroidBack() {
+      // 0) v1.4.0 팀 서버 화면이 열려 있으면 먼저 팀 서버를 닫는다.
+      if (typeof window.__tsBack === 'function' && window.__tsBack()) return 'handled';
       // 1) 열려 있는 시트/모달 → 가장 위에 있는 것 하나만 닫는다.
       const sheets = document.querySelectorAll('.sheet-backdrop.open');
       if (sheets.length) {
@@ -8692,6 +8827,2022 @@
     renderTeam();
     initTossTip();
     syncDrawerMode();
+  </script>
+
+  <!-- ══════════════════════════════════════════════════════════════════
+       v1.4.0 팀 서버(홈서버 5종 확장)
+       토스/구글 로그인 · 팀원 출역 승인 · 원청 미수금/손익 · 서류함(승인 열람)
+       · 노무비 명세서 · 현장 공지/도면 공유방 · 실시간 채팅/쪽지함
+       서버에 연결되지 않아도 기존 로컬 공수 달력·팀 관리 기능은 그대로 동작한다.
+       ══════════════════════════════════════════════════════════════════ -->
+  <script>
+    const TS_DEFAULT_API = 'https://gongsu.apexscalping.com';
+    const TS_SESSION_KEY = 'gongsu_server_session_v1';
+    const TS_API_KEY = 'gongsu_server_api_v1';
+    const TS_TEAM_KEY = 'gongsu_server_team_v1';
+    const TS_SYNC_KEY = 'gongsu_team_server_sync_v1';
+    const TS_TAX_LABELS = { daily: '일용직 (원천징수)', simple: '간이 (사업 3.3%)', insurance: '4대보험 (근로자 부담)', none: '공제 없음' };
+    const TS_DOC_TYPE_LIST = [['id_card', '신분증'], ['bankbook', '통장사본'], ['safety_training', '기초안전교육이수증'], ['other', '기타']];
+
+    const tsState = {
+      open: false,
+      tab: 'attendance',
+      online: null,
+      config: null,
+      session: null,
+      memberships: [],
+      teamId: null,
+      team: null,
+      attendance: [],
+      projects: [],
+      projectsBasic: false,
+      finance: null,
+      announcements: [],
+      myDocs: [],
+      docTeams: [],
+      docTypes: {},
+      teamDocs: [],
+      docLogs: {},
+      payroll: null,
+      payrollForm: null,
+      payrollError: '',
+      docMsg: '',
+      teamMsg: '',
+      msg: '',
+      msgKind: '',
+      loginMsg: '',
+      syncInfo: null,
+      chat: { rooms: [], roomKey: '', messages: [], connected: false, ws: null, retry: null },
+      dm: { threads: [], totalUnread: 0, activeUserId: null, activeName: '', messages: [] },
+      viewerUrl: null
+    };
+
+    class TsApiError extends Error {
+      constructor(status, code, message) {
+        super(message || code);
+        this.status = status;
+        this.code = code;
+      }
+    }
+    class TsOfflineError extends Error {}
+
+    /* ── 기본 유틸 ───────────────────────────────────────────────── */
+    function tsEsc(v) { return escHtml(v == null ? '' : v); }
+    function tsToday() { return todayStr(); }
+    function tsMonthNow() { return todayStr().slice(0, 7); }
+    function tsTime(tsVal) {
+      const d = new Date(Number(tsVal) || tsVal);
+      if (isNaN(d.getTime())) return '';
+      const h = d.getHours();
+      const m = String(d.getMinutes()).padStart(2, '0');
+      return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + ':' + m;
+    }
+    function tsDateDay(tsVal) {
+      const d = new Date(Number(tsVal) || tsVal);
+      if (isNaN(d.getTime())) return '';
+      return d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
+    }
+    function tsSize(n) {
+      n = Number(n) || 0;
+      if (n >= 1048576) return (n / 1048576).toFixed(1) + 'MB';
+      return Math.max(1, Math.round(n / 1024)) + 'KB';
+    }
+    function tsErrMsg(e) {
+      if (e instanceof TsOfflineError) return '홈서버에 연결할 수 없어요. 잠시 뒤 다시 시도해 주세요.';
+      if (e && e.message) return e.message;
+      return '요청을 처리하지 못했어요';
+    }
+
+    /* ── 저장소 ─────────────────────────────────────────────────── */
+    function tsApiBase() {
+      try {
+        const q = new URLSearchParams(location.search).get('api');
+        if (q && /^https?:\/\//i.test(q)) return q.replace(/\/+$/, '');
+        if (window.__GONGSU_API_BASE__ && /^https?:\/\//i.test(window.__GONGSU_API_BASE__)) return String(window.__GONGSU_API_BASE__).replace(/\/+$/, '');
+        const saved = localStorage.getItem(TS_API_KEY);
+        if (saved && /^https?:\/\//i.test(saved)) return saved.replace(/\/+$/, '');
+      } catch (e) {}
+      return TS_DEFAULT_API;
+    }
+    function tsStoreSession(token, user) {
+      tsState.session = { token: token, user: user || (tsState.session && tsState.session.user) || null };
+      try { localStorage.setItem(TS_SESSION_KEY, JSON.stringify(tsState.session)); } catch (e) {}
+    }
+    function tsLoadSession() {
+      try {
+        const raw = localStorage.getItem(TS_SESSION_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return null;
+    }
+    function tsClearSession() {
+      tsState.session = null;
+      tsState.memberships = [];
+      tsState.team = null;
+      tsState.teamId = null;
+      try {
+        localStorage.removeItem(TS_SESSION_KEY);
+        localStorage.removeItem(TS_TEAM_KEY);
+      } catch (e) {}
+    }
+    function tsLoadSyncStore() {
+      try {
+        const raw = localStorage.getItem(TS_SYNC_KEY);
+        return raw ? (JSON.parse(raw) || {}) : {};
+      } catch (e) { return {}; }
+    }
+    function tsSaveSyncStore(store) {
+      try { localStorage.setItem(TS_SYNC_KEY, JSON.stringify(store)); } catch (e) {}
+    }
+
+    /* ── API 호출 ───────────────────────────────────────────────── */
+    function tsSetOnline(v) {
+      tsState.online = v;
+      tsUpdateEntryStatus();
+    }
+    function tsUpdateEntryStatus() {
+      const pill = document.getElementById('serverStatusPill');
+      if (!pill) return;
+      if (tsState.online === true) {
+        pill.className = 'ts-pill ok';
+        pill.innerHTML = '<span class="ts-dot ok"></span>' + (tsState.session ? '연결됨' : '로그인 전');
+      } else if (tsState.online === false) {
+        pill.className = 'ts-pill off';
+        pill.innerHTML = '<span class="ts-dot off"></span>오프라인';
+      }
+    }
+
+    async function tsRequest(path, opts) {
+      opts = opts || {};
+      const headers = Object.assign({}, opts.headers || {});
+      if (opts.auth !== false && tsState.session && tsState.session.token) {
+        headers['Authorization'] = 'Bearer ' + tsState.session.token;
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(function () { controller.abort(); }, opts.timeout || 9000);
+      let res;
+      try {
+        res = await fetch(tsApiBase() + path, {
+          method: opts.method || 'GET',
+          headers: headers,
+          body: opts.body,
+          signal: controller.signal
+        });
+      } catch (e) {
+        clearTimeout(timer);
+        tsSetOnline(false);
+        throw new TsOfflineError('offline');
+      }
+      clearTimeout(timer);
+      tsSetOnline(true);
+      if (opts.rawResponse) return res;
+      let data = null;
+      const ct = res.headers.get('content-type') || '';
+      if (ct.indexOf('application/json') !== -1) {
+        try { data = await res.json(); } catch (e) { data = null; }
+      }
+      if (!res.ok) {
+        const err = new TsApiError(res.status, (data && data.error) || ('http_' + res.status), (data && data.message) || '요청을 처리하지 못했어요');
+        if (res.status === 401 && opts.auth !== false) tsClearSession();
+        throw err;
+      }
+      return data || {};
+    }
+
+    /* ── 화면 열기/닫기/초기화 ───────────────────────────────────── */
+    function openTeamServer() {
+      try { closeDrawer(); } catch (e) {}
+      tsState.open = true;
+      document.body.classList.add('ts-open');
+      const top = document.getElementById('tsTopbar');
+      if (top) top.style.display = 'flex';
+      const view = document.getElementById('viewTeamServer');
+      if (view) view.style.display = 'flex';
+      ['viewCalendar', 'viewReport', 'viewTeam', 'viewSettlement'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
+      const st = document.getElementById('settleTopbar');
+      if (st) st.style.display = 'none';
+      window.scrollTo({ top: 0 });
+      tsRender();
+      tsInit();
+    }
+
+    function closeTeamServer() {
+      tsState.open = false;
+      document.body.classList.remove('ts-open');
+      const top = document.getElementById('tsTopbar');
+      if (top) top.style.display = 'none';
+      const view = document.getElementById('viewTeamServer');
+      if (view) view.style.display = 'none';
+      tsCloseWs();
+      closeSheet('tsViewerSheet');
+      if (activeMode === 'team') switchMode('team');
+      else switchMode('personal');
+      window.scrollTo({ top: 0 });
+    }
+    window.__tsBack = function () {
+      if (tsState.open) { closeTeamServer(); return true; }
+      return false;
+    };
+
+    function tsConsumeHashToken() {
+      try {
+        const h = String(location.hash || '');
+        if (h.indexOf('gs_token=') !== -1) {
+          const m = /gs_token=([^&]+)/.exec(h);
+          if (m) tsStoreSession(decodeURIComponent(m[1]), null);
+          if (history && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+        } else if (h.indexOf('gs_auth_error') !== -1) {
+          tsState.loginMsg = 'Google 로그인을 마치지 못했어요. 다시 시도해 주세요.';
+          if (history && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+        }
+      } catch (e) {}
+    }
+
+    function tsSyncTeamSelection() {
+      const list = tsState.memberships || [];
+      let saved = null;
+      try { saved = localStorage.getItem(TS_TEAM_KEY); } catch (e) {}
+      if (tsState.teamId && list.some(function (m) { return m.teamId === tsState.teamId; })) return;
+      tsState.teamId = null;
+      tsState.team = null;
+      if (saved && list.some(function (m) { return m.teamId === saved; })) {
+        tsState.teamId = saved;
+      } else if (list.length === 1) {
+        tsState.teamId = list[0].teamId;
+        try { localStorage.setItem(TS_TEAM_KEY, tsState.teamId); } catch (e) {}
+      }
+    }
+
+    async function tsInit() {
+      tsState.msg = '';
+      tsState.msgKind = '';
+      tsConsumeHashToken();
+      let cfg = null;
+      try {
+        cfg = await tsRequest('/api/auth/config', { auth: false, timeout: 6000 });
+        tsState.config = cfg;
+      } catch (e) {
+        tsState.config = null;
+        tsSetOnline(false);
+        tsRender();
+        return;
+      }
+      const saved = tsState.session && tsState.session.token ? tsState.session : tsLoadSession();
+      if (saved && saved.token) {
+        tsState.session = saved;
+        try {
+          const me = await tsRequest('/api/auth/me');
+          tsStoreSession(saved.token, me.user);
+          tsState.memberships = me.memberships || [];
+          tsSyncTeamSelection();
+        } catch (e) {
+          if (e instanceof TsApiError && e.status === 401) {
+            tsClearSession();
+          } else if (e instanceof TsOfflineError) {
+            tsRender();
+            return;
+          }
+        }
+      } else {
+        tsState.session = null;
+        tsState.memberships = [];
+      }
+      if (tsState.session && tsState.teamId) {
+        await tsLoadTeamData();
+        tsEnsureWs();
+      }
+      tsRender();
+    }
+
+    function tsResetTeamData() {
+      tsState.team = null;
+      tsState.attendance = [];
+      tsState.projects = [];
+      tsState.projectsBasic = false;
+      tsState.finance = null;
+      tsState.announcements = [];
+      tsState.teamDocs = [];
+      tsState.docLogs = {};
+      tsState.payroll = null;
+      tsState.payrollError = '';
+      tsState.chat.rooms = [];
+      tsState.chat.roomKey = '';
+      tsState.chat.messages = [];
+      tsState.dm.threads = [];
+      tsState.dm.totalUnread = 0;
+      tsState.dm.activeUserId = null;
+      tsState.dm.activeName = '';
+      tsState.dm.messages = [];
+      tsState.syncInfo = null;
+      tsState.msg = '';
+      tsState.msgKind = '';
+    }
+
+    function tsIsAdmin() {
+      if (tsState.team) return Boolean(tsState.team.isAdmin);
+      const m = (tsState.memberships || []).find(function (x) { return x.teamId === tsState.teamId; });
+      return Boolean(m && m.role === 'admin');
+    }
+    function tsMyId() {
+      return tsState.session && tsState.session.user ? tsState.session.user.id : '';
+    }
+    function tsMyName() {
+      return tsState.session && tsState.session.user ? (tsState.session.user.name || '') : '';
+    }
+
+    async function tsSelectTeam(teamId) {
+      tsState.teamId = teamId;
+      try { localStorage.setItem(TS_TEAM_KEY, teamId); } catch (e) {}
+      tsState.tab = 'attendance';
+      tsState.msg = '';
+      tsState.msgKind = '';
+      tsResetTeamData();
+      tsRender();
+      await tsLoadTeamData();
+      tsEnsureWs();
+      tsRender();
+    }
+
+    async function tsLoadTeamData() {
+      const id = tsState.teamId;
+      if (!id) return;
+      const jobs = [
+        tsRequest('/api/teams/' + id).then(function (r) { tsState.team = r.team; }).catch(function () {}),
+        tsRequest('/api/teams/' + id + '/attendance').then(function (r) { tsState.attendance = r.attendance || []; }).catch(function () {}),
+        tsRequest('/api/teams/' + id + '/projects').then(function (r) { tsState.projects = r.projects || []; tsState.projectsBasic = Boolean(r.basic); }).catch(function () {}),
+        tsRequest('/api/teams/' + id + '/announcements').then(function (r) { tsState.announcements = r.announcements || []; }).catch(function () {}),
+        tsRequest('/api/documents').then(function (r) {
+          tsState.myDocs = r.documents || [];
+          tsState.docTeams = r.teams || [];
+          if (r.docTypes) tsState.docTypes = r.docTypes;
+        }).catch(function () {}),
+        tsRequest('/api/teams/' + id + '/chat/rooms').then(function (r) { tsState.chat.rooms = r.rooms || []; }).catch(function () {}),
+        tsRequest('/api/dm/threads').then(function (r) {
+          tsState.dm.threads = r.threads || [];
+          tsState.dm.totalUnread = r.totalUnread || 0;
+        }).catch(function () {})
+      ];
+      if (tsIsAdmin()) {
+        jobs.push(tsRequest('/api/teams/' + id + '/finance').then(function (r) { tsState.finance = r; }).catch(function () {}));
+        jobs.push(tsRequest('/api/teams/' + id + '/documents').then(function (r) { tsState.teamDocs = r.documents || []; }).catch(function () {}));
+      } else {
+        tsState.finance = null;
+        tsState.teamDocs = [];
+      }
+      await Promise.all(jobs);
+      if (!tsState.chat.roomKey || !tsState.chat.rooms.some(function (r) { return r.key === tsState.chat.roomKey; })) {
+        tsState.chat.roomKey = 'team:' + id;
+      }
+      await tsLoadChatMessages(tsState.chat.roomKey);
+    }
+
+    async function tsReloadAttendance() {
+      try {
+        const r = await tsRequest('/api/teams/' + tsState.teamId + '/attendance');
+        tsState.attendance = r.attendance || [];
+      } catch (e) {}
+    }
+    async function tsReloadFinance() {
+      if (!tsIsAdmin()) return;
+      try {
+        const r = await tsRequest('/api/teams/' + tsState.teamId + '/finance');
+        tsState.finance = r;
+        const pr = await tsRequest('/api/teams/' + tsState.teamId + '/projects');
+        tsState.projects = pr.projects || [];
+      } catch (e) {}
+    }
+    async function tsReloadDocs() {
+      try {
+        const r = await tsRequest('/api/documents');
+        tsState.myDocs = r.documents || [];
+        tsState.docTeams = r.teams || [];
+        if (r.docTypes) tsState.docTypes = r.docTypes;
+        if (tsIsAdmin()) {
+          const tr = await tsRequest('/api/teams/' + tsState.teamId + '/documents');
+          tsState.teamDocs = tr.documents || [];
+        }
+      } catch (e) {}
+    }
+    async function tsReloadAnnouncements() {
+      try {
+        const r = await tsRequest('/api/teams/' + tsState.teamId + '/announcements');
+        tsState.announcements = r.announcements || [];
+      } catch (e) {}
+    }
+    async function tsReloadChatRooms() {
+      try {
+        const r = await tsRequest('/api/teams/' + tsState.teamId + '/chat/rooms');
+        tsState.chat.rooms = r.rooms || [];
+      } catch (e) {}
+    }
+    async function tsReloadDmThreads() {
+      try {
+        const r = await tsRequest('/api/dm/threads');
+        tsState.dm.threads = r.threads || [];
+        tsState.dm.totalUnread = r.totalUnread || 0;
+      } catch (e) {}
+    }
+    async function tsLoadChatMessages(roomKey) {
+      const room = tsState.chat.rooms.find(function (r) { return r.key === roomKey; });
+      const projectId = room && room.projectId ? room.projectId : '';
+      try {
+        const r = await tsRequest('/api/teams/' + tsState.teamId + '/chat' + (projectId ? '?projectId=' + encodeURIComponent(projectId) : ''));
+        tsState.chat.messages = r.messages || [];
+        if (room) room.unread = 0;
+        tsRequest('/api/teams/' + tsState.teamId + '/chat/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectId: projectId || null })
+        }).catch(function () {});
+      } catch (e) {}
+    }
+    async function tsRefreshAll() {
+      if (!tsState.session) { tsRender(); return; }
+      if (!tsState.teamId) {
+        try {
+          const me = await tsRequest('/api/auth/me');
+          tsState.memberships = me.memberships || [];
+          tsSyncTeamSelection();
+        } catch (e) {}
+        tsRender();
+        return;
+      }
+      tsState.msg = '';
+      await tsLoadTeamData();
+      if (tsState.dm.activeUserId) {
+        try {
+          const r = await tsRequest('/api/dm/with/' + encodeURIComponent(tsState.dm.activeUserId));
+          tsState.dm.messages = r.messages || [];
+        } catch (e) {}
+      }
+      tsEnsureWs();
+      tsRender();
+    }
+
+    /* ── 로그인/팀 관리 액션 ─────────────────────────────────────── */
+    async function tsLoginDev() {
+      const nameEl = document.getElementById('tsDevName');
+      const keyEl = document.getElementById('tsDevKey');
+      const name = (nameEl && nameEl.value || '').trim();
+      const key = (keyEl && keyEl.value || '').trim();
+      if (!name && !key) {
+        tsState.loginMsg = '테스트 사용자 이름을 입력해 주세요.';
+        tsRerender();
+        return;
+      }
+      try {
+        const r = await tsRequest('/api/auth/dev', {
+          method: 'POST', auth: false,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ devKey: key || name, name: name || key })
+        });
+        tsStoreSession(r.token, r.user);
+        tsState.memberships = r.memberships || [];
+        tsState.loginMsg = '';
+        tsSyncTeamSelection();
+        await tsLoadTeamData();
+        tsEnsureWs();
+        tsRender();
+      } catch (e) {
+        tsState.loginMsg = tsErrMsg(e);
+        tsRerender();
+      }
+    }
+
+    async function tsLoginToss() {
+      if (!tsState.config || !tsState.config.providers || !tsState.config.providers.toss.configured) {
+        tsState.loginMsg = '토스 로그인 키가 아직 설정되지 않았어요. 홈서버 .env 에 TOSS_MTLS_CERT_PATH · TOSS_MTLS_KEY_PATH 를 넣고 재시작하면 켜져요.';
+        tsRerender();
+        return;
+      }
+      if (typeof window.__tsTossLogin !== 'function') {
+        tsState.loginMsg = '토스 로그인은 토스 앱(미니앱) 안에서만 열려요. 웹·안드로이드에서는 Google 로그인을 눌러 주세요.';
+        tsRerender();
+        return;
+      }
+      try {
+        const login = await window.__tsTossLogin();
+        if (!login || !login.authorizationCode) throw new Error('토스 로그인 응답에 인가 코드가 없어요.');
+        const r = await tsRequest('/api/auth/toss', {
+          method: 'POST', auth: false,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ authorizationCode: login.authorizationCode, referrer: login.referrer || 'DEFAULT' })
+        });
+        tsStoreSession(r.token, r.user);
+        tsState.memberships = r.memberships || [];
+        tsState.loginMsg = '';
+        tsSyncTeamSelection();
+        await tsLoadTeamData();
+        tsEnsureWs();
+        tsRender();
+      } catch (e) {
+        tsState.loginMsg = tsErrMsg(e);
+        tsRerender();
+      }
+    }
+
+    function tsLoginGoogle() {
+      if (!tsState.config || !tsState.config.providers || !tsState.config.providers.google.configured) {
+        tsState.loginMsg = 'Google 로그인 키가 아직 설정되지 않았어요. 홈서버 .env 에 GOOGLE_CLIENT_ID · GOOGLE_CLIENT_SECRET 과 승인된 리디렉션 URI(https://gongsu.apexscalping.com/api/auth/google/callback)를 설정해 주세요.';
+        tsRerender();
+        return;
+      }
+      const redirect = location.href.split('#')[0];
+      location.href = tsApiBase() + '/api/auth/google/start?redirect_uri=' + encodeURIComponent(redirect);
+    }
+
+    async function tsLogout() {
+      try { await tsRequest('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+      tsCloseWs();
+      tsClearSession();
+      tsResetTeamData();
+      tsState.loginMsg = '';
+      tsRender();
+    }
+
+    async function tsCreateTeam() {
+      const el = document.getElementById('tsNewTeamName');
+      const name = (el && el.value || '').trim();
+      if (!name) { tsState.teamMsg = '팀 이름을 입력해 주세요.'; tsRerender(); return; }
+      try {
+        const r = await tsRequest('/api/teams', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name })
+        });
+        tsState.teamMsg = '';
+        const me = await tsRequest('/api/auth/me');
+        tsState.memberships = me.memberships || [];
+        await tsSelectTeam(r.team.id);
+      } catch (e) { tsState.teamMsg = tsErrMsg(e); tsRerender(); }
+    }
+
+    async function tsJoinTeam() {
+      const codeEl = document.getElementById('tsInviteInput');
+      const nameEl = document.getElementById('tsJoinName');
+      const inviteCode = (codeEl && codeEl.value || '').trim();
+      const displayName = (nameEl && nameEl.value || '').trim();
+      if (!inviteCode) { tsState.teamMsg = '초대 코드를 입력해 주세요.'; tsRerender(); return; }
+      try {
+        const r = await tsRequest('/api/teams/join', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ inviteCode: inviteCode, displayName: displayName || undefined })
+        });
+        tsState.teamMsg = '';
+        const me = await tsRequest('/api/auth/me');
+        tsState.memberships = me.memberships || [];
+        await tsSelectTeam(r.team.id);
+      } catch (e) { tsState.teamMsg = tsErrMsg(e); tsRerender(); }
+    }
+
+    function tsSwitchTeam() {
+      tsState.teamId = null;
+      tsState.team = null;
+      tsCloseWs();
+      try { localStorage.removeItem(TS_TEAM_KEY); } catch (e) {}
+      tsResetTeamData();
+      tsRender();
+    }
+
+    function tsCopyInvite() {
+      const code = tsState.team && tsState.team.inviteCode;
+      if (!code) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code);
+        else {
+          const ta = document.createElement('textarea');
+          ta.value = code; document.body.appendChild(ta); ta.select();
+          document.execCommand('copy'); document.body.removeChild(ta);
+        }
+        showToast('초대 코드를 복사했어요: ' + code);
+      } catch (e) { showToast('초대 코드: ' + code); }
+    }
+
+    function tsSwitchTab(tab) {
+      tsState.tab = tab;
+      tsState.msg = '';
+      tsRerender();
+      tsLoadTabData(tab);
+    }
+    async function tsLoadTabData(tab) {
+      if (tab === 'attendance') { await tsReloadAttendance(); tsRerender(); }
+      else if (tab === 'finance') { await tsReloadFinance(); tsRerender(); }
+      else if (tab === 'docs') { await tsReloadDocs(); tsRerender(); }
+      else if (tab === 'board') {
+        await tsReloadAnnouncements();
+        await tsReloadChatRooms();
+        await tsReloadDmThreads();
+        if (tsIsAdmin()) { try { const tr = await tsRequest('/api/teams/' + tsState.teamId + '/documents'); tsState.teamDocs = tr.documents || []; } catch (e) {} }
+        tsRerender();
+        tsRenderChatMessagesDom();
+        tsRenderDmThreadsDom();
+        tsRenderDmMessagesDom();
+      }
+    }
+
+    /* ── 출역 제출/승인 ─────────────────────────────────────────── */
+    function tsSetAttGongsu(v) {
+      const el = document.getElementById('tsAttGongsu');
+      if (el) el.value = v;
+      document.querySelectorAll('#tsAttFormCard .ts-chip').forEach(function (c) {
+        c.classList.toggle('active', Number(c.getAttribute('data-g')) === Number(v));
+      });
+    }
+    function tsAttSiteChanged() {
+      const sel = document.getElementById('tsAttSite');
+      const nameEl = document.getElementById('tsAttSiteName');
+      if (sel && sel.value && nameEl) { nameEl.value = ''; nameEl.disabled = true; nameEl.placeholder = '선택한 현장으로 제출돼요'; }
+      else if (nameEl) { nameEl.disabled = false; nameEl.placeholder = '현장 이름 (현장 미등록 시 직접 입력)'; }
+    }
+    function tsGongsuInputVal(id) {
+      const el = document.getElementById(id);
+      const v = Number(el && el.value);
+      return isFinite(v) ? v : 0;
+    }
+
+    async function tsSubmitAttendance() {
+      const date = (document.getElementById('tsAttDate') || {}).value || '';
+      const siteSel = (document.getElementById('tsAttSite') || {}).value || '';
+      const siteName = ((document.getElementById('tsAttSiteName') || {}).value || '').trim();
+      const gongsu = tsGongsuInputVal('tsAttGongsu');
+      const rate = tsGongsuInputVal('tsAttRate');
+      const expense = tsGongsuInputVal('tsAttExpense');
+      const memo = ((document.getElementById('tsAttMemo') || {}).value || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { tsState.msg = '날짜를 골라 주세요.'; tsState.msgKind = 'error'; tsRerender(); return; }
+      if (!isFinite(gongsu) || gongsu <= 0 || gongsu > 10 || Math.abs(gongsu * 2 - Math.round(gongsu * 2)) > 1e-9) {
+        tsState.msg = '공수는 0.5 단위(예: 0.5, 1, 1.5)로 입력해 주세요.'; tsState.msgKind = 'error'; tsRerender(); return;
+      }
+      if (!siteSel && !siteName) {
+        tsState.msg = '현장을 고르거나 현장 이름을 입력해 주세요.'; tsState.msgKind = 'error'; tsRerender(); return;
+      }
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/attendance', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            date: date, siteId: siteSel || undefined, siteName: siteSel ? '' : siteName,
+            gongsu: gongsu, rate: Math.round(rate), expense: Math.round(expense), memo: memo
+          })
+        });
+        await tsReloadAttendance();
+        tsState.msg = '출역을 제출했어요 · 관리자 승인을 기다려요';
+        tsState.msgKind = 'ok';
+        tsRender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+
+    async function tsApproveAttendance(id) {
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/attendance/' + encodeURIComponent(id) + '/approve', { method: 'POST' });
+        await tsReloadAttendance();
+        await tsReloadFinance();
+        tsState.msg = '출역을 승인했어요. 달력·팀 기록에 반영하는 중…';
+        tsState.msgKind = 'ok';
+        await tsSyncApproved(true);
+        tsState.msg = '출역을 승인하고 달력·팀 기록에 반영했어요';
+        tsState.msgKind = 'ok';
+        tsRerender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+
+    async function tsRejectAttendance(id) {
+      const input = document.getElementById('tsRejectReason-' + id);
+      const reason = (input && input.value || '').trim();
+      if (!reason) { tsState.msg = '반려 사유를 적어 주세요.'; tsState.msgKind = 'error'; tsRerender(); return; }
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/attendance/' + encodeURIComponent(id) + '/reject', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: reason })
+        });
+        await tsReloadAttendance();
+        tsState.msg = '반려했어요 · 팀원에게 사유가 전달돼요';
+        tsState.msgKind = 'ok';
+        tsRerender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+
+    async function tsDeleteAttendance(id) {
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/attendance/' + encodeURIComponent(id), { method: 'DELETE' });
+        await tsReloadAttendance();
+        tsState.msg = '출역 기록을 지웠어요';
+        tsState.msgKind = 'ok';
+        tsRerender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+
+    /* ── 승인 공수 → 달력·팀 기록 동기화(중복 저장 방지) ─────────── */
+    async function tsSyncApproved(silent) {
+      if (!tsState.teamId) return;
+      let res;
+      try {
+        res = await tsRequest('/api/teams/' + tsState.teamId + '/sync');
+      } catch (e) {
+        if (!silent) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRender(); }
+        return;
+      }
+      const entries = res.entries || [];
+      const meId = tsMyId();
+      const team = loadTeam();
+      const data = loadData();
+      const store = tsLoadSyncStore();
+      const st = store[tsState.teamId] || { members: {}, applied: {} };
+      let teamChanged = false;
+      let personalChanged = false;
+      let appliedCount = 0;
+
+      entries.forEach(function (att) {
+        let localMemberId = st.members[att.userId];
+        let member = localMemberId ? team.members.find(function (m) { return m.id === localMemberId; }) : null;
+        if (!member) member = team.members.find(function (m) { return m.name === (att.memberName || ''); });
+        if (!member) {
+          localMemberId = 'srv-' + att.userId;
+          member = { id: localMemberId, name: String(att.memberName || '팀원').slice(0, 12), rate: Number(att.rate) || 0, memo: '팀 서버' };
+          team.members.push(member);
+        } else {
+          localMemberId = member.id;
+        }
+        st.members[att.userId] = localMemberId;
+
+        const wantMeal = Number(att.expense) || 0;
+        const day = team.entries[att.date] || {};
+        const cur = day[localMemberId];
+        const prevApplied = st.applied[att.id];
+        const same = cur && prevApplied && Number(cur.gongsu) === Number(att.gongsu) && Number(cur.meal) === wantMeal;
+        if (!same) {
+          day[localMemberId] = {
+            gongsu: Number(att.gongsu) || 0,
+            meal: wantMeal,
+            advance: cur ? (Number(cur.advance) || 0) : 0,
+            memo: String(att.memo || '').slice(0, 40)
+          };
+          team.entries[att.date] = day;
+          teamChanged = true;
+          appliedCount += 1;
+        }
+        st.applied[att.id] = { date: att.date, memberId: localMemberId, gongsu: Number(att.gongsu) || 0, meal: wantMeal, at: Date.now() };
+
+        if (att.userId === meId) {
+          const ex = data[att.date];
+          if (!ex || ex.serverAttendanceId === att.id) {
+            const nextP = {
+              gongsu: Number(att.gongsu) || 0,
+              rate: Number(att.rate) || 0,
+              site: String(att.siteName || (ex && ex.site) || '').slice(0, 40),
+              expense: wantMeal,
+              paid: ex ? Boolean(ex.paid) : false,
+              dueDate: ex && ex.dueDate ? ex.dueDate : '',
+              retireUnit: ex && Number(ex.retireUnit) ? ex.retireUnit : 6200,
+              memo: String(att.memo || (ex && ex.memo) || '').slice(0, 60),
+              serverAttendanceId: att.id
+            };
+            const diff = !ex || ex.gongsu !== nextP.gongsu || ex.rate !== nextP.rate || ex.site !== nextP.site ||
+              ex.expense !== nextP.expense || ex.memo !== nextP.memo || ex.serverAttendanceId !== att.id;
+            if (diff) {
+              data[att.date] = nextP;
+              personalChanged = true;
+              appliedCount += 1;
+            }
+          }
+        }
+      });
+
+      store[tsState.teamId] = st;
+      tsSaveSyncStore(store);
+      if (teamChanged) {
+        saveTeam(team);
+        try { if (activeMode === 'team') renderTeam(); } catch (e) {}
+      }
+      if (personalChanged) {
+        saveData(data);
+        try { render(); } catch (e) {}
+      }
+      tsState.syncInfo = { at: Date.now(), total: entries.length, applied: appliedCount };
+      if (!silent) {
+        tsState.msg = entries.length + '건 승인 확인 · 새로 반영 ' + appliedCount + '건 (이미 반영된 기록은 중복 저장하지 않아요)';
+        tsState.msgKind = 'ok';
+        tsRerender();
+      }
+    }
+
+    /* ── 미수금·손익 ─────────────────────────────────────────────── */
+    async function tsAddProject() {
+      const name = ((document.getElementById('tsProjName') || {}).value || '').trim();
+      const clientName = ((document.getElementById('tsProjClient') || {}).value || '').trim();
+      const contractAmount = Number(((document.getElementById('tsProjContract') || {}).value || '0').replace(/,/g, '')) || 0;
+      if (!name) { tsState.msg = '현장 이름을 입력해 주세요.'; tsState.msgKind = 'error'; tsRerender(); return; }
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/projects', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name, clientName: clientName, contractAmount: contractAmount })
+        });
+        await tsReloadFinance();
+        tsState.msg = '현장을 추가했어요';
+        tsState.msgKind = 'ok';
+        tsRender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+    async function tsAddPayment(pid) {
+      const amount = Number(((document.getElementById('tsPayAmount-' + pid) || {}).value || '0').replace(/,/g, '')) || 0;
+      const paidOn = (document.getElementById('tsPayDate-' + pid) || {}).value || tsToday();
+      const memo = ((document.getElementById('tsPayMemo-' + pid) || {}).value || '').trim();
+      if (amount <= 0) { tsState.msg = '입금 금액을 입력해 주세요.'; tsState.msgKind = 'error'; tsRerender(); return; }
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/projects/' + encodeURIComponent(pid) + '/payments', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount: amount, paidOn: paidOn, memo: memo })
+        });
+        await tsReloadFinance();
+        tsState.msg = '입금 내역을 추가했어요';
+        tsState.msgKind = 'ok';
+        tsRender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+    async function tsDeletePayment(pid, payId) {
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/projects/' + encodeURIComponent(pid) + '/payments/' + encodeURIComponent(payId), { method: 'DELETE' });
+        await tsReloadFinance();
+        tsState.msg = '입금 내역을 지웠어요';
+        tsState.msgKind = 'ok';
+        tsRerender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+    async function tsAddExpense(pid) {
+      const category = (document.getElementById('tsExpCat-' + pid) || {}).value || '기타';
+      const amount = Number(((document.getElementById('tsExpAmount-' + pid) || {}).value || '0').replace(/,/g, '')) || 0;
+      const spentOn = (document.getElementById('tsExpDate-' + pid) || {}).value || tsToday();
+      const memo = ((document.getElementById('tsExpMemo-' + pid) || {}).value || '').trim();
+      if (amount <= 0) { tsState.msg = '지출 금액을 입력해 주세요.'; tsState.msgKind = 'error'; tsRerender(); return; }
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/projects/' + encodeURIComponent(pid) + '/expenses', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category: category, amount: amount, spentOn: spentOn, memo: memo })
+        });
+        await tsReloadFinance();
+        tsState.msg = '지출 내역을 추가했어요';
+        tsState.msgKind = 'ok';
+        tsRender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+    async function tsDeleteExpense(pid, expId) {
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/projects/' + encodeURIComponent(pid) + '/expenses/' + encodeURIComponent(expId), { method: 'DELETE' });
+        await tsReloadFinance();
+        tsState.msg = '지출 내역을 지웠어요';
+        tsState.msgKind = 'ok';
+        tsRerender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+
+    /* ── 서류함 ─────────────────────────────────────────────────── */
+    async function tsUploadDoc() {
+      const type = (document.getElementById('tsDocType') || {}).value || 'other';
+      const title = ((document.getElementById('tsDocTitle') || {}).value || '').trim();
+      const fileEl = document.getElementById('tsDocFile');
+      const file = fileEl && fileEl.files && fileEl.files[0];
+      const shareTeamId = (document.getElementById('tsDocShareInstant') || {}).value || '';
+      if (!file) { tsState.docMsg = '파일을 골라 주세요.'; tsRerender(); return; }
+      if (file.size > 10 * 1024 * 1024) { tsState.docMsg = '파일이 너무 커요. 이미지·PDF 10MB 이하만 올릴 수 있어요.'; tsRerender(); return; }
+      try {
+        const buf = await file.arrayBuffer();
+        let q = '?type=' + encodeURIComponent(type) + '&title=' + encodeURIComponent(title || '') + '&name=' + encodeURIComponent(file.name || 'file');
+        if (shareTeamId) q += '&shareTeamId=' + encodeURIComponent(shareTeamId);
+        await tsRequest('/api/documents' + q, {
+          method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream' }
+        });
+        await tsReloadDocs();
+        tsState.docMsg = shareTeamId ? '서류를 올리고 공유 승인했어요. 해당 팀 관리자만 열람할 수 있어요.' : '서류를 내 서류함에 보관했어요.';
+        tsRender();
+      } catch (e) { tsState.docMsg = tsErrMsg(e); tsRerender(); }
+    }
+    async function tsToggleShare(docId, teamId, currentlyShared) {
+      try {
+        await tsRequest('/api/documents/' + encodeURIComponent(docId) + (currentlyShared ? '/unshare' : '/share'), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ teamId: teamId })
+        });
+        await tsReloadDocs();
+        tsState.docMsg = currentlyShared ? '공유를 해제했어요. 해당 팀 관리자는 바로 열람할 수 없어요.' : '공유를 승인했어요. 해당 팀 관리자만 열람할 수 있어요.';
+        tsRerender();
+      } catch (e) { tsState.docMsg = tsErrMsg(e); tsRerender(); }
+    }
+    async function tsShowDocLogs(docId) {
+      if (tsState.docLogs[docId]) { delete tsState.docLogs[docId]; tsRerender(); return; }
+      try {
+        const r = await tsRequest('/api/documents/' + encodeURIComponent(docId) + '/logs');
+        tsState.docLogs[docId] = r.logs || [];
+        tsRerender();
+      } catch (e) { tsState.docMsg = tsErrMsg(e); tsRerender(); }
+    }
+    async function tsReplaceDoc(docId, inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        await tsRequest('/api/documents/' + encodeURIComponent(docId) + '?name=' + encodeURIComponent(file.name || 'file'), {
+          method: 'PUT', body: buf, headers: { 'Content-Type': 'application/octet-stream' }
+        });
+        await tsReloadDocs();
+        tsState.docMsg = '서류 파일을 바꿨어요. 공유 승인 상태는 그대로 유지돼요.';
+        tsRender();
+      } catch (e) { tsState.docMsg = tsErrMsg(e); tsRerender(); }
+    }
+    async function tsDeleteDoc(docId) {
+      try {
+        await tsRequest('/api/documents/' + encodeURIComponent(docId), { method: 'DELETE' });
+        await tsReloadDocs();
+        tsState.docMsg = '서류를 삭제했어요. 공유도 함께 해제돼요.';
+        tsRender();
+      } catch (e) { tsState.docMsg = tsErrMsg(e); tsRerender(); }
+    }
+    async function tsViewTeamDoc(docId) {
+      const info = tsState.teamDocs.find(function (d) { return d.documentId === docId; });
+      await tsOpenViewer('/api/documents/' + encodeURIComponent(docId) + '/file', info ? (info.title || info.docTypeLabel || '서류') : '서류', info ? info.mime : '', info ? info.fileName : '');
+    }
+
+    /* ── 파일 보기 시트 ──────────────────────────────────────────── */
+    function tsRevokeViewer() {
+      if (tsState.viewerUrl) {
+        try { URL.revokeObjectURL(tsState.viewerUrl); } catch (e) {}
+        tsState.viewerUrl = null;
+      }
+    }
+    function tsCloseViewer() {
+      try { closeSheet('tsViewerSheet'); } catch (e) {}
+      tsRevokeViewer();
+      const b = document.getElementById('tsViewerBody');
+      if (b) b.innerHTML = '';
+    }
+    async function tsOpenViewer(apiPath, title, mimeHint, fileName) {
+      const body = document.getElementById('tsViewerBody');
+      const titleEl = document.getElementById('tsViewerTitle');
+      if (titleEl) titleEl.textContent = title || '파일 보기';
+      if (body) body.innerHTML = '<div class="ts-sub">파일을 불러오는 중이에요…</div>';
+      document.getElementById('tsViewerSheet').classList.add('open');
+      try {
+        const res = await tsRequest(apiPath, { rawResponse: true });
+        if (!res.ok) {
+          let msg = '파일을 열 수 없어요';
+          try { const j = await res.json(); if (j && j.message) msg = j.message; } catch (e) {}
+          throw new Error(msg);
+        }
+        const blob = await res.blob();
+        if (res.status === 401) throw new Error('로그인이 필요해요');
+        const mime = blob.type || mimeHint || '';
+        tsRevokeViewer();
+        tsState.viewerUrl = URL.createObjectURL(blob);
+        const dl = '<a class="ts-btn secondary sm ts-mt" style="display:inline-block; text-decoration:none;" href="' + tsState.viewerUrl + '" download="' + tsEsc(fileName || 'file') + '">⬇️ 파일 다운로드</a>';
+        if (body) {
+          if (mime.indexOf('image/') === 0) {
+            body.innerHTML = '<img class="ts-viewer-img" id="tsViewerImg" alt="' + tsEsc(title || '파일') + '" src="' + tsState.viewerUrl + '">' + dl;
+          } else if (mime.indexOf('pdf') !== -1) {
+            body.innerHTML = '<iframe class="ts-viewer-frame" id="tsViewerFrame" title="' + tsEsc(title || 'PDF') + '" src="' + tsState.viewerUrl + '"></iframe>' + dl;
+          } else {
+            body.innerHTML = '<div class="ts-notice" id="tsViewerInfo">📐 ' + tsEsc(fileName || title || '파일') + ' — 파일뷰 앱에서 바로 열 수 있는 형식이에요. 아래에서 다운로드한 뒤 파일뷰로 열어 주세요.</div><div class="ts-mt">' + dl + '</div>';
+          }
+        }
+      } catch (e) {
+        if (e instanceof TsOfflineError) { tsCloseViewer(); tsRender(); return; }
+        if (body) body.innerHTML = '<div class="ts-notice error">' + tsEsc(tsErrMsg(e)) + '</div>';
+      }
+    }
+    async function tsViewBoardFile(fileId) {
+      let file = null;
+      (tsState.announcements || []).forEach(function (a) {
+        (a.files || []).forEach(function (f) { if (f.id === fileId) file = f; });
+      });
+      await tsOpenViewer('/api/board/files/' + encodeURIComponent(fileId), file ? file.fileName : '첨부 파일', file ? file.mime : '', file ? file.fileName : '');
+    }
+
+    /* ── 명세서 ─────────────────────────────────────────────────── */
+    function tsPayrollFormState() {
+      if (!tsState.payrollForm) {
+        const prefs = loadPrefs();
+        const method = (prefs && ['simple', 'daily', 'insurance'].indexOf(prefs.settleMethod) !== -1) ? prefs.settleMethod : 'daily';
+        tsState.payrollForm = { month: tsMonthNow(), from: '', to: '', siteId: '', taxMethod: method };
+      }
+      return tsState.payrollForm;
+    }
+    function tsPayrollTaxConfig() {
+      try { return settleTaxConfig(loadPrefs().settleTax); } catch (e) { return null; }
+    }
+    async function tsBuildPayroll() {
+      const f = tsPayrollFormState();
+      f.month = (document.getElementById('tsPayMonth') || {}).value || f.month;
+      f.from = (document.getElementById('tsPayFrom') || {}).value || '';
+      f.to = (document.getElementById('tsPayTo') || {}).value || '';
+      f.siteId = (document.getElementById('tsPaySite') || {}).value || '';
+      f.taxMethod = (document.getElementById('tsPayMethod') || {}).value || 'daily';
+      const body = { taxMethod: f.taxMethod, taxConfig: tsPayrollTaxConfig() };
+      if (f.from && f.to) { body.from = f.from; body.to = f.to; }
+      else { body.month = f.month; if (f.from) body.from = f.from; if (f.to) body.to = f.to; }
+      if (f.siteId) body.siteId = f.siteId;
+      if (!tsState.teamId) return;
+      try {
+        const r = await tsRequest('/api/teams/' + tsState.teamId + '/payroll', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        });
+        tsState.payroll = r.statement;
+        tsState.payrollError = '';
+        tsRerender();
+        tsAfterRender();
+      } catch (e) {
+        tsState.payrollError = tsErrMsg(e);
+        tsState.payroll = null;
+        tsRerender();
+      }
+    }
+    function tsPrintPayroll() {
+      if (!tsState.payroll) return;
+      document.body.classList.add('ts-printing');
+      const clean = function () { document.body.classList.remove('ts-printing'); window.removeEventListener('afterprint', clean); };
+      window.addEventListener('afterprint', clean);
+      try { window.print(); } catch (e) {}
+      setTimeout(clean, 800);
+    }
+    function tsB64UrlEncode(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    async function tsDownloadPayrollCsv() {
+      if (!tsState.payroll || !tsState.teamId) return;
+      const f = tsState.payrollForm || {};
+      const p = tsState.payroll.period;
+      const qs = new URLSearchParams();
+      qs.set('from', p.from);
+      qs.set('to', p.to);
+      qs.set('taxMethod', tsState.payroll.taxMethod || 'daily');
+      if (tsState.payroll.site) qs.set('siteId', tsState.payroll.site.id);
+      const tc = tsPayrollTaxConfig();
+      if (tc) qs.set('tc', tsB64UrlEncode(JSON.stringify(tc)));
+      try {
+        const res = await tsRequest('/api/teams/' + tsState.teamId + '/payroll.csv?' + qs.toString(), { rawResponse: true });
+        if (!res.ok) throw new Error('CSV를 만들지 못했어요');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '노무비명세서_' + (tsState.team.name || '팀') + '_' + p.from.slice(0, 7) + '.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 1000);
+        showToast('노무비 명세서 CSV를 저장했어요');
+      } catch (e) { tsState.payrollError = tsErrMsg(e); tsRerender(); }
+    }
+
+    /* ── 공지 · 채팅 · 쪽지 ──────────────────────────────────────── */
+    async function tsPostAnnouncement() {
+      const title = ((document.getElementById('tsAnnTitle') || {}).value || '').trim();
+      const body = ((document.getElementById('tsAnnBody') || {}).value || '').trim();
+      const address = ((document.getElementById('tsAnnAddress') || {}).value || '').trim();
+      const mapUrl = ((document.getElementById('tsAnnMapUrl') || {}).value || '').trim();
+      const meetAt = ((document.getElementById('tsAnnMeetAt') || {}).value || '').trim();
+      const projectId = (document.getElementById('tsAnnSite') || {}).value || '';
+      const fileEl = document.getElementById('tsAnnFile');
+      const file = fileEl && fileEl.files && fileEl.files[0];
+      if (!title) { tsState.msg = '공지 제목을 입력해 주세요.'; tsState.msgKind = 'error'; tsRerender(); return; }
+      if (mapUrl && !/^https?:\/\//i.test(mapUrl)) { tsState.msg = '지도 링크는 http:// 또는 https:// 주소만 넣을 수 있어요.'; tsState.msgKind = 'error'; tsRerender(); return; }
+      try {
+        const r = await tsRequest('/api/teams/' + tsState.teamId + '/announcements', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: title, body: body, address: address, mapUrl: mapUrl, meetAt: meetAt, projectId: projectId || undefined })
+        });
+        if (file) {
+          const buf = await file.arrayBuffer();
+          await tsRequest('/api/teams/' + tsState.teamId + '/announcements/' + encodeURIComponent(r.announcement.id) + '/files?name=' + encodeURIComponent(file.name || 'file'), {
+            method: 'POST', body: buf, headers: { 'Content-Type': 'application/octet-stream' }
+          });
+        }
+        await tsReloadAnnouncements();
+        tsState.msg = '현장 공지를 올렸어요';
+        tsState.msgKind = 'ok';
+        tsRender();
+        tsRenderChatMessagesDom();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+    async function tsDeleteAnnouncement(id) {
+      try {
+        await tsRequest('/api/teams/' + tsState.teamId + '/announcements/' + encodeURIComponent(id), { method: 'DELETE' });
+        await tsReloadAnnouncements();
+        tsState.msg = '공지를 삭제했어요';
+        tsState.msgKind = 'ok';
+        tsRerender();
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+
+    async function tsSelectChatRoom(key) {
+      tsState.chat.roomKey = key;
+      await tsLoadChatMessages(key);
+      tsRerender();
+      tsRenderChatMessagesDom();
+    }
+    async function tsSendChat() {
+      const el = document.getElementById('tsChatInput');
+      const body = (el && el.value || '').trim();
+      if (!body || !tsState.teamId) return;
+      const room = tsState.chat.rooms.find(function (r) { return r.key === tsState.chat.roomKey; });
+      const projectId = room && room.projectId ? room.projectId : null;
+      const clientId = 'c' + Date.now() + Math.floor(Math.random() * 1000);
+      const ws = tsState.chat.ws;
+      if (ws && ws.readyState === 1) {
+        try {
+          ws.send(JSON.stringify({ type: 'chat_send', teamId: tsState.teamId, projectId: projectId, body: body, clientId: clientId }));
+          if (el) el.value = '';
+          return;
+        } catch (e) {}
+      }
+      try {
+        const r = await tsRequest('/api/teams/' + tsState.teamId + '/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectId: projectId, body: body })
+        });
+        if (el) el.value = '';
+        if (!tsState.chat.messages.some(function (m) { return m.id === r.message.id; })) {
+          tsState.chat.messages.push(r.message);
+          tsAppendChatBubbleDom(r.message);
+        }
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+
+    async function tsOpenDm(userId, name) {
+      tsState.dm.activeUserId = userId;
+      tsState.dm.activeName = name || '';
+      try {
+        const r = await tsRequest('/api/dm/with/' + encodeURIComponent(userId));
+        tsState.dm.messages = r.messages || [];
+        if (r.other && r.other.name) tsState.dm.activeName = r.other.name;
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); return; }
+      tsMarkDmRead(userId);
+      tsRerender();
+    }
+    function tsCloseDm() {
+      tsState.dm.activeUserId = null;
+      tsState.dm.activeName = '';
+      tsState.dm.messages = [];
+      tsRerender();
+    }
+    function tsMarkDmRead(userId) {
+      const nowTs = Date.now();
+      (tsState.dm.messages || []).forEach(function (m) { if (m.fromId === userId && m.toId === tsMyId() && !m.readAt) m.readAt = nowTs; });
+      let changed = false;
+      (tsState.dm.threads || []).forEach(function (t) { if (t.userId === userId && t.unread) { t.unread = 0; changed = true; } });
+      tsState.dm.totalUnread = (tsState.dm.threads || []).reduce(function (s, t) { return s + (Number(t.unread) || 0); }, 0);
+      const ws = tsState.chat.ws;
+      if (ws && ws.readyState === 1) {
+        try { ws.send(JSON.stringify({ type: 'dm_read', userId: userId })); return; } catch (e) {}
+      }
+      tsRequest('/api/dm/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: userId }) }).catch(function () {});
+    }
+    async function tsSendDmNew() {
+      const sel = document.getElementById('tsDmRecipient');
+      const bodyEl = document.getElementById('tsDmNewBody');
+      const recipientId = sel && sel.value ? sel.value : '';
+      const body = (bodyEl && bodyEl.value || '').trim();
+      if (!recipientId) { tsState.msg = '받는 팀원을 골라 주세요.'; tsState.msgKind = 'error'; tsRerender(); return; }
+      if (!body) return;
+      const name = sel && sel.options && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text : '';
+      if (bodyEl) bodyEl.value = '';
+      await tsSendDmTo(recipientId, body);
+      await tsOpenDm(recipientId, name);
+    }
+    async function tsSendDm() {
+      const userId = tsState.dm.activeUserId;
+      if (!userId) return;
+      const el = document.getElementById('tsDmInput');
+      const body = (el && el.value || '').trim();
+      if (!body) return;
+      if (el) el.value = '';
+      await tsSendDmTo(userId, body);
+    }
+    async function tsSendDmTo(recipientId, body) {
+      const ws = tsState.chat.ws;
+      if (ws && ws.readyState === 1) {
+        try { ws.send(JSON.stringify({ type: 'dm_send', recipientId: recipientId, body: body, clientId: 'd' + Date.now() })); return; } catch (e) {}
+      }
+      try {
+        const r = await tsRequest('/api/dm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recipientId: recipientId, body: body }) });
+        tsHandleIncomingDm(r.message);
+      } catch (e) { tsState.msg = tsErrMsg(e); tsState.msgKind = 'error'; tsRerender(); }
+    }
+
+    /* ── WebSocket 실시간 ────────────────────────────────────────── */
+    function tsEnsureWs() {
+      if (!tsState.session || !tsState.teamId) return;
+      const existing = tsState.chat.ws;
+      if (existing && (existing.readyState === 0 || existing.readyState === 1)) return;
+      let ws;
+      try {
+        ws = new WebSocket(tsApiBase().replace(/^http/i, 'ws') + '/ws?token=' + encodeURIComponent(tsState.session.token));
+      } catch (e) { tsState.chat.connected = false; return; }
+      tsState.chat.ws = ws;
+      ws.onopen = function () {
+        tsState.chat.connected = true;
+        const rooms = ['team:' + tsState.teamId];
+        (tsState.projects || []).forEach(function (p) { rooms.push('site:' + p.id); });
+        try { ws.send(JSON.stringify({ type: 'subscribe', rooms: rooms })); } catch (e) {}
+        tsUpdateChatConnDom();
+      };
+      ws.onmessage = function (ev) {
+        let m;
+        try { m = JSON.parse(ev.data); } catch (e) { return; }
+        tsHandleWsEvent(m);
+      };
+      ws.onclose = function () {
+        if (tsState.chat.ws === ws) { tsState.chat.ws = null; tsState.chat.connected = false; tsUpdateChatConnDom(); }
+        if (tsState.open && tsState.session && tsState.teamId && !tsState.chat.retry) {
+          tsState.chat.retry = setTimeout(function () { tsState.chat.retry = null; tsEnsureWs(); }, 3000);
+        }
+      };
+      ws.onerror = function () {};
+    }
+    function tsCloseWs() {
+      if (tsState.chat.retry) { clearTimeout(tsState.chat.retry); tsState.chat.retry = null; }
+      const ws = tsState.chat.ws;
+      tsState.chat.ws = null;
+      tsState.chat.connected = false;
+      if (ws) { try { ws.onclose = null; ws.close(); } catch (e) {} }
+    }
+
+    function tsHandleWsEvent(m) {
+      if (!m || !m.type) return;
+      if (m.type === 'chat_message' || m.type === 'chat_ack') {
+        if (m.message) tsHandleIncomingChat(m.roomKey || m.message.roomKey, m.message);
+      } else if (m.type === 'dm_message') {
+        if (m.message) tsHandleIncomingDm(m.message);
+      } else if (m.type === 'dm_read') {
+        tsHandleDmReadEvent(m.by, m.at);
+      } else if (m.type === 'dm_read_ack') {
+        tsHandleDmReadAck(m.userId, m.at);
+      } else if (m.type === 'announcement') {
+        if (m.announcement) tsHandleAnnouncementEvent(m.announcement);
+      } else if (m.type === 'attendance_update' || m.type === 'attendance_submitted') {
+        tsHandleAttendanceWs(m);
+      } else if (m.type === 'doc_share_update') {
+        if (tsState.teamId === m.teamId && tsIsAdmin()) { tsReloadDocs().then(function () { if (tsState.tab === 'docs' && tsState.open) tsRerender(); }); }
+      } else if (m.type === 'team_update') {
+        if (m.teamId === tsState.teamId && tsState.open && !m.deletedId) {
+          tsRequest('/api/teams/' + tsState.teamId).then(function (r) { tsState.team = r.team; if (tsState.open) tsRerender(); }).catch(function () {});
+        }
+      } else if (m.type === 'error') {
+        if (m.message) { tsState.msg = m.message; tsState.msgKind = 'error'; if (tsState.open) tsRerender(); }
+      }
+    }
+
+    function tsHandleIncomingChat(roomKey, msg) {
+      if (!msg) return;
+      const room = (tsState.chat.rooms || []).find(function (r) { return r.key === roomKey; });
+      if (room) room.lastMessage = msg;
+      const isCurrent = roomKey === tsState.chat.roomKey;
+      if (isCurrent) {
+        if (!tsState.chat.messages.some(function (m) { return m.id === msg.id; })) {
+          tsState.chat.messages.push(msg);
+          tsAppendChatBubbleDom(msg);
+        }
+      } else if (room) {
+        const mine = msg.userId === tsMyId();
+        if (!mine) room.unread = (Number(room.unread) || 0) + 1;
+        tsRenderChatRoomsDom();
+      }
+    }
+
+    function tsHandleIncomingDm(msg) {
+      if (!msg) return;
+      const me = tsMyId();
+      const otherId = msg.fromId === me ? msg.toId : msg.fromId;
+      const th = tsState.dm.threads.find(function (t) { return t.userId === otherId; });
+      const incomingUnread = msg.toId === me && !msg.readAt;
+      if (th) {
+        th.lastMessage = msg;
+        th.updatedAt = msg.createdAt;
+        if (incomingUnread) th.unread = (Number(th.unread) || 0) + 1;
+      } else {
+        tsState.dm.threads.unshift({
+          userId: otherId,
+          name: msg.fromId === me ? msg.toName : msg.fromName,
+          lastMessage: msg,
+          unread: incomingUnread ? 1 : 0,
+          updatedAt: msg.createdAt
+        });
+      }
+      tsState.dm.totalUnread = tsState.dm.threads.reduce(function (s, t) { return s + (Number(t.unread) || 0); }, 0);
+      if (tsState.dm.activeUserId === otherId) {
+        if (!tsState.dm.messages.some(function (m) { return m.id === msg.id; })) tsState.dm.messages.push(msg);
+        if (incomingUnread) tsMarkDmRead(otherId);
+        tsRenderDmMessagesDom();
+      }
+      tsRenderDmThreadsDom();
+    }
+
+    function tsHandleDmReadEvent(by, at) {
+      if (!by) return;
+      const me = tsMyId();
+      (tsState.dm.messages || []).forEach(function (m) {
+        if (m.fromId === me && m.toId === by && !m.readAt) m.readAt = at || Date.now();
+      });
+      if (tsState.dm.activeUserId === by) tsRenderDmMessagesDom();
+      tsRenderDmThreadsDom();
+    }
+    function tsHandleDmReadAck(userId, at) {
+      const me = tsMyId();
+      (tsState.dm.messages || []).forEach(function (m) {
+        if (m.fromId === userId && m.toId === me && !m.readAt) m.readAt = at || Date.now();
+      });
+      if (tsState.dm.activeUserId === userId) tsRenderDmMessagesDom();
+    }
+
+    function tsHandleAnnouncementEvent(ann) {
+      const idx = tsState.announcements.findIndex(function (a) { return a.id === ann.id; });
+      if (idx >= 0) tsState.announcements[idx] = ann;
+      else tsState.announcements.unshift(ann);
+      if (tsState.tab === 'board' && tsState.open) tsRerender();
+    }
+
+    function tsHandleAttendanceWs(m) {
+      if (m.attendance) {
+        const a = m.attendance;
+        const mine = a.userId === tsMyId();
+        const admin = tsIsAdmin();
+        if (!admin && !mine) return;
+        const idx = tsState.attendance.findIndex(function (x) { return x.id === a.id; });
+        if (idx >= 0) tsState.attendance[idx] = a;
+        else tsState.attendance.unshift(a);
+      }
+      if (m.deletedId) {
+        tsState.attendance = tsState.attendance.filter(function (x) { return x.id !== m.deletedId; });
+      }
+      if (tsState.tab === 'attendance' && tsState.open) tsRerender();
+    }
+
+    /* ── 화면 그리기 ─────────────────────────────────────────────── */
+    function tsRender() {
+      const body = document.getElementById('tsBody');
+      if (!body) return;
+      tsUpdateEntryStatus();
+      if (!tsState.open) return;
+      if (tsState.online === false) { body.innerHTML = tsRenderOffline(); return; }
+      if (!tsState.session) { body.innerHTML = tsRenderLogin(); return; }
+      if (!tsState.teamId) { body.innerHTML = tsRenderTeamChooser(); return; }
+      if (!tsState.team) {
+        body.innerHTML = '<section class="ts-card"><div class="ts-sub">팀 정보를 불러오는 중이에요…</div></section>';
+        return;
+      }
+      body.innerHTML = tsRenderDashboard();
+      tsAfterRender();
+    }
+
+    function tsRerender() {
+      const keep = {};
+      document.querySelectorAll('#tsBody [data-keep]').forEach(function (el) { keep[el.getAttribute('data-keep')] = el.value; });
+      const activeEl = document.activeElement;
+      const active = activeEl && activeEl.getAttribute ? activeEl.getAttribute('data-keep') : null;
+      tsRender();
+      Object.keys(keep).forEach(function (k) {
+        const el = document.querySelector('#tsBody [data-keep="' + k + '"]');
+        if (el && el.value !== keep[k]) el.value = keep[k];
+      });
+      if (active) {
+        const el = document.querySelector('#tsBody [data-keep="' + active + '"]');
+        if (el) { try { el.focus(); } catch (e) {} }
+      }
+    }
+
+    function tsAfterRender() {
+      const cbox = document.getElementById('tsChatMessages');
+      if (cbox) cbox.scrollTop = cbox.scrollHeight;
+      const dbox = document.getElementById('tsDmMessages');
+      if (dbox) dbox.scrollTop = dbox.scrollHeight;
+    }
+
+    function tsMsgHtml() {
+      if (!tsState.msg) return '';
+      return '<div class="ts-notice ts-mt-sm ' + (tsState.msgKind === 'error' ? 'error' : (tsState.msgKind === 'ok' ? 'ok' : '')) + '" id="tsMsg">' + tsEsc(tsState.msg) + '</div>';
+    }
+
+    function tsRenderOffline() {
+      return '' +
+        '<section class="ts-card" id="tsOfflineCard">' +
+        '<div class="ts-h"><span>📡 홈서버에 연결할 수 없어요</span><span class="ts-pill off">오프라인</span></div>' +
+        '<div class="ts-sub">지금은 오프라인 모드예요. 팀 서버 기능(출역 승인·미수금·서류함·명세서·공지/채팅)은 홈서버에 연결되면 다시 쓸 수 있어요.</div>' +
+        '<div class="ts-notice ts-mt">✅ 내 공수 달력·정산·자동입력·팀 관리(이 휴대폰 저장)는 인터넷 없이도 그대로 동작해요. 아래 ‘내 공수로 돌아가기’를 누르면 하던 기록을 그대로 이어서 할 수 있어요.</div>' +
+        '<div class="ts-mt" style="display:flex; gap:8px;">' +
+        '<button class="ts-btn secondary" id="tsBtnBackLocal" onclick="closeTeamServer()">← 내 공수로 돌아가기</button>' +
+        '<button class="ts-btn" id="tsBtnRetry" onclick="tsRetryConnect()">다시 연결</button>' +
+        '</div>' +
+        '<div class="ts-sub ts-mt">서버 주소: ' + tsEsc(tsApiBase()) + '</div>' +
+        '</section>';
+    }
+    async function tsRetryConnect() {
+      tsState.online = null;
+      tsRender();
+      await tsInit();
+    }
+
+    function tsRenderLogin() {
+      const cfg = tsState.config || {};
+      const prov = cfg.providers || {};
+      const toss = prov.toss || {};
+      const google = prov.google || {};
+      const devBox = cfg.devMode
+        ? '<div class="ts-notice ts-mt" id="tsDevBox">' +
+          '<b>개발·테스트 로그인</b> (운영 서버에서는 꺼져 있어요)<br>' +
+          '<div class="ts-row ts-mt-sm">' +
+          '<input class="ts-input" id="tsDevName" data-keep="devName" placeholder="이름 (예: 김반장)">' +
+          '<input class="ts-input" id="tsDevKey" data-keep="devKey" placeholder="테스트 키 (선택)">' +
+          '</div>' +
+          '<button class="ts-btn secondary block ts-mt-sm" id="tsBtnDevLogin" onclick="tsLoginDev()">테스트 로그인</button>' +
+          '</div>'
+        : '';
+      return '' +
+        '<section class="ts-card ts-hero" id="tsLoginCard">' +
+        '<div class="ts-h"><span>🌐 팀 서버 로그인</span><span class="ts-pill ok" id="tsOnlinePill"><span class="ts-dot ok"></span>홈서버 연결됨</span></div>' +
+        '<div class="ts-sub">별도 회원가입(아이디·비밀번호) 없이 <b>토스 로그인</b> 또는 <b>Google 계정</b>으로 본인 확인만 해요. 같은 계정으로 팀에 참여하면 팀원끼리 출역·서류·공지를 실시간으로 나눌 수 있어요.</div>' +
+        '<button class="ts-btn block ts-mt" id="tsBtnLoginToss" onclick="tsLoginToss()">토스로 시작</button>' +
+        '<div class="ts-sub ts-mt-sm">' + (toss.configured ? '✅ 토스 로그인 설정됨' : '⚠️ 토스 로그인 키 미설정 · ' + tsEsc(toss.guide || '')) + '</div>' +
+        '<button class="ts-btn secondary block ts-mt" id="tsBtnLoginGoogle" onclick="tsLoginGoogle()">Google 계정으로 계속</button>' +
+        '<div class="ts-sub ts-mt-sm">' + (google.configured ? '✅ Google 로그인 설정됨' : '⚠️ Google 로그인 키 미설정 · ' + tsEsc(google.guide || '')) + '</div>' +
+        (tsState.loginMsg ? '<div class="ts-notice error ts-mt" id="tsLoginMsg">' + tsEsc(tsState.loginMsg) + '</div>' : '<div id="tsLoginMsg"></div>') +
+        devBox +
+        '</section>' +
+        '<section class="ts-card"><div class="ts-sub">🔒 서류함의 신분증·통장사본은 본인이 제출 승인한 해당 팀 관리자만 열람할 수 있고, 공유를 해제하면 즉시 열람이 차단돼요.</div></section>';
+    }
+
+    function tsRenderTeamChooser() {
+      const list = tsState.memberships || [];
+      const listHtml = list.length
+        ? list.map(function (m) {
+          return '<button type="button" class="ts-item" id="tsTeamPick-' + tsEsc(m.teamId) + '" style="width:100%; text-align:left; cursor:pointer; font-family:inherit;" onclick="tsSelectTeam(\'' + tsEsc(m.teamId) + '\')">' +
+            '<div class="ts-item-head"><div><div class="ts-item-title">' + tsEsc(m.teamName) + '</div>' +
+            '<div class="ts-item-meta">' + (m.role === 'admin' ? '관리자(반장)' : '팀원') + ' · 들어가기</div></div>' +
+            '<span class="ts-role ' + (m.role === 'admin' ? '' : 'member') + '">' + (m.role === 'admin' ? '관리자' : '팀원') + '</span></div></button>';
+        }).join('')
+        : '<div class="ts-empty">아직 참여한 팀이 없어요. 아래에서 팀을 만들거나 초대 코드로 참여해 주세요.</div>';
+      return '' +
+        '<section class="ts-card ts-hero" id="tsChooserHeader">' +
+        '<div class="ts-h"><span>👤 ' + tsEsc(tsMyName()) + '님</span><span class="ts-pill ok">로그인됨</span></div>' +
+        '<div class="ts-sub">팀을 고르거나 새 팀을 만들어 주세요. 팀 관리자(반장)가 초대 코드를 알려 주면 팀원은 코드로 참여할 수 있어요.</div>' +
+        '<div class="ts-mt-sm" style="display:flex; gap:6px;"><button class="ts-btn sm ghost" id="tsBtnLogout" onclick="tsLogout()">로그아웃</button></div>' +
+        '</section>' +
+        '<section class="ts-card" id="tsTeamListCard">' +
+        '<div class="ts-h"><span>내 팀</span><span class="ts-count">' + list.length + '개</span></div>' +
+        '<div id="tsTeamList">' + listHtml + '</div>' +
+        '</section>' +
+        '<section class="ts-card" id="tsCreateTeamCard">' +
+        '<div class="ts-h"><span>➕ 팀 만들기 (반장님)</span></div>' +
+        '<input class="ts-input" id="tsNewTeamName" data-keep="newTeamName" placeholder="팀 이름 (예: 성정동 배관팀)" maxlength="60">' +
+        '<button class="ts-btn block ts-mt-sm" id="tsBtnCreateTeam" onclick="tsCreateTeam()">팀 만들고 초대 코드 받기</button>' +
+        '</section>' +
+        '<section class="ts-card" id="tsJoinTeamCard">' +
+        '<div class="ts-h"><span>🔑 초대 코드로 팀 참여 (팀원)</span></div>' +
+        '<input class="ts-input" id="tsInviteInput" data-keep="inviteInput" placeholder="6자리 초대 코드" maxlength="10" autocomplete="off">' +
+        '<input class="ts-input ts-mt-sm" id="tsJoinName" data-keep="joinName" placeholder="팀에 표시할 이름 (비우면 계정 이름)" maxlength="20">' +
+        '<button class="ts-btn secondary block ts-mt-sm" id="tsBtnJoinTeam" onclick="tsJoinTeam()">초대 코드로 참여하기</button>' +
+        (tsState.teamMsg ? '<div class="ts-notice error ts-mt-sm" id="tsTeamMsg">' + tsEsc(tsState.teamMsg) + '</div>' : '<div id="tsTeamMsg"></div>') +
+        '</section>';
+    }
+
+    function tsRenderDashboard() {
+      const team = tsState.team;
+      const admin = tsIsAdmin();
+      const tabs = [
+        ['attendance', '📋 출역 승인'],
+        ['finance', '💰 미수금·손익'],
+        ['docs', '📁 서류함'],
+        ['payroll', '🧾 노무비 명세서'],
+        ['board', '📢 공지·채팅·쪽지']
+      ].map(function (t) {
+        return '<button type="button" class="ts-tab' + (tsState.tab === t[0] ? ' active' : '') + '" id="tsTab-' + t[0] + '" onclick="tsSwitchTab(\'' + t[0] + '\')">' + t[1] + '</button>';
+      }).join('');
+      let content = '';
+      if (tsState.tab === 'attendance') content = tsRenderAttendance();
+      else if (tsState.tab === 'finance') content = tsRenderFinance();
+      else if (tsState.tab === 'docs') content = tsRenderDocs();
+      else if (tsState.tab === 'payroll') content = tsRenderPayroll();
+      else content = tsRenderBoard();
+      return '' +
+        '<section class="ts-card ts-hero" id="tsTeamHeader">' +
+        '<div class="ts-item-head">' +
+        '<div style="min-width:0;"><div class="ts-item-title" id="tsTeamName" style="font-size:16px;">' + tsEsc(team.name) + '</div>' +
+        '<div class="ts-item-meta">' + (admin ? '관리자 · 초대 코드 ' : '팀원 · ') + (admin ? '<b id="tsInviteCode">' + tsEsc(team.inviteCode || '') + '</b>' : '초대 코드는 관리자만 확인해요') + ' · ' + team.memberCount + '명</div></div>' +
+        '<span class="ts-role ' + (admin ? '' : 'member') + '" id="tsTeamRolePill">' + (admin ? '관리자' : '팀원') + '</span>' +
+        '</div>' +
+        '<div class="ts-mt-sm" style="display:flex; gap:6px; flex-wrap:wrap;">' +
+        (admin ? '<button class="ts-btn sm secondary" id="tsBtnCopyInvite" onclick="tsCopyInvite()">초대 코드 복사</button>' : '') +
+        '<button class="ts-btn sm ghost" id="tsBtnSwitchTeam" onclick="tsSwitchTeam()">팀 바꾸기</button>' +
+        '<button class="ts-btn sm ghost" id="tsBtnLogout" onclick="tsLogout()">로그아웃</button>' +
+        '</div>' +
+        '<div class="ts-sub ts-mt-sm">' + tsEsc(tsMyName()) + '님으로 로그인 · ' + (admin ? '반장님(관리자)' : '팀원') + '</div>' +
+        '</section>' +
+        tsMsgHtml() +
+        '<div class="ts-tabs" role="tablist" aria-label="팀 서버 메뉴">' + tabs + '</div>' +
+        '<div id="tsTabContent">' + content + '</div>';
+    }
+
+    function tsAttBadge(a) {
+      if (a.status === 'approved') return '<span class="ts-badge approved">승인</span>';
+      if (a.status === 'rejected') return '<span class="ts-badge rejected">반려</span>';
+      return '<span class="ts-badge pending">승인 대기</span>';
+    }
+    function tsAttMeta(a) {
+      let s = (a.siteName ? '📍 ' + tsEsc(a.siteName) + ' · ' : '') + a.gongsu + '공수 × ' + fmt(a.rate) + ' = ' + fmt(a.wage);
+      if (a.expense) s += ' · 경비 ' + fmt(a.expense);
+      if (a.memo) s += '<br>메모: ' + tsEsc(a.memo);
+      if (a.status === 'rejected' && a.rejectReason) s += '<br><b style="color:#c92a2a;">반려 사유: ' + tsEsc(a.rejectReason) + '</b>';
+      return s;
+    }
+
+    function tsRenderAttendance() {
+      const admin = tsIsAdmin();
+      const meId = tsMyId();
+      const list = tsState.attendance || [];
+      const myList = list.filter(function (a) { return a.userId === meId; });
+      const pending = list.filter(function (a) { return a.status === 'pending'; });
+      const approved = list.filter(function (a) { return a.status === 'approved'; });
+      const form = tsState.payrollForm || {};
+      const siteOptions = '<option value="">직접 입력 (현장 목록에 없음)</option>' + (tsState.projects || []).map(function (p) {
+        return '<option value="' + tsEsc(p.id) + '">' + tsEsc(p.name) + '</option>';
+      }).join('');
+
+      const myHtml = myList.length ? myList.map(function (a) {
+        return '<div class="ts-item" data-att="' + tsEsc(a.id) + '" data-att-mine="1">' +
+          '<div class="ts-item-head"><div><div class="ts-item-title">' + tsEsc(a.date) + '</div>' +
+          '<div class="ts-item-meta">' + tsAttMeta(a) + '</div></div>' + tsAttBadge(a) + '</div>' +
+          ((a.status === 'pending' || a.status === 'rejected') ? '<div class="ts-mt-sm"><button class="ts-btn sm ghost" id="tsDelAtt-' + tsEsc(a.id) + '" onclick="tsDeleteAttendance(\'' + tsEsc(a.id) + '\')">제출 취소</button></div>' : '') +
+          '</div>';
+      }).join('') : '<div class="ts-empty">아직 제출한 출역이 없어요. 위에서 오늘 출역을 제출해 보세요.</div>';
+
+      const pendingHtml = pending.length ? pending.map(function (a) {
+        return '<div class="ts-item" data-att="' + tsEsc(a.id) + '" data-att-pending="1">' +
+          '<div class="ts-item-head"><div><div class="ts-item-title">' + tsEsc(a.memberName) + ' · ' + tsEsc(a.date) + '</div>' +
+          '<div class="ts-item-meta">' + tsAttMeta(a) + '</div></div>' + tsAttBadge(a) + '</div>' +
+          '<div style="display:flex; gap:6px; margin-top:8px;">' +
+          '<button class="ts-btn sm" id="tsApproveBtn-' + tsEsc(a.id) + '" onclick="tsApproveAttendance(\'' + tsEsc(a.id) + '\')">승인</button>' +
+          '<input class="ts-input" style="flex:1; padding:7px 9px; font-size:12px;" id="tsRejectReason-' + tsEsc(a.id) + '" data-keep="reject-' + tsEsc(a.id) + '" placeholder="반려 사유" maxlength="200">' +
+          '<button class="ts-btn sm danger" id="tsRejectBtn-' + tsEsc(a.id) + '" onclick="tsRejectAttendance(\'' + tsEsc(a.id) + '\')">반려</button>' +
+          '</div></div>';
+      }).join('') : '<div class="ts-empty">승인 대기 중인 출역이 없어요.</div>';
+
+      const historyHtml = list.length ? list.map(function (a) {
+        return '<div class="ts-item" data-att="' + tsEsc(a.id) + '">' +
+          '<div class="ts-item-head"><div><div class="ts-item-title">' + tsEsc(a.memberName) + ' · ' + tsEsc(a.date) + '</div>' +
+          '<div class="ts-item-meta">' + tsAttMeta(a) + '</div></div>' + tsAttBadge(a) + '</div></div>';
+      }).join('') : '<div class="ts-empty">출역 기록이 없어요.</div>';
+
+      const syncInfo = tsState.syncInfo
+        ? '마지막 동기화: 승인 ' + tsState.syncInfo.total + '건 중 새로 반영 ' + tsState.syncInfo.applied + '건 (' + tsTime(tsState.syncInfo.at) + ')'
+        : '승인되면 아래 버튼으로 달력·팀 기록에 반영할 수 있어요.';
+
+      return '' +
+        '<section class="ts-card" id="tsAttFormCard">' +
+        '<div class="ts-h"><span>✍️ 오늘의 출역 제출</span><span class="ts-count">관리자 승인 후 반영</span></div>' +
+        '<label class="ts-label">날짜</label>' +
+        '<input class="ts-input" type="date" id="tsAttDate" data-keep="attDate" value="' + tsToday() + '">' +
+        '<label class="ts-label">현장</label>' +
+        '<select class="ts-select" id="tsAttSite" data-keep="attSite" onchange="tsAttSiteChanged()">' + siteOptions + '</select>' +
+        '<input class="ts-input ts-mt-sm" type="text" id="tsAttSiteName" data-keep="attSiteName" placeholder="현장 이름 (현장 미등록 시 직접 입력)" maxlength="60">' +
+        '<div class="ts-row">' +
+        '<div><label class="ts-label">공수 (0.5 단위)</label><input class="ts-input" type="number" id="tsAttGongsu" data-keep="attGongsu" step="0.5" min="0" max="10" value="1"></div>' +
+        '<div><label class="ts-label">단가 (원)</label><input class="ts-input" type="number" id="tsAttRate" data-keep="attRate" step="1000" min="0" placeholder="일당"></div>' +
+        '</div>' +
+        '<div class="ts-chips ts-mt-sm" id="tsAttGongsuChips">' +
+        [0.5, 1, 1.5, 2].map(function (v) { return '<button type="button" class="ts-chip' + (v === 1 ? ' active' : '') + '" data-g="' + v + '" onclick="tsSetAttGongsu(' + v + ')">' + v + '공수</button>'; }).join('') +
+        '</div>' +
+        '<div class="ts-row ts-mt-sm">' +
+        '<div><label class="ts-label">경비·식대 (원)</label><input class="ts-input" type="number" id="tsAttExpense" data-keep="attExpense" step="1000" min="0" placeholder="0"></div>' +
+        '<div><label class="ts-label">메모</label><input class="ts-input" type="text" id="tsAttMemo" data-keep="attMemo" maxlength="200" placeholder="예: 야간 연장"></div>' +
+        '</div>' +
+        '<button class="ts-btn block ts-mt" id="tsBtnSubmitAtt" onclick="tsSubmitAttendance()">출역 제출</button>' +
+        '<div class="ts-sub ts-mt-sm">제출하면 관리자 승인 대기 상태가 돼요. 반려되면 사유를 보고 다시 제출할 수 있어요.</div>' +
+        '</section>' +
+        '<section class="ts-card" id="tsMyAttCard">' +
+        '<div class="ts-h"><span>내 출역 제출</span><span class="ts-count" id="tsMyAttCount">' + myList.length + '건</span></div>' +
+        myHtml +
+        '</section>' +
+        (admin ? (
+          '<section class="ts-card" id="tsPendingCard">' +
+          '<div class="ts-h"><span>✅ 승인 대기</span><span class="ts-count" id="tsPendingCount">' + pending.length + '건</span></div>' +
+          pendingHtml +
+          '</section>'
+        ) : '') +
+        '<section class="ts-card" id="tsSyncCard">' +
+        '<div class="ts-h"><span>🔄 승인 공수 동기화</span><span class="ts-count" id="tsSyncCount">승인 ' + approved.length + '건</span></div>' +
+        '<div class="ts-sub">' + (admin ? '승인된 출역을 이 휴대폰의 <b>공수 달력(내 기록)</b>과 <b>팀 관리 출역표</b>에 반영해요.' : '승인된 내 출역을 이 휴대폰의 <b>공수 달력</b>과 팀 출역표에 반영해요.') + ' 같은 날짜·같은 팀원에 덮어쓰기라서 반복해도 중복 저장되지 않아요.</div>' +
+        '<button class="ts-btn secondary block ts-mt-sm" id="tsBtnSync" onclick="tsSyncApproved(false)">승인된 공수 달력·팀 기록에 반영</button>' +
+        '<div class="ts-sub ts-mt-sm" id="tsSyncInfo">' + tsEsc(syncInfo) + '</div>' +
+        '</section>' +
+        (admin ? (
+          '<section class="ts-card" id="tsHistoryCard">' +
+          '<div class="ts-h"><span>🗂️ 전체 출역 현황</span><span class="ts-count">' + list.length + '건</span></div>' +
+          historyHtml +
+          '</section>'
+        ) : '');
+    }
+
+    function tsPnlVal(v, good) {
+      const color = v >= 0 ? '#0b8b62' : '#c92a2a';
+      return '<div class="ts-kpi"><div class="k">현장 손익</div><div class="v" style="color:' + color + '">' + fmt(v) + '</div></div>';
+    }
+
+    function tsRenderFinance() {
+      if (!tsIsAdmin()) {
+        const basic = (tsState.projects || []).map(function (p) { return '<div class="ts-item"><div class="ts-item-title">' + tsEsc(p.name) + '</div></div>'; }).join('');
+        return '<section class="ts-card" id="tsFinAdminOnly">' +
+          '<div class="ts-h"><span>🔒 원청 미수금·현장별 손익</span><span class="ts-pill">관리자 전용</span></div>' +
+          '<div class="ts-sub">미수금·입금·손익은 팀 관리자(반장/팀장)만 볼 수 있어요. 팀원은 출역 제출 때 이 현장 목록을 고를 수 있어요.</div>' +
+          (basic ? '<div class="ts-mt-sm">' + basic + '</div>' : '') +
+          '</section>';
+      }
+      const fin = tsState.finance;
+      if (!fin) return '<section class="ts-card"><div class="ts-sub">손익 정보를 불러오는 중이에요…</div></section>';
+      const s = fin.summary || {};
+      const projects = fin.projects || [];
+      const projectsHtml = projects.length ? projects.map(function (p) {
+        const pays = (p.payments || []).length ? p.payments.map(function (pay) {
+          return '<div class="ts-kv"><span>' + tsEsc(pay.paidOn) + (pay.memo ? ' · ' + tsEsc(pay.memo) : '') + '</span><span><b>' + fmt(pay.amount) + '</b> <button class="ts-btn sm ghost" id="tsDelPay-' + tsEsc(pay.id) + '" onclick="tsDeletePayment(\'' + tsEsc(p.id) + '\',\'' + tsEsc(pay.id) + '\')">삭제</button></span></div>';
+        }).join('') : '<div class="ts-empty">입금 내역이 아직 없어요.</div>';
+        const exps = (p.expenses || []).length ? p.expenses.map(function (ex) {
+          return '<div class="ts-kv"><span>' + tsEsc(ex.spentOn) + ' · ' + tsEsc(ex.category) + (ex.memo ? ' · ' + tsEsc(ex.memo) : '') + '</span><span><b>' + fmt(ex.amount) + '</b> <button class="ts-btn sm ghost" id="tsDelExp-' + tsEsc(ex.id) + '" onclick="tsDeleteExpense(\'' + tsEsc(p.id) + '\',\'' + tsEsc(ex.id) + '\')">삭제</button></span></div>';
+        }).join('') : '<div class="ts-empty">지출 내역이 아직 없어요.</div>';
+        const receivableLabel = p.receivable > 0 ? ('미수금 ' + fmt(p.receivable)) : (p.overpaid ? ('초과 입금 ' + fmt(p.overpaid)) : '완납');
+        return '<div class="ts-item ts-project" data-project="' + tsEsc(p.id) + '" id="tsProject-' + tsEsc(p.id) + '">' +
+          '<div class="ts-item-head">' +
+          '<div><div class="ts-item-title">' + tsEsc(p.name) + '</div>' +
+          '<div class="ts-item-meta">원청 ' + tsEsc(p.clientName || '미입력') + ' · 계약 ' + fmt(p.contractAmount) + ' · 입금률 ' + p.receivedRate + '%</div></div>' +
+          '<span class="ts-pill ' + (p.receivable > 0 ? 'warn' : 'ok') + '" id="tsRecvPill-' + tsEsc(p.id) + '">' + receivableLabel + '</span>' +
+          '</div>' +
+          '<div class="ts-bar"><i style="width:' + Math.max(0, Math.min(100, p.receivedRate)) + '%"></i></div>' +
+          '<div class="ts-kpi-grid ts-mt-sm">' +
+          '<div class="ts-kpi"><div class="k">입금 누계</div><div class="v">' + fmt(p.received) + '</div></div>' +
+          '<div class="ts-kpi"><div class="k">미수금 잔액</div><div class="v">' + fmt(p.receivable) + '</div></div>' +
+          '<div class="ts-kpi"><div class="k">노무비 자동집계</div><div class="v">' + fmt(p.laborCost) + '</div></div>' +
+          '<div class="ts-kpi"><div class="k">출역 경비(식대)</div><div class="v">' + fmt(p.attendanceExpense) + '</div></div>' +
+          '<div class="ts-kpi"><div class="k">기타 경비</div><div class="v">' + fmt(p.otherExpense) + '</div></div>' +
+          '<div class="ts-kpi"><div class="k">현장 손익</div><div class="v" style="color:' + (p.profit >= 0 ? '#0b8b62' : '#c92a2a') + '">' + fmt(p.profit) + '</div></div>' +
+          '</div>' +
+          '<div class="ts-label">입금 내역 (부분 입금)</div>' + pays +
+          '<div class="ts-row ts-mt-sm">' +
+          '<input class="ts-input" id="tsPayAmount-' + tsEsc(p.id) + '" data-keep="payAmt-' + tsEsc(p.id) + '" type="number" min="0" step="1000" placeholder="입금액 (원)">' +
+          '<input class="ts-input" id="tsPayDate-' + tsEsc(p.id) + '" data-keep="payDate-' + tsEsc(p.id) + '" type="date" value="' + tsToday() + '">' +
+          '</div>' +
+          '<div style="display:flex; gap:6px;" class="ts-mt-sm">' +
+          '<input class="ts-input" id="tsPayMemo-' + tsEsc(p.id) + '" data-keep="payMemo-' + tsEsc(p.id) + '" placeholder="메모 (예: 1차 기성)">' +
+          '<button class="ts-btn sm" id="tsBtnAddPay-' + tsEsc(p.id) + '" onclick="tsAddPayment(\'' + tsEsc(p.id) + '\')">입금 추가</button>' +
+          '</div>' +
+          '<div class="ts-label">지출 내역 (기타 경비)</div>' + exps +
+          '<div class="ts-row ts-mt-sm">' +
+          '<select class="ts-select" id="tsExpCat-' + tsEsc(p.id) + '" data-keep="expCat-' + tsEsc(p.id) + '" style="padding:8px 8px; font-size:12px;"><option>자재</option><option>장비</option><option>운반</option><option>식대</option><option>기타</option></select>' +
+          '<input class="ts-input" id="tsExpAmount-' + tsEsc(p.id) + '" data-keep="expAmt-' + tsEsc(p.id) + '" type="number" min="0" step="1000" placeholder="지출액 (원)">' +
+          '</div>' +
+          '<div style="display:flex; gap:6px;" class="ts-mt-sm">' +
+          '<input class="ts-input" style="flex:0 0 40%; min-width:0; padding:8px 6px; font-size:12px;" id="tsExpDate-' + tsEsc(p.id) + '" data-keep="expDate-' + tsEsc(p.id) + '" type="date" value="' + tsToday() + '">' +
+          '<input class="ts-input" style="flex:1; min-width:0;" id="tsExpMemo-' + tsEsc(p.id) + '" data-keep="expMemo-' + tsEsc(p.id) + '" placeholder="메모">' +
+          '<button class="ts-btn sm" id="tsBtnAddExp-' + tsEsc(p.id) + '" onclick="tsAddExpense(\'' + tsEsc(p.id) + '\')">지출 추가</button>' +
+          '</div>' +
+          '</div>';
+      }).join('') : '<section class="ts-card"><div class="ts-empty">등록된 현장이 없어요. 위에서 첫 현장을 추가해 주세요.</div></section>';
+
+      return '' +
+        '<section class="ts-card ts-hero" id="tsFinSummary">' +
+        '<div class="ts-h"><span>💰 원청 미수금 · 손익</span><span class="ts-count">관리자 전용</span></div>' +
+        '<div class="ts-kpi-grid">' +
+        '<div class="ts-kpi"><div class="k">총 계약·청구</div><div class="v" id="tsFinContract">' + fmt(s.contractTotal || 0) + '</div></div>' +
+        '<div class="ts-kpi"><div class="k">입금 누계</div><div class="v" id="tsFinReceived">' + fmt(s.receivedTotal || 0) + '</div></div>' +
+        '<div class="ts-kpi"><div class="k">미수금 잔액</div><div class="v" id="tsFinReceivable" style="color:' + ((s.receivableTotal || 0) > 0 ? '#b26a00' : 'inherit') + '">' + fmt(s.receivableTotal || 0) + '</div></div>' +
+        '<div class="ts-kpi"><div class="k">총 지출 (노무+경비)</div><div class="v" id="tsFinCost">' + fmt(s.totalCostTotal || 0) + '</div></div>' +
+        '<div class="ts-kpi" style="grid-column: span 2;"><div class="k">총 손익 (계약 − 지출)</div><div class="v" id="tsFinProfit" style="color:' + ((s.profitTotal || 0) >= 0 ? '#0b8b62' : '#c92a2a') + '">' + fmt(s.profitTotal || 0) + ' <span class="ts-count">' + (s.marginPercent != null ? '이익률 ' + s.marginPercent + '%' : '') + '</span></div></div>' +
+        '</div>' +
+        '<div class="ts-sub ts-mt-sm">노무비는 승인된 출역(공수 × 단가)에서 자동 집계돼요. 현장에 연결되지 않은 승인 노무비: <b id="tsFinUnassigned">' + fmt(s.unassignedLaborCost || 0) + '</b></div>' +
+        '</section>' +
+        '<section class="ts-card" id="tsProjectAddCard">' +
+        '<div class="ts-h"><span>➕ 현장(프로젝트) 추가</span></div>' +
+        '<label class="ts-label">현장 이름</label><input class="ts-input" id="tsProjName" data-keep="projName" placeholder="예: 힐스테이트 성정" maxlength="60">' +
+        '<div class="ts-row ts-mt-sm">' +
+        '<div><label class="ts-label">원청명</label><input class="ts-input" id="tsProjClient" data-keep="projClient" placeholder="예: 대한건설" maxlength="60"></div>' +
+        '<div><label class="ts-label">계약·청구 금액 (원)</label><input class="ts-input" id="tsProjContract" data-keep="projContract" type="number" step="1000" min="0" placeholder="0"></div>' +
+        '</div>' +
+        '<button class="ts-btn block ts-mt-sm" id="tsBtnAddProject" onclick="tsAddProject()">현장 추가</button>' +
+        '</section>' +
+        '<section id="tsProjectList">' + projectsHtml + '</section>';
+    }
+
+    function tsRenderDocs() {
+      const admin = tsIsAdmin();
+      const docTypeOptions = TS_DOC_TYPE_LIST.map(function (t) { return '<option value="' + t[0] + '">' + t[1] + '</option>'; }).join('');
+      const shareOptions = '<option value="">공유 안 함 (내 서류함에만 보관)</option>' + (tsState.docTeams || []).map(function (t) {
+        return '<option value="' + tsEsc(t.teamId) + '">' + tsEsc(t.teamName) + ' 관리자에게 바로 공유 승인</option>';
+      }).join('');
+      const myDocsHtml = (tsState.myDocs || []).length ? tsState.myDocs.map(function (d) {
+        const shareBtns = (tsState.docTeams || []).map(function (t) {
+          const sh = (d.shares || []).find(function (s) { return s.teamId === t.teamId && s.status === 'active'; });
+          const shared = Boolean(sh);
+          return '<button type="button" class="ts-btn sm ' + (shared ? 'secondary' : 'ghost') + '" id="tsShareBtn-' + tsEsc(d.id) + '-' + tsEsc(t.teamId) + '" onclick="tsToggleShare(\'' + tsEsc(d.id) + '\',\'' + tsEsc(t.teamId) + '\',' + (shared ? 'true' : 'false') + ')">' + (shared ? '✅ ' + tsEsc(t.teamName) + ' 공유 중 · 해제' : tsEsc(t.teamName) + '에 공유 승인') + '</button>';
+        }).join('');
+        let logsHtml = '';
+        if (tsState.docLogs[d.id]) {
+          const logs = tsState.docLogs[d.id];
+          logsHtml = '<div class="ts-mt-sm" id="tsDocLogsList-' + tsEsc(d.id) + '">' +
+            (logs.length ? logs.map(function (l) {
+              return '<div class="ts-log-row">👁 ' + tsEsc(l.viewerName) + ' (' + tsEsc(l.teamName) + ') · ' + tsDateDay(l.ts) + ' ' + tsTime(l.ts) + ' 열람</div>';
+            }).join('') : '<div class="ts-log-row">아직 열람 기록이 없어요.</div>') + '</div>';
+        }
+        return '<div class="ts-item" data-doc="' + tsEsc(d.id) + '" id="tsDoc-' + tsEsc(d.id) + '">' +
+          '<div class="ts-item-head"><div><div class="ts-item-title">' + tsEsc(d.title) + ' <span class="ts-badge pending">' + tsEsc(d.docTypeLabel) + '</span></div>' +
+          '<div class="ts-item-meta">' + tsEsc(d.fileName) + ' · ' + tsSize(d.size) + ' · ' + tsDateDay(d.updatedAt) + (d.viewCount ? ' · 열람 ' + d.viewCount + '회' : '') + '</div></div></div>' +
+          '<div class="ts-chips ts-mt-sm">' + shareBtns +
+          '<button type="button" class="ts-btn sm ghost" id="tsDocLogsBtn-' + tsEsc(d.id) + '" onclick="tsShowDocLogs(\'' + tsEsc(d.id) + '\')">' + (tsState.docLogs[d.id] ? '기록 닫기' : '열람 기록') + '</button>' +
+          '<label class="ts-btn sm ghost" style="display:inline-block;">교체<input type="file" id="tsReplaceFile-' + tsEsc(d.id) + '" accept="image/*,application/pdf" style="display:none" onchange="tsReplaceDoc(\'' + tsEsc(d.id) + '\', this)"></label>' +
+          '<button type="button" class="ts-btn sm danger" id="tsDocDelBtn-' + tsEsc(d.id) + '" onclick="tsDeleteDoc(\'' + tsEsc(d.id) + '\')">삭제</button>' +
+          '</div>' + logsHtml + '</div>';
+      }).join('') : '<div class="ts-empty">아직 보관한 서류가 없어요. 위에서 첫 서류를 올려 보세요.</div>';
+
+      let adminSection = '';
+      if (admin) {
+        const teamDocsHtml = (tsState.teamDocs || []).length ? tsState.teamDocs.map(function (d) {
+          return '<div class="ts-item" data-team-doc="' + tsEsc(d.documentId) + '" id="tsTeamDoc-' + tsEsc(d.documentId) + '">' +
+            '<div class="ts-item-head"><div><div class="ts-item-title">' + tsEsc(d.ownerName) + ' · ' + tsEsc(d.docTypeLabel) + '</div>' +
+            '<div class="ts-item-meta">' + tsEsc(d.title) + ' · ' + tsEsc(d.fileName) + ' · ' + tsSize(d.size) + ' · ' + tsDateDay(d.approvedAt) + ' 공유 승인</div></div>' +
+            '<button type="button" class="ts-btn sm" id="tsViewTeamDocBtn-' + tsEsc(d.documentId) + '" onclick="tsViewTeamDoc(\'' + tsEsc(d.documentId) + '\')">열람</button></div></div>';
+        }).join('') : '<div class="ts-empty">아직 팀에 공유 승인된 서류가 없어요.</div>';
+        adminSection = '<section class="ts-card" id="tsTeamDocsCard">' +
+          '<div class="ts-h"><span>👀 팀원이 제출 승인한 서류</span><span class="ts-count" id="tsTeamDocsCount">' + (tsState.teamDocs || []).length + '건</span></div>' +
+          '<div class="ts-sub">팀원 본인이 이 팀에 공유 승인한 서류만 보여요. 열람하면 그 팀원의 열람 기록에 남고, 공유가 해제되면 바로 열람할 수 없어요.</div>' +
+          '<div id="tsTeamDocsList">' + teamDocsHtml + '</div></section>';
+      } else {
+        adminSection = '<section class="ts-card" id="tsTeamDocsMemberNote"><div class="ts-sub">🔒 팀원이 제출 승인한 서류는 팀 관리자(반장/팀장)만 열람할 수 있어요. 내 서류는 위 ‘내 서류함’에서 팀별로 공유를 승인·해제할 수 있어요.</div></section>';
+      }
+
+      return '' +
+        '<section class="ts-card" id="tsDocUploadCard">' +
+        '<div class="ts-h"><span>📁 내 서류함</span><span class="ts-count">이미지·PDF · 최대 10MB</span></div>' +
+        '<div class="ts-sub">신분증·통장사본·기초안전교육이수증을 미리 보관해 두거나, 현장 제출 때 바로 올려 해당 팀에만 공유 승인할 수 있어요. <b>본인이 공유 승인한 팀의 관리자만</b> 열람하고, 공유를 해제하면 즉시 차단돼요.</div>' +
+        '<div class="ts-row ts-mt-sm">' +
+        '<div><label class="ts-label">서류 종류</label><select class="ts-select" id="tsDocType" data-keep="docType">' + docTypeOptions + '</select></div>' +
+        '<div><label class="ts-label">제목</label><input class="ts-input" id="tsDocTitle" data-keep="docTitle" placeholder="예: 신분증 앞면" maxlength="80"></div>' +
+        '</div>' +
+        '<label class="ts-label">파일 (JPG·PNG·WEBP·GIF·PDF)</label>' +
+        '<input class="ts-file-input" type="file" id="tsDocFile" accept="image/*,application/pdf">' +
+        '<label class="ts-label">업로드와 동시에 공유할 팀 (선택)</label>' +
+        '<select class="ts-select" id="tsDocShareInstant" data-keep="docShareInstant">' + shareOptions + '</select>' +
+        '<button type="button" class="ts-btn block ts-mt-sm" id="tsBtnUploadDoc" onclick="tsUploadDoc()">서류 올리기</button>' +
+        (tsState.docMsg ? '<div class="ts-notice ts-mt-sm" id="tsDocMsg">' + tsEsc(tsState.docMsg) + '</div>' : '<div id="tsDocMsg"></div>') +
+        '</section>' +
+        '<section class="ts-card" id="tsMyDocsCard">' +
+        '<div class="ts-h"><span>🗂️ 보관 중인 내 서류</span><span class="ts-count" id="tsMyDocsCount">' + (tsState.myDocs || []).length + '건</span></div>' +
+        myDocsHtml +
+        '</section>' +
+        adminSection;
+    }
+
+    function tsRenderPayroll() {
+      if (!tsIsAdmin()) {
+        return '<section class="ts-card" id="tsPayrollAdminOnly">' +
+          '<div class="ts-h"><span>🔒 노무비 명세서</span><span class="ts-pill">관리자 전용</span></div>' +
+          '<div class="ts-sub">노무비 명세서는 팀 관리자(반장/팀장)만 만들 수 있어요.</div></section>';
+      }
+      const f = tsPayrollFormState();
+      const projectOptions = (tsState.projects || []).map(function (p) {
+        return '<option value="' + tsEsc(p.id) + '"' + (f.siteId === p.id ? ' selected' : '') + '>' + tsEsc(p.name) + '</option>';
+      }).join('');
+      const methodOptions = Object.keys(TS_TAX_LABELS).map(function (k) {
+        return '<option value="' + k + '"' + (f.taxMethod === k ? ' selected' : '') + '>' + TS_TAX_LABELS[k] + '</option>';
+      }).join('');
+      let result = '';
+      const st = tsState.payroll;
+      if (st) {
+        const rows = (st.rows || []).map(function (r) {
+          return '<tr><td>' + tsEsc(r.name) + '</td><td>' + r.workDays + '</td><td>' + r.totalGongsu + '</td><td>' + fmt(r.unitRate) + '</td><td>' + fmt(r.wage) + '</td><td>' + fmt(r.expense) + '</td><td>' + fmt(r.gross) + '</td><td>' + fmt(r.deduction) + '</td><td><b>' + fmt(r.net) + '</b></td></tr>';
+        }).join('');
+        if (!rows) rows = '<tr><td colspan="9" id="tsPayrollEmptyRow">이 기간에 승인된 출역이 없어요.</td></tr>';
+        const t = st.totals || {};
+        result = '<section class="ts-card" id="tsPayrollResultCard">' +
+          '<div class="ts-h"><span>📄 노무비 명세서</span><span class="ts-count">' + tsEsc(st.taxMethodLabel) + '</span></div>' +
+          '<div class="ts-payroll-doc" id="payrollPrintArea">' +
+          '<div style="text-align:center; font-size:16px; font-weight:800;" id="tsPayrollDocTitle">노무비 명세서</div>' +
+          '<div class="ts-sub" style="text-align:center;" id="tsPayrollDocSub">' + tsEsc(st.team.name) + ' · ' + tsEsc(st.period.from) + ' ~ ' + tsEsc(st.period.to) + ' · ' + tsEsc(st.site ? st.site.name : '전체 현장') + ' · ' + tsEsc(st.taxMethodLabel) + '</div>' +
+          '<div style="overflow-x:auto;"><table class="ts-print-table" id="tsPayrollTable"><thead><tr><th>성명</th><th>출역일</th><th>총공수</th><th>단가</th><th>노임</th><th>식대·경비</th><th>세전합계</th><th>원천징수·공제</th><th>실수령액</th></tr></thead>' +
+          '<tbody>' + rows +
+          '<tr id="tsPayrollTotals"><td>합계</td><td>' + (t.workDays || 0) + '</td><td>' + (t.totalGongsu || 0) + '</td><td>-</td><td>' + fmt(t.wage || 0) + '</td><td>' + fmt(t.expense || 0) + '</td><td>' + fmt(t.gross || 0) + '</td><td>' + fmt(t.deduction || 0) + '</td><td><b>' + fmt(t.net || 0) + '</b></td></tr>' +
+          '</tbody></table></div>' +
+          '<div class="ts-sub ts-mt-sm">' + tsEsc(st.notice || '') + '</div>' +
+          '</div>' +
+          '<div class="ts-mt" style="display:flex; gap:8px;">' +
+          '<button type="button" class="ts-btn secondary" id="tsBtnPrintPayroll" onclick="tsPrintPayroll()">🖨️ 인쇄 / PDF 저장</button>' +
+          '<button type="button" class="ts-btn" id="tsBtnCsvPayroll" onclick="tsDownloadPayrollCsv()">⬇️ CSV 다운로드</button>' +
+          '</div></section>';
+      }
+      return '' +
+        '<section class="ts-card" id="tsPayrollFormCard">' +
+        '<div class="ts-h"><span>🧾 노무비 명세서 원클릭 생성</span><span class="ts-count">승인된 공수 기준</span></div>' +
+        '<label class="ts-label">기간 (월)</label><input class="ts-input" type="month" id="tsPayMonth" data-keep="payMonth" value="' + tsEsc(f.month || tsMonthNow()) + '">' +
+        '<div class="ts-row ts-mt-sm">' +
+        '<div><label class="ts-label">현장</label><select class="ts-select" id="tsPaySite" data-keep="paySite"><option value="">전체 현장</option>' + projectOptions + '</select></div>' +
+        '<div><label class="ts-label">공제 방식</label><select class="ts-select" id="tsPayMethod" data-keep="payMethod">' + methodOptions + '</select></div>' +
+        '</div>' +
+        '<div class="ts-row ts-mt-sm">' +
+        '<div><label class="ts-label">사용자 지정 시작일 (선택)</label><input class="ts-input" type="date" id="tsPayFrom" data-keep="payFrom" value="' + tsEsc(f.from || '') + '"></div>' +
+        '<div><label class="ts-label">사용자 지정 종료일 (선택)</label><input class="ts-input" type="date" id="tsPayTo" data-keep="payTo" value="' + tsEsc(f.to || '') + '"></div>' +
+        '</div>' +
+        '<div class="ts-sub ts-mt-sm">공제는 ‘공수달력’에서 설정한 세율(간이 3.3% · 일용직 15만원 비과세 · 4대보험 기본값)을 그대로 써요. 시작일·종료일을 비우면 위의 ‘월’ 기준으로 계산해요.</div>' +
+        '<button type="button" class="ts-btn block ts-mt-sm" id="tsBtnPayroll" onclick="tsBuildPayroll()">명세서 만들기</button>' +
+        (tsState.payrollError ? '<div class="ts-notice error ts-mt-sm" id="tsPayrollMsg">' + tsEsc(tsState.payrollError) + '</div>' : '<div id="tsPayrollMsg"></div>') +
+        '</section>' +
+        '<div id="tsPayrollResult">' + result + '</div>';
+    }
+
+    function tsRenderBoard() {
+      const admin = tsIsAdmin();
+      const team = tsState.team;
+      const members = (team && team.members) || [];
+      const annForm = admin
+        ? '<div id="tsAnnForm">' +
+          '<label class="ts-label">공지 제목</label><input class="ts-input" id="tsAnnTitle" data-keep="annTitle" placeholder="예: 내일 07:00 성정 현장 집합" maxlength="100">' +
+          '<label class="ts-label">본문</label><textarea class="ts-textarea" id="tsAnnBody" data-keep="annBody" placeholder="준비물·우천 시 안내 등을 적어 주세요" maxlength="4000"></textarea>' +
+          '<div class="ts-row ts-mt-sm">' +
+          '<div><label class="ts-label">출근지 주소</label><input class="ts-input" id="tsAnnAddress" data-keep="annAddress" placeholder="예: 충남 천안시 서북구 성정동 1402" maxlength="200"></div>' +
+          '<div><label class="ts-label">집합 시간</label><input class="ts-input" id="tsAnnMeetAt" data-keep="annMeetAt" placeholder="예: 2026-12-23 07:00" maxlength="40"></div>' +
+          '</div>' +
+          '<label class="ts-label">지도 링크 (https://…)</label><input class="ts-input" id="tsAnnMapUrl" data-keep="annMapUrl" placeholder="네이버·카카오·구글 지도 링크" maxlength="500">' +
+          '<div class="ts-row ts-mt-sm">' +
+          '<div><label class="ts-label">현장 연결 (선택)</label><select class="ts-select" id="tsAnnSite" data-keep="annSite"><option value="">팀 전체 공지</option>' + (tsState.projects || []).map(function (p) { return '<option value="' + tsEsc(p.id) + '">' + tsEsc(p.name) + '</option>'; }).join('') + '</select></div>' +
+          '<div><label class="ts-label">도면·파일 첨부</label><input class="ts-file-input" type="file" id="tsAnnFile" accept=".dwg,.dxf,.hwp,.hwpx,.pdf,.docx,.xlsx,.pptx,.txt,image/*"></div>' +
+          '</div>' +
+          '<button type="button" class="ts-btn block ts-mt-sm" id="tsBtnPostAnn" onclick="tsPostAnnouncement()">공지 올리기</button>' +
+          '</div>'
+        : '';
+
+      const annList = (tsState.announcements || []).length ? tsState.announcements.map(function (a) {
+        const files = (a.files || []).length ? '<div class="ts-chips ts-mt-sm">' + a.files.map(function (f) {
+          const icon = f.kind === 'image' ? '🖼️' : (f.kind === 'pdf' ? '📄' : (f.kind === 'drawing' ? '📐' : '📎'));
+          return '<button type="button" class="ts-btn sm secondary" id="tsBoardFileBtn-' + tsEsc(f.id) + '" onclick="tsViewBoardFile(\'' + tsEsc(f.id) + '\')">' + icon + ' ' + tsEsc(f.fileName) + '</button>';
+        }).join('') + '</div>' : '';
+        const mapLink = (a.address && a.mapUrl) ? ' <a class="ts-link" id="tsMapLink-' + tsEsc(a.id) + '" href="' + tsEsc(a.mapUrl) + '" target="_blank" rel="noopener">지도 열기 ↗</a>' : '';
+        return '<div class="ts-item" data-ann="' + tsEsc(a.id) + '" id="tsAnn-' + tsEsc(a.id) + '">' +
+          '<div class="ts-item-head"><div><div class="ts-item-title">' + tsEsc(a.title) + '</div>' +
+          '<div class="ts-item-meta">' + tsEsc(a.authorName) + ' · ' + tsDateDay(a.createdAt) + ' ' + tsTime(a.createdAt) +
+          (a.projectName ? ' · ' + tsEsc(a.projectName) : '') + (a.meetAt ? ' · 집합 ' + tsEsc(a.meetAt) : '') + '</div></div>' +
+          (admin ? '<button type="button" class="ts-btn sm ghost" id="tsDelAnn-' + tsEsc(a.id) + '" onclick="tsDeleteAnnouncement(\'' + tsEsc(a.id) + '\')">삭제</button>' : '') +
+          '</div>' +
+          (a.body ? '<div class="ts-sub ts-mt-sm" style="color:var(--text-primary); white-space:pre-wrap;">' + tsEsc(a.body) + '</div>' : '') +
+          (a.address ? '<div class="ts-item-meta ts-mt-sm">📍 출근지: ' + tsEsc(a.address) + mapLink + '</div>' : (a.mapUrl ? '<div class="ts-item-meta ts-mt-sm">🗺️ <a class="ts-link" id="tsMapLink-' + tsEsc(a.id) + '" href="' + tsEsc(a.mapUrl) + '" target="_blank" rel="noopener">지도 열기 ↗</a></div>' : '')) +
+          files + '</div>';
+      }).join('') : '<div class="ts-empty">등록된 현장 공지가 없어요.</div>';
+
+      const connText = tsState.chat.connected ? '실시간 연결됨' : '연결 중…';
+      const roomsHtml = tsRenderChatRoomsHtml();
+      const dmThreadsHtml = tsRenderDmThreadsHtml();
+      const memberOptions = members.filter(function (m) { return m.userId !== tsMyId(); }).map(function (m) {
+        return '<option value="' + tsEsc(m.userId) + '">' + tsEsc(m.displayName || m.name) + '</option>';
+      }).join('');
+
+      return '' +
+        '<section class="ts-card" id="tsAnnCard">' +
+        '<div class="ts-h"><span>📢 현장 공지 · 출근지 · 도면</span><span class="ts-count">' + (tsState.announcements || []).length + '건</span></div>' +
+        annForm +
+        '<div id="tsAnnList" class="' + (admin ? 'ts-mt-sm' : '') + '">' + annList + '</div>' +
+        '</section>' +
+        '<section class="ts-card" id="tsChatCard">' +
+        '<div class="ts-h"><span>💬 실시간 채팅</span><span class="ts-pill ' + (tsState.chat.connected ? 'ok' : '') + '" id="tsChatConn"><span class="ts-dot ' + (tsState.chat.connected ? 'ok' : '') + '"></span>' + connText + '</span></div>' +
+        '<div class="ts-tabs" id="tsChatRooms">' + roomsHtml + '</div>' +
+        '<div class="ts-chat-box ts-mt-sm" id="tsChatMessages"></div>' +
+        '<div style="display:flex; gap:6px;" class="ts-mt-sm">' +
+        '<input class="ts-input" id="tsChatInput" data-keep="chatInput" placeholder="메시지 보내기" maxlength="2000">' +
+        '<button type="button" class="ts-btn" id="tsBtnSendChat" onclick="tsSendChat()">전송</button>' +
+        '</div>' +
+        '<div class="ts-sub ts-mt-sm">WebSocket 실시간 연결 · 상대가 접속해 있지 않아도 대화는 서버 DB에 쌓여 있어요.</div>' +
+        '</section>' +
+        '<section class="ts-card" id="tsDmCard">' +
+        '<div class="ts-h"><span>✉️ 쪽지함 (1:1)</span><span class="ts-pill ' + (tsState.dm.totalUnread ? 'warn' : '') + '" id="tsDmUnread">안 읽음 ' + (tsState.dm.totalUnread || 0) + '</span></div>' +
+        '<div id="tsDmThreads">' + dmThreadsHtml + '</div>' +
+        '<div class="ts-label">새 쪽지</div>' +
+        '<div style="display:flex; gap:6px;">' +
+        '<select class="ts-select" id="tsDmRecipient" data-keep="dmRecipient" style="flex:0 0 32%; padding:8px; font-size:12px;">' + (memberOptions || '<option value="">팀원 없음</option>') + '</select>' +
+        '<input class="ts-input" id="tsDmNewBody" data-keep="dmNewBody" placeholder="보낼 쪽지 내용" maxlength="2000">' +
+        '<button type="button" class="ts-btn sm" id="tsBtnSendDmNew" onclick="tsSendDmNew()">보내기</button>' +
+        '</div>' +
+        '<div id="tsDmThreadView" class="ts-mt-sm">' + tsRenderDmActiveHtml() + '</div>' +
+        '</section>';
+    }
+
+    function tsRenderChatRoomsHtml() {
+      const rooms = tsState.chat.rooms || [];
+      if (!rooms.length) return '<span class="ts-sub">채팅방을 불러오는 중이에요…</span>';
+      return rooms.map(function (r) {
+        const active = r.key === tsState.chat.roomKey;
+        const un = Number(r.unread) || 0;
+        return '<button type="button" class="ts-tab' + (active ? ' active' : '') + '" id="tsChatRoom-' + tsEsc(r.key.replace(/[^a-zA-Z0-9_-]/g, '-')) + '" onclick="tsSelectChatRoom(\'' + tsEsc(r.key) + '\')">' + tsEsc(r.name) + (un ? ' · ' + un : '') + '</button>';
+      }).join('');
+    }
+    function tsChatBubbleHtml(m, mine) {
+      return '<div class="ts-msg' + (mine ? ' mine' : '') + '" data-chat-id="' + tsEsc(m.id) + '">' +
+        (mine ? '' : '<div class="who">' + tsEsc(m.userName) + '</div>') +
+        '<div>' + tsEsc(m.body) + '</div>' +
+        '<div class="when">' + tsTime(m.createdAt) + '</div></div>';
+    }
+    function tsRenderChatMessagesHtml() {
+      const me = tsMyId();
+      return (tsState.chat.messages || []).map(function (m) { return tsChatBubbleHtml(m, m.userId === me); }).join('') ||
+        '<div class="ts-empty">아직 대화가 없어요. 첫 메시지를 보내 보세요.</div>';
+    }
+    function tsRenderChatMessagesDom() {
+      const box = document.getElementById('tsChatMessages');
+      if (box) { box.innerHTML = tsRenderChatMessagesHtml(); box.scrollTop = box.scrollHeight; }
+    }
+    function tsAppendChatBubbleDom(msg) {
+      const box = document.getElementById('tsChatMessages');
+      if (!box) return;
+      const empty = box.querySelector('.ts-empty');
+      if (empty) empty.remove();
+      box.insertAdjacentHTML('beforeend', tsChatBubbleHtml(msg, msg.userId === tsMyId()));
+      box.scrollTop = box.scrollHeight;
+    }
+    function tsRenderChatRoomsDom() {
+      const el = document.getElementById('tsChatRooms');
+      if (el) el.innerHTML = tsRenderChatRoomsHtml();
+    }
+    function tsUpdateChatConnDom() {
+      const el = document.getElementById('tsChatConn');
+      if (!el) return;
+      el.className = 'ts-pill ' + (tsState.chat.connected ? 'ok' : '');
+      el.innerHTML = '<span class="ts-dot ' + (tsState.chat.connected ? 'ok' : '') + '"></span>' + (tsState.chat.connected ? '실시간 연결됨' : '연결 중…');
+    }
+
+    function tsRenderDmThreadsHtml() {
+      const threads = tsState.dm.threads || [];
+      if (!threads.length) return '<div class="ts-empty">아직 주고받은 쪽지가 없어요.</div>';
+      return threads.map(function (t) {
+        const last = t.lastMessage || {};
+        const preview = last.body ? (last.fromId === tsMyId() ? '나: ' : '') + last.body : '';
+        return '<button type="button" class="ts-item" id="tsDmThread-' + tsEsc(t.userId) + '" style="width:100%; text-align:left; cursor:pointer; font-family:inherit; display:block;" onclick="tsOpenDm(\'' + tsEsc(t.userId) + '\',\'' + tsEsc(t.name || '') + '\')">' +
+          '<div class="ts-item-head"><div><div class="ts-item-title">' + tsEsc(t.name) + (t.unread ? ' <span class="ts-badge pending" id="tsDmUnread-' + tsEsc(t.userId) + '">안 읽음 ' + t.unread + '</span>' : '') + '</div>' +
+          '<div class="ts-item-meta">' + tsEsc(preview.slice(0, 60)) + (last.createdAt ? ' · ' + tsTime(last.createdAt) : '') + '</div></div></div></button>';
+      }).join('');
+    }
+    function tsRenderDmThreadsDom() {
+      const el = document.getElementById('tsDmThreads');
+      if (el) el.innerHTML = tsRenderDmThreadsHtml();
+      const pill = document.getElementById('tsDmUnread');
+      if (pill) {
+        const n = tsState.dm.totalUnread || 0;
+        pill.className = 'ts-pill ' + (n ? 'warn' : '');
+        pill.textContent = '안 읽음 ' + n;
+      }
+    }
+    function tsDmBubbleHtml(m, me) {
+      const mine = m.fromId === me;
+      const readLabel = mine ? '<div class="when">' + (m.readAt ? '읽음' : '안 읽음') + ' · ' + tsTime(m.createdAt) + '</div>' : '<div class="when">' + tsTime(m.createdAt) + '</div>';
+      return '<div class="ts-msg' + (mine ? ' mine' : '') + '" data-dm-id="' + tsEsc(m.id) + '">' +
+        '<div>' + tsEsc(m.body) + '</div>' + readLabel + '</div>';
+    }
+    function tsRenderDmMessagesHtml() {
+      const me = tsMyId();
+      return (tsState.dm.messages || []).map(function (m) { return tsDmBubbleHtml(m, me); }).join('') ||
+        '<div class="ts-empty">첫 쪽지를 보내 보세요.</div>';
+    }
+    function tsRenderDmMessagesDom() {
+      const box = document.getElementById('tsDmMessages');
+      if (box) { box.innerHTML = tsRenderDmMessagesHtml(); box.scrollTop = box.scrollHeight; }
+    }
+    function tsRenderDmActiveHtml() {
+      if (!tsState.dm.activeUserId) return '';
+      return '<div class="ts-h"><span>' + tsEsc(tsState.dm.activeName || '팀원') + '님과의 쪽지</span><button type="button" class="ts-btn sm ghost" id="tsBtnCloseDm" onclick="tsCloseDm()">닫기</button></div>' +
+        '<div class="ts-chat-box" id="tsDmMessages">' + tsRenderDmMessagesHtml() + '</div>' +
+        '<div style="display:flex; gap:6px;" class="ts-mt-sm">' +
+        '<input class="ts-input" id="tsDmInput" data-keep="dmInput" placeholder="쪽지 보내기" maxlength="2000">' +
+        '<button type="button" class="ts-btn" id="tsBtnSendDm" onclick="tsSendDm()">보내기</button>' +
+        '</div>';
+    }
+
+    /* ── 첫 실행: 구글 로그인 리다이렉트로 돌아온 토큰 확인 ─────── */
+    (function () {
+      try {
+        const h = String(location.hash || '');
+        if (h.indexOf('gs_token=') !== -1) {
+          tsStoreSession(decodeURIComponent((/gs_token=([^&]+)/.exec(h) || [])[1] || ''), null);
+          if (history && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+          setTimeout(function () { openTeamServer(); }, 0);
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- v1.4.0 토스 로그인 브리지 (토스 미니앱 안에서만 동작 · 웹/안드로이드에서는 조용히 비활성) -->
+  <script type="module">
+    try {
+      import('@apps-in-toss/web-framework')
+        .then((mod) => {
+          const TossAuth = mod && (mod.TossAuth || (mod.default && mod.default.TossAuth));
+          let loginFn = null;
+          if (TossAuth && typeof TossAuth.login === 'function') loginFn = TossAuth.login.bind(TossAuth);
+          else if (mod && typeof mod.appLogin === 'function') loginFn = mod.appLogin;
+          if (loginFn) {
+            window.__tsTossLogin = async () => {
+              const r = await loginFn();
+              return { authorizationCode: r && r.authorizationCode, referrer: (r && r.referrer) || 'DEFAULT' };
+            };
+          }
+        })
+        .catch(() => {});
+    } catch (e) {}
   </script>
 
   <!-- 토스 앱인토스 분석 이벤트 로깅 큐 (v1.3.4) — SDK를 못 불러오는 환경(PC 브라우저·안드로이드 WebView·구버전 토스앱)에서도 오류 없이 보관만 한다 -->
