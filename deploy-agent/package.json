@@ -1,0 +1,17 @@
+{
+  "name": "deploy-agent",
+  "version": "1.0.0",
+  "description": "장성환님 홈서버 원격 배포 에이전트 — HTTPS API로 C:\\my_servers 하위 프로젝트 업데이트·pm2 재시작·로그·파일 관리 (port 3004)",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node selftest.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1"
+  }
+}
