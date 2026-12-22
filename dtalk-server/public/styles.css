@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   동네톡 · 위치 기반 동네 오픈채팅 (프로토타입)
+   동네톡 · 위치 기반 동네 오픈채팅
    design: white canvas · indigo accent · soft depth
    ═══════════════════════════════════════════════════════════ */
 :root{
@@ -869,3 +869,28 @@ h1,h2,h3,h4,p{margin:0}
   .app{padding-bottom:100px}
   .tabbar{border-radius:0}
 }
+
+/* ═══ 토스 미니앱 모드: 외부 링크·타사 로그인·공유 버튼 숨김 ═══ */
+html.toss-mini #fab-share,
+html.toss-mini #profile-google-card,
+html.toss-mini #welcome-google-box,
+html.toss-mini #sheet-google{display:none!important}
+
+/* ═══ 커뮤니티 운영원칙 · 안내 링크 ═══ */
+.link-btn{display:block;width:100%;margin:12px 0 2px;padding:6px 4px;border:0;background:none;color:var(--brand-ink);font-size:11.5px;font-weight:700;letter-spacing:-.01em;text-align:center;text-decoration:underline;text-underline-offset:3px}
+.link-btn:active{opacity:.65}
+.guide-list{display:flex;flex-direction:column;gap:10px;max-height:52vh;overflow-y:auto;padding-right:2px}
+.guide-list section{padding:11px 12px;border-radius:13px;background:#F8F9FD;border:1px solid var(--line)}
+.guide-list h3{font-size:12.5px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.guide-list p{margin-top:4px;font-size:11.5px;font-weight:500;color:var(--body);line-height:1.55;letter-spacing:-.005em;word-break:keep-all}
+
+/* ═══ 토크·댓글 관리 버튼 ═══ */
+.talk-detail-head{position:relative;padding-right:34px}
+.talk-more-btn{position:absolute;top:0;right:0;width:30px;height:30px;border:0;border-radius:9px;background:#F4F5F9;color:var(--ink-2);font-size:16px;font-weight:800;line-height:1;display:grid;place-items:center}
+.talk-more-btn:active{background:#E9ECF3;transform:scale(.94)}
+.talk-comment-more{margin-left:auto;width:24px;height:24px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:14px;font-weight:800;line-height:1;display:grid;place-items:center;flex:0 0 24px}
+.talk-comment-more:active{background:#EEF0F7}
+
+/* ═══ 토스 미니앱 참여 안내 ═══ */
+.toss-signup{margin-top:2px}
+.toss-signup .google-off-note{margin-top:8px;font-size:11px;font-weight:600;color:var(--muted);line-height:1.5;letter-spacing:-.005em;word-break:keep-all}

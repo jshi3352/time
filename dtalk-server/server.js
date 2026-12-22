@@ -216,7 +216,7 @@ function lastId() { const r = q1('SELECT last_insert_rowid() AS id'); return r ?
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY, google_sub TEXT UNIQUE, email TEXT, nickname TEXT NOT NULL, avatar_url TEXT,
+  id TEXT PRIMARY KEY, google_sub TEXT UNIQUE, toss_anon_key TEXT UNIQUE, email TEXT, nickname TEXT NOT NULL, avatar_url TEXT,
   interest_tags TEXT NOT NULL DEFAULT '[]', area_key TEXT, onboarded_at INTEGER,
   role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active', suspended_at INTEGER,
   created_at INTEGER NOT NULL, last_login_at INTEGER
@@ -262,7 +262,8 @@ CREATE TABLE IF NOT EXISTS reports (
   id TEXT PRIMARY KEY, reporter_id TEXT NOT NULL, target_uid TEXT, target_nick TEXT,
   message_id TEXT, room_id TEXT, room_title TEXT, reason TEXT NOT NULL, msg_text TEXT,
   context_msgs TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'pending', result TEXT,
-  created_at INTEGER NOT NULL, resolved_at INTEGER, resolved_by TEXT
+  created_at INTEGER NOT NULL, resolved_at INTEGER, resolved_by TEXT,
+  target_type TEXT NOT NULL DEFAULT 'message', talk_id TEXT, talk_comment_id TEXT
 );
 CREATE TABLE IF NOT EXISTS blocks (
   user_id TEXT NOT NULL, blocked_user_id TEXT NOT NULL, blocked_nick TEXT, created_at INTEGER NOT NULL,
@@ -321,6 +322,14 @@ async function initDb() {
   ensureColumn('rooms', 'lng', 'REAL');
   ensureColumn('talks', 'lat', 'REAL');
   ensureColumn('talks', 'lng', 'REAL');
+  // 토스 미니앱 사용자 식별(anonKey) 컬럼 예약 — mTLS 교환 연결은 공수달력 패턴 확정 후 (TOSS_MINIAPP_REVIEW.md)
+  ensureColumn('users', 'toss_anon_key', 'TEXT');
+  try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_toss_anon_key_idx ON users(toss_anon_key)'); } catch (e) {}
+  // 신고 대상 확장(방·메시지·토크·토크 댓글) — 기존 신고 행은 저장된 대상 값으로 target_type 을 채운다
+  ensureColumn('reports', 'target_type', 'TEXT');
+  ensureColumn('reports', 'talk_id', 'TEXT');
+  ensureColumn('reports', 'talk_comment_id', 'TEXT');
+  run("UPDATE reports SET target_type = CASE WHEN message_id IS NOT NULL THEN 'message' WHEN talk_comment_id IS NOT NULL THEN 'talk_comment' WHEN talk_id IS NOT NULL THEN 'talk' ELSE 'room' END WHERE target_type IS NULL OR target_type = ''");
   persistNow();
 }
 
@@ -702,6 +711,8 @@ function publicUser(u) {
     avatar_url: u.avatar_url || null, photo: u.avatar_url || null,
     tags: jparse(u.interest_tags, []), area_key: u.area_key || 'cheonan-seobuk',
     role: u.role, status: u.status, onboarded: !!u.onboarded_at, onboarded_at: u.onboarded_at || null,
+    provider: u.toss_anon_key ? 'toss' : (u.google_sub ? 'google' : 'local'),
+    tossAnonLinked: !!u.toss_anon_key,
     google: u.google_sub ? { email: u.email || '', name: u.nickname } : null,
     created_at: u.created_at
   };
@@ -786,6 +797,9 @@ function auditText(a) {
     case 'report_resolved': return '신고 처리 · ' + (d.result || d.action || '');
     case 'report_reopened': return '신고 되돌리기(대기) · ' + (d.nick || '');
     case 'message_hidden': return '메시지 숨김 · ' + (d.nick || '') + ' · ' + (d.roomTitle || '채팅방');
+    case 'talk_hidden': return '토크 숨김 · ' + (d.nick || '') + ' · ' + (d.title || '');
+    case 'talk_comment_hidden': return '댓글 숨김 · ' + (d.nick || '');
+    case 'talk_deleted': return '토크 삭제 · ' + (d.title || '');
     case 'room_closed': return '방 강제 종료 · ' + (d.title || '');
     case 'room_reopened': return '방 종료 해제 · ' + (d.title || '');
     case 'room_deleted': return '방 삭제 · ' + (d.title || '');
@@ -828,6 +842,17 @@ function checkText(text, surface, user) {
   return null;
 }
 
+/* ── 조회자 화면에서 숨길 작성자 ─────────────────────────────────────
+   내가 차단한 사용자 + 이용 정지 회원 (+ 그 방에서 강퇴된 사용자).
+   메시지·방 마지막 메시지·토크·토크 댓글·실시간 broadcast 에 모두 적용한다. */
+function hiddenAuthorSet(viewer, roomId) {
+  const out = new Set();
+  if (viewer && viewer.id) q('SELECT blocked_user_id FROM blocks WHERE user_id = ?', [viewer.id]).forEach((r) => out.add(r.blocked_user_id));
+  q("SELECT id FROM users WHERE status = 'suspended'").forEach((r) => out.add(r.id));
+  if (roomId) q('SELECT user_id FROM room_kicks WHERE room_id = ?', [roomId]).forEach((r) => out.add(r.user_id));
+  return out;
+}
+
 /* ── 직렬화 (프론트 state 모양과 호환) ────────────────────────────── */
 function countRoomMembers(roomId) {
   const r = q1('SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?', [roomId]);
@@ -851,7 +876,10 @@ function serializeRoom(r, viewer, loc) {
   if (!r) return null;
   const joined = viewer ? isRoomMember(r.id, viewer.id) : false;
   const members = (Number(r.members_base) || 0) + countRoomMembers(r.id);
-  const last = q1('SELECT * FROM messages WHERE room_id = ? AND deleted_at IS NULL ORDER BY ts DESC, id DESC LIMIT 1', [r.id]);
+  // 마지막 메시지도 차단·정지·강퇴한 작성자의 것은 건너뛰고 보여 준다
+  const hiddenAuthors = hiddenAuthorSet(viewer, r.id);
+  const lastRows = q('SELECT * FROM messages WHERE room_id = ? AND deleted_at IS NULL ORDER BY ts DESC, id DESC LIMIT 20', [r.id]);
+  const last = lastRows.find((m) => !hiddenAuthors.has(m.user_id)) || null;
   const ownerMe = !!(viewer && r.owner_id && r.owner_id === viewer.id);
   const joinedRow = joined ? q1('SELECT joined_at FROM room_members WHERE room_id = ? AND user_id = ?', [r.id, viewer.id]) : null;
   const ref = loc || areaCenter(r.area_key) || null;
@@ -871,13 +899,8 @@ function serializeRoom(r, viewer, loc) {
 }
 function visibleRoomMessages(roomId, viewer) {
   const rows = q('SELECT * FROM messages WHERE room_id = ? AND deleted_at IS NULL ORDER BY ts ASC, id ASC', [roomId]);
-  const blockedIds = viewer ? q('SELECT blocked_user_id FROM blocks WHERE user_id = ?', [viewer.id]).map((r) => r.blocked_user_id) : [];
-  const blocked = new Set(blockedIds);
-  const kicked = new Set(q('SELECT user_id FROM room_kicks WHERE room_id = ?', [roomId]).map((r) => r.user_id));
-  const suspended = new Set(q("SELECT id FROM users WHERE status = 'suspended'").map((r) => r.id));
-  return rows
-    .filter((m) => !blocked.has(m.user_id) && !kicked.has(m.user_id) && !suspended.has(m.user_id))
-    .map((m) => serializeMessage(m, viewer));
+  const hide = hiddenAuthorSet(viewer, roomId);
+  return rows.filter((m) => !hide.has(m.user_id)).map((m) => serializeMessage(m, viewer));
 }
 function serializeTalkComment(c, viewer) {
   const mine = !!(viewer && c.user_id && c.user_id === viewer.id);
@@ -888,7 +911,9 @@ function serializeTalkComment(c, viewer) {
   };
 }
 function serializeTalk(t, viewer, loc) {
-  const cs = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL ORDER BY ts ASC', [t.id]);
+  const hide = hiddenAuthorSet(viewer);
+  const cs = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL AND hidden_at IS NULL ORDER BY ts ASC', [t.id])
+    .filter((c) => !c.user_id || !hide.has(c.user_id));
   const mine = !!(viewer && t.user_id === viewer.id);
   const comments = cs.map((c) => serializeTalkComment(c, viewer));
   const link = q1('SELECT room_id FROM talk_rooms WHERE talk_id = ?', [t.id]);
@@ -904,11 +929,13 @@ function serializeTalk(t, viewer, loc) {
   };
 }
 function serializeReport(r, viewer) {
+  const tt = r.target_type || (r.talk_comment_id ? 'talk_comment' : r.talk_id ? 'talk' : r.message_id ? 'message' : 'room');
   return {
     id: r.id, uid: r.target_uid ? (viewer && r.target_uid === viewer.id ? 'me' : r.target_uid) : null,
     targetUid: r.target_uid || null, nick: r.target_nick || '이웃', reason: r.reason,
     roomId: r.room_id || null, roomTitle: r.room_title || '채팅방',
     at: r.created_at, msgId: r.message_id || null, msgText: r.msg_text || '',
+    targetType: tt, talkId: r.talk_id || null, talkCommentId: r.talk_comment_id || null,
     contextMsgs: jparse(r.context_msgs, []), status: r.status, result: r.result || null,
     resolvedAt: r.resolved_at || null, reporterId: r.reporter_id
   };
@@ -945,10 +972,20 @@ function broadcastAll(obj) {
   wss.clients.forEach((ws) => { if (ws.readyState === 1) wsSendJson(ws, obj); });
 }
 function broadcastOnline() { broadcastAll({ type: 'online', online: onlineMap() }); }
+function sendToUser(userId, obj) {
+  if (!userId) return;
+  wss.clients.forEach((ws) => {
+    if (ws.readyState === 1 && ws._user && ws._user.id === userId) wsSendJson(ws, obj);
+  });
+}
 function broadcastRoomMessage(roomId, mRow) {
   const set = roomSubs.get(roomId);
   if (!set) return;
-  set.forEach((ws) => { wsSendJson(ws, { type: 'message', roomId, message: serializeMessage(mRow, ws._user) }); });
+  set.forEach((ws) => {
+    // 내가 차단·강퇴·정지한 사람의 메시지는 실시간으로도 내려보내지 않는다
+    if (ws._user && hiddenAuthorSet(ws._user, roomId).has(mRow.user_id)) return;
+    wsSendJson(ws, { type: 'message', roomId, message: serializeMessage(mRow, ws._user) });
+  });
 }
 function broadcastRoomActivity(areaKey, roomId, mRow) {
   const subs = roomSubs.get(roomId) || new Set();
@@ -956,6 +993,7 @@ function broadcastRoomActivity(areaKey, roomId, mRow) {
     if (ws.readyState !== 1 || !ws._user) return;
     if (ws._areaKey !== areaKey) return;
     if (subs.has(ws)) return;
+    if (hiddenAuthorSet(ws._user, roomId).has(mRow.user_id)) return;
     wsSendJson(ws, { type: 'room_activity', roomId, message: serializeMessage(mRow, ws._user) });
   });
 }
@@ -977,14 +1015,14 @@ function broadcastAreaRoomCreated(r, exceptUserId) {
 }
 function broadcastTalkCreated(t) {
   wss.clients.forEach((ws) => {
-    if (ws.readyState === 1 && ws._user && ws._areaKey === t.area_key) {
+    if (ws.readyState === 1 && ws._user && ws._areaKey === t.area_key && !hiddenAuthorSet(ws._user).has(t.user_id)) {
       wsSendJson(ws, { type: 'talk_created', talk: serializeTalk(t, ws._user) });
     }
   });
 }
 function broadcastTalkComment(talkRow, cRow) {
   wss.clients.forEach((ws) => {
-    if (ws.readyState === 1 && ws._user && ws._areaKey === talkRow.area_key) {
+    if (ws.readyState === 1 && ws._user && ws._areaKey === talkRow.area_key && !hiddenAuthorSet(ws._user).has(cRow.user_id)) {
       wsSendJson(ws, { type: 'talk_comment', talkId: talkRow.id, comment: serializeTalkComment(cRow, ws._user) });
     }
   });
@@ -1082,11 +1120,12 @@ function notifyRoomMessage(room, mRow, sender) {
     const members = q('SELECT user_id FROM room_members WHERE room_id = ?', [room.id]).map((x) => x.user_id).filter((id) => id !== sender.id);
     if (!members.length) return;
     const muted = new Set(q('SELECT user_id FROM muted_rooms WHERE room_id = ?', [room.id]).map((x) => x.user_id));
+    const blockedBy = new Set(q('SELECT user_id FROM blocks WHERE blocked_user_id = ?', [sender.id]).map((x) => x.user_id));
     const online = subscribedUsers(room.id);
     const t = now();
     const body = (sender.nickname || '이웃') + ': ' + (mRow.body || (mRow.img ? '사진을 보냈어요' : ''));
     members.forEach((uid) => {
-      if (muted.has(uid) || online.has(uid)) return;
+      if (blockedBy.has(uid) || muted.has(uid) || online.has(uid)) return;
       const ck = uid + ':' + room.id;
       if (t - (pushCooldown.get(ck) || 0) < 30000) return;
       const subs = q1('SELECT id FROM push_subscriptions WHERE user_id = ? LIMIT 1', [uid]);
@@ -1231,6 +1270,8 @@ async function localSignup(req, res) {
   if (googleLoginReady()) return json(res, 403, { error: 'google_required' });
   const b = await readJson(req, 2 * 1024 * 1024);
   const nickname = String(b.nickname || '').trim().slice(0, 12) || '동네주민';
+  const chk = checkText(nickname, 'profile', userFromReq(req));
+  if (chk) return json(res, chk.status, chk.body);
   let photo = null;
   if (typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0 && b.photo.length < 500000) photo = b.photo;
   const tags = cleanTags(b.tags);
@@ -1252,6 +1293,67 @@ async function localSignup(req, res) {
   return json(res, 200, { ok: true, user: publicUser(user) });
 }
 
+/* ── 토스 미니앱 사용자 식별(anonKey) — 설계·자리만 준비 ─────────────
+   토스 미니앱에서는 타사 로그인·자체 아이디 없이 토스 사용자 식별키(anonKey)로만
+   참여자를 구분한다. 미니앱 SDk: User.createAnonymousKeyAuthCode() → { code } (300초·1회용)
+   서버(공수달력 gongsu-server/lib/auth.js 패턴 확정 후 연결 예정):
+     POST https://apps-in-toss-api.toss.im/api-partner/v1/apps-in-toss/users/anon-key/exchange
+          (mTLS 인증서, body { code }) → success.anonKey → users.toss_anon_key
+   지금은 DB 컬럼·providers 플래그·라우트 자리만 두고, 교환 호출은 하지 않는다.
+   상세: TOSS_MINIAPP_REVIEW.md */
+const TOSS_ANON_ENV = ['TOSS_MTLS_CERT_PATH', 'TOSS_MTLS_KEY_PATH'];
+const TOSS_ANON_GUIDE = '앱인토스 콘솔에서 발급받은 mTLS 인증서(.crt)·비밀키(.key) 경로를 .env 에 TOSS_MTLS_CERT_PATH · TOSS_MTLS_KEY_PATH 로 넣으면 토스 사용자 확인(anonKey)을 켤 수 있어요.';
+function tossAnonConfigured() {
+  const c = String(process.env.TOSS_MTLS_CERT_PATH || '').trim();
+  const k = String(process.env.TOSS_MTLS_KEY_PATH || '').trim();
+  return !!(c && k && fs.existsSync(c) && fs.existsSync(k) && process.env.TOSS_ANON_EXCHANGE_ENABLED === '1');
+}
+async function exchangeTossAnonKey(code) {
+  /* TODO(dtalk): 공수달력 패턴이 확정되면 gongsu-server/lib/auth.js 의 exchangeTossAnonKey (mTLS) 를
+     그대로 이식한다. 그 전까지는 교환을 호출하지 않고 503 안내만 돌려준다. */
+  const err = new Error('toss_login_not_configured');
+  err.status = 503;
+  throw err;
+}
+function upsertTossAnonUser(anonKey, b) {
+  const key = String(anonKey || '').trim();
+  if (!key) throw Object.assign(new Error('anon_key_missing'), { status: 502 });
+  const t = now();
+  let u = q1('SELECT * FROM users WHERE toss_anon_key = ?', [key]);
+  if (u) {
+    run('UPDATE users SET last_login_at = ? WHERE id = ?', [t, u.id]);
+  } else {
+    const id = nid('u');
+    const nick = String((b && b.nickname) || '').trim().slice(0, 12) || '토스이웃';
+    const photo = (b && typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0 && b.photo.length < 500000) ? b.photo : null;
+    const tags = cleanTags(b && b.tags);
+    const areaKey = validArea(b && b.areaKey) ? b.areaKey : 'cheonan-seobuk';
+    const onboarded = String((b && b.nickname) || '').trim() ? t : null;
+    run('INSERT INTO users(id, toss_anon_key, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, key, null, null, nick, photo, JSON.stringify(tags), areaKey, onboarded, 'user', 'active', t, t]);
+    u = q1('SELECT * FROM users WHERE id = ?', [id]);
+  }
+  if (u && !u.onboarded_at && b && String(b.nickname || '').trim()) {
+    run('UPDATE users SET nickname = ?, avatar_url = COALESCE(?, avatar_url), interest_tags = ?, area_key = ?, onboarded_at = ?, last_login_at = ? WHERE id = ?',
+      [String(b.nickname).trim().slice(0, 12), (typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0) ? b.photo : null, JSON.stringify(cleanTags(b.tags)), validArea(b.areaKey) ? b.areaKey : u.area_key, t, t, u.id]);
+  }
+  return q1('SELECT * FROM users WHERE id = ?', [u.id]);
+}
+async function tossAnonLoginRoute(req, res) {
+  const b = await readJson(req, 64 * 1024);
+  const code = String(b.code !== undefined ? b.code : (b.authCode || b.authorizationCode || '')).trim();
+  if (!code) return json(res, 400, { error: 'anon_auth_code_required', message: '토스 인증 코드가 필요해요' });
+  try {
+    const anonKey = await exchangeTossAnonKey(code);
+    const fresh = upsertTossAnonUser(anonKey, b);
+    setSessionCookie(req, res, createSession(fresh.id));
+    return json(res, 200, { ok: true, user: publicUser(fresh), needsProfile: !fresh.onboarded_at });
+  } catch (e) {
+    if (e && e.status === 503) return json(res, 503, { error: 'toss_login_not_configured', message: TOSS_ANON_GUIDE, guide: TOSS_ANON_GUIDE, env: TOSS_ANON_ENV });
+    return json(res, 401, { error: 'toss_anon_login_failed', message: '토스 사용자 확인에 실패했어요 · 다시 시도해 주세요' });
+  }
+}
+
 /* ── 신고 · 맥락 스냅샷 ──────────────────────────────────────────── */
 function buildReportSnapshot(roomId, messageId, reporter) {
   if (!roomId) return [];
@@ -1268,6 +1370,22 @@ function buildReportSnapshot(roomId, messageId, reporter) {
     id: m.id, uid: m.user_id === reporter.id ? 'me' : m.user_id, nick: m.nick,
     text: String(m.body || (m.img ? '사진' : '')).slice(0, 200),
     ts: m.ts, mine: m.user_id === reporter.id, target: m.id === messageId
+  }));
+}
+/* 토크 댓글 신고 — 신고한 댓글 앞뒤 최대 5건 스냅샷 */
+function buildTalkCommentSnapshot(talkId, commentId, reporter) {
+  const blocked = new Set(q('SELECT blocked_user_id FROM blocks WHERE user_id = ?', [reporter.id]).map((r) => r.blocked_user_id));
+  let rows = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL AND hidden_at IS NULL ORDER BY ts ASC, id ASC', [talkId])
+    .filter((c) => !c.user_id || !blocked.has(c.user_id));
+  let idx = rows.findIndex((c) => c.id === commentId);
+  if (idx === -1) idx = rows.length - 1;
+  if (idx < 0) return [];
+  const len = rows.length;
+  const start = Math.max(0, Math.min(idx - 2, len - 5));
+  const end = Math.min(len, start + 5);
+  return rows.slice(start, end).map((c) => ({
+    id: c.id, uid: c.user_id === reporter.id ? 'me' : (c.user_id || null), nick: c.nick || '이웃',
+    text: String(c.body || '').slice(0, 200), ts: c.ts, mine: c.user_id === reporter.id, target: c.id === commentId
   }));
 }
 
@@ -1303,6 +1421,23 @@ function setUserSuspended(admin, userId, suspend) {
   }
   return q1('SELECT * FROM users WHERE id = ?', [userId]);
 }
+/* 토크·토크 댓글 숨김 — 신고 처리에서 사용 */
+function hideTalkAdmin(admin, talkId) {
+  const t = q1('SELECT * FROM talks WHERE id = ?', [talkId]);
+  if (!t || t.deleted_at) return null;
+  if (!t.hidden_at) run('UPDATE talks SET hidden_at = ? WHERE id = ?', [now(), talkId]);
+  addAudit(admin.id, 'talk_hidden', 'talk', talkId, { nick: t.nick, title: t.title || String(t.body || '').slice(0, 20) });
+  broadcastAll({ type: 'talk_hidden', talkId, areaKey: t.area_key });
+  return t;
+}
+function hideTalkCommentAdmin(admin, commentId) {
+  const c = q1('SELECT * FROM talk_comments WHERE id = ?', [commentId]);
+  if (!c || c.deleted_at) return null;
+  if (!c.hidden_at) run('UPDATE talk_comments SET hidden_at = ? WHERE id = ?', [now(), commentId]);
+  addAudit(admin.id, 'talk_comment_hidden', 'talk_comment', commentId, { nick: c.nick, talkId: c.talk_id });
+  broadcastAll({ type: 'talk_comment_hidden', talkId: c.talk_id, commentId });
+  return c;
+}
 
 /* ── bootstrap · admin state ────────────────────────────────────── */
 function filterAndSortByDistance(items, opts, tsKey) {
@@ -1323,8 +1458,11 @@ function bootstrapPayload(user, areaKey, opts) {
   const loc = opts.loc || viewerLocFor(null, user, area);
   const rooms = filterAndSortByDistance(
     q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [area]).map((r) => serializeRoom(r, user, loc)), opts, 'lastTs');
+  const talkHide = hiddenAuthorSet(user);
   const talks = filterAndSortByDistance(
-    q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [area]).map((t) => serializeTalk(t, user, loc)), opts, 'lastActivity');
+    q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL AND hidden_at IS NULL ORDER BY ts DESC', [area])
+      .filter((t) => !talkHide.has(t.user_id))
+      .map((t) => serializeTalk(t, user, loc)), opts, 'lastActivity');
   const joined = {};
   let joinedRooms = [], blocked = [], mutedRooms = {}, reports = [], kicked = {}, moderationLog = [];
   if (authed) {
@@ -1338,13 +1476,15 @@ function bootstrapPayload(user, areaKey, opts) {
     });
     reports = q('SELECT * FROM reports WHERE reporter_id = ? ORDER BY created_at DESC', [user.id]).map((r) => serializeReport(r, user));
     q('SELECT room_id, user_id FROM room_kicks WHERE user_id = ?', [user.id]).forEach((k) => { (kicked[k.room_id] = kicked[k.room_id] || []).push(k.user_id); });
-    moderationLog = q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 30').map((a) => ({ id: String(a.id), at: a.created_at, kind: auditKind(a.action), text: auditText(a) }));
+    // 감사 로그에는 다른 사용자의 신고·차단·관리 이력이 담겨 있어 일반 회원 bootstrap 에는 내보내지 않는다
+    moderationLog = [];
   }
   const talkRooms = {};
   q('SELECT * FROM talk_rooms').forEach((r) => { talkRooms[r.talk_id] = r.room_id; });
   const moderation = {
     hiddenMsgs: q('SELECT id FROM messages WHERE hidden_at IS NOT NULL').map((r) => r.id)
-      .concat(q('SELECT id FROM talk_comments WHERE hidden_at IS NOT NULL').map((r) => r.id)),
+      .concat(q('SELECT id FROM talk_comments WHERE hidden_at IS NOT NULL').map((r) => r.id))
+      .concat(q('SELECT id FROM talks WHERE hidden_at IS NOT NULL').map((r) => r.id)),
     suspended: {}, closedRooms: {},
     log: moderationLog
   };
@@ -1390,7 +1530,9 @@ function adminState(adminUser) {
   items.sort((a, b) => b.at - a.at);
   const auth = getAuthConfig();
   const moderation = {
-    hiddenMsgs: q('SELECT id FROM messages WHERE hidden_at IS NOT NULL').map((r) => r.id),
+    hiddenMsgs: q('SELECT id FROM messages WHERE hidden_at IS NOT NULL').map((r) => r.id)
+      .concat(q('SELECT id FROM talk_comments WHERE hidden_at IS NOT NULL').map((r) => r.id))
+      .concat(q('SELECT id FROM talks WHERE hidden_at IS NOT NULL').map((r) => r.id)),
     suspended: {}, closedRooms: {},
     log: q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 60').map((a) => ({ id: String(a.id), at: a.created_at, kind: auditKind(a.action), text: auditText(a) }))
   };
@@ -1474,7 +1616,13 @@ async function handleApi(req, res, url) {
 
   if (method === 'GET' && p === '/api/auth/providers') {
     const ready = googleLoginReady();
-    return json(res, 200, { google: { enabled: ready }, local: { enabled: !ready } });
+    return json(res, 200, {
+      google: { enabled: ready },
+      local: { enabled: !ready },
+      // 토스 미니앱: 타사 로그인 대신 토스 사용자 식별(anonKey) — mTLS 교환 연결 전까지 비활성
+      toss: { enabled: false },
+      tossAnon: { enabled: false, configured: tossAnonConfigured(), guide: TOSS_ANON_GUIDE, env: TOSS_ANON_ENV }
+    });
   }
   if (method === 'GET' && p === '/api/auth/me') {
     let u = userFromReq(req);
@@ -1484,6 +1632,7 @@ async function handleApi(req, res, url) {
   if (method === 'GET' && p === '/api/auth/google') return startGoogleOAuth(req, res, url);
   if (method === 'GET' && p === '/api/auth/google/callback') return googleCallback(req, res, url);
   if (method === 'POST' && p === '/api/auth/local') return localSignup(req, res);
+  if (method === 'POST' && p === '/api/auth/toss/anon') return tossAnonLoginRoute(req, res);
   if (method === 'POST' && p === '/api/auth/logout') {
     const u = userFromReq(req);
     if (u) deleteSession(u._sid);
@@ -1573,15 +1722,27 @@ async function handleApi(req, res, url) {
       const r = q1('SELECT * FROM reports WHERE id = ?', [rid]);
       if (!r) return json(res, 404, { error: 'not_found' });
       const action = String(b.action || 'dismiss');
+      const tt = r.target_type || (r.talk_comment_id ? 'talk_comment' : r.talk_id ? 'talk' : r.message_id ? 'message' : 'room');
       let result;
       if (action === 'dismiss' || action === 'none') {
         result = '처리 완료(무혐의)';
-      } else if (action === 'hide_message') {
-        if (!r.message_id) return json(res, 400, { error: 'no_message' });
-        run('UPDATE messages SET hidden_at = ?, hidden_by = ? WHERE id = ?', [now(), admin.id, r.message_id]);
-        addAudit(admin.id, 'message_hidden', 'message', r.message_id, { nick: r.target_nick, roomTitle: r.room_title, roomId: r.room_id });
-        broadcastAll({ type: 'message_hidden', roomId: r.room_id, messageId: r.message_id });
-        result = '메시지 숨김';
+      } else if (action === 'hide_message' || action === 'hide_content' || action === 'hide_talk' || action === 'hide_talk_comment') {
+        // 신고 대상 종류에 따라 메시지·토크·토크 댓글을 숨긴다
+        if (action === 'hide_talk' || (tt === 'talk' && action !== 'hide_talk_comment')) {
+          if (!r.talk_id) return json(res, 400, { error: 'no_talk' });
+          if (!hideTalkAdmin(admin, r.talk_id)) return json(res, 404, { error: 'talk_not_found' });
+          result = '토크 숨김';
+        } else if (action === 'hide_talk_comment' || tt === 'talk_comment') {
+          if (!r.talk_comment_id) return json(res, 400, { error: 'no_comment' });
+          if (!hideTalkCommentAdmin(admin, r.talk_comment_id)) return json(res, 404, { error: 'comment_not_found' });
+          result = '댓글 숨김';
+        } else {
+          if (!r.message_id) return json(res, 400, { error: 'no_message' });
+          run('UPDATE messages SET hidden_at = ?, hidden_by = ? WHERE id = ?', [now(), admin.id, r.message_id]);
+          addAudit(admin.id, 'message_hidden', 'message', r.message_id, { nick: r.target_nick, roomTitle: r.room_title, roomId: r.room_id });
+          broadcastAll({ type: 'message_hidden', roomId: r.room_id, messageId: r.message_id });
+          result = '메시지 숨김';
+        }
       } else if (action === 'close_room') {
         if (!r.room_id) return json(res, 400, { error: 'no_room' });
         if (!closeRoomAdmin(admin, r.room_id)) return json(res, 404, { error: 'room_not_found' });
@@ -1596,7 +1757,10 @@ async function handleApi(req, res, url) {
       }
       run('UPDATE reports SET status = ?, result = ?, resolved_at = ?, resolved_by = ? WHERE id = ?', ['resolved', result, now(), admin.id, rid]);
       addAudit(admin.id, 'report_resolved', 'report', rid, { result, action, nick: r.target_nick });
-      return json(res, 200, { ok: true, report: serializeReport(q1('SELECT * FROM reports WHERE id = ?', [rid]), admin) });
+      const freshReport = serializeReport(q1('SELECT * FROM reports WHERE id = ?', [rid]), admin);
+      // 신고자에게 처리 결과를 실시간으로 알려 준다
+      sendToUser(r.reporter_id, { type: 'report_resolved', report: serializeReport(q1('SELECT * FROM reports WHERE id = ?', [rid]), { id: r.reporter_id }) });
+      return json(res, 200, { ok: true, report: freshReport });
     }
     if ((m = p.match(/^\/api\/admin\/reports\/([^/]+)\/reopen$/)) && method === 'POST') {
       const rid = decodeURIComponent(m[1]);
@@ -1604,6 +1768,7 @@ async function handleApi(req, res, url) {
       if (!r) return json(res, 404, { error: 'not_found' });
       run("UPDATE reports SET status = 'pending', result = NULL, resolved_at = NULL, resolved_by = NULL WHERE id = ?", [rid]);
       addAudit(admin.id, 'report_reopened', 'report', rid, { nick: r.target_nick });
+      sendToUser(r.reporter_id, { type: 'report_reopened', report: serializeReport(q1('SELECT * FROM reports WHERE id = ?', [rid]), { id: r.reporter_id }) });
       return json(res, 200, { ok: true, report: serializeReport(q1('SELECT * FROM reports WHERE id = ?', [rid]), admin) });
     }
 
@@ -1801,20 +1966,26 @@ async function handleApi(req, res, url) {
       const radius = url.searchParams.get('radius') || '';
       const tag = url.searchParams.get('tag') || '';
       const sort = url.searchParams.get('sort') || 'near';
-      const baseTalks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL ORDER BY ts DESC', [areaKey]).map((t) => serializeTalk(t, viewer, loc));
+      const talkHide = hiddenAuthorSet(viewer);
+      const baseTalks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL AND hidden_at IS NULL ORDER BY ts DESC', [areaKey])
+        .filter((t) => !talkHide.has(t.user_id))
+        .map((t) => serializeTalk(t, viewer, loc));
       let talks = filterAndSortByDistance(baseTalks, { radius, sort }, 'lastActivity');
       if (tag && tag !== '전체') talks = talks.filter((t) => (t.tags || []).indexOf(tag) !== -1);
       return json(res, 200, { talks });
     }
     if ((m = p.match(/^\/api\/talks\/([^/]+)$/))) {
-      const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
-      if (!row) return json(res, 404, { error: 'not_found' });
+      const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL AND hidden_at IS NULL', [decodeURIComponent(m[1])]);
+      if (!row || hiddenAuthorSet(viewer).has(row.user_id)) return json(res, 404, { error: 'not_found' });
       return json(res, 200, { talk: serializeTalk(row, viewer, loc) });
     }
     if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments$/))) {
-      const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
-      if (!row) return json(res, 404, { error: 'not_found' });
-      const comments = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL ORDER BY ts ASC', [row.id]).map((c) => serializeTalkComment(c, viewer));
+      const row = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL AND hidden_at IS NULL', [decodeURIComponent(m[1])]);
+      if (!row || hiddenAuthorSet(viewer).has(row.user_id)) return json(res, 404, { error: 'not_found' });
+      const talkHide = hiddenAuthorSet(viewer);
+      const comments = q('SELECT * FROM talk_comments WHERE talk_id = ? AND deleted_at IS NULL AND hidden_at IS NULL ORDER BY ts ASC', [row.id])
+        .filter((c) => !c.user_id || !talkHide.has(c.user_id))
+        .map((c) => serializeTalkComment(c, viewer));
       return json(res, 200, { comments });
     }
   }
@@ -1826,7 +1997,12 @@ async function handleApi(req, res, url) {
   if (method === 'PUT' && p === '/api/profile') {
     const b = await readJson(req, 2 * 1024 * 1024);
     const sets = [], vals = [];
-    if (typeof b.nickname === 'string' && b.nickname.trim()) { sets.push('nickname = ?'); vals.push(b.nickname.trim().slice(0, 12)); }
+    if (typeof b.nickname === 'string' && b.nickname.trim()) {
+      const nextNick = b.nickname.trim().slice(0, 12);
+      const nickChk = checkText(nextNick, 'profile', user);
+      if (nickChk) return json(res, nickChk.status, nickChk.body);
+      sets.push('nickname = ?'); vals.push(nextNick);
+    }
     if (b.photo === null) { sets.push('avatar_url = ?'); vals.push(null); }
     else if (typeof b.photo === 'string') {
       if (b.photo.indexOf('data:image/') !== 0 || b.photo.length >= 500000) return json(res, 400, { error: 'invalid_photo' });
@@ -1908,12 +2084,36 @@ async function handleApi(req, res, url) {
     broadcastAreaRoomCreated(room, user.id);
     return json(res, 201, { room: serializeRoom(room, user, areaCenter(talk.area_key)), existing: false });
   }
+  // 내 토크 댓글 삭제
+  if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments\/([^/]+)$/)) && method === 'DELETE') {
+    const tid = decodeURIComponent(m[1]), cid = decodeURIComponent(m[2]);
+    const c = q1('SELECT * FROM talk_comments WHERE id = ? AND talk_id = ? AND deleted_at IS NULL', [cid, tid]);
+    if (!c) return json(res, 404, { error: 'not_found' });
+    if (c.user_id !== user.id) return json(res, 403, { error: 'forbidden' });
+    run('UPDATE talk_comments SET deleted_at = ? WHERE id = ?', [now(), c.id]);
+    broadcastAll({ type: 'talk_comment_deleted', talkId: tid, commentId: c.id });
+    return json(res, 200, { ok: true });
+  }
+  // 내 토크 삭제
+  if ((m = p.match(/^\/api\/talks\/([^/]+)$/)) && method === 'DELETE') {
+    const tk = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!tk) return json(res, 404, { error: 'not_found' });
+    if (tk.user_id !== user.id) return json(res, 403, { error: 'forbidden' });
+    run('UPDATE talks SET deleted_at = ? WHERE id = ?', [now(), tk.id]);
+    addAudit(user.id, 'talk_deleted', 'talk', tk.id, { title: tk.title || '' });
+    broadcastAll({ type: 'talk_deleted', talkId: tk.id, areaKey: tk.area_key });
+    return json(res, 200, { ok: true });
+  }
 
   /* ── 방 ── */
   if (method === 'POST' && p === '/api/rooms') {
     const b = await readJson(req);
     const title = String(b.title || '').trim().slice(0, 40);
     if (!title) return json(res, 400, { error: 'title_required' });
+    const intro = String(b.intro || '').trim().slice(0, 60);
+    // 방 이름·소개도 UGC 이므로 금칙어·사기·외부 링크 유도 검사를 적용한다
+    const roomChk = checkText(title + ' ' + intro, 'room', user);
+    if (roomChk) return json(res, roomChk.status, roomChk.body);
     const cat = CATS.indexOf(b.cat) !== -1 ? b.cat : '동네수다';
     const areaKey = validArea(b.areaKey) ? b.areaKey : (validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
     const a = areaOf(areaKey);
@@ -1941,6 +2141,8 @@ async function handleApi(req, res, url) {
     const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
     if (!row) return json(res, 404, { error: 'not_found' });
     if (row.closed_at) return json(res, 409, { error: 'room_closed' });
+    // 방장이 내보낸(강퇴) 사용자는 다시 들어올 수 없다
+    if (q1('SELECT 1 AS x FROM room_kicks WHERE room_id = ? AND user_id = ?', [row.id, user.id])) return json(res, 403, { error: 'kicked_from_room' });
     if (!isRoomMember(row.id, user.id)) {
       const members = (Number(row.members_base) || 0) + countRoomMembers(row.id);
       if (row.max_members && members >= row.max_members) {
@@ -1999,6 +2201,8 @@ async function handleApi(req, res, url) {
     const target = String(b.uid || b.userId || '').trim();
     if (!target || target === user.id) return json(res, 400, { error: 'bad_target' });
     run('INSERT OR IGNORE INTO room_kicks(room_id, user_id, by_user, created_at) VALUES (?, ?, ?, ?)', [row.id, target, user.id, now()]);
+    // 내보낸 사용자는 방 멤버에서도 빼서 다시 말할 수 없게 한다 (재입장도 join 에서 막힘)
+    run('DELETE FROM room_members WHERE room_id = ? AND user_id = ?', [row.id, target]);
     const tmsg = q1('SELECT nick FROM messages WHERE user_id = ? AND room_id = ? ORDER BY ts DESC LIMIT 1', [target, row.id]);
     broadcastAll({ type: 'user_kicked', roomId: row.id, userId: target, nick: b.nick || (tmsg ? tmsg.nick : '') });
     return json(res, 200, { ok: true });
@@ -2026,19 +2230,76 @@ async function handleApi(req, res, url) {
     const b = await readJson(req);
     const reason = String(b.reason || '').trim().slice(0, 60);
     if (!reason) return json(res, 400, { error: 'reason_required' });
-    const rm = b.roomId ? q1('SELECT * FROM rooms WHERE id = ?', [String(b.roomId)]) : null;
     const msgId = b.messageId ? String(b.messageId) : null;
-    const msg = msgId ? q1('SELECT * FROM messages WHERE id = ?', [msgId]) : null;
-    if (!msg && !rm) return json(res, 400, { error: 'target_required' });
+    const commentId = b.talkCommentId ? String(b.talkCommentId) : (b.commentId ? String(b.commentId) : null);
+    const talkIdIn = b.talkId ? String(b.talkId) : null;
+    const roomIdIn = b.roomId ? String(b.roomId) : null;
+
+    let targetType = 'room', targetId = roomIdIn || null, targetUid = null, targetNick = '이웃';
+    let roomId = null, roomTitle = '', talkId = null, talkCommentId = null, messageId = null;
+    let msgText = '', ctx = [];
+
+    if (msgId) {
+      // 1) 채팅방 메시지 신고 (기존 기능)
+      const msg = q1('SELECT * FROM messages WHERE id = ? AND deleted_at IS NULL', [msgId]);
+      if (!msg) return json(res, 404, { error: 'target_not_found' });
+      const rm = q1('SELECT * FROM rooms WHERE id = ?', [msg.room_id]);
+      if (!rm) return json(res, 404, { error: 'target_not_found' });
+      if (msg.user_id === user.id) return json(res, 400, { error: 'cannot_report_self' });
+      targetType = 'message'; targetId = msg.id; messageId = msg.id;
+      roomId = rm.id; roomTitle = rm.title;
+      targetUid = msg.user_id; targetNick = msg.nick || '이웃';
+      msgText = String(msg.body || (msg.img ? '사진' : '')).slice(0, 80);
+      ctx = buildReportSnapshot(rm.id, msg.id, user);
+    } else if (commentId) {
+      // 2) 동네 토크 댓글 신고
+      const c = q1('SELECT * FROM talk_comments WHERE id = ? AND deleted_at IS NULL AND hidden_at IS NULL', [commentId]);
+      if (!c) return json(res, 404, { error: 'target_not_found' });
+      const tk = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL AND hidden_at IS NULL', [c.talk_id]);
+      if (!tk) return json(res, 404, { error: 'target_not_found' });
+      if (c.user_id === user.id) return json(res, 400, { error: 'cannot_report_self' });
+      targetType = 'talk_comment'; targetId = c.id; talkId = tk.id; talkCommentId = c.id;
+      roomTitle = '동네 토크 · ' + (tk.title || String(tk.body || '').slice(0, 20));
+      targetUid = c.user_id || null; targetNick = c.nick || '이웃';
+      msgText = String(c.body || '').slice(0, 80);
+      ctx = buildTalkCommentSnapshot(tk.id, c.id, user);
+    } else if (talkIdIn) {
+      // 3) 동네 토크 글 신고
+      const tk = q1('SELECT * FROM talks WHERE id = ? AND deleted_at IS NULL AND hidden_at IS NULL', [talkIdIn]);
+      if (!tk) return json(res, 404, { error: 'target_not_found' });
+      if (tk.user_id === user.id) return json(res, 400, { error: 'cannot_report_self' });
+      targetType = 'talk'; targetId = tk.id; talkId = tk.id;
+      roomTitle = '동네 토크 · ' + (tk.title || String(tk.body || '').slice(0, 20));
+      targetUid = tk.user_id; targetNick = tk.nick || '이웃';
+      msgText = String(tk.body || '').slice(0, 80);
+      ctx = [{ id: tk.id, uid: tk.user_id === user.id ? 'me' : tk.user_id, nick: tk.nick || '이웃', text: String((tk.title ? tk.title + ' · ' : '') + (tk.body || '')).slice(0, 200), ts: tk.ts, mine: false, target: true }];
+    } else if (roomIdIn) {
+      // 4) 채팅방 자체 신고
+      const rm = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [roomIdIn]);
+      if (!rm) return json(res, 404, { error: 'target_not_found' });
+      if (rm.owner_id && rm.owner_id === user.id) return json(res, 400, { error: 'cannot_report_self' });
+      targetType = 'room'; targetId = rm.id; roomId = rm.id; roomTitle = rm.title;
+      targetUid = b.targetUid ? String(b.targetUid) : (rm.owner_id || null);
+      targetNick = b.targetNick ? String(b.targetNick) : (rm.host_nick || '이웃');
+      msgText = String(b.msgText || '').slice(0, 80);
+      ctx = buildReportSnapshot(rm.id, null, user);
+    } else {
+      return json(res, 400, { error: 'target_required' });
+    }
+
+    // 같은 대상에 대한 대기 중 신고가 이미 있으면 중복 접수하지 않는다
+    const dup = q("SELECT * FROM reports WHERE reporter_id = ? AND status != 'resolved'", [user.id]).find((x) => {
+      if (targetType === 'message') return x.message_id === messageId;
+      if (targetType === 'talk_comment') return x.talk_comment_id === talkCommentId;
+      if (targetType === 'talk') return x.talk_id === talkId && !x.talk_comment_id;
+      return x.room_id === roomId && !x.message_id && !x.talk_id;
+    });
+    if (dup) return json(res, 409, { error: 'already_reported', report: serializeReport(dup, user) });
+
     const rid = nid('rep');
-    const ctx = rm ? buildReportSnapshot(rm.id, msgId, user) : [];
-    const targetUid = msg ? msg.user_id : (b.targetUid ? String(b.targetUid) : null);
-    const targetNick = msg ? msg.nick : (b.targetNick ? String(b.targetNick) : '이웃');
-    run('INSERT INTO reports(id, reporter_id, target_uid, target_nick, message_id, room_id, room_title, reason, msg_text, context_msgs, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-      [rid, user.id, targetUid, targetNick, msgId, rm ? rm.id : null, rm ? rm.title : '', reason,
-        msg ? String(msg.body || (msg.img ? '사진' : '')).slice(0, 80) : String(b.msgText || '').slice(0, 80),
-        JSON.stringify(ctx), 'pending', now()]);
-    addAudit(user.id, 'report_created', 'report', rid, { reason, nick: targetNick, roomTitle: rm ? rm.title : '' });
+    run('INSERT INTO reports(id, reporter_id, target_uid, target_nick, message_id, room_id, room_title, reason, msg_text, context_msgs, status, created_at, target_type, talk_id, talk_comment_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [rid, user.id, targetUid, targetNick, messageId, roomId, roomTitle, reason, msgText, JSON.stringify(ctx), 'pending', now(), targetType, talkId, talkCommentId]);
+    addAudit(user.id, 'report_created', 'report', rid, { reason, nick: targetNick, roomTitle, targetType });
     return json(res, 201, { report: serializeReport(q1('SELECT * FROM reports WHERE id = ?', [rid]), user) });
   }
   if (method === 'GET' && p === '/api/reports/mine') {
@@ -2110,7 +2371,8 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
-  '.wasm': 'application/wasm'
+  '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2'
 };
 function serveStatic(req, res, pathname) {
   let p = pathname;

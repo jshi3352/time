@@ -18,6 +18,9 @@
     providers: { google: { enabled: false }, local: { enabled: true } },
     pushKey: null
   };
+  /* 토스 미니앱 환경 감지 — 타사 로그인·외부 공유·외부 링크를 숨기는 분기에 사용 */
+  var IS_TOSS_MINIAPP = isTossMiniApp();
+  try { if (IS_TOSS_MINIAPP) document.documentElement.classList.add('toss-mini'); } catch (e) {}
   var loadedRooms = {};   // 서버에서 메시지를 불러온 방 {roomId: true}
   /* GPS로 받은 좌표 — 브라우저 메모리에만 임시 보관한다 (localStorage·화면에 저장·노출하지 않음).
      방·토크 생성 좌표와 목록 거리 계산(?lat=&lng=)에만 쓰고, 서버도 응답에는 동네 이름·거리 구간만 준다. */
@@ -279,7 +282,6 @@
   var currentRoom = null;
   var currentTalk = null;
   var editingMsg = null;
-  var reportMsg = null;
   var pendingImage = null;
   var confirmCb = null;
   var roomPushed = false;
@@ -805,6 +807,39 @@
   function isKicked(roomId, uidv) {
     return (state.kicked[roomId] || []).indexOf(uidv) !== -1;
   }
+  /** 토크·댓글에서 내 화면에 숨길 작성자(차단 + 이용 정지) */
+  function hiddenTalkAuthors() {
+    var blocked = state.blocked.map(function (b) { return b.uid; });
+    var suspended = Object.keys((state.moderation && state.moderation.suspended) || {});
+    return blocked.concat(suspended);
+  }
+  function isHiddenTalkAuthor(uidv) {
+    if (!uidv) return false;
+    return hiddenTalkAuthors().indexOf(uidv) !== -1;
+  }
+  function talkAuthorId(t) {
+    if (!t) return null;
+    if (t.uid === 'me' || t.mine === true) return 'me';
+    return t.userId || t.uid || null;
+  }
+  function isHiddenTalk(t) {
+    if (!t) return true;
+    if (hiddenMsgIds().indexOf(t.id) !== -1) return true;
+    var uidv = talkAuthorId(t);
+    return !!(uidv && uidv !== 'me' && isHiddenTalkAuthor(uidv));
+  }
+  function visibleTalks(list) {
+    return (list || []).filter(function (t) { return !isHiddenTalk(t); });
+  }
+  function visibleTalkComments(t) {
+    var hiddenIds = hiddenMsgIds();
+    var hide = hiddenTalkAuthors();
+    return talkCommentsOf(t).filter(function (c) {
+      if (c.id && hiddenIds.indexOf(c.id) !== -1) return false;
+      if (c.uid && c.uid !== 'me' && hide.indexOf(c.uid) !== -1) return false;
+      return true;
+    });
+  }
 
   /** 방을 만든 사람(방장) — 내가 만든 방에는 지금 내 프로필 사진이 그대로 쓰임 */
   function hostOf(room) {
@@ -984,7 +1019,7 @@
     if (!list) return;
     var a = curArea();
     var max = filters.radius === 'all' ? Infinity : Number(filters.radius);
-    var shown = allTalks(a.key).filter(function (t) {
+    var shown = visibleTalks(allTalks(a.key)).filter(function (t) {
       if (t.d > max) return false;
       if (filters.tag !== '전체' && (t.tags || []).indexOf(filters.tag) === -1) return false;
       return true;
@@ -997,7 +1032,7 @@
     });
 
     list.innerHTML = shown.map(function (t) {
-      var cs = talkCommentsOf(t);
+      var cs = visibleTalkComments(t);
       var nick = talkAuthor(t);
       var mine = t.uid === 'me';
       var tags = (t.tags || []).map(function (tg) {
@@ -1047,6 +1082,7 @@
   function renderTalkDetail() {
     var t = currentTalk;
     if (!t) return;
+    if (isHiddenTalk(t)) { closeSheet('sheet-talk-detail'); return; }
     var mine = t.uid === 'me';
     var nick = talkAuthor(t);
     var tags = (t.tags || []).map(function (tg) {
@@ -1071,7 +1107,7 @@
         '<b>' + esc(nick) + '</b><span class="meta">' + esc(relTime(t.ts)) + '</span>';
     }
 
-    var cs = talkCommentsOf(t);
+    var cs = visibleTalkComments(t);
     $('#talk-comment-count').textContent = cs.length;
     var box = $('#talk-comments');
     if (!cs.length) {
@@ -1088,12 +1124,21 @@
                 '<b>' + esc(cNick) + '</b>' +
                 (c.demo ? '<span class="msg-demo">데모</span>' : '') +
                 '<span class="msg-time">' + esc(relTime(c.ts)) + '</span>' +
+                '<button class="talk-comment-more" type="button" data-caction="' + esc(c.id) + '" aria-label="' + esc(cNick) + ' 댓글 관리">⋯</button>' +
               '</div>' +
               '<p>' + esc(c.text) + '</p>' +
             '</div>' +
           '</div>';
       }).join('');
     }
+    $$('#talk-comments [data-caction]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var cid = b.getAttribute('data-caction');
+        var hit = cs.filter(function (x) { return x.id === cid; })[0];
+        if (hit) openTalkActionSheet(t, hit);
+      });
+    });
 
     var linked = (state.talkRooms[t.id] || t.roomId) && findRoom(state.talkRooms[t.id] || t.roomId);
     $('#btn-talk-to-room').textContent = linked ? '대화방 다시 열기' : '이 주제로 대화방 열기';
@@ -1349,34 +1394,46 @@
 
   function renderGoogleUi() {
     var on = googleLoginAvailable();
+    // 토스 미니앱·구글 미설정 서버에서는 구글 로그인 UI 자체를 숨긴다 (타사 로그인 금지 정책)
+    var hideGoogle = IS_TOSS_MINIAPP || (SERVER.on && !on);
+    var welcomeBox = $('#welcome-google-box');
     var welcomeBtn = $('#welcome-google-btn');
     var welcomeOff = $('#welcome-google-off');
     var welcomeDivider = $('#welcome-google-divider');
     var profileBtn = $('#profile-google-btn');
     var profileOff = $('#profile-google-off');
     var profileDesc = $('#profile-google-desc');
-    if (welcomeBtn) welcomeBtn.hidden = !on;
-    if (welcomeOff) welcomeOff.hidden = on;
-    if (welcomeDivider) welcomeDivider.hidden = !on;
-    if (profileBtn) profileBtn.hidden = !on;
-    if (profileOff) profileOff.hidden = on;
+    var profileCard = $('#profile-google-card');
+    if (welcomeBox) welcomeBox.hidden = hideGoogle;
+    if (profileCard) profileCard.hidden = hideGoogle;
+    if (welcomeBtn) welcomeBtn.hidden = !on || hideGoogle;
+    if (welcomeOff) welcomeOff.hidden = on || hideGoogle;
+    if (welcomeDivider) welcomeDivider.hidden = !on || hideGoogle;
+    if (profileBtn) profileBtn.hidden = !on || hideGoogle;
+    if (profileOff) profileOff.hidden = on || hideGoogle;
     if (profileDesc) {
       profileDesc.textContent = SERVER.on
-        ? (on ? 'Google 계정으로 로그인해요 · 계정 정보는 홈서버에만 저장돼요.' : '관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속할 수 있어요.')
-        : (on ? 'Google 계정으로 계속할 수 있어요. 지금은 데모 체험 계정으로 연결돼요.' : '관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속할 수 있어요.');
+        ? (on ? 'Google 계정으로 로그인해요 · 계정 정보는 홈서버에만 저장돼요.' : '')
+        : (on ? 'Google 계정으로 계속할 수 있어요. 지금은 데모 체험 계정으로 연결돼요.' : '');
     }
 
     var connected = !!(state.profile && state.profile.google && state.profile.google.email);
     var box = $('#profile-google-state');
     var email = $('#profile-google-email');
     var disc = $('#profile-google-disconnect');
-    if (box) box.hidden = !(on && connected);
+    if (box) box.hidden = hideGoogle || !(on && connected);
     if (box && SERVER.on) { var gb = box.querySelector('b'); if (gb) gb.textContent = 'Google 계정 연결됨'; }
     if (email) email.textContent = connected ? state.profile.google.email : '';
-    if (disc) disc.hidden = !(on && connected);
+    if (disc) disc.hidden = hideGoogle || !(on && connected);
+
+    // 토스 미니앱: 자체 닉네임 가입 버튼은 숨기고 토스 사용자 확인 버튼만 보여준다
+    var tossBox = $('#welcome-toss-box');
+    if (tossBox) tossBox.hidden = !IS_TOSS_MINIAPP;
+    var doneBtn = $('#btn-welcome-done');
+    if (doneBtn) doneBtn.hidden = IS_TOSS_MINIAPP;
 
     var gSheet = document.getElementById('sheet-google');
-    if (!on && gSheet && !gSheet.hidden) closeSheet('sheet-google');
+    if ((!on || IS_TOSS_MINIAPP) && gSheet && !gSheet.hidden) closeSheet('sheet-google');
   }
 
   function openGoogleSheet(source) {
@@ -1497,8 +1554,12 @@
         var target = state.blocked.filter(function (b) { return b.uid === u; })[0];
         state.blocked = state.blocked.filter(function (b) { return b.uid !== u; });
         save();
+        if (SERVER.on) api('DELETE', '/api/blocks/' + encodeURIComponent(u)).catch(function () {});
         renderProfile();
         if (currentRoom) renderRoomMessages();
+        renderHome();
+        renderTalkList();
+        if (currentTalk && document.getElementById('sheet-talk-detail') && !document.getElementById('sheet-talk-detail').hidden) renderTalkDetail();
         toast((target ? target.nick : '이 사용자') + '님 차단을 해제했어요');
       });
     });
@@ -1914,13 +1975,7 @@
         yes: '차단하기'
       }).then(function (ok) {
         if (!ok) return;
-        if (!isBlocked(m.uid)) state.blocked.push({ uid: m.uid, nick: m.nick, at: Date.now() });
-        save();
-        if (SERVER.on) api('POST', '/api/blocks', { uid: m.uid, nick: m.nick }).catch(function () {});
-        renderRoomMessages();
-        renderProfile();
-        renderHome();
-        toast(m.nick + '님을 차단했어요');
+        blockUser(m.uid, m.nick);
       });
       return;
     }
@@ -1943,15 +1998,15 @@
     }
   }
 
-  /* ── 신고 ─────────────────────────────────────────────── */
+  /* ── 신고 (메시지 · 토크 · 댓글) ─────────────────────── */
   var REASONS = ['스팸·광고', '욕설·비방', '음란·부적절한 내용', '사기·거래 유도', '기타'];
   var pickedReason = null;
+  var reportTarget = null;   // {type:'message'|'talk'|'talk_comment', messageId, roomId, talkId, talkCommentId, uid, nick, text, contextMsgs, label}
 
-  function openReport(m) {
-    reportMsg = m;
+  function showReportSheet(label) {
     pickedReason = null;
-    $('#report-target').textContent = m.nick + '님의 메시지를 신고합니다';
-    $('#reason-list').innerHTML = REASONS.map(function (r, i) {
+    $('#report-target').textContent = label;
+    $('#reason-list').innerHTML = REASONS.map(function (r) {
       return '<button type="button" class="reason" data-reason="' + esc(r) + '" role="radio" aria-checked="false">' +
         '<span class="radio" aria-hidden="true"></span><span>' + esc(r) + '</span></button>';
     }).join('');
@@ -1968,6 +2023,60 @@
       });
     });
     openSheet('sheet-report');
+  }
+
+  function openReport(m) {
+    if (!currentRoom) return;
+    reportTarget = {
+      type: 'message', messageId: m.id || null, roomId: currentRoom.id,
+      uid: m.uid, nick: m.nick, text: String(m.text || (m.img ? '사진' : '')),
+      contextMsgs: reportContext(currentRoom, m), label: m.nick + '님의 메시지를 신고합니다'
+    };
+    showReportSheet(reportTarget.label);
+  }
+
+  function talkCommentLabel(c) { return c.uid === 'me' ? state.profile.nick : (c.nick || '이웃'); }
+
+  function talkReportContext(t, comment) {
+    if (comment) {
+      var list = visibleTalkComments(t);
+      var idx = -1;
+      for (var i = 0; i < list.length; i++) if (list[i].id === comment.id) { idx = i; break; }
+      if (idx === -1) idx = list.length - 1;
+      var start = Math.max(0, Math.min(idx - 2, Math.max(0, list.length - 5)));
+      var end = Math.min(list.length, start + 5);
+      return list.slice(start, end).map(function (c) {
+        return {
+          id: c.id, uid: c.uid, nick: talkCommentLabel(c),
+          text: String(c.text || '').slice(0, 200), ts: c.ts,
+          mine: c.uid === 'me', target: c.id === comment.id
+        };
+      });
+    }
+    return [{
+      id: t.id, uid: talkAuthorId(t), nick: talkAuthor(t),
+      text: String((t.title ? t.title + ' · ' : '') + (t.text || '')).slice(0, 200),
+      ts: t.ts, mine: false, target: true
+    }];
+  }
+
+  function openTalkReport(t, comment) {
+    if (!t) return;
+    if (needsSignup('신고·차단은 가입 후 이용할 수 있어요')) return;
+    if (!comment) {
+      reportTarget = {
+        type: 'talk', talkId: t.id, uid: talkAuthorId(t), nick: talkAuthor(t),
+        text: String(t.text || t.title || ''), contextMsgs: talkReportContext(t, null),
+        label: talkAuthor(t) + '님의 동네 토크를 신고합니다'
+      };
+    } else {
+      reportTarget = {
+        type: 'talk_comment', talkId: t.id, talkCommentId: comment.id, uid: comment.uid, nick: talkCommentLabel(comment),
+        text: String(comment.text || ''), contextMsgs: talkReportContext(t, comment),
+        label: talkCommentLabel(comment) + '님의 댓글을 신고합니다'
+      };
+    }
+    showReportSheet(reportTarget.label);
   }
 
   function reportContext(room, m) {
@@ -1994,34 +2103,146 @@
   }
 
   function submitReport() {
-    if (!reportMsg || !pickedReason || !currentRoom) return;
+    if (!reportTarget || !pickedReason) return;
     if (needsSignup('신고하려면 가입해 주세요')) return;
+    var rt = reportTarget;
     if (SERVER.on) {
-      var sroom = currentRoom, sm = reportMsg;
-      api('POST', '/api/reports', {
-        messageId: sm.id || null, roomId: sroom.id, reason: pickedReason,
-        msgText: String(sm.text || (sm.img ? '사진' : '')).slice(0, 80),
-        contextMsgs: reportContext(sroom, sm)
-      }).then(function (d) {
+      var payload = { reason: pickedReason, msgText: String(rt.text || '').slice(0, 80), contextMsgs: rt.contextMsgs || [] };
+      if (rt.type === 'message') { payload.messageId = rt.messageId; payload.roomId = rt.roomId; }
+      else if (rt.type === 'talk_comment') { payload.talkId = rt.talkId; payload.talkCommentId = rt.talkCommentId; }
+      else if (rt.type === 'talk') { payload.talkId = rt.talkId; }
+      api('POST', '/api/reports', payload).then(function (d) {
         if (d && d.report) state.reports.push(d.report);
         closeSheet('sheet-report');
         renderProfile();
         toast('신고가 접수됐어요. 운영팀이 확인할게요.');
-      }).catch(function () { toast('신고를 접수하지 못했어요 · 잠시 후 다시 시도해 주세요'); });
+      }).catch(function (e) {
+        if (e && e.status === 409) {
+          if (e.data && e.data.report && !state.reports.some(function (x) { return x.id === e.data.report.id; })) state.reports.push(e.data.report);
+          closeSheet('sheet-report');
+          renderProfile();
+          toast('이미 신고한 내용이에요 · 운영팀이 확인 중이에요');
+        } else {
+          toast('신고를 접수하지 못했어요 · 잠시 후 다시 시도해 주세요');
+        }
+      });
       return;
     }
     state.reports.push({
-      id: uid('rep'), uid: reportMsg.uid, nick: reportMsg.nick, reason: pickedReason,
-      roomId: currentRoom.id, roomTitle: currentRoom.title, at: Date.now(),
-      msgId: reportMsg.id || null,
-      msgText: String(reportMsg.text || (reportMsg.img ? '사진' : '')).slice(0, 80),
-      contextMsgs: reportContext(currentRoom, reportMsg),
+      id: uid('rep'), uid: rt.uid, nick: rt.nick, reason: pickedReason,
+      roomId: rt.roomId || null,
+      roomTitle: (rt.type === 'talk' || rt.type === 'talk_comment') ? ('동네 토크 · ' + String(rt.text || '').slice(0, 20)) : (currentRoom ? currentRoom.title : '채팅방'),
+      at: Date.now(), msgId: rt.messageId || null, targetType: rt.type,
+      talkId: rt.talkId || null, talkCommentId: rt.talkCommentId || null,
+      msgText: String(rt.text || '').slice(0, 80), contextMsgs: rt.contextMsgs || [],
       status: 'pending'
     });
     save();
     closeSheet('sheet-report');
     renderProfile();
     toast('신고가 접수됐어요. 운영팀이 확인할게요.');
+  }
+
+  /* ── 토크·댓글 관리 (신고 · 차단 · 삭제) ───────────────── */
+  var talkActionCtx = null;
+  function openTalkActionSheet(t, comment) {
+    if (!t) return;
+    if (needsSignup('신고·차단은 가입 후 이용할 수 있어요')) return;
+    talkActionCtx = { talk: t, comment: comment || null };
+    var isMine = comment ? comment.uid === 'me' : talkAuthorId(t) === 'me';
+    var nick = comment ? talkCommentLabel(comment) : talkAuthor(t);
+    $('#talk-action-title').textContent = comment ? '댓글 관리' : '토크 관리';
+    $('#talk-action-target').textContent = comment ? (nick + ' · 댓글') : (nick + ' · 동네 토크');
+    var items = '';
+    if (isMine) {
+      items += '<button class="action-item danger" type="button" data-tact="delete">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.8 6.4h10.4M8 6.4V4.6h4v1.8M6.4 6.4l.6 8.6a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<span>' + (comment ? '댓글 삭제' : '토크 삭제') + '<small>내가 쓴 내용을 삭제해요</small></span></button>';
+    } else {
+      items += '<button class="action-item danger" type="button" data-tact="report">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.4 17.4 16H2.6L10 3.4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8.2v3.4M10 13.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>' +
+        '<span>' + (comment ? '댓글 신고하기' : '토크 신고하기') + '<small>스팸·욕설 등 운영팀에 알려요</small></span></button>';
+      items += '<button class="action-item danger" type="button" data-tact="block">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5"/><path d="M5.7 14.3 14.3 5.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+        '<span>' + esc(nick) + ' 차단하기<small>이 사람의 메시지·토크·댓글이 내 화면에서 숨겨져요</small></span></button>';
+    }
+    $('#talk-action-list').innerHTML = items;
+    $$('#talk-action-list [data-tact]').forEach(function (b) {
+      b.addEventListener('click', function () { runTalkAction(b.getAttribute('data-tact')); });
+    });
+    openSheet('sheet-talk-actions');
+  }
+
+  function blockUser(uidv, nick) {
+    if (!uidv || uidv === 'me') { toast('내 계정은 차단할 수 없어요'); return; }
+    if (!isBlocked(uidv)) state.blocked.push({ uid: uidv, nick: nick || '이웃', at: Date.now() });
+    save();
+    if (SERVER.on) api('POST', '/api/blocks', { uid: uidv, nick: nick || '이웃' }).catch(function () {});
+    renderRoomMessages();
+    renderProfile();
+    renderHome();
+    renderTalkList();
+    if (currentTalk && $('#sheet-talk-detail') && !$('#sheet-talk-detail').hidden) renderTalkDetail();
+    toast((nick || '이 사용자') + '님을 차단했어요 · 내 화면에서 바로 숨겨져요');
+  }
+
+  function runTalkAction(act) {
+    var ctx = talkActionCtx;
+    if (!ctx || !ctx.talk) return;
+    var t = ctx.talk, c = ctx.comment;
+    if (needsSignup('신고·차단은 가입 후 이용할 수 있어요')) return;
+    if (act === 'report') {
+      closeSheet('sheet-talk-actions');
+      openTalkReport(t, c);
+      return;
+    }
+    if (act === 'block') {
+      closeSheet('sheet-talk-actions');
+      var uidv = c ? c.uid : talkAuthorId(t);
+      var nick = c ? talkCommentLabel(c) : talkAuthor(t);
+      askConfirm({
+        title: nick + '님을 차단할까요?',
+        desc: '차단하면 이 사람의 메시지·토크·댓글이 내 화면에서 바로 보이지 않아요. 내 정보의 차단 목록에서 해제할 수 있어요.',
+        yes: '차단하기'
+      }).then(function (ok) {
+        if (!ok) return;
+        blockUser(uidv, nick);
+        if (!c && currentTalk && currentTalk.id === t.id) closeSheet('sheet-talk-detail');
+      });
+      return;
+    }
+    if (act === 'delete') {
+      closeSheet('sheet-talk-actions');
+      askConfirm({
+        title: c ? '댓글을 삭제할까요?' : '토크를 삭제할까요?',
+        desc: '삭제한 내용은 다른 이웃에게도 보이지 않아요.',
+        yes: '삭제'
+      }).then(function (ok) {
+        if (!ok) return;
+        var done = function () {
+          if (c) {
+            if (Array.isArray(t.comments)) t.comments = t.comments.filter(function (x) { return x.id !== c.id; });
+            else if (state.talkComments[t.id]) state.talkComments[t.id] = state.talkComments[t.id].filter(function (x) { return x.id !== c.id; });
+            if (currentTalk && currentTalk.id === t.id) renderTalkDetail();
+            renderTalkList();
+            toast('댓글을 삭제했어요');
+          } else {
+            state.talks = state.talks.filter(function (x) { return x.id !== t.id; });
+            save();
+            closeSheet('sheet-talk-detail');
+            renderTalkList();
+            renderHome();
+            toast('토크를 삭제했어요');
+          }
+        };
+        if (SERVER.on && t._source === 'server') {
+          var url = c ? ('/api/talks/' + encodeURIComponent(t.id) + '/comments/' + encodeURIComponent(c.id)) : ('/api/talks/' + encodeURIComponent(t.id));
+          api('DELETE', url).then(done).catch(function () { toast('삭제하지 못했어요 · 잠시 후 다시 시도해 주세요'); });
+          return;
+        }
+        done();
+      });
+    }
   }
 
   /* ── 방 메뉴 ──────────────────────────────────────────── */
@@ -2330,7 +2551,7 @@
   function isTossMiniApp() {
     try {
       if (window.__TOSS_MINIAPP__ || window.__APPS_IN_TOSS__ || window.AppsInToss || window.appsInToss) return true;
-      return /AppsInToss|TossMiniApp|TossApp/i.test(navigator.userAgent || '');
+      return /AppsInToss|TossMiniApp|TossApp|TossWebView/i.test(navigator.userAgent || '');
     } catch (e) { return false; }
   }
   /** 토스 미니앱 환경 전용 공유 훅 — 지금은 안내만 표시하고 외부 URL 을 공유하지 않는다 */
@@ -2933,12 +3154,62 @@
     $('#welcome-photo-clear').hidden = !pendingAvatar;
   }
 
+  /* 토스 미니앱 참여 — 토스 사용자 확인(anonKey) 코드로 서버 세션을 만든다.
+     서버의 mTLS 교환 연결(공수달력 패턴) 전까지는 안내 토스트만 표시한다. */
+  function tossAnonCode() {
+    try {
+      var b = window.AppsInToss || window.appsInToss || window.__TOSS_AUTH__ || {};
+      if (typeof b.getAnonymousKeyAuthCode === 'function') return Promise.resolve(b.getAnonymousKeyAuthCode());
+      if (typeof b.createAnonymousKeyAuthCode === 'function') return Promise.resolve(b.createAnonymousKeyAuthCode());
+      if (typeof window.createAnonymousKeyAuthCode === 'function') return Promise.resolve(window.createAnonymousKeyAuthCode());
+    } catch (e) {}
+    return null;
+  }
+  function finishWelcomeToss() {
+    var v = $('#welcome-nick').value.trim() || '토스이웃';
+    var nick = v.slice(0, 12);
+    state.profile.nick = nick;
+    state.profile.photo = pendingAvatar;
+    state.profile.tags = pendingTags.slice();
+    var send = function (code) {
+      if (!code) { toast('토스 사용자 확인을 준비 중이에요 · 잠시 후 다시 시도해 주세요'); return; }
+      api('POST', '/api/auth/toss/anon', {
+        code: code, nickname: nick, photo: pendingAvatar, tags: pendingTags, areaKey: state.areaKey
+      }).then(function (d) {
+        if (d && d.user) applyServerUser(d.user);
+        state.profile.onboarded = true;
+        save();
+        closeSheet('sheet-welcome');
+        refreshProfileViews();
+        syncGuestUi();
+        serverAfterLogin().then(function () {
+          if (currentRoom) { var fresh = findRoom(currentRoom.id); if (fresh) { currentRoom = fresh; serverEnterRoom(currentRoom); } }
+          applyDeepLink();
+        });
+        toast('동네톡을 시작해요');
+      }).catch(function (e) {
+        if (e && e.status === 503) toast('토스 사용자 확인 연결을 준비 중이에요 · 잠시 후 다시 시도해 주세요');
+        else toast('토스 사용자 확인에 실패했어요 · 다시 시도해 주세요');
+      });
+    };
+    var preset = (typeof window.__TOSS_ANON_CODE__ === 'string' && window.__TOSS_ANON_CODE__) ? Promise.resolve(window.__TOSS_ANON_CODE__) : tossAnonCode();
+    if (preset && typeof preset.then === 'function') {
+      preset.then(function (res) {
+        var code = res && (res.code || res.authorizationCode || res.authCode) || res;
+        send(typeof code === 'string' ? code : '');
+      }).catch(function () { send(''); });
+    } else {
+      send(typeof preset === 'string' ? preset : '');
+    }
+  }
+
   /* 회원가입 — 닉네임·사진(선택)을 넣고 `동네톡 시작하기`로 완료한다. '먼저 둘러볼게요'로 닫을 수도 있다 */
   function finishWelcome() {
     var v = $('#welcome-nick').value.trim() || '동네주민';
     state.profile.nick = v.slice(0, 12);
     state.profile.photo = pendingAvatar;
     state.profile.tags = pendingTags.slice();
+    if (IS_TOSS_MINIAPP) { finishWelcomeToss(); return; }
     if (SERVER.on) {
       var payload = { nickname: state.profile.nick, photo: state.profile.photo, tags: state.profile.tags, areaKey: state.areaKey, onboarded: true };
       var done = function (d) {
@@ -3121,6 +3392,13 @@
         if (wrap) closeSheet(wrap.id);
       }
     });
+    // 커뮤니티 운영원칙 시트 열기 (외부 링크 대신 앱 안 시트로 보여 준다)
+    document.addEventListener('click', function (e) {
+      var g = e.target.closest ? e.target.closest('[data-open-guidelines]') : null;
+      if (!g) return;
+      e.preventDefault();
+      openSheet('sheet-guidelines');
+    });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
         if (isFabOpen()) { setFabOpen(false); return; }
@@ -3253,6 +3531,7 @@
     $('#inapp-x').addEventListener('click', hideInAppNotif);
 
     $('#btn-send-report').addEventListener('click', submitReport);
+    $('#talk-detail-more').addEventListener('click', function () { if (currentTalk) openTalkActionSheet(currentTalk, null); });
 
     // 내 정보
     $('#btn-save-nick').addEventListener('click', function () {
@@ -3329,6 +3608,7 @@
       if (!pendingAvatar) paintWelcomeAvatar();
     });
     $('#btn-welcome-done').addEventListener('click', function () { finishWelcome(); });
+    $('#welcome-toss-btn').addEventListener('click', function () { finishWelcomeToss(); });
     $('#welcome-nick').addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); finishWelcome(); }
     });
@@ -3655,6 +3935,7 @@
       var viewing = !!(currentRoom && currentRoom.id === d.roomId);
       var room = findRoom(d.roomId);
       var mine = isMineMsg(m);
+      if (!mine && isBlocked(m.uid)) return;   // 차단한 사람의 메시지는 알림·목록에도 반영하지 않는다 (서버도 내려보내지 않음)
       mergeIncomingMessage(d.roomId, m);
       if (viewing) {
         renderRoomMessages();
@@ -3729,11 +4010,15 @@
       if (!state.moderation.suspended) state.moderation.suspended = {};
       state.moderation.suspended[d.userId] = { nick: d.nick || '', at: Date.now() };
       if (currentRoom) renderRoomMessages();
+      if (homeMode === 'talks') renderTalkList();
+      if (currentTalk && document.getElementById('sheet-talk-detail') && !document.getElementById('sheet-talk-detail').hidden) renderTalkDetail();
       return;
     }
     if (d.type === 'user_unsuspended') {
       if (state.moderation && state.moderation.suspended) delete state.moderation.suspended[d.userId];
       if (currentRoom) renderRoomMessages();
+      if (homeMode === 'talks') renderTalkList();
+      if (currentTalk && document.getElementById('sheet-talk-detail') && !document.getElementById('sheet-talk-detail').hidden) renderTalkDetail();
       return;
     }
     if (d.type === 'notice_updated') { state.notice = d.text || ''; renderHome(); return; }
@@ -3745,11 +4030,13 @@
       return;
     }
     if (d.type === 'talk_created' && d.talk) {
-      if (!findTalk(d.talk.id)) { d.talk._source = 'server'; state.talks.unshift(d.talk); }
+      d.talk._source = 'server';
+      if (!isHiddenTalk(d.talk) && !findTalk(d.talk.id)) state.talks.unshift(d.talk);
       if (homeMode === 'talks') renderTalkList();
       return;
     }
     if (d.type === 'talk_comment' && d.talkId && d.comment) {
+      if (d.comment.uid && d.comment.uid !== 'me' && isHiddenTalkAuthor(d.comment.uid)) return;
       var t = findTalk(d.talkId);
       if (t) {
         if (!Array.isArray(t.comments)) t.comments = [];
@@ -3760,6 +4047,46 @@
           if (ds && !ds.hidden) renderTalkDetail();
         }
         if (homeMode === 'talks') renderTalkList();
+      }
+      return;
+    }
+    if (d.type === 'talk_hidden' || d.type === 'talk_comment_hidden') {
+      if (!state.moderation) state.moderation = { hiddenMsgs: [], suspended: {}, closedRooms: {}, log: [] };
+      if (!Array.isArray(state.moderation.hiddenMsgs)) state.moderation.hiddenMsgs = [];
+      var hid = d.type === 'talk_hidden' ? d.talkId : d.commentId;
+      if (hid && state.moderation.hiddenMsgs.indexOf(hid) === -1) state.moderation.hiddenMsgs.push(hid);
+      save();
+      if (homeMode === 'talks') renderTalkList();
+      if (currentTalk) {
+        var tdSheet = document.getElementById('sheet-talk-detail');
+        if (d.type === 'talk_hidden' && currentTalk.id === d.talkId) closeSheet('sheet-talk-detail');
+        else if (d.type === 'talk_comment_hidden' && currentTalk.id === d.talkId && tdSheet && !tdSheet.hidden) renderTalkDetail();
+      }
+      return;
+    }
+    if (d.type === 'talk_deleted') {
+      state.talks = state.talks.filter(function (x) { return x.id !== d.talkId; });
+      if (currentTalk && currentTalk.id === d.talkId) closeSheet('sheet-talk-detail');
+      if (homeMode === 'talks') renderTalkList();
+      renderHome();
+      return;
+    }
+    if (d.type === 'talk_comment_deleted') {
+      var td = findTalk(d.talkId);
+      if (td && Array.isArray(td.comments)) td.comments = td.comments.filter(function (x) { return x.id !== d.commentId; });
+      var tdSheet2 = document.getElementById('sheet-talk-detail');
+      if (currentTalk && currentTalk.id === d.talkId && tdSheet2 && !tdSheet2.hidden) renderTalkDetail();
+      if (homeMode === 'talks') renderTalkList();
+      return;
+    }
+    if (d.type === 'report_resolved' || d.type === 'report_reopened') {
+      if (d.report) {
+        var rid = d.report.id, hitIdx = -1;
+        for (var ri = 0; ri < state.reports.length; ri++) if (state.reports[ri].id === rid) { hitIdx = ri; break; }
+        if (hitIdx !== -1) state.reports[hitIdx] = d.report; else state.reports.push(d.report);
+        save();
+        renderProfile();
+        if (d.type === 'report_resolved') toast('신고 처리 결과가 도착했어요 · ' + (d.report.result || '처리 완료'));
       }
       return;
     }
@@ -3922,9 +4249,10 @@
       deliverLateReply({ roomId: room.id, roomTitle: room.title, uid: uids[0], nick: cand[uids[0]], cat: room.cat });
       return true;
     },
-    version: '1.6',
+    version: '1.7',
     shareInvite: shareInvite,
     isTossMiniApp: isTossMiniApp,
+    isTossMini: IS_TOSS_MINIAPP,
     shareInToss: shareInToss
   };
 })();

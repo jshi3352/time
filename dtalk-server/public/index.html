@@ -11,12 +11,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="동네톡">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="manifest" href="manifest.webmanifest?v=20261221-1">
+<link rel="manifest" href="manifest.webmanifest?v=20261222-1">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="styles.css?v=20261221-1">
+<link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
+<link rel="stylesheet" href="styles.css?v=20261222-1">
 </head>
 <body>
 <div class="app" id="app">
@@ -284,13 +283,13 @@
       </div>
 
       <button class="btn-line block notif-test" id="btn-notif-test" type="button">답장 알림 테스트</button>
-      <p class="hint" id="notif-demo-note">지금은 데모 단계라 <b>내 기기 알림 테스트</b>만 동작해요. 홈서버를 연결하고 Web Push(VAPID)를 붙이면 상대방이 답장할 때 <b>앱이 닫혀 있어도</b> 알림이 와요. 아이폰은 홈 화면에 추가한 뒤에 알림이 와요.</p>
+      <p class="hint" id="notif-demo-note">알림을 켜면 내가 남긴 말에 이웃이 늦게 답장·댓글할 때 <b>앱이 닫혀 있어도</b> 알림이 와요. 아이폰은 홈 화면에 추가한 뒤에 알림이 와요.</p>
     </section>
 
     <section class="card">
       <div class="card-head">
         <h2>차단 목록 <span class="count" id="block-count">0</span></h2>
-        <p>차단한 사람의 메시지는 모든 방에서 숨겨져요.</p>
+        <p>차단한 사람의 메시지·토크·댓글은 내 화면에서 바로 숨겨져요.</p>
       </div>
       <div class="rows" id="block-rows"></div>
       <p class="rows-empty" id="block-empty">차단한 사용자가 없어요</p>
@@ -299,7 +298,7 @@
     <section class="card">
       <div class="card-head">
         <h2>신고 내역 <span class="count" id="report-count">0</span></h2>
-        <p>신고는 이 기기에 기록되고, 관리자 페이지에서 처리하면 결과가 여기에 표시돼요.</p>
+        <p>신고는 서버로 접수되고, 운영팀이 처리하면 결과가 여기에 표시돼요.</p>
       </div>
       <div class="rows" id="report-rows"></div>
       <p class="rows-empty" id="report-empty">신고한 내역이 없어요</p>
@@ -307,13 +306,14 @@
 
     <section class="card card-quiet">
       <div class="card-head">
-        <h2>프로토타입 데이터</h2>
-        <p>대화·차단·신고 기록은 이 브라우저(localStorage)에만 저장돼요. 서버로 전송되지 않습니다.</p>
+        <h2>앱 데이터 초기화</h2>
+        <p>이 기기의 화면 설정(동네 선택·알림 설정)만 지워요. 홈서버의 계정과 대화·신고 기록은 그대로 남아요.</p>
       </div>
-      <button class="btn-line danger" id="btn-reset" type="button">모든 기록 초기화</button>
+      <button class="btn-line danger" id="btn-reset" type="button">이 기기 설정 초기화</button>
     </section>
 
-    <p class="version">동네톡 · 프로토타입 v1.4 · 위치는 동네 이름과 거리대만 표시</p>
+    <button class="link-btn" type="button" data-open-guidelines>커뮤니티 운영원칙 · 신고·차단 안내</button>
+    <p class="version">동네톡 · 위치는 동네 이름과 거리대만 표시</p>
   </main>
 
   <!-- ═══════════════ 채팅방 (오버레이) ═══════════════ -->
@@ -452,6 +452,10 @@
         <p class="google-off-note" id="welcome-google-off">관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속하기 버튼이 활성화돼요.</p>
         <div class="google-divider" id="welcome-google-divider" hidden><span>또는 닉네임·사진으로 시작하기</span></div>
       </div>
+      <div class="toss-signup" id="welcome-toss-box" hidden>
+        <button type="button" class="btn-solid block" id="welcome-toss-btn">토스 사용자 확인으로 계속하기</button>
+        <p class="google-off-note" id="welcome-toss-off">토스 미니앱에서는 토스 사용자 확인(익명 식별키)으로 참여해요 · 닉네임과 프로필 사진은 이 화면에서 정해요.</p>
+      </div>
       <div class="signup-photo">
         <button class="avatar-btn" id="welcome-avatar-btn" type="button" aria-label="프로필 사진 등록">
           <span class="avatar avatar-xl" id="welcome-avatar" aria-hidden="true">동</span>
@@ -474,6 +478,7 @@
       <div class="chips wrap" id="welcome-tags" role="group" aria-label="관심사 태그 선택"></div>
       <button class="btn-solid block" id="btn-welcome-done" type="button">동네톡 시작하기</button>
       <button class="btn-line block" id="btn-welcome-later" type="button" data-close>먼저 둘러볼게요</button>
+      <button class="link-btn" type="button" data-open-guidelines>커뮤니티 운영원칙 보기</button>
       <p class="sheet-note">가입하면 방 만들기·채팅·댓글·신고로 참여할 수 있어요 · 사진은 160×160으로 줄여 홈서버에 저장해요 · 언제든 내 정보에서 바꿀 수 있어요</p>
     </div>
   </div>
@@ -511,8 +516,8 @@
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="area-title">
       <span class="grab" aria-hidden="true"></span>
       <div class="sheet-head">
-        <h2 id="area-title">지역 이동 테스트</h2>
-        <p>다른 동네에서 앱을 써 보세요. 위치는 동네 이름으로만 바뀝니다.</p>
+        <h2 id="area-title">지역 둘러보기</h2>
+        <p>다른 동네의 방과 토크를 둘러보세요. 위치는 동네 이름으로만 바뀝니다.</p>
       </div>
       <div class="area-list" id="area-list"></div>
       <p class="sheet-note">GPS 좌표는 내 동네를 찾고 거리를 재는 데에만 쓰고, 저장하거나 화면에 보여 주지 않아요 · 동네 이름과 거리 구간만 표시해요.</p>
@@ -609,6 +614,7 @@
       <span class="grab" aria-hidden="true"></span>
       <div class="talk-detail-head">
         <div class="talk-meta" id="talk-detail-meta"></div>
+        <button class="talk-more-btn" type="button" id="talk-detail-more" aria-label="토크 관리">⋯</button>
         <h2 class="talk-detail-title" id="talk-detail-title"></h2>
         <p class="talk-detail-text" id="talk-detail-text"></p>
       </div>
@@ -642,6 +648,20 @@
     </div>
   </div>
 
+  <!-- ═══════════════ 시트: 토크·댓글 관리 ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-talk-actions" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet sheet-compact" role="dialog" aria-modal="true" aria-labelledby="talk-action-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="talk-action-title">토크 관리</h2>
+        <p id="talk-action-target">작성자</p>
+      </div>
+      <div class="action-list" id="talk-action-list"></div>
+      <button class="btn-line block" type="button" data-close>닫기</button>
+    </div>
+  </div>
+
   <!-- ═══════════════ 시트: 신고 사유 ═══════════════ -->
   <div class="sheet-wrap" id="sheet-report" hidden>
     <div class="sheet-backdrop" data-close></div>
@@ -653,7 +673,28 @@
       </div>
       <div class="reason-list" id="reason-list" role="radiogroup" aria-label="신고 사유"></div>
       <button class="btn-solid block" type="button" id="btn-send-report" disabled>신고 접수</button>
-      <p class="sheet-note">허위 신고는 제한될 수 있어요. 이 프로토타입에서는 기록만 남습니다.</p>
+      <p class="sheet-note">허위 신고는 제한될 수 있어요. 신고 내용은 운영팀이 확인해 처리하고, 결과는 내 정보의 신고 내역에 표시돼요.</p>
+    </div>
+  </div>
+
+  <!-- ═══════════════ 시트: 커뮤니티 운영원칙 ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-guidelines" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="guidelines-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="guidelines-title">동네톡 커뮤니티 운영원칙</h2>
+        <p>이웃이 함께 쓰는 동네 공간이에요. 아래 원칙을 지켜 주세요.</p>
+      </div>
+      <div class="guide-list">
+        <section><h3>1. 서로 존중해요</h3><p>욕설·비방·차별·혐오·성적 표현, 다른 사람의 개인정보를 함부로 올리는 글은 게시할 수 없어요.</p></section>
+        <section><h3>2. 사기·외부 유도는 금지해요</h3><p>선입금, 계좌 이체, 상품권 결제, 텔레그램·카톡 등 외부 메신저나 외부 링크로 유도하는 글은 자동으로 차단돼요.</p></section>
+        <section><h3>3. 광고·도배는 안 돼요</h3><p>상업적 홍보, 반복 게시, 다른 사람을 괴롭히는 행동은 운영팀이 숨김·이용 정지할 수 있어요.</p></section>
+        <section><h3>4. 신고와 차단</h3><p>불편한 메시지·토크·댓글은 <b>⋯ 관리</b> 버튼으로 신고하거나 작성자를 차단할 수 있어요. 차단하면 그 사람의 메시지·토크·댓글이 내 화면에서 바로 숨겨지고, 내 정보의 차단 목록에서 해제할 수 있어요.</p></section>
+        <section><h3>5. 운영팀 처리</h3><p>접수된 신고는 운영팀이 내용을 확인해 무혐의 처리, 게시물 숨김, 방 종료, 이용 정지 중 필요한 조치를 하고 결과를 신고 내역에 알려드려요.</p></section>
+        <section><h3>6. 위치와 개인정보</h3><p>정확한 위치와 주소는 누구에게도 보이지 않아요. 화면에는 동네 이름과 거리대만 표시되고, GPS 좌표는 동네를 찾고 거리를 재는 데에만 써요.</p></section>
+      </div>
+      <button class="btn-line block" type="button" data-close>확인했어요</button>
     </div>
   </div>
 
@@ -689,6 +730,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
-<script src="app.js?v=20261221-1"></script>
+<script src="app.js?v=20261222-1"></script>
 </body>
 </html>

@@ -505,15 +505,19 @@
     box.innerHTML = list.map(function (r) {
       var done = r.status === 'resolved';
       var isDismissed = done && r.result === '처리 완료(무혐의)';
-      var msgHidden = !!r.msgId && m.hiddenMsgs.indexOf(r.msgId) !== -1;
+      var tt = r.targetType || (r.msgId ? 'message' : 'room');
+      var contentId = r.talkCommentId || r.talkId || r.msgId || null;
+      var contentKind = tt === 'talk_comment' ? '댓글' : tt === 'talk' ? '토크' : '메시지';
+      var hasContent = !!contentId && tt !== 'room';
+      var msgHidden = !!contentId && m.hiddenMsgs.indexOf(contentId) !== -1;
       var roomClosed = !!(r.roomId && m.closedRooms[r.roomId]);
       var userSuspended = !!m.suspended[r.uid];
       var isMe = r.uid === 'me';
 
       var actions = '';
-      actions += '<button type="button" class="ad-btn sm ' + (isDismissed ? 'is-done' : 'line') + '" data-rep-act="dismiss" data-id="' + esc(r.id) + '"' + (isDismissed ? ' disabled' : '') + '>' + (isDismissed ? '처리 완료(무혐의)' : '처리 완료(무혐의)') + '</button>';
-      actions += '<button type="button" class="ad-btn sm ' + (msgHidden ? 'is-done' : 'danger') + '" data-rep-act="hideMsg" data-id="' + esc(r.id) + '"' + (msgHidden || !r.msgId ? ' disabled' : '') + (r.msgId ? '' : ' title="이 신고에는 메시지 정보가 없어요"') + '>' + (msgHidden ? '메시지 숨김됨' : (r.msgId ? '메시지 숨김' : '메시지 정보 없음')) + '</button>';
-      actions += '<button type="button" class="ad-btn sm ' + (roomClosed ? 'is-done' : 'danger') + '" data-rep-act="closeRoom" data-id="' + esc(r.id) + '"' + (roomClosed ? ' disabled' : '') + '>' + (roomClosed ? '방 종료됨' : '방 강제 종료') + '</button>';
+      actions += '<button type="button" class="ad-btn sm ' + (isDismissed ? 'is-done' : 'line') + '" data-rep-act="dismiss" data-id="' + esc(r.id) + '"' + (isDismissed ? ' disabled' : '') + '>처리 완료(무혐의)</button>';
+      actions += '<button type="button" class="ad-btn sm ' + (msgHidden ? 'is-done' : 'danger') + '" data-rep-act="hideMsg" data-id="' + esc(r.id) + '"' + (msgHidden || !hasContent ? ' disabled' : '') + (hasContent ? '' : ' title="이 신고에는 숨길 게시물 정보가 없어요"') + '>' + (msgHidden ? contentKind + ' 숨김됨' : (hasContent ? contentKind + ' 숨김' : '숨길 게시물 없음')) + '</button>';
+      actions += '<button type="button" class="ad-btn sm ' + (roomClosed ? 'is-done' : 'danger') + '" data-rep-act="closeRoom" data-id="' + esc(r.id) + '"' + (roomClosed || !r.roomId ? ' disabled' : '') + '>' + (roomClosed ? '방 종료됨' : '방 강제 종료') + '</button>';
       actions += '<button type="button" class="ad-btn sm ' + (userSuspended ? 'is-done' : 'danger') + '" data-rep-act="suspend" data-id="' + esc(r.id) + '"' + (userSuspended || isMe ? ' disabled' : '') + '>' + (userSuspended ? '정지 중' : (isMe ? '내 계정은 정지 불가' : '작성자 이용 정지')) + '</button>';
       if (done) {
         actions += '<button type="button" class="ad-btn ghost sm" data-rep-act="reopen" data-id="' + esc(r.id) + '">대기로 되돌리기</button>';
@@ -568,14 +572,15 @@
       if (act === 'dismiss') { serverResolveReport(id, 'dismiss', '신고를 무혐의로 처리했어요'); return; }
       if (act === 'reopen') { serverReopenReport(id); return; }
       if (act === 'hideMsg') {
-        if (!r.msgId) return;
+        if (!r.msgId && !r.talkId && !r.talkCommentId) return;
+        var kind = r.targetType === 'talk_comment' ? '댓글' : (r.targetType === 'talk' ? '토크' : '메시지');
         askConfirm({
-          title: '메시지를 숨길까요?',
-          desc: '"' + r.nick + '"님의 이 메시지를 동네톡 모든 기기에서 숨겨요.\n신고는 처리 완료로 바뀝니다.',
-          yes: '메시지 숨김'
+          title: kind + '을(를) 숨길까요?',
+          desc: '"' + r.nick + '"님의 이 ' + kind + '을(를) 동네톡 모든 기기에서 숨겨요.\n신고는 처리 완료로 바뀝니다.',
+          yes: kind + ' 숨김'
         }).then(function (ok) {
           if (!ok) return;
-          serverResolveReport(id, 'hide_message', '메시지를 숨겼어요 · 동네톡에서 바로 사라져요');
+          serverResolveReport(id, 'hide_message', kind + '을(를) 숨겼어요 · 동네톡에서 바로 사라져요');
         });
         return;
       }
