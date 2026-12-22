@@ -25,8 +25,9 @@ function publicUser(u) {
     email: u.email || '',
     phone: u.phone || '',
     role: u.role || 'user',
-    provider: u.toss_user_key ? 'toss' : (u.google_sub ? 'google' : (u.dev_id ? 'dev' : '')),
+    provider: u.toss_user_key ? 'toss' : (u.toss_anon_key ? 'toss_anon' : (u.google_sub ? 'google' : (u.dev_id ? 'dev' : ''))),
     tossLinked: Boolean(u.toss_user_key),
+    tossAnonLinked: Boolean(u.toss_anon_key),
     googleLinked: Boolean(u.google_sub),
     createdAt: u.created_at
   };
@@ -98,7 +99,7 @@ function upsertProviderUser(provider, providerValue, info) {
   const infoName = str(info.name, 40) || '';
   const infoEmail = info.email ? str(info.email, 120).toLowerCase() : '';
   const infoPhone = info.phone ? str(info.phone, 30) : '';
-  const col = provider === 'toss' ? 'toss_user_key' : (provider === 'google' ? 'google_sub' : 'dev_id');
+  const col = provider === 'toss' ? 'toss_user_key' : (provider === 'toss_anon' ? 'toss_anon_key' : (provider === 'google' ? 'google_sub' : 'dev_id'));
   let u = db.q1('SELECT * FROM users WHERE ' + col + ' = ?', [String(providerValue)]);
   if (!u && infoEmail) {
     // 같은 이메일로 다른 로그인 수단이 먼저 가입한 경우에만 연결한다(그 컬럼이 비어 있을 때).
@@ -113,7 +114,8 @@ function upsertProviderUser(provider, providerValue, info) {
     u = db.q1('SELECT * FROM users WHERE id = ?', [u.id]);
   } else {
     const id = nid('u');
-    const name = infoName || (infoEmail ? infoEmail.split('@')[0] : '공수사용자');
+    // 토스 사용자 식별키(toss_anon_key)에는 이름·이메일이 오지 않으므로, 최초 로그인 시 이름을 비워 두고 앱에서 표시 이름(닉네임)을 입력받는다.
+    const name = infoName || (infoEmail ? infoEmail.split('@')[0] : (provider === 'toss_anon' ? '' : '공수사용자'));
     db.run(
       'INSERT INTO users(id, ' + col + ', email, name, phone, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?)',
       [id, String(providerValue), infoEmail || null, name, infoPhone || null, 'user', 'active', t, t]
@@ -168,9 +170,12 @@ function httpsRequestJson(urlStr, opts) {
   return new Promise((resolve, reject) => {
     const u = new URL(urlStr);
     const lib = u.protocol === 'https:' ? https : require('http');
+    const headers = Object.assign({}, opts.headers || {});
+    // 본문을 chunked 대신 Content-Length 로 보내 토스 파트너 API(mTLS) 호환성을 보장한다.
+    if (opts.body) headers['Content-Length'] = String(Buffer.byteLength(opts.body));
     const req = lib.request(u, {
       method: opts.method || 'GET',
-      headers: opts.headers || {},
+      headers,
       cert: opts.cert,
       key: opts.key,
       timeout: opts.timeout || 15000
@@ -244,6 +249,73 @@ async function tossLogin(code, referrer) {
   });
   const token = createSession(u.id, 'toss');
   return { token, user: publicUser(u) };
+}
+
+/* ── 토스 사용자 식별키(anonKey) 인증 코드 교환 ─────────────────────
+   토스 로그인(사업자 등록 필요)과 별개 기능. 사업자 등록 없이 발급받은 mTLS 인증서만으로
+   앱인토스 파트너 API를 호출해 미니앱 사용자 식별키(anonKey)를 받는다.
+   · 미니앱: User.createAnonymousKeyAuthCode() → { code, expiresIn } (SDK 3.6.0+, 코드 300초·1회용)
+   · 서버  : POST https://apps-in-toss-api.toss.im/api-partner/v1/apps-in-toss/users/anon-key/exchange
+             body { code } → { resultType: 'SUCCESS', success: { anonKey } }
+   · 오류  : HTTP 200 + resultType FAIL, errorCode 4011(코드 만료·무효) / 4095(요청 한도 초과) */
+function tossAnonEnvGuide() {
+  return {
+    env: ['TOSS_MTLS_CERT_PATH', 'TOSS_MTLS_KEY_PATH'],
+    guide: '앱인토스 콘솔에서 발급받은 mTLS 인증서(.crt)와 비밀키(.key) 파일 경로를 .env 에 TOSS_MTLS_CERT_PATH · TOSS_MTLS_KEY_PATH 로 넣고 서버를 재시작하면 토스 사용자 식별(anonKey) 로그인이 켜져요.'
+  };
+}
+
+function tossAnonConfigured() {
+  return tossConfigured();
+}
+
+async function exchangeTossAnonKey(code) {
+  if (!tossAnonConfigured()) {
+    throw new ApiError(503, 'toss_login_not_configured', tossAnonEnvGuide().guide);
+  }
+  const authCode = str(code, 2000);
+  if (!authCode) throw new ApiError(400, 'anon_auth_code_required', '토스 인증 코드가 필요해요');
+  const base = tossApiBase();
+  const url = base + '/api-partner/v1/apps-in-toss/users/anon-key/exchange';
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  const body = JSON.stringify({ code: authCode });
+  let r;
+  if (isLocalTossBase(base)) {
+    r = await httpsRequestJson(url, { method: 'POST', headers, body });
+  } else {
+    const c = tossCertPaths();
+    r = await httpsRequestJson(url, {
+      method: 'POST', headers, body,
+      cert: fs.readFileSync(c.cert),
+      key: fs.readFileSync(c.key)
+    });
+  }
+  if (r.status < 200 || r.status >= 300) {
+    throw new ApiError(502, 'toss_api_error', '토스 서버 응답 오류 (' + r.status + ')');
+  }
+  const j = r.body || {};
+  if (j.resultType !== 'SUCCESS') {
+    const errCode = String((j.error && j.error.errorCode) || '');
+    if (errCode === '4011') {
+      throw new ApiError(401, 'toss_anon_code_invalid', '토스 인증 코드가 만료되었거나 이미 사용했어요. 다시 시도해 주세요.');
+    }
+    if (errCode === '4095') {
+      throw new ApiError(429, 'toss_anon_rate_limited', '토스 요청 한도를 초과했어요. 잠시 후 다시 시도해 주세요.');
+    }
+    throw new ApiError(401, 'toss_anon_login_failed', '토스 사용자 확인에 실패했어요. 다시 시도해 주세요.');
+  }
+  const anonKey = j.success && j.success.anonKey;
+  if (anonKey == null || String(anonKey) === '') {
+    throw new ApiError(502, 'toss_anon_key_missing', '토스 사용자 식별키를 받지 못했어요');
+  }
+  return String(anonKey);
+}
+
+async function tossAnonLogin(code) {
+  const anonKey = await exchangeTossAnonKey(code);
+  const u = upsertProviderUser('toss_anon', anonKey, {});
+  const token = createSession(u.id, 'toss_anon');
+  return { token, user: publicUser(u), needsName: !str(u.name, 40) };
 }
 
 /* ── Google OAuth 2.0 ─────────────────────────────────────────────── */
@@ -402,6 +474,7 @@ function register(router) {
       ok: true,
       providers: {
         toss: { configured: tossConfigured(), ...tossEnvGuide() },
+        tossAnonKey: { configured: tossAnonConfigured(), ...tossAnonEnvGuide() },
         google: { configured: googleConfigured(), ...googleEnvGuide() }
       },
       devMode: devModeEnabled(),
@@ -413,6 +486,18 @@ function register(router) {
     const r = userFromReq(ctx.req);
     if (!r) throw new ApiError(401, 'login_required', '로그인이 필요해요');
     return { ok: true, user: publicUser(r.user), memberships: membershipsOf(r.user.id) };
+  });
+
+  // 내 표시 이름(닉네임) 변경 — 최초 로그인(토스 anonKey) 사용자도 직접 정할 수 있다.
+  router.add('PATCH', '/api/auth/me', async (ctx) => {
+    const u = requireUser(ctx);
+    const b = await readJson(ctx.req, 16 * 1024);
+    const name = str(b.name, 60);
+    if (!name) throw new ApiError(400, 'name_required', '표시 이름을 입력해 주세요');
+    if (Array.from(name).length > 20) throw new ApiError(400, 'name_too_long', '표시 이름은 20자 이내로 입력해 주세요');
+    db.run('UPDATE users SET name = ? WHERE id = ?', [name, u.id]);
+    const fresh = db.q1('SELECT * FROM users WHERE id = ?', [u.id]);
+    return { ok: true, user: publicUser(fresh), memberships: membershipsOf(fresh.id) };
   });
 
   router.add('POST', '/api/auth/logout', async (ctx) => {
@@ -436,6 +521,13 @@ function register(router) {
   router.add('POST', '/api/auth/toss', async (ctx) => {
     const b = await readJson(ctx.req, 64 * 1024);
     const out = await tossLogin(b.authorizationCode, b.referrer);
+    return { ok: true, ...out, memberships: membershipsOf(out.user.id) };
+  });
+
+  // 토스 사용자 식별키(anonKey) — 미니앱의 User.createAnonymousKeyAuthCode() 코드를 mTLS 로 교환
+  router.add('POST', '/api/auth/toss/anon', async (ctx) => {
+    const b = await readJson(ctx.req, 64 * 1024);
+    const out = await tossAnonLogin(b.code !== undefined ? b.code : b.authCode);
     return { ok: true, ...out, memberships: membershipsOf(out.user.id) };
   });
 
@@ -467,6 +559,7 @@ function register(router) {
 
 module.exports = {
   register, devModeEnabled, publicUser, createSession, revokeSession, userFromToken, userFromReq,
-  requireUser, membershipsOf, tossConfigured, googleConfigured, upsertProviderUser,
+  requireUser, membershipsOf, tossConfigured, tossAnonConfigured, tossAnonLogin, exchangeTossAnonKey,
+  googleConfigured, upsertProviderUser,
   verifyGoogleIdToken, COOKIE_NONE
 };

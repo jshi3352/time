@@ -14,6 +14,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   toss_user_key TEXT UNIQUE,
+  toss_anon_key TEXT UNIQUE,
   google_sub TEXT UNIQUE,
   dev_id TEXT UNIQUE,
   email TEXT,
@@ -304,6 +305,9 @@ async function init(dataDir, rootDir) {
     db = new SQL.Database();
   }
   db.exec(SCHEMA);
+  // 기존 DB(gongsu.sqlite)에는 toss_anon_key 컬럼이 없으므로 추가하고 유니크 인덱스를 만든다.
+  ensureColumn('users', 'toss_anon_key', 'TEXT');
+  try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_toss_anon_key_idx ON users(toss_anon_key)'); } catch (e) {}
   persistNow();
 }
 

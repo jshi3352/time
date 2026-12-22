@@ -8871,6 +8871,9 @@
       msg: '',
       msgKind: '',
       loginMsg: '',
+      nicknameMsg: '',
+      renameOpen: false,
+      renameMsg: '',
       syncInfo: null,
       chat: { rooms: [], roomKey: '', messages: [], connected: false, ws: null, retry: null },
       dm: { threads: [], totalUnread: 0, activeUserId: null, activeName: '', messages: [] },
@@ -9312,7 +9315,68 @@
       }
     }
 
+    /* ── 토스 미니앱(anonKey) 환경 감지 ─────────────────────────────
+       AIT 번들(@apps-in-toss/web-framework)이 로드되면 브리지가 window.__tsTossMiniapp = true 와
+       window.__tsTossAnonAuthCode 를 붙인다. 웹·안드로이드(원본 index.html)에서는 불러오지 못해 false.
+       E2E 테스트는 window.__GONGSU_TOSS_ENV__ = true 로 토스 미니앱 환경을 흔내 낼 수 있다. */
+    function tsIsTossMiniapp() {
+      try {
+        if (window.__GONGSU_TOSS_ENV__ === true) return true;
+        return window.__tsTossMiniapp === true;
+      } catch (e) { return false; }
+    }
+    window.__tsOnTossEnvReady = function () {
+      try { if (tsState.open && !tsState.session) tsRerender(); } catch (e) {}
+    };
+
     async function tsLoginToss() {
+      // v1.4.0 토스 미니앱: 사용자 식별키(anonKey) 인증 코드 → 홈서버 mTLS 교환 (사업자 등록 없이 동작)
+      if (tsIsTossMiniapp()) {
+        if (typeof window.__tsTossAnonAuthCode !== 'function') {
+          tsState.loginMsg = '토스 사용자 확인 기능을 불러오지 못했어요. 토스 앱을 최신 버전으로 업데이트한 뒤 다시 시도해 주세요.';
+          tsRerender();
+          return;
+        }
+        try {
+          tsState.loginMsg = '';
+          const issued = await window.__tsTossAnonAuthCode();
+          const code = issued && issued.code;
+          if (!code) {
+            tsState.loginMsg = '토스에서 인증 코드를 받지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+            tsRerender();
+            return;
+          }
+          let r;
+          try {
+            r = await tsRequest('/api/auth/toss/anon', {
+              method: 'POST', auth: false, timeout: 15000,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: code })
+            });
+          } catch (e) {
+            if (e instanceof TsApiError) {
+              if (e.code === 'toss_anon_code_invalid') throw new Error('토스 인증 코드가 만료되었거나 이미 사용됐어요. 다시 ‘토스로 시작’을 눌러 주세요.');
+              if (e.code === 'toss_anon_rate_limited') throw new Error('토스 요청이 잠시 많아요. 1분 뒤 다시 시도해 주세요.');
+              if (e.code === 'toss_login_not_configured') throw new Error('홈서버에 토스 mTLS 인증서가 아직 설정되지 않았어요. 잠시 뒤 다시 시도해 주세요.');
+              throw new Error(e.message || '토스 로그인에 실패했어요. 잠시 뒤 다시 시도해 주세요.');
+            }
+            throw e;
+          }
+          tsStoreSession(r.token, r.user);
+          tsState.memberships = r.memberships || [];
+          tsState.loginMsg = '';
+          tsState.nicknameMsg = '';
+          tsState.renameOpen = false;
+          tsSyncTeamSelection();
+          await tsLoadTeamData();
+          tsEnsureWs();
+          tsRender();
+        } catch (e) {
+          tsState.loginMsg = tsErrMsg(e);
+          tsRerender();
+        }
+        return;
+      }
       if (!tsState.config || !tsState.config.providers || !tsState.config.providers.toss.configured) {
         tsState.loginMsg = '토스 로그인 키가 아직 설정되지 않았어요. 홈서버 .env 에 TOSS_MTLS_CERT_PATH · TOSS_MTLS_KEY_PATH 를 넣고 재시작하면 켜져요.';
         tsRerender();
@@ -9344,6 +9408,74 @@
       }
     }
 
+    /* ── 표시 이름(닉네임) — 최초 로그인 설정 · 나중에 변경 ───────── */
+    async function tsUpdateMyName(name, errKey) {
+      const nm = String(name || '').trim();
+      if (!nm) { tsState[errKey] = '표시 이름을 입력해 주세요.'; tsRerender(); return false; }
+      if (Array.from(nm).length > 20) { tsState[errKey] = '표시 이름은 20자 이내로 입력해 주세요.'; tsRerender(); return false; }
+      try {
+        const r = await tsRequest('/api/auth/me', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: nm })
+        });
+        tsStoreSession(tsState.session.token, r.user);
+        tsState.memberships = r.memberships || tsState.memberships || [];
+        tsState[errKey] = '';
+        tsState.nicknameMsg = '';
+        tsState.renameMsg = '';
+        return true;
+      } catch (e) {
+        tsState[errKey] = tsErrMsg(e);
+        tsRerender();
+        return false;
+      }
+    }
+
+    async function tsSaveNickname() {
+      const el = document.getElementById('tsNicknameInput');
+      const name = (el && el.value || '').trim();
+      if (!(await tsUpdateMyName(name, 'nicknameMsg'))) return;
+      tsSyncTeamSelection();
+      await tsLoadTeamData();
+      tsEnsureWs();
+      tsRender();
+    }
+
+    function tsStartRename() {
+      tsState.renameOpen = true;
+      tsState.renameMsg = '';
+      tsRerender();
+      setTimeout(function () { const el = document.getElementById('tsRenameInput'); if (el) { try { el.focus(); } catch (e) {} } }, 0);
+    }
+    function tsCancelRename() {
+      tsState.renameOpen = false;
+      tsState.renameMsg = '';
+      tsRerender();
+    }
+    async function tsSaveRename() {
+      const el = document.getElementById('tsRenameInput');
+      const name = (el && el.value || '').trim();
+      if (!(await tsUpdateMyName(name, 'renameMsg'))) return;
+      tsState.renameOpen = false;
+      tsState.renameMsg = '';
+      tsSyncTeamSelection();
+      await tsLoadTeamData();
+      tsRender();
+    }
+    function tsRenderRenameBox() {
+      if (!tsState.renameOpen) return '';
+      return '<div class="ts-notice ts-mt-sm" id="tsRenameBox">' +
+        '<div class="ts-sub">새 표시 이름(닉네임)을 입력해 주세요. (1~20자)</div>' +
+        '<div class="ts-mt-sm" style="display:flex; gap:6px;">' +
+        '<input class="ts-input" id="tsRenameInput" data-keep="renameInput" style="flex:1; min-width:0; width:auto;" placeholder="' + tsEsc(tsMyName() || '예: 김반장') + '" maxlength="20" autocomplete="off">' +
+        '<button type="button" class="ts-btn sm" id="tsBtnRenameSave" onclick="tsSaveRename()">저장</button>' +
+        '<button type="button" class="ts-btn sm ghost" id="tsBtnRenameCancel" onclick="tsCancelRename()">취소</button>' +
+        '</div>' +
+        (tsState.renameMsg ? '<div class="ts-notice error ts-mt-sm" id="tsRenameMsg">' + tsEsc(tsState.renameMsg) + '</div>' : '') +
+        '</div>';
+    }
+
     function tsLoginGoogle() {
       if (!tsState.config || !tsState.config.providers || !tsState.config.providers.google.configured) {
         tsState.loginMsg = 'Google 로그인 키가 아직 설정되지 않았어요. 홈서버 .env 에 GOOGLE_CLIENT_ID · GOOGLE_CLIENT_SECRET 과 승인된 리디렉션 URI(https://gongsu.apexscalping.com/api/auth/google/callback)를 설정해 주세요.';
@@ -9360,6 +9492,9 @@
       tsClearSession();
       tsResetTeamData();
       tsState.loginMsg = '';
+      tsState.nicknameMsg = '';
+      tsState.renameOpen = false;
+      tsState.renameMsg = '';
       tsRender();
     }
 
@@ -10182,6 +10317,7 @@
       if (!tsState.open) return;
       if (tsState.online === false) { body.innerHTML = tsRenderOffline(); return; }
       if (!tsState.session) { body.innerHTML = tsRenderLogin(); return; }
+      if (!tsMyName()) { body.innerHTML = tsRenderNickname(); return; }
       if (!tsState.teamId) { body.innerHTML = tsRenderTeamChooser(); return; }
       if (!tsState.team) {
         body.innerHTML = '<section class="ts-card"><div class="ts-sub">팀 정보를 불러오는 중이에요…</div></section>';
@@ -10243,6 +10379,7 @@
       const prov = cfg.providers || {};
       const toss = prov.toss || {};
       const google = prov.google || {};
+      const tossEnv = tsIsTossMiniapp();
       const devBox = cfg.devMode
         ? '<div class="ts-notice ts-mt" id="tsDevBox">' +
           '<b>개발·테스트 로그인</b> (운영 서버에서는 꺼져 있어요)<br>' +
@@ -10253,16 +10390,42 @@
           '<button class="ts-btn secondary block ts-mt-sm" id="tsBtnDevLogin" onclick="tsLoginDev()">테스트 로그인</button>' +
           '</div>'
         : '';
+      // 토스 미니앱 빌드에서는 Google 로그인 버튼·키 미설정 경고줄을 숨긴다(미니앱에서는 토스 사용자 확인만 사용).
+      const heroSub = tossEnv
+        ? '별도 회원가입(아이디·비밀번호) 없이 <b>토스 계정</b>으로 본인 확인만 해요. 이름·전화번호는 받지 않고 미니앱 사용자 식별키로만 구분해요. 같은 사용자로 팀에 참여하면 팀원끼리 출역·서류·공지를 실시간으로 나눌 수 있어요.'
+        : '별도 회원가입(아이디·비밀번호) 없이 <b>토스 로그인</b> 또는 <b>Google 계정</b>으로 본인 확인만 해요. 같은 계정으로 팀에 참여하면 팀원끼리 출역·서류·공지를 실시간으로 나눌 수 있어요.';
+      const tossConfigLine = tossEnv
+        ? ''
+        : '<div class="ts-sub ts-mt-sm">' + (toss.configured ? '✅ 토스 로그인 설정됨' : '⚠️ 토스 로그인 키 미설정 · ' + tsEsc(toss.guide || '')) + '</div>';
+      const googleBlock = tossEnv
+        ? ''
+        : '<button class="ts-btn secondary block ts-mt" id="tsBtnLoginGoogle" onclick="tsLoginGoogle()">Google 계정으로 계속</button>' +
+          '<div class="ts-sub ts-mt-sm">' + (google.configured ? '✅ Google 로그인 설정됨' : '⚠️ Google 로그인 키 미설정 · ' + tsEsc(google.guide || '')) + '</div>';
       return '' +
         '<section class="ts-card ts-hero" id="tsLoginCard">' +
         '<div class="ts-h"><span>🌐 팀 서버 로그인</span><span class="ts-pill ok" id="tsOnlinePill"><span class="ts-dot ok"></span>홈서버 연결됨</span></div>' +
-        '<div class="ts-sub">별도 회원가입(아이디·비밀번호) 없이 <b>토스 로그인</b> 또는 <b>Google 계정</b>으로 본인 확인만 해요. 같은 계정으로 팀에 참여하면 팀원끼리 출역·서류·공지를 실시간으로 나눌 수 있어요.</div>' +
+        '<div class="ts-sub">' + heroSub + '</div>' +
         '<button class="ts-btn block ts-mt" id="tsBtnLoginToss" onclick="tsLoginToss()">토스로 시작</button>' +
-        '<div class="ts-sub ts-mt-sm">' + (toss.configured ? '✅ 토스 로그인 설정됨' : '⚠️ 토스 로그인 키 미설정 · ' + tsEsc(toss.guide || '')) + '</div>' +
-        '<button class="ts-btn secondary block ts-mt" id="tsBtnLoginGoogle" onclick="tsLoginGoogle()">Google 계정으로 계속</button>' +
-        '<div class="ts-sub ts-mt-sm">' + (google.configured ? '✅ Google 로그인 설정됨' : '⚠️ Google 로그인 키 미설정 · ' + tsEsc(google.guide || '')) + '</div>' +
+        tossConfigLine +
+        googleBlock +
         (tsState.loginMsg ? '<div class="ts-notice error ts-mt" id="tsLoginMsg">' + tsEsc(tsState.loginMsg) + '</div>' : '<div id="tsLoginMsg"></div>') +
         devBox +
+        '</section>' +
+        '<section class="ts-card"><div class="ts-sub">🔒 서류함의 신분증·통장사본은 본인이 제출 승인한 해당 팀 관리자만 열람할 수 있고, 공유를 해제하면 즉시 열람이 차단돼요.</div></section>';
+    }
+
+    // 최초 로그인(토스 사용자 식별키) 사용자는 이름이 비어 있어 표시 이름(닉네임)을 직접 정한다.
+    function tsRenderNickname() {
+      return '' +
+        '<section class="ts-card ts-hero" id="tsNicknameCard">' +
+        '<div class="ts-h"><span>👤 표시 이름 정하기</span><span class="ts-pill ok">본인 확인 완료</span></div>' +
+        '<div class="ts-sub">팀원에게 보여질 <b>표시 이름(닉네임)</b>을 입력해 주세요. 나중에 언제든 바꿀 수 있어요. (1~20자)</div>' +
+        '<input class="ts-input ts-mt" id="tsNicknameInput" data-keep="nickname" placeholder="예: 김반장" maxlength="20" autocomplete="off">' +
+        (tsState.nicknameMsg ? '<div class="ts-notice error ts-mt-sm" id="tsNicknameMsg">' + tsEsc(tsState.nicknameMsg) + '</div>' : '<div id="tsNicknameMsg"></div>') +
+        '<div class="ts-mt" style="display:flex; gap:8px;">' +
+        '<button class="ts-btn" style="flex:1;" id="tsBtnSaveNickname" onclick="tsSaveNickname()">이 이름으로 시작하기</button>' +
+        '<button class="ts-btn ghost" id="tsBtnNickLogout" onclick="tsLogout()">로그아웃</button>' +
+        '</div>' +
         '</section>' +
         '<section class="ts-card"><div class="ts-sub">🔒 서류함의 신분증·통장사본은 본인이 제출 승인한 해당 팀 관리자만 열람할 수 있고, 공유를 해제하면 즉시 열람이 차단돼요.</div></section>';
     }
@@ -10281,7 +10444,8 @@
         '<section class="ts-card ts-hero" id="tsChooserHeader">' +
         '<div class="ts-h"><span>👤 ' + tsEsc(tsMyName()) + '님</span><span class="ts-pill ok">로그인됨</span></div>' +
         '<div class="ts-sub">팀을 고르거나 새 팀을 만들어 주세요. 팀 관리자(반장)가 초대 코드를 알려 주면 팀원은 코드로 참여할 수 있어요.</div>' +
-        '<div class="ts-mt-sm" style="display:flex; gap:6px;"><button class="ts-btn sm ghost" id="tsBtnLogout" onclick="tsLogout()">로그아웃</button></div>' +
+        '<div class="ts-mt-sm" style="display:flex; gap:6px; flex-wrap:wrap;"><button type="button" class="ts-btn sm ghost" id="tsBtnRename" onclick="tsStartRename()">✏️ 이름 변경</button><button class="ts-btn sm ghost" id="tsBtnLogout" onclick="tsLogout()">로그아웃</button></div>' +
+        tsRenderRenameBox() +
         '</section>' +
         '<section class="ts-card" id="tsTeamListCard">' +
         '<div class="ts-h"><span>내 팀</span><span class="ts-count">' + list.length + '개</span></div>' +
@@ -10328,10 +10492,12 @@
         '</div>' +
         '<div class="ts-mt-sm" style="display:flex; gap:6px; flex-wrap:wrap;">' +
         (admin ? '<button class="ts-btn sm secondary" id="tsBtnCopyInvite" onclick="tsCopyInvite()">초대 코드 복사</button>' : '') +
+        '<button class="ts-btn sm ghost" id="tsBtnRename" onclick="tsStartRename()">✏️ 이름 변경</button>' +
         '<button class="ts-btn sm ghost" id="tsBtnSwitchTeam" onclick="tsSwitchTeam()">팀 바꾸기</button>' +
         '<button class="ts-btn sm ghost" id="tsBtnLogout" onclick="tsLogout()">로그아웃</button>' +
         '</div>' +
         '<div class="ts-sub ts-mt-sm">' + tsEsc(tsMyName()) + '님으로 로그인 · ' + (admin ? '반장님(관리자)' : '팀원') + '</div>' +
+        tsRenderRenameBox() +
         '</section>' +
         tsMsgHtml() +
         '<div class="ts-tabs" role="tablist" aria-label="팀 서버 메뉴">' + tabs + '</div>' +
@@ -10825,7 +10991,7 @@
     })();
   </script>
 
-  <!-- v1.4.0 토스 로그인 브리지 (토스 미니앱 안에서만 동작 · 웹/안드로이드에서는 조용히 비활성) -->
+  <!-- v1.4.0 토스 사용자 식별키(anonKey) 브리지 — 토스 미니앱 안에서만 동작 · 웹/안드로이드에서는 조용히 비활성 -->
   <script type="module">
     try {
       import('@apps-in-toss/web-framework')
@@ -10839,6 +11005,19 @@
               const r = await loginFn();
               return { authorizationCode: r && r.authorizationCode, referrer: (r && r.referrer) || 'DEFAULT' };
             };
+          }
+          // v1.4.0 토스 사용자 식별키(anonKey) — 사업자 등록 없이 토스 미니앱 사용자를 식별한다.
+          const User = mod && (mod.User || (mod.default && mod.default.User));
+          if (User && typeof User.createAnonymousKeyAuthCode === 'function') {
+            window.__tsTossAnonAuthCode = async () => {
+              const r = await User.createAnonymousKeyAuthCode();
+              return { code: r && r.code, expiresIn: r && r.expiresIn };
+            };
+          }
+          // SDK 모듈이 로드되는 환경 = 앱인토스(토스 미니앱) 빌드. 웹·안드로이드 원본 index.html 에서는 import 실패로 여기까지 오지 않는다.
+          if (mod && (User || TossAuth || typeof mod.appLogin === 'function')) {
+            window.__tsTossMiniapp = true;
+            try { if (typeof window.__tsOnTossEnvReady === 'function') window.__tsOnTossEnvReady(); } catch (e) {}
           }
         })
         .catch(() => {});

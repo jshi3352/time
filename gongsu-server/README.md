@@ -58,15 +58,26 @@ pm2 save
 
 | 컬럼 | 로그인 수단 | 사용처 |
 |---|---|---|
-| `toss_user_key` | 토스 로그인 (앱인토스 `appLogin` → 인가 코드 → 서버 토큰 교환) | 토스 미니앱 |
+| `toss_user_key` | 토스 로그인 (앱인토스 `appLogin` → 인가 코드 → 서버 토큰 교환 · 사업자 등록 필요) | 토스 미니앱 |
+| `toss_anon_key` | 토스 사용자 식별키 anonKey (`User.createAnonymousKeyAuthCode()` → mTLS 교환 · 사업자 등록 없이 가능) | 토스 미니앱 |
 | `google_sub` | Google OAuth 2.0 (Authorization Code + PKCE) | 웹·안드로이드 |
 | `dev_id` | 개발·테스트 로그인 (`AUTH_DEV_MODE=1` + `NODE_ENV !== 'production'` 일 때만) | 테스트 전용 |
 
 - 로그인 성공 시 불투명한 세션 토큰(30일)을 JSON 으로 돌려주고, 앱은 `Authorization: Bearer <token>` 로 호출합니다. 세션은 `sessions` 테이블에 SHA-256 해시로 저장됩니다.
 - 같은 이메일의 기존 계정에 다른 로그인 수단을 연결할 수 있습니다.
-- `/api/auth/config` 가 `{ providers: { toss: {configured, env, guide}, google: {...} }, devMode }` 를 알려 주므로, 키가 없으면 앱 화면에 설정 안내만 표시됩니다.
+- `/api/auth/config` 가 `{ providers: { toss: {configured, env, guide}, tossAnonKey: {...}, google: {...} }, devMode }` 를 알려 주므로, 키가 없으면 앱 화면에 설정 안내만 표시됩니다.
+- 표시 이름(닉네임)은 `PATCH /api/auth/me { name }` (1~20자)로 언제든 바꿀 수 있습니다. anonKey 최초 로그인은 이름이 비어(`needsName: true`) 앱에서 닉네임을 입력받습니다.
 
-### 토스 로그인 (mTLS 서버 인증)
+### 토스 사용자 식별키(anonKey) 로그인 — 토스 미니앱(사업자 등록 없이)
+
+토스 로그인(사업자 등록 필요)과 별개로, 미니앱별 사용자 식별키만으로 사용자를 구분하는 방식입니다. 사용자 동의·개인정보 수집이 없고 mTLS 인증서만 있으면 됩니다.
+
+1. 앱(토스 미니앱 · SDK 3.6.0+)이 `User.createAnonymousKeyAuthCode()` → `{ code, expiresIn }` (300초·1회용)를 받아 `POST /api/auth/toss/anon { code }` 로 보냅니다.
+2. 서버가 mTLS 로 `POST https://apps-in-toss-api.toss.im/api-partner/v1/apps-in-toss/users/anon-key/exchange { code }` 를 호출해 `{ resultType: 'SUCCESS', success: { anonKey } }` 를 받고, `users.toss_anon_key` 에 매핑합니다.
+3. 오류 응답(HTTP 200 + `resultType: FAIL`): `4011` → `401 toss_anon_code_invalid`(만료·이미 사용), `4095` → `429 toss_anon_rate_limited`(요청 한도 초과, 분당 3,000회). 서버는 클라이언트가 보낸 anonKey 를 신뢰하지 않습니다.
+4. 인증서가 없으면 `503 toss_login_not_configured` 와 함께 `.env` 안내를 돌려줍니다. 토스 미니앱 빌드에서는 Google 로그인 버튼과 키 미설정 경고줄을 숨깁니다(웹·안드로이드 빌드는 Google 로그인 유지).
+
+### 토스 로그인 (mTLS 서버 인증 · 사업자 등록 필요)
 
 1. 앱인토스 콘솔에서 발급받은 **mTLS 인증서(.crt)·비밀키(.key)** 를 홈서버에 둡니다 (예: `C:\my_servers\gongsu\certs\`).
 2. `.env` 에 경로를 넣고 재시작:
@@ -117,7 +128,7 @@ pm2 save
 | 구분 | 메서드 · 경로 |
 |---|---|
 | 상태 | `GET /health` (샘플 데이터 0건으로 시작 · `counts` 포함) |
-| 인증 | `GET /api/auth/config` · `GET /api/auth/me` · `POST /api/auth/logout` · `POST /api/auth/toss` · `GET /api/auth/google/start` · `GET /api/auth/google/callback` · `POST /api/auth/google` · `POST /api/auth/dev`(개발 전용) |
+| 인증 | `GET /api/auth/config` · `GET /api/auth/me` · `PATCH /api/auth/me`(표시 이름 변경) · `POST /api/auth/logout` · `POST /api/auth/toss` · `POST /api/auth/toss/anon`(anonKey 교환) · `GET /api/auth/google/start` · `GET /api/auth/google/callback` · `POST /api/auth/google` · `POST /api/auth/dev`(개발 전용) |
 | 팀 | `POST /api/teams` · `GET /api/teams` · `POST /api/teams/join` · `GET /api/teams/:id` · `PATCH /api/teams/:id` · `POST /api/teams/:id/invite/rotate` · `GET /api/teams/:id/members` · `PATCH`/`DELETE /api/teams/:id/members/:userId` · `POST /api/teams/:id/leave` |
 | 출역 | `POST/GET /api/teams/:id/attendance` · `POST …/attendance/:attId/approve` · `POST …/attendance/:attId/reject` · `DELETE …/attendance/:attId` · `GET /api/teams/:id/sync` |
 | 미수금·손익 | `GET /api/teams/:id/finance` · `GET/POST /api/teams/:id/projects` · `PATCH/DELETE /api/teams/:id/projects/:pid` · `POST/DELETE …/payments` · `POST/DELETE …/expenses` (팀원은 `GET /projects` 기본 목록만) |
@@ -153,11 +164,11 @@ CSV 는 **UTF-8 BOM + CRLF**라 엑셀에서 한글이 깨지지 않습니다.
 
 ```bash
 npm install --omit=dev
-npm test        # node --test test/*.test.js  → 49건 (권한·보안·계산·WebSocket·지속성)
+npm test        # node --test test/*.test.js  → 55건 (권한·보안·계산·WebSocket·지속성·anonKey 로그인)
 ```
 
 - 모든 테스트는 임시 폴더의 **빈 DB**로 서버를 새로 띄워 검증합니다 (샘플 데이터 0건 확인 포함).
-- 검증 항목: dev 로그인 운영 차단 · 토스 로그인 목 서버 연동 · Google OAuth 설정/리다이렉트 · 초대·참여·역할 · 출역 승인/반려/재제출/중복 방지/동기화 · 미수금·손익 계산 · 서류함 403 차단 매트릭스(같은 팀원·다른 팀 관리자·해제 후 차단·열람 로그) · 명세서 4종 공제·CSV BOM·집계 정확도 · 공지/도면 첨부 · WebSocket 채팅·쪽지 실시간/누적/읽음 · 서버 재시작 지속성.
+- 검증 항목: dev 로그인 운영 차단 · 토스 로그인 목 서버 연동 · 토스 anonKey 인증 코드 교환(성공·4011 만료·4095 한도·중복 로그인·닉네임 설정·기존 DB 마이그레이션) · Google OAuth 설정/리다이렉트 · 초대·참여·역할 · 출역 승인/반려/재제출/중복 방지/동기화 · 미수금·손익 계산 · 서류함 403 차단 매트릭스(같은 팀원·다른 팀 관리자·해제 후 차단·열람 로그) · 명세서 4종 공제·CSV BOM·집계 정확도 · 공지/도면 첨부 · WebSocket 채팅·쪽지 실시간/누적/읽음 · 서버 재시작 지속성.
 
 ## 백업
 

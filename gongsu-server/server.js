@@ -5,7 +5,7 @@
    · 실행: node server.js (기본 포트 3005)
    · DB: sql.js(WASM SQLite) → data/gongsu.sqlite
    · 비공개 파일: private_uploads/ (public 밖 · 인증된 API 로만 제공)
-   · 로그인: 토스 로그인(앱인토스 · mTLS) / Google OAuth 2.0 → 같은 users 테이블
+   · 로그인: 토스 사용자 식별키(anonKey · mTLS) / 토스 로그인(사업자) / Google OAuth 2.0 → 같은 users 테이블
    ═══════════════════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -251,7 +251,8 @@ async function main() {
     console.log('  · DB          : ' + db.getDbFile());
     console.log('  · 비공개 파일 : ' + docs.privateDir());
     console.log('  · 포트        : ' + PORT + '  (바꾸려면 .env 에 PORT=3005)');
-    console.log('  · 토스 로그인 : ' + (auth.tossConfigured() ? '설정됨' : '미설정 — .env 에 TOSS_MTLS_CERT_PATH / TOSS_MTLS_KEY_PATH 필요'));
+    console.log('  · 토스 사용자 확인(anonKey) : ' + (auth.tossAnonConfigured() ? '설정됨 (mTLS 인증서)' : '미설정 — .env 에 TOSS_MTLS_CERT_PATH / TOSS_MTLS_KEY_PATH 필요'));
+    console.log('  · 토스 로그인(사업자) : ' + (auth.tossConfigured() ? '설정됨' : '미설정'));
     console.log('  · 구글 로그인 : ' + (auth.googleConfigured() ? '설정됨' : '미설정 — .env 에 GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET 필요'));
     console.log('  · 개발 로그인 : ' + (auth.devModeEnabled() ? '켜짐(개발/테스트 전용!)' : '꺼짐'));
     console.log('');
