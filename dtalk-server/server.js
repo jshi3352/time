@@ -8,6 +8,7 @@
 'use strict';
 
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -21,6 +22,9 @@ const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : pat
 const DB_FILE = path.join(DATA_DIR, 'dongnetalk.sqlite');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const PORT = Number(process.env.PORT) || 3001;
+/* 데모(더미) 시드 — 운영 기본값은 꺼짐. 개발·테스트에서만 SEED_DEMO=1 로 켠다.
+   NODE_ENV=production 이면 SEED_DEMO=1 이어도 시드하지 않는다(운영에서 더미 방·토크·회원 재생성 금지). */
+const DEMO_SEED = process.env.SEED_DEMO === '1' && process.env.NODE_ENV !== 'production';
 
 /* .env (선택) — KEY=VALUE 한 줄씩 */
 (function loadEnv() {
@@ -542,6 +546,54 @@ function seedDatabase() {
   console.log(`[seed] 데모 시드 이관 완료 — 방 ${roomCount} · 메시지 ${msgCount} · 토크 ${talkCount} · 댓글 ${cmtCount}`);
 }
 
+/* ── 데모(더미) 데이터 백업·삭제 — 운영 초기화용 ─────────────────────────
+   기존 DB에 남아 있는 시드(데모) 방·메시지·토크·댓글·더미 회원을 백업 파일로 저장한 뒤 삭제한다.
+   실제 회원이 만든 방·토크·메시지, areas(전국 동네 목록), 설정(vapid·notice 등), data/admin-code.txt 는 보존한다. */
+const DEMO_ROOM_WHERE = "demo = 1 OR owner_id = 'sys:demo' OR id LIKE 'demo-%' OR id LIKE 'lounge-%'";
+const DEMO_TALK_WHERE = "demo = 1 OR id LIKE 'dtalk-%'";
+function purgeDemoData() {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const backupDir = path.join(DATA_DIR, 'backup');
+  fs.mkdirSync(backupDir, { recursive: true });
+  const backupName = 'dongnetalk-before-purge-' + stamp + '.sqlite';
+  fs.writeFileSync(path.join(backupDir, backupName), Buffer.from(db.export()));
+
+  const demoRoomIds = q('SELECT id FROM rooms WHERE ' + DEMO_ROOM_WHERE).map((r) => r.id);
+  const demoTalkIds = q('SELECT id FROM talks WHERE ' + DEMO_TALK_WHERE).map((r) => r.id);
+  const demoUids = new Set();
+  q('SELECT DISTINCT user_id FROM messages WHERE demo = 1').forEach((r) => { if (r.user_id) demoUids.add(r.user_id); });
+  q('SELECT DISTINCT user_id FROM talks WHERE demo = 1').forEach((r) => { if (r.user_id) demoUids.add(r.user_id); });
+  q('SELECT DISTINCT host_uid FROM rooms WHERE demo = 1').forEach((r) => { if (r.host_uid) demoUids.add(r.host_uid); });
+  const usersToDelete = [];
+  demoUids.forEach((uid) => {
+    if (q1('SELECT id FROM users WHERE id = ? AND google_sub IS NULL AND toss_anon_key IS NULL AND email IS NULL', [uid])) usersToDelete.push(uid);
+  });
+  const cnt = (sql) => Number((q1(sql) || {}).n) || 0;
+  const deleted = {
+    rooms: cnt('SELECT COUNT(*) AS n FROM rooms WHERE ' + DEMO_ROOM_WHERE),
+    messages: cnt('SELECT COUNT(*) AS n FROM messages WHERE demo = 1 OR room_id IN (SELECT id FROM rooms WHERE ' + DEMO_ROOM_WHERE + ')'),
+    talks: cnt('SELECT COUNT(*) AS n FROM talks WHERE ' + DEMO_TALK_WHERE),
+    talkComments: cnt('SELECT COUNT(*) AS n FROM talk_comments WHERE demo = 1 OR talk_id IN (SELECT id FROM talks WHERE ' + DEMO_TALK_WHERE + ')'),
+    users: usersToDelete.length
+  };
+
+  db.run('DELETE FROM messages WHERE demo = 1 OR room_id IN (SELECT id FROM rooms WHERE ' + DEMO_ROOM_WHERE + ')');
+  db.run('DELETE FROM talk_comments WHERE demo = 1 OR talk_id IN (SELECT id FROM talks WHERE ' + DEMO_TALK_WHERE + ')');
+  db.run('DELETE FROM talks WHERE ' + DEMO_TALK_WHERE);
+  db.run('DELETE FROM talk_rooms WHERE room_id IN (SELECT id FROM rooms WHERE ' + DEMO_ROOM_WHERE + ') OR talk_id NOT IN (SELECT id FROM talks)');
+  db.run('DELETE FROM room_members WHERE room_id IN (SELECT id FROM rooms WHERE ' + DEMO_ROOM_WHERE + ')');
+  db.run('DELETE FROM room_kicks WHERE room_id IN (SELECT id FROM rooms WHERE ' + DEMO_ROOM_WHERE + ')');
+  db.run('DELETE FROM muted_rooms WHERE room_id IN (SELECT id FROM rooms WHERE ' + DEMO_ROOM_WHERE + ')');
+  db.run('DELETE FROM rooms WHERE ' + DEMO_ROOM_WHERE);
+  usersToDelete.forEach((uid) => db.run('DELETE FROM users WHERE id = ?', [uid]));
+  db.run('DELETE FROM sessions WHERE user_id NOT IN (SELECT id FROM users)');
+  db.run("DELETE FROM settings WHERE key = 'seeded'");
+  setSetting('demo_purged', { at: now(), deleted, backup: 'data/backup/' + backupName });
+  persistNow();
+  console.log('[maintenance] 더미 데이터 초기화 — 방 ' + deleted.rooms + ' · 메시지 ' + deleted.messages + ' · 토크 ' + deleted.talks + ' · 댓글 ' + deleted.talkComments + ' · 회원 ' + deleted.users + ' / 백업 ' + backupName);
+  return { ok: true, backup: 'data/backup/' + backupName, deleted, remaining: { rooms: cnt('SELECT COUNT(*) AS n FROM rooms WHERE deleted_at IS NULL'), talks: cnt('SELECT COUNT(*) AS n FROM talks WHERE deleted_at IS NULL'), messages: cnt('SELECT COUNT(*) AS n FROM messages'), users: cnt('SELECT COUNT(*) AS n FROM users') } };
+}
+
 /* ── 동적 동네(areas) · 광역 라운지 · Nominatim 역지오코딩 ──────────
    · 좌표는 서버 내부의 동네 매칭·거리 계산에만 쓰고 응답에는 동네 이름·거리 구간만 내보낸다.
    · 새 동네는 소수점 3자리(약 100m)로 반올림해 보관하고, 같은 동네는 재사용한다. */
@@ -590,7 +642,7 @@ function createDynamicArea(city, district, dong, lat, lng) {
     [key, city || '', district || '', dong || '', 0, round3(lat), round3(lng), 'gps', now()]);
   invalidateAreas();
   const area = q1('SELECT * FROM areas WHERE key = ?', [key]);
-  ensureLoungeForArea(area);
+  if (DEMO_SEED) ensureLoungeForArea(area);   // 운영에서는 더미 라운지 방을 자동 생성하지 않는다
   addAudit(null, 'area_created', 'area', key, { city, district, dong });
   console.log('[area] 새 동네 생성 — ' + [city, district, dong].filter(Boolean).join(' ') + ' (' + key + ')');
   return { area, created: true };
@@ -695,13 +747,28 @@ function sessionRow(sid) {
   if (Number(s.expires_at) < now()) { run('DELETE FROM sessions WHERE id = ?', [sid]); return null; }
   return s;
 }
-function userFromReq(req) {
-  const sid = parseCookies(req)[COOKIE_NAME];
+function bearerToken(req) {
+  const h = String((req && req.headers && req.headers.authorization) || '');
+  const m = /^Bearer\s+(.+)$/i.exec(h);
+  return m ? m[1].trim() : '';
+}
+function userBySessionToken(sid) {
+  if (!sid) return null;
   const s = sessionRow(sid);
   if (!s) return null;
   const u = q1('SELECT * FROM users WHERE id = ?', [s.user_id]);
   if (!u) return null;
   u._sid = sid;
+  return u;
+}
+function userFromReq(req) {
+  /* 웹은 SameSite=Lax 쿠키, 토스 미니앱(다른 출처)은 Authorization: Bearer 세션 토큰을 쓴다. */
+  const sid = parseCookies(req)[COOKIE_NAME];
+  let u = sid ? userBySessionToken(sid) : null;
+  if (!u) {
+    const bt = bearerToken(req);
+    if (bt) u = userBySessionToken(bt);
+  }
   return u;
 }
 function publicUser(u) {
@@ -1277,20 +1344,22 @@ async function localSignup(req, res) {
   const tags = cleanTags(b.tags);
   const areaKey = validArea(b.areaKey) ? b.areaKey : 'cheonan-seobuk';
   const t = now();
+  let sid = null;
   let user = userFromReq(req);
   if (user) {
     run('UPDATE users SET nickname = ?, avatar_url = COALESCE(?, avatar_url), interest_tags = ?, area_key = ?, onboarded_at = COALESCE(onboarded_at, ?), last_login_at = ? WHERE id = ?',
       [nickname, photo, JSON.stringify(tags), areaKey, t, t, user.id]);
+    sid = user._sid || null;
   } else {
     const id = nid('u');
     run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
       [id, null, null, nickname, photo, JSON.stringify(tags), areaKey, t, 'user', 'active', t, t]);
     user = q1('SELECT * FROM users WHERE id = ?', [id]);
-    const sid = createSession(id);
+    sid = createSession(id);
     setSessionCookie(req, res, sid);
   }
   user = q1('SELECT * FROM users WHERE id = ?', [user.id]);
-  return json(res, 200, { ok: true, user: publicUser(user) });
+  return json(res, 200, { ok: true, token: sid, user: publicUser(user) });
 }
 
 /* ── 토스 미니앱 사용자 식별(anonKey) — 설계·자리만 준비 ─────────────
@@ -1302,18 +1371,106 @@ async function localSignup(req, res) {
    지금은 DB 컬럼·providers 플래그·라우트 자리만 두고, 교환 호출은 하지 않는다.
    상세: TOSS_MINIAPP_REVIEW.md */
 const TOSS_ANON_ENV = ['TOSS_MTLS_CERT_PATH', 'TOSS_MTLS_KEY_PATH'];
-const TOSS_ANON_GUIDE = '앱인토스 콘솔에서 발급받은 mTLS 인증서(.crt)·비밀키(.key) 경로를 .env 에 TOSS_MTLS_CERT_PATH · TOSS_MTLS_KEY_PATH 로 넣으면 토스 사용자 확인(anonKey)을 켤 수 있어요.';
-function tossAnonConfigured() {
-  const c = String(process.env.TOSS_MTLS_CERT_PATH || '').trim();
-  const k = String(process.env.TOSS_MTLS_KEY_PATH || '').trim();
-  return !!(c && k && fs.existsSync(c) && fs.existsSync(k) && process.env.TOSS_ANON_EXCHANGE_ENABLED === '1');
+const TOSS_ANON_GUIDE = '앱인토스 콘솔에서 발급받은 mTLS 인증서(.crt)·비밀키(.key) 파일 경로를 .env 에 TOSS_MTLS_CERT_PATH · TOSS_MTLS_KEY_PATH 로 넣고 서버를 재시작하면 토스 사용자 확인(anonKey) 로그인이 켜져요.';
+function tossEnvGuide() { return { env: TOSS_ANON_ENV, guide: TOSS_ANON_GUIDE }; }
+function tossApiBase() {
+  return String(process.env.TOSS_API_BASE || 'https://apps-in-toss-api.toss.im').replace(/\/+$/, '');
 }
+function isLocalTossBase(base) {
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(base);
+}
+function tossCertPaths() {
+  return {
+    cert: String(process.env.TOSS_MTLS_CERT_PATH || '').trim(),
+    key: String(process.env.TOSS_MTLS_KEY_PATH || '').trim()
+  };
+}
+function tossAnonConfigured() {
+  const base = tossApiBase();
+  if (isLocalTossBase(base)) return true; // 로컬 테스트 목 서버만 예외
+  const c = tossCertPaths();
+  return Boolean(c.cert && c.key && fs.existsSync(c.cert) && fs.existsSync(c.key));
+}
+function httpsRequestJson(urlStr, opts) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlStr);
+    const lib = u.protocol === 'https:' ? https : http;
+    const headers = Object.assign({}, opts.headers || {});
+    // 본문을 chunked 대신 Content-Length 로 보내 토스 파트너 API(mTLS) 호환성을 보장한다.
+    if (opts.body) headers['Content-Length'] = String(Buffer.byteLength(opts.body));
+    const req = lib.request(u, {
+      method: opts.method || 'GET',
+      headers,
+      cert: opts.cert,
+      key: opts.key,
+      timeout: opts.timeout || 15000
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let body = null;
+        try { body = JSON.parse(text); } catch (e) { body = null; }
+        resolve({ status: res.statusCode, body, text });
+      });
+    });
+    req.on('timeout', () => { req.destroy(new Error('timeout')); });
+    req.on('error', reject);
+    if (opts.body) req.write(opts.body);
+    req.end();
+  });
+}
+/* 공수달력 gongsu-server/lib/auth.js 의 검증된 패턴을 이식:
+   미니앱 User.createAnonymousKeyAuthCode() → { code } (300초·1회용)
+   서버 POST https://apps-in-toss-api.toss.im/api-partner/v1/apps-in-toss/users/anon-key/exchange
+        (mTLS 인증서, body { code }) → resultType SUCCESS, success.anonKey
+   오류: HTTP 200 + resultType FAIL — errorCode 4011(만료·무효) / 4095(요청 한도 초과) */
 async function exchangeTossAnonKey(code) {
-  /* TODO(dtalk): 공수달력 패턴이 확정되면 gongsu-server/lib/auth.js 의 exchangeTossAnonKey (mTLS) 를
-     그대로 이식한다. 그 전까지는 교환을 호출하지 않고 503 안내만 돌려준다. */
-  const err = new Error('toss_login_not_configured');
-  err.status = 503;
-  throw err;
+  if (!tossAnonConfigured()) {
+    const g = tossEnvGuide();
+    const e = new Error(g.guide); e.code = 'toss_login_not_configured'; e.status = 503;
+    throw e;
+  }
+  const authCode = String(code || '').trim().slice(0, 2000);
+  if (!authCode) {
+    const e = new Error('토스 인증 코드가 필요해요'); e.code = 'anon_auth_code_required'; e.status = 400;
+    throw e;
+  }
+  const base = tossApiBase();
+  const url = base + '/api-partner/v1/apps-in-toss/users/anon-key/exchange';
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  const body = JSON.stringify({ code: authCode });
+  let r;
+  if (isLocalTossBase(base)) {
+    r = await httpsRequestJson(url, { method: 'POST', headers, body });
+  } else {
+    const c = tossCertPaths();
+    r = await httpsRequestJson(url, {
+      method: 'POST', headers, body,
+      cert: fs.readFileSync(c.cert),
+      key: fs.readFileSync(c.key)
+    });
+  }
+  if (r.status < 200 || r.status >= 300) {
+    const e = new Error('토스 서버 응답 오류 (' + r.status + ')'); e.code = 'toss_api_error'; e.status = 502;
+    throw e;
+  }
+  const j = r.body || {};
+  if (j.resultType !== 'SUCCESS') {
+    const errCode = String((j.error && j.error.errorCode) || '');
+    if (errCode === '4011') {
+      const e = new Error('토스 인증 코드가 만료되었거나 이미 사용했어요. 다시 시도해 주세요.'); e.code = 'toss_anon_code_invalid'; e.status = 401; throw e;
+    }
+    if (errCode === '4095') {
+      const e = new Error('토스 요청 한도를 초과했어요. 잠시 후 다시 시도해 주세요.'); e.code = 'toss_anon_rate_limited'; e.status = 429; throw e;
+    }
+    const e = new Error('토스 사용자 확인에 실패했어요. 다시 시도해 주세요.'); e.code = 'toss_anon_login_failed'; e.status = 401; throw e;
+  }
+  const anonKey = j.success && j.success.anonKey;
+  if (anonKey == null || String(anonKey) === '') {
+    const e = new Error('토스 사용자 식별키를 받지 못했어요'); e.code = 'toss_anon_key_missing'; e.status = 502; throw e;
+  }
+  return String(anonKey);
 }
 function upsertTossAnonUser(anonKey, b) {
   const key = String(anonKey || '').trim();
@@ -1346,10 +1503,15 @@ async function tossAnonLoginRoute(req, res) {
   try {
     const anonKey = await exchangeTossAnonKey(code);
     const fresh = upsertTossAnonUser(anonKey, b);
-    setSessionCookie(req, res, createSession(fresh.id));
-    return json(res, 200, { ok: true, user: publicUser(fresh), needsProfile: !fresh.onboarded_at });
+    const sid = createSession(fresh.id);
+    setSessionCookie(req, res, sid);
+    return json(res, 200, { ok: true, token: sid, user: publicUser(fresh), needsProfile: !fresh.onboarded_at });
   } catch (e) {
     if (e && e.status === 503) return json(res, 503, { error: 'toss_login_not_configured', message: TOSS_ANON_GUIDE, guide: TOSS_ANON_GUIDE, env: TOSS_ANON_ENV });
+    if (e && (e.code === 'toss_anon_code_invalid' || e.code === 'toss_anon_rate_limited' || e.code === 'toss_anon_login_failed' || e.code === 'toss_anon_key_missing' || e.code === 'toss_api_error')) {
+      return json(res, e.status || 401, { error: e.code, message: e.message });
+    }
+    console.error('[toss] anon exchange error', e && e.message);
     return json(res, 401, { error: 'toss_anon_login_failed', message: '토스 사용자 확인에 실패했어요 · 다시 시도해 주세요' });
   }
 }
@@ -1594,21 +1756,50 @@ function adminDashboard() {
 }
 
 /* ── API 핸들러 ──────────────────────────────────────────────────── */
+/* CORS · Origin 검사 — 웹은 같은 출처(쿠키 SameSite=Lax), 토스 미니앱 WebView 는
+   다른 출처에서 Authorization: Bearer 세션 토큰으로 호출한다. 토스 도메인·커스텀 스킴(null)만 허용. */
+function isAllowedApiOrigin(origin, host) {
+  if (!origin) return true;
+  if (origin === 'null') return true;   // apps-in-toss:// 같은 커스텀 스킴 WebView
+  try {
+    const o = new URL(origin);
+    if (host && o.host === host) return true;
+    const h = String(o.hostname || '').toLowerCase();
+    if (h === 'toss.im' || h.endsWith('.toss.im')) return true;
+    const extra = String(process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+    return extra.indexOf(origin) !== -1;
+  } catch (e) { return false; }
+}
+function applyApiCors(req, res) {
+  const origin = req.headers.origin || '';
+  const hdrs = {
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Max-Age': '600',
+    'Vary': 'Origin'
+  };
+  if (origin && isAllowedApiOrigin(origin, req.headers.host || '')) {
+    hdrs['Access-Control-Allow-Origin'] = origin;
+    hdrs['Access-Control-Allow-Credentials'] = 'true';
+  }
+  Object.keys(hdrs).forEach((k) => { try { res.setHeader(k, hdrs[k]); } catch (e) {} });
+  return hdrs;
+}
 async function handleApi(req, res, url) {
   const method = req.method.toUpperCase();
   const p = url.pathname;
   let m;
 
-  // 간단한 Origin 검사 (SameSite=Lax 쿠키와 함께 CSRF 방지)
+  const corsHeaders = applyApiCors(req, res);
+  if (method === 'OPTIONS') {
+    try { res.writeHead(204, corsHeaders); res.end(); } catch (e) { try { res.end(); } catch (err) {} }
+    return;
+  }
+
+  // 간단한 Origin 검사 (SameSite=Lax 쿠키와 함께 CSRF 방지 · 토스 미니앱 출처는 허용)
   if (method !== 'GET' && method !== 'HEAD') {
     const origin = req.headers.origin;
-    if (origin) {
-      try {
-        const o = new URL(origin);
-        const host = req.headers.host || '';
-        if (o.host !== host) { json(res, 403, { error: 'bad_origin' }); return; }
-      } catch (e) { json(res, 403, { error: 'bad_origin' }); return; }
-    }
+    if (origin && !isAllowedApiOrigin(origin, req.headers.host || '')) { json(res, 403, { error: 'bad_origin' }); return; }
   }
 
   /* ── 공개 (비로그인 허용) ── */
@@ -1616,12 +1807,13 @@ async function handleApi(req, res, url) {
 
   if (method === 'GET' && p === '/api/auth/providers') {
     const ready = googleLoginReady();
+    const taOn = tossAnonConfigured();
     return json(res, 200, {
       google: { enabled: ready },
       local: { enabled: !ready },
-      // 토스 미니앱: 타사 로그인 대신 토스 사용자 식별(anonKey) — mTLS 교환 연결 전까지 비활성
+      // 토스 미니앱: 타사 로그인 대신 토스 사용자 식별(anonKey) — mTLS 인증서가 있으면 활성화된다
       toss: { enabled: false },
-      tossAnon: { enabled: false, configured: tossAnonConfigured(), guide: TOSS_ANON_GUIDE, env: TOSS_ANON_ENV }
+      tossAnon: { enabled: taOn, configured: taOn, guide: TOSS_ANON_GUIDE, env: TOSS_ANON_ENV }
     });
   }
   if (method === 'GET' && p === '/api/auth/me') {
@@ -1699,6 +1891,19 @@ async function handleApi(req, res, url) {
     addAudit(u.id, 'admin_bootstrapped', 'user', u.id, { nick: u.nickname });
     const fresh = q1('SELECT * FROM users WHERE id = ?', [u.id]);
     return json(res, 200, { ok: true, user: publicUser(fresh) });
+  }
+
+  /* ── 운영 유지보수: 더미(데모) 데이터 백업 후 삭제 — 관리자 코드 필요 ── */
+  if (method === 'POST' && p === '/api/admin/maintenance/purge-demo') {
+    const b = await readJson(req);
+    if (!checkAdminCode(b.code)) return json(res, 401, { error: 'invalid_code' });
+    try {
+      const out = purgeDemoData();
+      return json(res, 200, out);
+    } catch (e) {
+      console.error('[maintenance] purge-demo 실패', e && e.message);
+      return json(res, 500, { error: 'purge_failed' });
+    }
   }
 
   /* ── 관리자 API (requireAdmin) ── */
@@ -2434,7 +2639,11 @@ server.on('upgrade', (req, socket, head) => {
   let url;
   try { url = new URL(req.url, 'http://localhost'); } catch (e) { socket.destroy(); return; }
   if (url.pathname !== '/ws') { socket.destroy(); return; }
-  const u = userFromReq(req);
+  let u = userFromReq(req);
+  if (!u) {
+    const tk = url.searchParams.get('token') || '';
+    if (tk) u = userBySessionToken(tk);
+  }
   wss.handleUpgrade(req, socket, head, (ws) => {
     if (!u) { try { ws.close(4401, 'login_required'); } catch (e) {} return; }
     if (u.status === 'suspended') { try { ws.close(4403, 'suspended'); } catch (e) {} return; }
@@ -2449,7 +2658,8 @@ async function main() {
   await initDb();
   initVapid();
   seedAreas();
-  seedDatabase();
+  if (DEMO_SEED) seedDatabase();
+  else console.log('[seed] 데모(더미) 방·토크 시드 비활성화 — 빈 상태로 시작합니다 (SEED_DEMO=1 & NODE_ENV≠production 일 때만 시드)');
   backfillCoordinates();
   const code = ensureAdminCode();
   server.listen(PORT, () => {
@@ -2463,6 +2673,8 @@ async function main() {
     console.log('  · DB        : ' + DB_FILE);
     console.log('  · 포트      : ' + PORT + '  (바꾸려면 .env 에 PORT=3001)');
     console.log('  · Web Push  : VAPID 자동 생성됨 ' + vapid.publicKey.slice(0, 16) + '…');
+    console.log('  · 토스 anon : ' + (tossAnonConfigured() ? '설정됨 (mTLS 인증서)' : '미설정 — .env 에 TOSS_MTLS_CERT_PATH · TOSS_MTLS_KEY_PATH'));
+    console.log('  · 더미 시드  : ' + (DEMO_SEED ? '켜짐 (SEED_DEMO=1)' : '꺼짐 — 빈 상태로 시작'));
     console.log('  · 전국 GPS  : ' + allAreas().length + '개 동네 · 새 동네는 Nominatim 역지오코딩으로 자동 생성');
     console.log('');
   });

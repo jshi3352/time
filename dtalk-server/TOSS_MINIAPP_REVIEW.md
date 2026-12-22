@@ -79,3 +79,25 @@ dtalk 에 준비해 둔 최소 인터페이스(충돌 없음, 현재 비활성):
 1. `gongsu-server/lib/auth.js` 확정 패턴을 `dtalk-server/server.js` `exchangeTossAnonKey()` 에 이식, `tossAnonConfigured()`/`providers.tossAnon.enabled` 활성화. 홈서버 `.env` 에 `TOSS_MTLS_CERT_PATH`·`TOSS_MTLS_KEY_PATH`(예: `C:\my_servers\dtalk\certs\`) 설정.
 2. 토스 미니앱 패키징: 앱인토스 `@apps-in-toss/web-framework` 등록, `window.__TOSS_MINIAPP__ = true`(또는 SDK 브리지) 노출, 번들에 `eval`/`new Function` 없는지 확인, 토스 공통 내비게이션 바 적용 시 상단 헤더/뒤로가기 중복 정리, 서버 API 주소(`https://dtalk.apexscalping.com`) 호출 권한 확인.
 3. `dtalk-homeserver-3001.zip` 을 홈서버 `C:\my_servers\dtalk` 에 덮어쓰고 `pm2 restart dtalk` → `/guidelines.html` 공개 확인 → 콘솔에 커뮤니티 운영원칙 URL 로 등록 → 심사 제출.
+
+## 6. 후속 작업 완료 (2026-12-22 · 토스 미니앱 신규 등록·심사 제출)
+
+- **더미 데이터 초기화**: 운영 기본 `SEED_DEMO` 꺼짐(코드: `DEMO_SEED = SEED_DEMO=1 && NODE_ENV≠production`).
+  `seedDatabase()`·`ensureLoungeForArea()` 자동 생성을 운영에서 중단(전국 동네 `areas` 만 유지).
+  기존 DB 정리는 `POST /api/admin/maintenance/purge-demo { code: 관리자코드 }` → `data/backup/dongnetalk-before-purge-*.sqlite` 백업 후
+  데모 방·메시지·토크·댓글·더미 회원 삭제(실제 회원·admin_code·설정 보존). 재기동 후에도 방 0·토크 0 유지.
+  빈 상태 UI: `#room-empty`("아직 열린 방이 없어요") · `#talk-empty`("아직 동네 토크가 없어요") · 더미 광역 라운지 카드 숨김 · 통계 0명.
+- **anonKey + mTLS 이식**: `gongsu-server/lib/auth.js` 패턴을 `exchangeTossAnonKey(code)` 로 이식
+  (`TOSS_API_BASE`/`TOSS_MTLS_CERT_PATH`/`TOSS_MTLS_KEY_PATH`, 로컬 모의 서버 `http://127.0.0.1` 허용).
+  4011→`401 toss_anon_code_invalid`, 4095→`429 toss_anon_rate_limited`, 성공 시 `users.toss_anon_key` upsert + 세션 토큰 반환.
+  `/api/auth/providers` 의 `tossAnon.enabled/configured` 가 mTLS 인증서 유무에 따라 켜진다.
+- **토스 WebView 대응**: 다른 출처(apps-in-toss:// 등)에서는 `https://dtalk.apexscalping.com` 절대 주소 + `Authorization: Bearer <세션토큰>`(localStorage)
+  · WebSocket `/ws?token=` · CORS(preflight `Authorization`) 허용 출처 = 같은 출처 + `*.toss.im` + `null` + `CORS_ORIGINS`.
+  웹은 기존 쿠키(SameSite=Lax, HttpOnly) 세션 그대로.
+- **토스 미니앱 패키징**: `time-repo/Tos_dtalk/` (appName `dongnetalk`, SDK 3.13.0, `navigationBar: {withBackButton, withTitle}`).
+  - **내비게이션 바 중복 제거**: `html.toss-mini .topbar{display:none}` · `html.toss-mini #room-back{display:none}` ·
+    `graniteEvent.backEvent` → `window.__dtalkHandleBack()`(열린 시트 → 채팅방 순으로 닫고, 없으면 `closeView()`).
+  - 클라이언트: `User.createAnonymousKeyAuthCode()` → `POST /api/auth/toss/anon` → 닉네임 입력·수정(내 정보).
+    토스 모드에서 공유 FAB·Google 로그인·자체 상단 헤더·자체 뒤로가기 숨김, 외부 링크 0·외부 CDN 0·`eval`/`new Function` 0.
+- **검증**: `tools/test_dtalk_empty_anon_e2e.py` 68/68 PASS (빈 DB·anonKey·Bearer·WS·CORS·번들·purge) ·
+  기존 `test_dtalk_api.py` 112/112 · `test_dtalk_toss_safety_api.py` 77/77 · E2E 73/73 · share 39/39 · toss 39/39 (모두 SEED_DEMO=1 테스트 모드).

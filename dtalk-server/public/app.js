@@ -10,7 +10,9 @@
      이 파일은 동네톡 홈서버(dtalk-server/public/)에서 서빙되는 서버 모드입니다.
      데이터는 같은 주소의 /api/* 와 /ws(WebSocket)로 주고받습니다. */
   var SERVER = {
-    on: (typeof location !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:')),
+    /* 토스 미니앱 번들(apps-in-toss:// 등 http/https 밖)에서도 항상 서버 모드로 동작한다. */
+    on: (typeof location !== 'undefined' && (location.protocol === 'http:' || location.protocol === 'https:')) ||
+        (typeof window !== 'undefined' && (window.__DTALK_TOSS_MINIAPP__ === true || window.__TOSS_MINIAPP__ === true || window.__APPS_IN_TOSS__ === true || !!window.AppsInToss || !!window.appsInToss)),
     user: null,
     ws: null,
     wsReady: false,
@@ -21,18 +23,58 @@
   /* 토스 미니앱 환경 감지 — 타사 로그인·외부 공유·외부 링크를 숨기는 분기에 사용 */
   var IS_TOSS_MINIAPP = isTossMiniApp();
   try { if (IS_TOSS_MINIAPP) document.documentElement.classList.add('toss-mini'); } catch (e) {}
+
+  /* ── API 주소 · 세션 토큰 (토스 미니앱 WebView 대응) ─────────────
+     · 웹(dtalk.apexscalping.com · localhost): 같은 출처 상대 경로(/api/...) + 쿠키 세션
+     · 토스 미니앱 번들(apps-in-toss:// 등): https://dtalk.apexscalping.com 절대 주소 호출
+       + Authorization: Bearer 세션 토큰(localStorage 보관) */
+  var DTALK_DEFAULT_API = 'https://dtalk.apexscalping.com';
+  function resolveApiBase() {
+    try {
+      if (window.__DTALK_API_BASE__ != null && /^https?:\/\//i.test(String(window.__DTALK_API_BASE__))) return String(window.__DTALK_API_BASE__).replace(/\/+$/, '');
+      var qapi = new URLSearchParams(location.search || '').get('api');
+      if (qapi && /^https?:\/\//i.test(qapi)) return qapi.replace(/\/+$/, '');
+    } catch (e) {}
+    try {
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        var h = String(location.hostname || '').toLowerCase();
+        if (h === 'dtalk.apexscalping.com' || h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]') return '';
+      }
+    } catch (e) {}
+    return DTALK_DEFAULT_API;
+  }
+  var API_BASE = resolveApiBase();
+  var SID_KEY = 'dongnetalk.sid.v1';
+  var SESSION_TOKEN = '';
+  try { SESSION_TOKEN = localStorage.getItem(SID_KEY) || ''; } catch (e) {}
+  function saveSessionToken(t) {
+    SESSION_TOKEN = t || '';
+    try { if (t) localStorage.setItem(SID_KEY, t); else localStorage.removeItem(SID_KEY); } catch (e) {}
+  }
+  function apiUrl(path) { return API_BASE + path; }
+  /** 토스 미니앱 브리지가 SDK 를 불러온 뒤 호출 — 토스 모드 UI 로 전환한다 */
+  function onTossEnvReady() {
+    if (IS_TOSS_MINIAPP) return;
+    IS_TOSS_MINIAPP = true;
+    try { document.documentElement.classList.add('toss-mini'); } catch (e) {}
+    try { renderGoogleUi(); renderProfile(); } catch (e) {}
+  }
+  window.__dtalkOnTossEnvReady = onTossEnvReady;
+
   var loadedRooms = {};   // 서버에서 메시지를 불러온 방 {roomId: true}
   /* GPS로 받은 좌표 — 브라우저 메모리에만 임시 보관한다 (localStorage·화면에 저장·노출하지 않음).
      방·토크 생성 좌표와 목록 거리 계산(?lat=&lng=)에만 쓰고, 서버도 응답에는 동네 이름·거리 구간만 준다. */
   var gpsLoc = null;
 
   function api(method, url, body) {
-    var opts = { method: method, credentials: 'same-origin', headers: {} };
+    var cross = API_BASE !== '';
+    var opts = { method: method, credentials: cross ? 'omit' : 'same-origin', headers: {} };
+    if (SESSION_TOKEN) opts.headers['Authorization'] = 'Bearer ' + SESSION_TOKEN;
     if (body !== undefined && body !== null) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
-    return fetch(url, opts).then(function (r) {
+    return fetch(apiUrl(url), opts).then(function (r) {
       return r.text().then(function (t) {
         var data = {};
         try { data = t ? JSON.parse(t) : {}; } catch (e) { data = {}; }
@@ -858,6 +900,11 @@
   }
 
   /* ── 홈 렌더 ──────────────────────────────────────────── */
+  function loungeVisibleFor(a) {
+    if (!SERVER.on) return true;
+    var rooms = allRooms(a.key);
+    return rooms.some(function (r) { return r.id === 'lounge-' + a.key && r._source === 'server'; });
+  }
   function renderHome() {
     var a = curArea();
     $('#loc-dong').textContent = a.dong;
@@ -876,8 +923,12 @@
     var talks = allTalks(a.key);
     $('#stat-strip').innerHTML = '지금 <b>' + a.online + '명</b> 접속 중 · <b>' + rooms.length + '개</b> 방 · <b>' + talks.length + '개</b> 토크 열려 있어요';
 
+    // 광역 라운지 카드: 서버 모드에서는 실제 라운지 방이 있을 때만 보여 준다(더미 라운지 숨김)
+    var loungeShown = loungeVisibleFor(a);
+    var loungeEl = $('#lounge-card');
+    if (loungeEl) loungeEl.hidden = homeMode === 'talks' || !loungeShown;
     $('#lounge-title').textContent = areaLabel(a) + ' 전체 라운지';
-    $('#lounge-count').textContent = (a.online * 2 + 14) + '명';
+    $('#lounge-count').textContent = a.online + '명';
     var faces = $('#lounge-faces');
     var names = [];
     rooms.forEach(function (r) { if (names.indexOf(r.dong) === -1) names.push(r.dong); });
@@ -898,7 +949,7 @@
     var cats = $('#cat-chips');
     if (roomSec) roomSec.hidden = talksMode;
     if (talkSec) talkSec.hidden = !talksMode;
-    if (lounge) lounge.hidden = talksMode;
+    if (lounge) lounge.hidden = talksMode || !loungeVisibleFor(curArea());
     if (cats) cats.hidden = talksMode;
     $$('#home-mode .seg-btn').forEach(function (b) {
       var on = b.getAttribute('data-mode') === homeMode;
@@ -1008,6 +1059,12 @@
     }).join('');
 
     $('#room-empty').hidden = shown.length !== 0;
+    var roomEmpty = $('#room-empty');
+    if (roomEmpty) {
+      var rTitle = roomEmpty.querySelector('.empty-title'), rDesc = roomEmpty.querySelector('.empty-desc');
+      if (rTitle) rTitle.textContent = rooms.length === 0 ? '아직 열린 방이 없어요' : '이 조건의 방이 아직 없어요';
+      if (rDesc) rDesc.textContent = rooms.length === 0 ? '첫 방을 만들어 동네 이웃과 대화를 시작해 보세요' : '반경을 넓히거나 첫 방을 만들어 보세요';
+    }
     $$('.room', list).forEach(function (el) {
       el.addEventListener('click', function () { openRoom(el.getAttribute('data-room-id')); });
     });
@@ -1060,6 +1117,13 @@
     }).join('');
 
     $('#talk-empty').hidden = shown.length !== 0;
+    var talkEmpty = $('#talk-empty');
+    if (talkEmpty) {
+      var tTitle = talkEmpty.querySelector('.empty-title'), tDesc = talkEmpty.querySelector('.empty-desc');
+      var totalTalks = visibleTalks(allTalks(a.key)).length;
+      if (tTitle) tTitle.textContent = totalTalks === 0 ? '아직 동네 토크가 없어요' : '이 조건의 토크가 아직 없어요';
+      if (tDesc) tDesc.textContent = totalTalks === 0 ? '동네 이웃에게 한 줄로 먼저 물어보세요' : '반경을 넓히거나 첫 한 줄을 남겨 보세요';
+    }
     $$('.talk', list).forEach(function (el) {
       el.addEventListener('click', function () { openTalkDetail(el.getAttribute('data-talk-id')); });
       el.addEventListener('keydown', function (e) {
@@ -1474,7 +1538,11 @@
         yes: '로그아웃'
       }).then(function (ok) {
         if (!ok) return;
-        api('POST', '/api/auth/logout', {}).catch(function () {}).then(function () { location.href = '/'; });
+        api('POST', '/api/auth/logout', {}).catch(function () {}).then(function () {
+          saveSessionToken('');
+          if (IS_TOSS_MINIAPP || API_BASE !== '') location.reload();
+          else location.href = '/';
+        });
       });
       return;
     }
@@ -2550,6 +2618,7 @@
        shareInToss() 훅으로 분기 (추후 @apps-in-toss 공식 공유 API 연결 자리) */
   function isTossMiniApp() {
     try {
+      if (window.__DTALK_TOSS_MINIAPP__ === true) return true;
       if (window.__TOSS_MINIAPP__ || window.__APPS_IN_TOSS__ || window.AppsInToss || window.appsInToss) return true;
       return /AppsInToss|TossMiniApp|TossApp|TossWebView/i.test(navigator.userAgent || '');
     } catch (e) { return false; }
@@ -3154,10 +3223,11 @@
     $('#welcome-photo-clear').hidden = !pendingAvatar;
   }
 
-  /* 토스 미니앱 참여 — 토스 사용자 확인(anonKey) 코드로 서버 세션을 만든다.
-     서버의 mTLS 교환 연결(공수달력 패턴) 전까지는 안내 토스트만 표시한다. */
+  /* 토스 미니앱 참여 — User.createAnonymousKeyAuthCode() 코드를 서버 mTLS 교환(/api/auth/toss/anon)으로 보내
+     토스 사용자 식별키(anonKey) 세션을 만든다. */
   function tossAnonCode() {
     try {
+      if (typeof window.__dtalkTossAnonAuthCode === 'function') return Promise.resolve(window.__dtalkTossAnonAuthCode());
       var b = window.AppsInToss || window.appsInToss || window.__TOSS_AUTH__ || {};
       if (typeof b.getAnonymousKeyAuthCode === 'function') return Promise.resolve(b.getAnonymousKeyAuthCode());
       if (typeof b.createAnonymousKeyAuthCode === 'function') return Promise.resolve(b.createAnonymousKeyAuthCode());
@@ -3166,7 +3236,8 @@
     return null;
   }
   function finishWelcomeToss() {
-    var v = $('#welcome-nick').value.trim() || '토스이웃';
+    var v = $('#welcome-nick').value.trim();
+    if (!v) { toast('닉네임을 입력해 주세요'); try { $('#welcome-nick').focus(); } catch (e) {} return; }
     var nick = v.slice(0, 12);
     state.profile.nick = nick;
     state.profile.photo = pendingAvatar;
@@ -3176,6 +3247,7 @@
       api('POST', '/api/auth/toss/anon', {
         code: code, nickname: nick, photo: pendingAvatar, tags: pendingTags, areaKey: state.areaKey
       }).then(function (d) {
+        if (d && d.token) saveSessionToken(d.token);
         if (d && d.user) applyServerUser(d.user);
         state.profile.onboarded = true;
         save();
@@ -3188,7 +3260,10 @@
         });
         toast('동네톡을 시작해요');
       }).catch(function (e) {
+        var code = e && e.data && e.data.error;
         if (e && e.status === 503) toast('토스 사용자 확인 연결을 준비 중이에요 · 잠시 후 다시 시도해 주세요');
+        else if (code === 'toss_anon_code_invalid') toast('토스 인증이 만료됐어요 · 다시 시도해 주세요');
+        else if (code === 'toss_anon_rate_limited') toast('토스 요청이 잠시 많아요 · 잠시 후 다시 시도해 주세요');
         else toast('토스 사용자 확인에 실패했어요 · 다시 시도해 주세요');
       });
     };
@@ -3213,6 +3288,7 @@
     if (SERVER.on) {
       var payload = { nickname: state.profile.nick, photo: state.profile.photo, tags: state.profile.tags, areaKey: state.areaKey, onboarded: true };
       var done = function (d) {
+        if (d && d.token) saveSessionToken(d.token);
         if (d && d.user) applyServerUser(d.user);
         state.profile.onboarded = true;
         save();
@@ -3303,7 +3379,8 @@
     $('#btn-area').addEventListener('click', openAreaSheet);
     $('#lounge-card').addEventListener('click', function () {
       var a = curArea();
-      openRoom('lounge-' + a.key);
+      var lounge = findRoom('lounge-' + a.key);
+      if (lounge) openRoom(lounge.id);
     });
 
     // 방 만들기
@@ -3892,9 +3969,10 @@
   function wsConnect() {
     if (!SERVER.on || !SERVER.user || !state.profile.onboarded) return;
     if (SERVER.ws && (SERVER.ws.readyState === 0 || SERVER.ws.readyState === 1)) return;
-    var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    var base = API_BASE || (location.protocol === 'https:' ? 'https://' + location.host : 'http://' + location.host);
+    var wsTarget = base.replace(/^http/i, 'ws') + '/ws' + (SESSION_TOKEN ? '?token=' + encodeURIComponent(SESSION_TOKEN) : '');
     var ws;
-    try { ws = new WebSocket(proto + '//' + location.host + '/ws'); } catch (e) { return; }
+    try { ws = new WebSocket(wsTarget); } catch (e) { return; }
     SERVER.ws = ws;
     ws.onopen = function () {
       SERVER.wsReady = true;
@@ -4103,6 +4181,7 @@
   }
   function setupPushSubscription() {
     if (!SERVER.on || !state.profile.pushEnabled) return;
+    if (IS_TOSS_MINIAPP || API_BASE !== '') return;   // 토스 미니앱 WebView 에서는 웹푸시 사용 안 함
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
     if (notifPermission() !== 'granted') return;
     navigator.serviceWorker.ready.then(function (reg) {
@@ -4121,6 +4200,7 @@
   }
   function serverUnsubscribePush() {
     if (!SERVER.on || !('serviceWorker' in navigator)) return;
+    if (IS_TOSS_MINIAPP || API_BASE !== '') return;
     navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
       if (sub) return api('DELETE', '/api/push/subscribe', { endpoint: sub.endpoint }).catch(function () {});
     }).catch(function () {});
@@ -4130,6 +4210,7 @@
   function loungeRoom(key) {
     if (SERVER.on) {
       for (var li = 0; li < state.rooms.length; li++) if (state.rooms[li].id === 'lounge-' + key && state.rooms[li]._source === 'server') return state.rooms[li];
+      return null;   // 운영(서버 모드): 실제 라운지 방이 없으면 더미 라운지를 만들지 않는다
     }
     var a = areaByKey(key);
     return {
@@ -4221,7 +4302,7 @@
 
 
     // 서비스워커 (PWA 설치 지원 · 홈서버 https 또는 localhost)
-    var swAllowed = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    var swAllowed = (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') && !IS_TOSS_MINIAPP && API_BASE === '';
     if ('serviceWorker' in navigator && swAllowed) {
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
@@ -4236,6 +4317,15 @@
   } else {
     init();
   }
+
+  /* 토스 미니앱 내비게이션 바 뒤로가기(graniteEvent.backEvent)·시스템 뒤로가기:
+     열린 시트 → 채팅방 순으로 한 단계씩 닫는다. 더 닫을 것이 없으면 'exit'(미니앱 닫기). */
+  window.__dtalkHandleBack = function () {
+    if (closeTopSheet()) return 'handled';
+    var panel = document.getElementById('room-panel');
+    if (panel && panel.classList.contains('is-open')) { closeRoom(true); return 'handled'; }
+    return 'exit';
+  };
 
   /* 데모 검증용 — 늦은 답장을 기다리지 않고 바로 도착시킴(알림 확인). 화면에는 영향 없음 */
   window.__dongneTalk = {

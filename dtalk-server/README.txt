@@ -64,6 +64,8 @@
     VAPID_SUBJECT=mailto:you@example.com  # Web Push 발신자
     DATA_DIR=./data
     NOMINATIM_URL=https://nominatim.openstreetmap.org/reverse  # (선택) 전국 GPS 역지오코딩 주소(무료 OpenStreetMap)
+    TOSS_MTLS_CERT_PATH=C:\my_servers\dtalk\certs\toss.crt   # 토스 사용자 확인(anonKey) mTLS 인증서
+    TOSS_MTLS_KEY_PATH=C:\my_servers\dtalk\certs\toss.key    # mTLS 비밀키(서버 로컬에만 보관 · Git 금지)
 
 ■ 동작 요약
 
@@ -84,10 +86,19 @@
                       차단: 상대 메시지·토크·댓글·마지막 메시지·실시간 broadcast 를 내 화면에서 즉시 숨김
                       방장 내보내기: 방에서 멤버 제거 + 재입장·발언 차단
                       커뮤니티 운영원칙: 앱 안 시트 + guidelines.html
-  · 토스 미니앱 대비  : 토스 미니앱 환경(html.toss-mini)에서는 공유하기 FAB·Google 로그인 UI 를 숨기고
-                      토스 사용자 확인(anonKey) 버튼만 보여줍니다. mTLS 교환 연결은 공수달력 패턴 확정 후
-                      TOSS_MINIAPP_REVIEW.md 안내대로 이식합니다. (providers.tossAnon / POST /api/auth/toss/anon 자리 준비됨)
+  · 토스 미니앱      : 토스 미니앱 빌드(Tos_dtalk · appName=dongnetalk)에서는 공유하기 FAB·Google 로그인 UI·
+                      자체 상단 헤더(.topbar)·채팅방 자체 뒤로가기(#room-back)를 숨기고 토스 공통 내비게이션 바를 씁니다.
+                      로그인은 사업자 등록 없이 토스 사용자 식별키(anonKey) + mTLS 인증서:
+                        미니앱 User.createAnonymousKeyAuthCode() → POST /api/auth/toss/anon
+                        → 서버가 mTLS 로 https://apps-in-toss-api.toss.im/.../anon-key/exchange 교환
+                        → users.toss_anon_key 로 사용자 구분 · Authorization: Bearer 세션 토큰(다른 출처 WebView 대응)
+                      .env 에 TOSS_MTLS_CERT_PATH · TOSS_MTLS_KEY_PATH 를 넣고 재시작하면 켜집니다(providers.tossAnon.enabled).
                       폰트는 외부 CDN 없이 public/fonts 에서 자체 호스팅합니다.
+  · 더미(데모) 데이터 : 운영 기본값은 꺼짐 — 새 DB 에서는 방 0·토크 0 으로 시작하고, 기동할 때 더미 방·토크·회원을
+                      다시 만들지 않습니다(areas 전국 동네 목록만 유지). 개발·테스트에서만 SEED_DEMO=1 로 시드를 켭니다
+                      (NODE_ENV=production 이면 SEED_DEMO=1 이어도 시드하지 않음).
+                      기존 DB 에 남은 더미 데이터는 관리자 코드로 POST /api/admin/maintenance/purge-demo 를 호출해
+                      data/backup/ 에 SQLite 백업을 남긴 뒤 삭제합니다(실제 회원 데이터·admin-code.txt 보존).
   · 관리자          : 신고 처리(무혐의·메시지 숨김·방 강제 종료·이용 정지) · 채팅방 · 회원 ·
                       라운지 공지 · 금칙어 · Google OAuth 키 · 감사 로그
   · 답장 푸시 알림  : Web Push(VAPID 자동 생성) — 앱을 닫아 둔 기기에도 답장 알림
@@ -103,4 +114,4 @@
                         http://localhost:3001 을 연결하면 됩니다.
   · 업데이트 후 화면이 예전 모습 → 정적 파일은 캐시를 거치지 않고 항상 새로 받아오므로
                         한 번 새로고침하면 바로 새 버전이 뜹니다. 그래도 예전이면 Ctrl+F5 한 번.
-                        (새 버전을 낼 때는 index.html·admin.html 의 ?v=20261222-1 버전과 sw.js 의 CACHE 이름을 올리세요.)
+                        (새 버전을 낼 때는 index.html·admin.html 의 ?v= 버전과 sw.js 의 CACHE 이름을 올리세요.)

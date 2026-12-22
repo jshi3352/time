@@ -4,7 +4,7 @@
    캐시는 오프라인일 때만 쓰는 최소 폴백이고, 새 버전이 설치되면 이전 캐시는 즉시 삭제합니다.
    Web Push 수신(push)과 알림 클릭(notificationclick) 핸들러를 미리 넣어 두어,
    홈서버에 Web Push(VAPID)를 붙이면 이 파일을 고치지 않고 그대로 쓸 수 있습니다. */
-const CACHE = 'dongnetalk-v12';
+const CACHE = 'dongnetalk-v13';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './admin.html', './admin.css', './admin.js', './manifest.webmanifest', './icon.svg', './guidelines.html', './fonts/pretendard.css', './fonts/PretendardVariable.woff2'];
 
 self.addEventListener('install', (e) => {
