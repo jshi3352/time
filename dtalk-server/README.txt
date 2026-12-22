@@ -64,6 +64,7 @@
     VAPID_SUBJECT=mailto:you@example.com  # Web Push 발신자
     DATA_DIR=./data
     NOMINATIM_URL=https://nominatim.openstreetmap.org/reverse  # (선택) 전국 GPS 역지오코딩 주소(무료 OpenStreetMap)
+    NOMINATIM_SEARCH_URL=https://nominatim.openstreetmap.org/search  # (선택) 전국 지역 검색 주소(비우면 NOMINATIM_URL 의 /reverse → /search 자동)
     TOSS_MTLS_CERT_PATH=C:\my_servers\dtalk\certs\toss.crt   # 토스 사용자 확인(anonKey) mTLS 인증서
     TOSS_MTLS_KEY_PATH=C:\my_servers\dtalk\certs\toss.key    # mTLS 비밀키(서버 로컬에만 보관 · Git 금지)
 
@@ -79,6 +80,15 @@
                         · 방·토크 좌표는 내부용으로만 저장(소수점 3자리 ~100m)하고, 응답에는 동네 이름과
                           거리 구간(distanceM·distanceBand)만 내려줌 — 화면·응답에 정밀 좌표가 보이지 않음
                         · ?lat=&lng= 로 목록을 조회하면 실제 Haversine 거리 기준 가까운 순 정렬·반경(500m/1km/3km) 필터
+  · 지역 검색·주소록 : 지역 둘러보기 시트에서 전국 어디든 동네·역·시·군·구 를 검색하거나,
+                      주소록처럼 시·도(17개) → 시·군·구(250개) → 읍·면·동 순서로 골라 이동합니다.
+                      · GET  /api/areas/regions  — 정적 주소록(lib/korea-regions.json) · 좌표 미노출
+                      · GET  /api/areas/search?q= — DB areas + 주소록 + OpenStreetMap Nominatim search 병합
+                        검색 결과는 geo_cache 에 캐시(성공 24시간·실패 5분)하고 외부 호출은 초당 1회 이하로 조절,
+                        Nominatim 장애 시에도 DB·주소록 결과만으로 폴백합니다.
+                      · POST /api/areas/select    — 고른 지역을 areas 에 upsert(1.5km 이내 매칭·key 중복 방지)
+                        응답에는 원시 좌표를 내보내지 않고, 운영(NODE_ENV=production)에서는 더미 방·라운지를 자동 생성하지 않습니다.
+
   · 안전장치        : 사기·외부 메신저 유도 패턴(텔레그램·라인·선입금·계좌·카톡ID 등)
                       및 관리자 금칙어를 서버에서 차단(메시지·토크·댓글·방 이름/소개·닉네임),
                       신고 시 앞뒤 대화 최대 5건 스냅샷 저장

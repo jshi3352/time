@@ -593,6 +593,64 @@ h1,h2,h3,h4,p{margin:0}
 .area-item.is-on .area-check{opacity:1}
 .area-check svg{width:18px;height:18px;fill:none}
 
+/* ── 지역 둘러보기: 전국 검색 · 주소록 선택 ───────────────── */
+#sheet-area .area-list{gap:10px}
+#area-gps{display:flex;flex-direction:column;gap:7px}
+.area-tools{
+  display:flex;flex-direction:column;gap:8px;padding:13px;border-radius:16px;
+  border:1px solid var(--line);background:linear-gradient(180deg,#FAFBFF 0%,#FFFFFF 100%);
+}
+.area-search-box{position:relative;display:flex;align-items:center}
+.area-search-box .input{height:46px;padding-left:39px;padding-right:40px;border-radius:13px;background:#fff}
+.area-search-input::-webkit-search-cancel-button,.area-dong-input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+.area-search-input::placeholder{font-size:12px}
+.area-dong-input::placeholder{font-size:12px}
+.area-search-ic{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:#7C8496;pointer-events:none;display:grid;place-items:center}
+.area-search-ic svg{width:18px;height:18px}
+.area-search-clear{
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:0;border-radius:50%;
+  background:#F1F3F9;color:#6C7486;font-size:17px;line-height:1;display:grid;place-items:center;
+}
+.area-search-clear:active{background:#E5E8F1}
+.area-search-status{margin:0;padding:2px 2px 0}
+.area-results{display:flex;flex-direction:column;gap:5px;max-height:196px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:1px}
+.area-result{
+  display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:10px 11px;border-radius:12px;
+  border:1px solid var(--line-2);background:#fff;transition:border-color .16s,background .16s,transform .16s var(--ease);
+}
+.area-result:active{transform:scale(.994);background:var(--brand-tint)}
+.area-result.is-picked{border-color:#C3C9F8;background:var(--brand-tint)}
+.area-result:disabled{opacity:.55}
+.area-result-ic{width:28px;height:28px;flex:0 0 28px;border-radius:9px;display:grid;place-items:center;background:#F2F4FB;color:#6B74C9}
+.area-result-ic svg{width:15px;height:15px;fill:none}
+.area-result.is-picked .area-result-ic{background:#E4E7FE;color:var(--brand-ink)}
+.area-result-main{flex:1;min-width:0}
+.area-result-title{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:800;letter-spacing:-.025em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.area-result-sub{font-size:10.5px;font-weight:600;color:var(--muted);letter-spacing:-.005em;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.area-kind{flex:0 0 auto;font-size:9px;font-weight:800;padding:2px 5px;border-radius:4px;background:#EEF1FE;color:var(--brand-ink);letter-spacing:-.01em}
+.area-kind.is-place{background:#EEF8F2;color:#0A7A55}
+.area-kind.is-area{background:#FFF3E6;color:#A45A00}
+.area-section-title{display:flex;align-items:baseline;gap:6px;margin:2px 2px 7px;font-size:11.5px;font-weight:800;letter-spacing:-.01em;color:var(--ink-2)}
+.area-section-title span{font-size:10px;font-weight:600;color:#A6ADBA}
+#area-recent-title{margin:6px 2px 0}
+.area-hier{display:flex;flex-direction:column;padding-top:4px;border-top:1px solid var(--line)}
+.area-hier .field-label{margin-top:8px}
+.area-selects{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.area-select-field{min-width:0}
+.area-select-field .field-label{margin-top:0}
+.area-select-box{position:relative;display:flex;align-items:center}
+.area-select{
+  appearance:none;-webkit-appearance:none;padding-right:30px;font-size:13px;font-weight:700;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.area-select:disabled{background:#F7F8FB;color:#AEB4C2}
+.area-select-caret{position:absolute;right:11px;top:50%;transform:translateY(-50%);width:12px;height:12px;color:#8B93A1;pointer-events:none}
+.area-dong-input:disabled{background:#F7F8FB;color:#AEB4C2}
+.area-hier .btn-solid.block{margin-top:10px;height:42px}
+.area-items{display:flex;flex-direction:column;gap:7px}
+#sheet-area .sheet{scroll-padding-bottom:24px}
+@media (max-width:359px){.area-selects{grid-template-columns:1fr}}
+
 .action-list{display:flex;flex-direction:column;gap:2px}
 .action-item{
   display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:13px 4px;border:0;background:transparent;

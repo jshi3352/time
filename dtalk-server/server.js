@@ -16,6 +16,7 @@ const initSqlJs = require('sql.js');
 const { WebSocketServer } = require('ws');
 const webpush = require('web-push');
 const SEEDS = require('./seeds.js');
+const KOREA_REGIONS = require('./lib/korea-regions.json');
 
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
@@ -50,9 +51,14 @@ const TAGS = ['산책', '맛집', '운동', '동네소식', '취미', '반려동
 const COOKIE_NAME = 'dt_sid';
 /* 전국 GPS 역지오코딩 — 무료 OpenStreetMap Nominatim (오설정 시 .env 의 NOMINATIM_URL 로 교체 가능) */
 const NOMINATIM_URL = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org/reverse';
-const NOMINATIM_UA = 'DongneTalk/1.0';
+/* 전국 지역 검색 — Nominatim search (무료). NOMINATIM_URL 이 /reverse 면 같은 주소의 /search 를 쓴다. */
+const NOMINATIM_SEARCH_URL = process.env.NOMINATIM_SEARCH_URL || NOMINATIM_URL.replace(/\/reverse\/?$/i, '/search');
+const NOMINATIM_UA = 'DongneTalk/1.0 (https://dtalk.apexscalping.com)';
 const GEO_FAST_RADIUS_M = 1500;     // DB areas 에서 먼저 찾는 반경(1.5km)
 const GEO_FALLBACK_RADIUS_M = 25000; // Nominatim 장애 시 가장 가까운 기존 동네로 폴백하는 최대 거리
+const GEO_SEARCH_CACHE_TTL_MS = 24 * 3600 * 1000;  // 검색 성공 캐시 24시간
+const GEO_SEARCH_FAIL_TTL_MS = 5 * 60 * 1000;      // 검색 실패 캐시 5분 (외부 API 폭주·장애 보호)
+const GEO_SEARCH_MIN_INTERVAL_MS = 1100;           // Nominatim 약관: 초당 1회 이하
 
 /* 사기·외부 메신저 유도 패턴 — 프론트 app.js 와 같은 규칙 (서버 2차 검사) */
 const SCAM_PATTERNS = [
@@ -333,6 +339,8 @@ async function initDb() {
   ensureColumn('reports', 'target_type', 'TEXT');
   ensureColumn('reports', 'talk_id', 'TEXT');
   ensureColumn('reports', 'talk_comment_id', 'TEXT');
+  // 전국 지역 검색 결과 캐시(좌표 포함 — 응답에는 절대 내보내지 않는다)
+  ensureColumn('geo_cache', 'payload', 'TEXT');
   run("UPDATE reports SET target_type = CASE WHEN message_id IS NOT NULL THEN 'message' WHEN talk_comment_id IS NOT NULL THEN 'talk_comment' WHEN talk_id IS NOT NULL THEN 'talk' ELSE 'room' END WHERE target_type IS NULL OR target_type = ''");
   persistNow();
 }
@@ -682,6 +690,350 @@ async function reverseGeocode(lat, lng) {
   } finally { clearTimeout(timer); }
 }
 /* /api/location/resolve 응답 — 동네 이름·거리 구간만 담고 좌표는 내보내지 않는다 */
+
+/* ── 전국 지역 검색 · 주소록 선택 (시·도 → 시·군·구 → 읍·면·동) ─────────
+   · /api/areas/regions : 대한민국 17개 시·도 + 시·군·구 정적 목록(lib/korea-regions.json) — 좌표 미노출
+   · /api/areas/search  : DB areas + 주소록 + OpenStreetMap Nominatim search 를 합쳐 반환 — 좌표 미노출
+   · /api/areas/select  : 고른 지역을 areas 에 upsert (1.5km 이내 매칭 → 이름 일치 → key 중복 방지)
+     운영(NODE_ENV=production)에서는 더미 방·라운지를 자동 생성하지 않는다. */
+function areaFullLabel(a) {
+  if (!a) return '';
+  const parts = [];
+  [a.city, a.district, a.dong].forEach((v) => {
+    v = String(v || '').trim();
+    if (v && parts[parts.length - 1] !== v) parts.push(v);
+  });
+  return parts.join(' ');
+}
+function compactText(s) { return String(s || '').toLowerCase().replace(/\s+/g, '').trim(); }
+function cleanText(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+const SIDO_ALIASES = { '강원도': '강원특별자치도', '전라북도': '전북특별자치도', '제주도': '제주특별자치도', '세종시': '세종특별자치시' };
+function regionsList() { return (KOREA_REGIONS && Array.isArray(KOREA_REGIONS.sido)) ? KOREA_REGIONS.sido : []; }
+function findSido(name) {
+  const c = compactText(SIDO_ALIASES[String(name || '').trim()] || name);
+  if (!c) return null;
+  const list = regionsList();
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    if (compactText(s.name) === c || compactText(s.short) === c) return s;
+  }
+  return null;
+}
+function isSidoName(name) { return !!findSido(name); }
+function regionsPublicPayload() {
+  return {
+    updated: KOREA_REGIONS.updated || '',
+    sido: regionsList().map((s) => ({
+      name: s.name, short: s.short,
+      sigungu: (s.sigungu || []).map((g) => ({ name: g.name, full: s.name + (g.name && g.name !== s.name ? ' ' + g.name : '') }))
+    }))
+  };
+}
+/* 주소록에서 시·도 + 시·군·구 이름으로 정적 중심 좌표를 찾는다 (외부 API 호출 없음) */
+function findStaticRegion(sidoName, sigunguName) {
+  const s = findSido(sidoName);
+  if (!s) return null;
+  const gc = compactText(sigunguName);
+  if (!gc) return { sido: s.name, sidoShort: s.short, sigungu: '', lat: Number(s.lat), lng: Number(s.lng) };
+  for (let i = 0; i < (s.sigungu || []).length; i++) {
+    const g = s.sigungu[i];
+    const gName = compactText(g.name);
+    if (gName === gc || gName.indexOf(gc) === 0 || gc.indexOf(gName) === 0) {
+      return { sido: s.name, sidoShort: s.short, sigungu: g.name, lat: Number(g.lat), lng: Number(g.lng) };
+    }
+  }
+  return null;
+}
+function searchStaticRegions(qRaw) {
+  const qc = compactText(qRaw);
+  if (!qc) return [];
+  const out = [];
+  regionsList().forEach((s) => {
+    const sidoAlias = compactText(s.short) + '|' + compactText(s.name);
+    (s.sigungu || []).forEach((g) => {
+      const gName = compactText(g.name);
+      const full = compactText(s.name + (g.name !== s.name ? ' ' + g.name : ''));
+      const alias = compactText(s.short + g.name);
+      const aliasFull = compactText(s.short + ' ' + g.name);
+      let rank = -1;
+      if (gName === qc || full === qc || alias === qc || aliasFull === qc) rank = 0;
+      else if (gName.indexOf(qc) === 0 || alias.indexOf(qc) === 0) rank = 1;
+      else if (gName.indexOf(qc) !== -1 || full.indexOf(qc) !== -1 || alias.indexOf(qc) !== -1) rank = 2;
+      else if (qc.length >= 2 && sidoAlias.split('|').some((x) => x && qc.indexOf(x) !== -1) && full.indexOf(qc) !== -1) rank = 3;
+      if (rank >= 0) out.push({ rank, s, g });
+    });
+  });
+  out.sort((a, b) => a.rank - b.rank);
+  return out.slice(0, 8);
+}
+function searchDbAreas(qRaw) {
+  const qc = compactText(qRaw);
+  if (!qc) return [];
+  const out = [];
+  allAreas().forEach((a) => {
+    const label = areaFullLabel(a);
+    const lc = compactText(label), dc = compactText(a.dong), gc = compactText(a.district), cc = compactText(a.city);
+    let rank = -1;
+    if (dc === qc || lc === qc) rank = 0;
+    else if (dc.indexOf(qc) === 0 || gc.indexOf(qc) === 0 || cc.indexOf(qc) === 0) rank = 1;
+    else if (lc.indexOf(qc) !== -1 || dc.indexOf(qc) !== -1) rank = 2;
+    if (rank >= 0) out.push({ rank, a });
+  });
+  out.sort((x, y) => x.rank - y.rank);
+  return out.slice(0, 5).map((x) => x.a);
+}
+function areaSearchItem(a) {
+  return {
+    kind: 'area', key: a.key, ref: 'a:' + a.key,
+    title: a.dong || a.district || a.city, sub: areaFullLabel(a),
+    label: areaFullLabel(a), city: a.city || '', district: a.district || '', dong: a.dong || ''
+  };
+}
+function regionSearchItem(s, g) {
+  const label = areaFullLabel({ city: s.name, district: g.name, dong: g.name });
+  return {
+    kind: 'region', ref: 'r:' + Buffer.from(s.name + '|' + g.name, 'utf8').toString('base64url'),
+    title: g.name === s.name ? s.short : g.name, sub: label + ' · 주소록',
+    label: label, city: s.name, district: g.name, dong: g.name
+  };
+}
+function placeSearchItem(p, query, idx) {
+  const label = areaFullLabel({ city: p.city, district: p.district, dong: p.dong });
+  const title = (p.name && p.name !== p.dong) ? p.name : (p.dong || p.district || p.city);
+  const sub = label + (p.name && p.name !== p.dong && label.indexOf(p.name) === -1 ? ' · ' + p.name : '');
+  return {
+    kind: 'place',
+    ref: 'q:' + Buffer.from(cleanText(query), 'utf8').toString('base64url') + ':' + idx,
+    title: title, sub: sub, label: label, city: p.city || '', district: p.district || '', dong: p.dong || ''
+  };
+}
+/* Nominatim search 결과(addressdetails=1) → 시·도 / 시·군·구 / 읍·면·동 으로 정제 */
+function parseNominatimPlace(item) {
+  if (!item || typeof item !== 'object') return null;
+  const lat = Number(item.lat), lng = Number(item.lon);
+  if (!validCoords(lat, lng)) return null;
+  const a = item.address || {};
+  let rawSido = String(a.province || a.state || a.region || '').trim();
+  const rawCity = String(a.city || a.municipality || a.town || '').trim();
+  if (!rawSido && isSidoName(rawCity)) rawSido = rawCity;
+  const sidoObj = findSido(rawSido) || (rawSido ? null : null);
+  const sido = sidoObj ? sidoObj.name : rawSido;
+  const subs = [a.city_district, a.borough, a.district, a.county].map((v) => String(v || '').trim()).filter(Boolean);
+  const cands = [];
+  subs.forEach((x) => cands.push(x));
+  if (rawCity && !isSidoName(rawCity)) {
+    cands.push(rawCity);
+    subs.forEach((x) => { if (x !== rawCity) cands.push(rawCity + ' ' + x); });
+  }
+  let sigungu = '';
+  if (sidoObj) {
+    let bestScore = 9;
+    cands.forEach((cand) => {
+      const cc = compactText(cand);
+      if (!cc) return;
+      (sidoObj.sigungu || []).forEach((g) => {
+        const gnc = compactText(g.name);
+        let score = 9;
+        if (gnc === cc) score = 0;
+        else if (cc.indexOf(gnc) === 0) score = 1;          // '수원시 팔달구' 처럼 더 구체적인 이름
+        else if (gnc.indexOf(cc) === 0 && cc.length >= 3) score = 2;  // 일부만 입력한 경우
+        if (score < bestScore) { bestScore = score; sigungu = g.name; }
+      });
+    });
+  }
+  if (!sigungu) sigungu = subs[0] || (rawCity && !isSidoName(rawCity) ? rawCity : '');
+  let dong = String(a.suburb || a.neighbourhood || a.quarter || a.village || a.hamlet || a.city_block || '').trim();
+  const placeName = String(item.name || '').trim().slice(0, 40);
+  if (!dong) dong = String(a.road || '').trim() || placeName || sigungu || sido;
+  if (!sido && !sigungu && !dong) return null;
+  if (!sigungu) sigungu = sido;
+  if (!sido) sido = sigungu;
+  return {
+    city: sido.slice(0, 30), district: sigungu.slice(0, 30), dong: dong.slice(0, 30),
+    name: placeName, lat: lat, lng: lng
+  };
+}
+function parseNominatimSearchPayload(j) {
+  if (!Array.isArray(j)) return [];
+  const out = [];
+  j.forEach((it) => { const p = parseNominatimPlace(it); if (p) out.push(p); });
+  return out;
+}
+async function nominatimSearchRaw(q) {
+  let u;
+  try { u = new URL(NOMINATIM_SEARCH_URL); } catch (e) { console.warn('[geo] NOMINATIM_SEARCH_URL 형식 오류'); return null; }
+  u.searchParams.set('format', 'jsonv2');
+  u.searchParams.set('q', q);
+  u.searchParams.set('countrycodes', 'kr');
+  u.searchParams.set('accept-language', 'ko');
+  u.searchParams.set('addressdetails', '1');
+  u.searchParams.set('limit', '8');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 5000);
+  try {
+    const r = await fetch(u.toString(), { headers: { 'User-Agent': NOMINATIM_UA, 'Accept': 'application/json', 'Accept-Language': 'ko' }, signal: ctrl.signal });
+    if (!r.ok) { console.warn('[geo] Nominatim search HTTP ' + r.status); return null; }
+    const j = await r.json();
+    return parseNominatimSearchPayload(j);
+  } catch (e) {
+    console.warn('[geo] Nominatim search 실패 — ' + (e && e.name === 'AbortError' ? 'timeout(5s)' : (e && e.message)));
+    return null;
+  } finally { clearTimeout(timer); }
+}
+/* Nominatim 약관(초당 1회 이하) 보호 — 검색 요청을 하나씩 순서대로, 최소 간격을 두고 보낸다 */
+let nominatimQueue = Promise.resolve();
+let lastNominatimCall = 0;
+function sleepMs(ms) { return new Promise((r) => setTimeout(r, ms)); }
+function throttledNominatimSearch(q) {
+  const runOne = async () => {
+    const wait = Math.max(0, GEO_SEARCH_MIN_INTERVAL_MS - (Date.now() - lastNominatimCall));
+    if (wait > 0) await sleepMs(wait);
+    try { return await nominatimSearchRaw(q); }
+    finally { lastNominatimCall = Date.now(); }
+  };
+  const p = nominatimQueue.then(runOne, runOne);
+  nominatimQueue = p.then(() => {}, () => {});
+  return p;
+}
+/* 검색 결과 캐시(geo_cache: key='search:<검색어>', payload=정제 결과 JSON) — 성공 24시간 · 실패 5분 */
+function geoSearchKey(q) { return 'search:' + compactText(q); }
+async function getOsmSearch(q) {
+  const qc = compactText(q);
+  if (qc.length < 2) return { results: [], status: 'skipped' };
+  const ckey = geoSearchKey(q);
+  const cached = q1('SELECT * FROM geo_cache WHERE key = ?', [ckey]);
+  const age = cached ? (now() - Number(cached.created_at || 0)) : Infinity;
+  if (cached && Number(cached.ok) === 1 && age < GEO_SEARCH_CACHE_TTL_MS) {
+    return { results: jparse(cached.payload, []), status: 'cache' };
+  }
+  if (cached && Number(cached.ok) === 0 && age < GEO_SEARCH_FAIL_TTL_MS) {
+    return { results: [], status: 'error' };
+  }
+  const res = await throttledNominatimSearch(q);
+  if (res) {
+    run('INSERT INTO geo_cache(key, area_key, ok, city, district, dong, payload, created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET area_key = excluded.area_key, ok = excluded.ok, city = excluded.city, district = excluded.district, dong = excluded.dong, payload = excluded.payload, created_at = excluded.created_at',
+      [ckey, null, 1, null, null, null, JSON.stringify(res), now()]);
+    // 오래된 검색 캐시 정리(7일 이상)
+    try { run("DELETE FROM geo_cache WHERE key LIKE 'search:%' AND created_at < ?", [now() - 7 * 24 * 3600 * 1000]); } catch (e) {}
+    return { results: res, status: 'ok' };
+  }
+  run('INSERT INTO geo_cache(key, area_key, ok, city, district, dong, payload, created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET area_key = excluded.area_key, ok = excluded.ok, city = excluded.city, district = excluded.district, dong = excluded.dong, payload = excluded.payload, created_at = excluded.created_at',
+    [ckey, null, 0, null, null, null, null, now()]);
+  return { results: [], status: 'error' };
+}
+async function searchAllAreas(qRaw) {
+  const q = String(qRaw || '').trim().slice(0, 40);
+  if (!q) return { query: '', items: [], osmStatus: 'skipped', fallback: false };
+  const items = [];
+  const seen = {};
+  const add = (it) => {
+    const k = compactText(it.label) + '#' + compactText(it.title || '');
+    if (seen[k]) return;
+    seen[k] = 1;
+    items.push(it);
+  };
+  searchDbAreas(q).forEach((a) => add(areaSearchItem(a)));
+  searchStaticRegions(q).forEach((h) => add(regionSearchItem(h.s, h.g)));
+  let osmStatus = 'skipped';
+  if (compactText(q).length >= 2) {
+    const r = await getOsmSearch(q);
+    osmStatus = r.status;
+    (r.results || []).forEach((p, idx) => add(placeSearchItem(p, q, idx)));
+  }
+  return { query: q, items: items.slice(0, 12), osmStatus: osmStatus, fallback: osmStatus === 'error' };
+}
+/* 검색 결과의 불투명 ref('q:<b64 검색어>:<idx>') → 서버 캐시에서 좌표 포함 결과를 꺼낸다(응답에는 미노출) */
+async function resolvePlaceRef(ref) {
+  const m = /^q:([A-Za-z0-9_-]+):(\d+)$/.exec(String(ref || ''));
+  if (!m) return null;
+  let q = '';
+  try { q = Buffer.from(m[1], 'base64url').toString('utf8'); } catch (e) { return null; }
+  const idx = Number(m[2]);
+  const r = await getOsmSearch(q);
+  const list = r.results || [];
+  return list[idx] || list[0] || null;
+}
+function areaSelectPayload(area, created, matched) {
+  const om = onlineMap();
+  return {
+    ok: true, areaKey: area.key, city: area.city, district: area.district, dong: area.dong,
+    area: { key: area.key, city: area.city, district: area.district, dong: area.dong, online: om[area.key] || 0 },
+    created: !!created, matched: matched || 'existing'
+  };
+}
+/* POST /api/areas/select 대상 정리 — ref/key/이름/좌표 어느 쪽으로 와도 areas 행을 찾거나 만든다 */
+async function resolveAreaSelection(b) {
+  const ref = String(b.ref || '').trim();
+  const key = String(b.key || b.areaKey || '').trim();
+  if (key || ref.indexOf('a:') === 0) {
+    const k = key || ref.slice(2);
+    const a = q1('SELECT * FROM areas WHERE key = ?', [k]);
+    if (!a) return { error: 404, code: 'area_not_found' };
+    return { area: a, matched: 'existing' };
+  }
+  let city = '', district = '', dong = '', lat = null, lng = null;
+  if (ref.indexOf('r:') === 0) {
+    let raw = '';
+    try { raw = Buffer.from(ref.slice(2), 'base64url').toString('utf8'); } catch (e) { raw = ''; }
+    const parts = raw.split('|');
+    const reg = findStaticRegion(parts[0] || '', parts[1] || '');
+    if (!reg || !reg.sigungu) return { error: 400, code: 'bad_region_ref' };
+    city = reg.sido; district = reg.sigungu; dong = reg.sigungu; lat = reg.lat; lng = reg.lng;
+  } else if (ref.indexOf('q:') === 0) {
+    const p = await resolvePlaceRef(ref);
+    if (!p) return { error: 404, code: 'place_expired', message: '검색 결과가 만료됐어요 · 다시 검색해서 골라 주세요' };
+    city = p.city; district = p.district; dong = p.dong; lat = p.lat; lng = p.lng;
+  } else {
+    city = String(b.sido || b.city || '').trim().slice(0, 30);
+    district = String(b.sigungu || b.district || '').trim().slice(0, 30);
+    dong = String(b.dong || '').trim().slice(0, 30);
+    if (b.lat !== undefined && b.lng !== undefined && b.lat !== '' && b.lng !== '') {
+      const la = Number(b.lat), ln = Number(b.lng);
+      if (validCoords(la, ln)) { lat = la; lng = ln; }
+    }
+    if (city && district && lat === null) {
+      const reg = findStaticRegion(city, district);
+      if (reg && reg.sigungu) { city = reg.sido; district = reg.sigungu; lat = reg.lat; lng = reg.lng; if (!dong) dong = district; }
+    }
+    if (lat === null) {
+      if (city && district) {
+        const ex = findExactArea(city, district, dong || district);
+        if (ex) return { area: ex, matched: 'existing' };
+      }
+      const qtext = [city, district, dong].filter(Boolean).join(' ').trim();
+      if (!qtext || compactText(qtext).length < 2) return { error: 400, code: 'region_required' };
+      const r = await getOsmSearch(qtext);
+      const p = (r.results || [])[0];
+      if (!p) return { error: 502, code: 'geocode_unavailable', message: '지역 위치를 확인하지 못했어요 · 검색에서 골라 주세요' };
+      if (!city) city = p.city;
+      if (!district) district = p.district;
+      if (!dong) dong = p.dong;
+      lat = p.lat; lng = p.lng;
+    }
+  }
+  if (!validCoords(lat, lng)) return { error: 502, code: 'geocode_unavailable', message: '지역 위치를 확인하지 못했어요 · 검색에서 골라 주세요' };
+  if (!city && !district && !dong) return { error: 400, code: 'region_required' };
+  if (!district) district = city || dong;
+  if (!city) city = district;
+  if (!dong) dong = district;
+  city = city.slice(0, 30); district = district.slice(0, 30); dong = dong.slice(0, 30);
+  const ex = findExactArea(city, district, dong);
+  if (ex) return { area: ex, matched: 'existing' };
+  const near = nearestArea(lat, lng, GEO_FAST_RADIUS_M);
+  if (near) return { area: near.area, matched: 'nearby' };
+  const nk = areaKeyFor(city, district, dong);
+  const kex = q1('SELECT * FROM areas WHERE key = ?', [nk]);
+  if (kex) return { area: kex, matched: 'existing' };
+  run('INSERT INTO areas(key, city, district, dong, online, lat, lng, source, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    [nk, city, district, dong, 0, round3(lat), round3(lng), 'select', now()]);
+  invalidateAreas();
+  const area = q1('SELECT * FROM areas WHERE key = ?', [nk]);
+  if (DEMO_SEED) ensureLoungeForArea(area);   // 운영(NODE_ENV=production)에서는 더미 라운지를 만들지 않는다
+  addAudit(null, 'area_created', 'area', nk, { city, district, dong, via: 'select' });
+  console.log('[area] 선택으로 새 동네 생성 — ' + [city, district, dong].filter(Boolean).join(' ') + ' (' + nk + ')');
+  return { area: area, matched: 'new' };
+}
+
 function resolvePayload(area, rawDistance, source, created) {
   const om = onlineMap();
   return {
@@ -1871,6 +2223,23 @@ async function handleApi(req, res, url) {
     const fb = nearestArea(lat, lng, GEO_FALLBACK_RADIUS_M);
     if (fb) return json(res, 200, resolvePayload(fb.area, fb.distance, 'fallback', false));
     return json(res, 502, { error: 'geocode_unavailable', message: '현재 위치의 동네를 확인하지 못했어요 · 잠시 후 다시 시도해 주세요' });
+  }
+  /* 전국 지역 주소록(17개 시·도 → 시·군·구) — 정적 JSON, 좌표는 내보내지 않는다 */
+  if (method === 'GET' && p === '/api/areas/regions') {
+    return json(res, 200, regionsPublicPayload());
+  }
+  /* 전국 지역 검색 — DB areas + 주소록 + Nominatim 검색, 외부 API 장애 시 DB·주소록만으로 폴백 */
+  if (method === 'GET' && p === '/api/areas/search') {
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 40);
+    const out = await searchAllAreas(q);
+    return json(res, 200, out);
+  }
+  /* 지역 선택 — 검색 결과·주소록·좌표 중 하나를 받아 areas 에 upsert 후 정제된 area 만 반환 */
+  if (method === 'POST' && p === '/api/areas/select') {
+    const b = await readJson(req);
+    const r = await resolveAreaSelection(b || {});
+    if (r.error) return json(res, r.error, { error: r.code, message: r.message || '' });
+    return json(res, 200, areaSelectPayload(r.area, r.matched === 'new', r.matched));
   }
   if (method === 'POST' && p === '/api/admin/bootstrap') {
     const b = await readJson(req);

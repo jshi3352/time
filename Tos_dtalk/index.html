@@ -516,9 +516,53 @@
       <span class="grab" aria-hidden="true"></span>
       <div class="sheet-head">
         <h2 id="area-title">지역 둘러보기</h2>
-        <p>다른 동네의 방과 토크를 둘러보세요. 위치는 동네 이름으로만 바뀝니다.</p>
+        <p>전국 어디든 검색하거나, 주소록처럼 시·도 → 시·군·구 → 읍·면·동 순서로 골라 이동할 수 있어요. 위치는 동네 이름으로만 바뀝니다.</p>
       </div>
-      <div class="area-list" id="area-list"></div>
+      <div class="area-list" id="area-list">
+        <div id="area-gps"></div>
+
+        <div class="area-tools" id="area-tools">
+          <div class="area-search-box">
+            <span class="area-search-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="8.8" cy="8.8" r="5.3" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="m12.8 12.8 3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+            <input class="input area-search-input" id="area-search-input" type="search" placeholder="동네·역·시·군·구 검색 (예: 해운대)" autocomplete="off" enterkeyhint="search" aria-label="지역 검색 — 예: 해운대, 둔산동, 강남">
+            <button class="area-search-clear" id="area-search-clear" type="button" aria-label="검색어 지우기" hidden>×</button>
+          </div>
+          <p class="area-search-status hint" id="area-search-status" role="status" aria-live="polite" hidden></p>
+          <div class="area-results" id="area-search-results" role="listbox" aria-label="검색 결과" hidden></div>
+
+          <div class="area-hier" id="area-hier">
+            <p class="area-section-title">주소록으로 찾기 <span>시·도 → 시·군·구 → 읍·면·동</span></p>
+            <div class="area-selects">
+              <div class="area-select-field">
+                <label class="field-label" for="area-sido-select">시·도</label>
+                <div class="area-select-box">
+                  <select class="input area-select" id="area-sido-select">
+                    <option value="">시·도 선택</option>
+                  </select>
+                  <svg class="area-select-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+              </div>
+              <div class="area-select-field">
+                <label class="field-label" for="area-sigungu-select">시·군·구</label>
+                <div class="area-select-box">
+                  <select class="input area-select" id="area-sigungu-select" disabled>
+                    <option value="">시·군·구 선택</option>
+                  </select>
+                  <svg class="area-select-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+              </div>
+            </div>
+            <label class="field-label" for="area-dong-input">읍·면·동 <span class="opt">선택 · 입력하면 검색</span></label>
+            <input class="input area-dong-input" id="area-dong-input" type="search" placeholder="예: 성정동 · 비워 두면 시·군·구 중심으로 이동" autocomplete="off" enterkeyhint="search" disabled aria-label="읍·면·동 입력">
+            <div class="area-results" id="area-dong-results" role="listbox" aria-label="읍·면·동 검색 결과" hidden></div>
+            <button class="btn-solid block" id="btn-area-hier-go" type="button" disabled>이 지역으로 이동</button>
+            <p class="hint" id="area-hier-hint">시·도와 시·군·구를 고르면 이동할 수 있어요.</p>
+          </div>
+        </div>
+
+        <p class="area-section-title" id="area-recent-title">최근·인기 동네</p>
+        <div class="area-items" id="area-items"></div>
+      </div>
       <p class="sheet-note">GPS 좌표는 내 동네를 찾고 거리를 재는 데에만 쓰고, 저장하거나 화면에 보여 주지 않아요 · 동네 이름과 거리 구간만 표시해요.</p>
     </div>
   </div>

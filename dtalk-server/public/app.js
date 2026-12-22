@@ -3005,36 +3005,358 @@
   }
 
   /* ── 지역 이동 ────────────────────────────────────────── */
+  /** 시·도 + 시·군·구 + 동을 겹치지 않게 이어 붙인 표시 이름 */
+  function areaFullLabel(a) {
+    if (!a) return '';
+    var parts = [];
+    [a.city, a.district, a.dong].forEach(function (v) {
+      v = String(v || '').trim();
+      if (v && parts[parts.length - 1] !== v) parts.push(v);
+    });
+    return parts.join(' ');
+  }
+  /** 받침 유무에 따라 '으로' / '로' 조사를 고른다 (예: 성정동으로, 해운대구로) */
+  function josaRo(label) {
+    var s = String(label || '');
+    var code = s.charAt(s.length - 1).charCodeAt(0);
+    if (code >= 0xAC00 && code <= 0xD7A3 && (code - 0xAC00) % 28 !== 0) return '으로';
+    return '로';
+  }
+
   function renderAreaList() {
-    var rows = '';
-    rows += '<button class="area-item' + (state.areaMode === 'gps' ? ' is-on' : '') + '" type="button" data-area="__gps">' +
+    var gpsEl = $('#area-gps');
+    var itemsEl = $('#area-items');
+    if (!gpsEl || !itemsEl) return;
+    gpsEl.innerHTML = '<button class="area-item' + (state.areaMode === 'gps' ? ' is-on' : '') + '" type="button" data-area="__gps">' +
       '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="6.2" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.4 2.4"/><path d="M10 2.4v2M10 15.6v2M2.4 10h2M15.6 10h2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
       '<span class="area-main"><span class="area-name">현재 GPS 위치 <span class="area-tag">자동</span></span>' +
       '<span class="area-sub">권한을 허용하면 전국 어디서든 가까운 동네로 찾아가요</span></span>' +
       '<span class="area-check"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.4 8.4 14 15 6.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
     '</button>';
 
-    rows += AREAS.map(function (a) {
+    itemsEl.innerHTML = AREAS.map(function (a) {
       var on = state.areaMode === 'manual' && state.areaKey === a.key;
+      var sub = areaLabel(a);
       return '<button class="area-item' + (on ? ' is-on' : '') + '" type="button" data-area="' + esc(a.key) + '">' +
         '<span class="area-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.6s5.4-4.7 5.4-8.7A5.4 5.4 0 0 0 4.6 8.9c0 4 5.4 8.7 5.4 8.7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="10" cy="8.7" r="1.9" stroke="currentColor" stroke-width="1.5"/></svg></span>' +
         '<span class="area-main"><span class="area-name">' + esc(a.dong) + '</span>' +
-        '<span class="area-sub">' + esc(areaLabel(a)) + ' · ' + a.online + '명 접속 중</span></span>' +
+        '<span class="area-sub">' + esc(sub) + ' · ' + a.online + '명 접속 중</span></span>' +
         '<span class="area-check"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.4 8.4 14 15 6.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
       '</button>';
     }).join('');
 
-    var listEl = $('#area-list');
-    if (!listEl) return;
-    listEl.innerHTML = rows;
-    $$('#area-list .area-item').forEach(function (b) {
+    $$('#area-gps .area-item').forEach(function (b) {
+      b.addEventListener('click', function () { selectArea(b.getAttribute('data-area')); });
+    });
+    $$('#area-items .area-item').forEach(function (b) {
       b.addEventListener('click', function () { selectArea(b.getAttribute('data-area')); });
     });
   }
 
+  /* ── 전국 지역 검색 · 주소록(시·도 → 시·군·구 → 읍·면·동) 선택 ── */
+  var areaRegions = null;          // /api/areas/regions 결과 { sido: [...] }
+  var areaRegionsLoading = false;
+  var areaRegionsError = false;
+  var areaSearchTimer = null, areaSearchSeq = 0, areaSearchItems = [];
+  var dongSearchTimer = null, dongSearchSeq = 0, dongSearchItems = [];
+  var areaHier = { sido: '', sigungu: '', dongPick: null, busy: false };
+
+  function areaKindLabel(kind) {
+    if (kind === 'area') return '동네';
+    if (kind === 'region') return '지역';
+    return '장소';
+  }
+
+  function areaResultRow(it, picked, idx) {
+    var kind = it.kind || 'place';
+    var icon = kind === 'area'
+      ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.6s5.4-4.7 5.4-8.7A5.4 5.4 0 0 0 4.6 8.9c0 4 5.4 8.7 5.4 8.7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="10" cy="8.7" r="1.9" stroke="currentColor" stroke-width="1.5"/></svg>'
+      : kind === 'region'
+        ? '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.5h12M4 10h12M4 14.5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'
+        : '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.4" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="10" r="6" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.2 2.2"/></svg>';
+    return '<button class="area-result' + (picked ? ' is-picked' : '') + '" type="button" role="option" data-idx="' + (typeof idx === 'number' ? idx : '') + '" data-kind="' + esc(kind) + '" data-ref="' + esc(it.ref || '') + '" data-key="' + esc(it.key || '') + '">' +
+      '<span class="area-result-ic">' + icon + '</span>' +
+      '<span class="area-result-main"><span class="area-result-title">' + esc(it.title || it.dong || '') + '</span>' +
+      '<span class="area-result-sub">' + esc(it.sub || it.label || '') + '</span></span>' +
+      '<span class="area-kind is-' + esc(kind) + '">' + areaKindLabel(kind) + '</span>' +
+    '</button>';
+  }
+
+  function renderAreaSearchResults(items, q) {
+    var box = $('#area-search-results');
+    var st = $('#area-search-status');
+    if (!box) return;
+    areaSearchItems = items || [];
+    if (!q) {
+      box.hidden = true; box.innerHTML = '';
+      if (st) { st.hidden = true; st.textContent = ''; }
+      return;
+    }
+    if (!areaSearchItems.length) {
+      box.hidden = true; box.innerHTML = '';
+      if (st) { st.hidden = false; st.textContent = '검색 결과가 없어요 · 동네 이름을 조금 더 길게 입력해 보세요'; }
+      return;
+    }
+    if (st) st.hidden = true;
+    box.innerHTML = areaSearchItems.map(function (it, i) { return areaResultRow(it, false, i); }).join('');
+    box.hidden = false;
+    $$('#area-search-results .area-result').forEach(function (b) {
+      b.addEventListener('click', function () {
+        selectAreaFromItem(areaSearchItems[Number(b.getAttribute('data-idx'))], b);
+      });
+    });
+  }
+
+  function onAreaSearchInput() {
+    var inp = $('#area-search-input');
+    if (!inp) return;
+    var q = inp.value.trim();
+    var clr = $('#area-search-clear');
+    if (clr) clr.hidden = !q;
+    if (areaSearchTimer) clearTimeout(areaSearchTimer);
+    if (!q) { areaSearchSeq++; renderAreaSearchResults([], ''); return; }
+    var st = $('#area-search-status');
+    if (st) { st.hidden = false; st.textContent = '검색 중…'; }
+    areaSearchTimer = setTimeout(function () { runAreaSearch(q); }, 300);
+  }
+
+  function runAreaSearch(q) {
+    var seq = ++areaSearchSeq;
+    api('GET', '/api/areas/search?q=' + encodeURIComponent(q)).then(function (d) {
+      if (seq !== areaSearchSeq) return;
+      var inp = $('#area-search-input');
+      if (!inp || inp.value.trim() !== q) return;
+      renderAreaSearchResults((d && d.items) || [], q);
+    }).catch(function () {
+      if (seq !== areaSearchSeq) return;
+      renderAreaSearchResults([], q);
+      var st = $('#area-search-status');
+      if (st) { st.hidden = false; st.textContent = '검색하지 못했어요 · 잠시 후 다시 시도해 주세요'; }
+    });
+  }
+
+  function clearAreaSearch() {
+    var inp = $('#area-search-input');
+    if (!inp) return;
+    inp.value = '';
+    onAreaSearchInput();
+    try { inp.focus(); } catch (e) {}
+  }
+
+  /** 검색 결과·주소록에서 고른 지역으로 이동 (기존 동네는 바로, 새 지역은 서버가 upsert) */
+  function selectAreaFromItem(it, btn) {
+    if (!it) return;
+    if (it.kind === 'area' && it.key) { selectArea(it.key); return; }
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    api('POST', '/api/areas/select', { ref: it.ref || '', key: it.key || '', sido: it.city || '', sigungu: it.district || '', dong: it.dong || '' })
+      .then(function (d) { applyAreaSelectResult(d); })
+      .catch(function (e) {
+        if (btn) btn.disabled = false;
+        toast((e && e.data && e.data.message) || '지역을 옮기지 못했어요 · 잠시 후 다시 시도해 주세요');
+      });
+  }
+
+  function applyAreaSelectResult(d) {
+    if (!d || !d.area) { toast('지역을 찾지 못했어요'); return; }
+    var hit = ensureArea(d.area);
+    if (!hit) { toast('지역을 찾지 못했어요'); return; }
+    state.areaKey = hit.key;
+    state.areaMode = 'manual';
+    save();
+    closeSheet('sheet-area');
+    renderAreaList();
+    renderHome();
+    renderProfile();
+    if (SERVER.on) serverAreaChanged(hit.key);
+    var label = areaFullLabel(hit);
+    toast(label + josaRo(label) + ' 이동했어요');
+  }
+
+  function fillAreaSidoSelect() {
+    var sel = $('#area-sido-select');
+    if (!sel) return;
+    var list = (areaRegions && areaRegions.sido) || [];
+    sel.innerHTML = '<option value="">시·도 선택</option>' + list.map(function (s) {
+      return '<option value="' + esc(s.name) + '">' + esc(s.name) + '</option>';
+    }).join('');
+    sel.value = areaHier.sido || '';
+    if (sel.value !== (areaHier.sido || '')) sel.value = '';
+  }
+
+  function fillAreaSigunguSelect() {
+    var sel = $('#area-sigungu-select');
+    if (!sel) return;
+    var sido = null;
+    ((areaRegions && areaRegions.sido) || []).forEach(function (s) { if (s.name === areaHier.sido) sido = s; });
+    var list = sido ? (sido.sigungu || []) : [];
+    sel.innerHTML = '<option value="">시·군·구 선택</option>' + list.map(function (g) {
+      return '<option value="' + esc(g.name) + '">' + esc(g.name) + '</option>';
+    }).join('');
+    sel.disabled = !sido;
+    if (areaHier.sigungu && list.some(function (g) { return g.name === areaHier.sigungu; })) sel.value = areaHier.sigungu;
+    else sel.value = '';
+  }
+
+  function updateAreaHierState() {
+    var go = $('#btn-area-hier-go');
+    var dongInp = $('#area-dong-input');
+    var hint = $('#area-hier-hint');
+    var ready = !!(areaHier.sido && areaHier.sigungu);
+    if (dongInp) dongInp.disabled = !ready;
+    if (go) go.disabled = !ready || areaHier.busy;
+    if (!hint) return;
+    if (areaRegionsError) { hint.textContent = '주소록을 불러오지 못했어요 · 위 검색을 이용해 주세요'; return; }
+    if (!areaRegions) { hint.textContent = '지역 목록을 불러오는 중이에요…'; return; }
+    if (!areaRegions.sido || !areaRegions.sido.length) { hint.textContent = '주소록을 불러오지 못했어요 · 위 검색을 이용해 주세요'; return; }
+    if (!areaHier.sido) { hint.textContent = '시·도를 먼저 골라 주세요'; return; }
+    if (!areaHier.sigungu) { hint.textContent = '시·군·구를 고르면 이동할 수 있어요'; return; }
+    if (areaHier.dongPick) { hint.textContent = '선택: ' + (areaHier.dongPick.sub || areaHier.dongPick.label || areaHier.dongPick.title || ''); return; }
+    var d = (dongInp && dongInp.value.trim()) || '';
+    if (d) hint.textContent = '‘' + d + '’ 검색 결과에서 동네를 고르거나, 입력을 지우면 시·군·구 중심으로 이동해요';
+    else hint.textContent = areaHier.sido + ' ' + areaHier.sigungu + ' 중심으로 이동해요 · 읍·면·동을 입력하면 더 좁혀서 골라요';
+  }
+
+  function onAreaSidoChange() {
+    var sel = $('#area-sido-select');
+    if (!sel) return;
+    areaHier.sido = sel.value || '';
+    areaHier.sigungu = '';
+    areaHier.dongPick = null;
+    var dongInp = $('#area-dong-input');
+    if (dongInp) dongInp.value = '';
+    var dbox = $('#area-dong-results');
+    if (dbox) { dbox.hidden = true; dbox.innerHTML = ''; }
+    fillAreaSigunguSelect();
+    updateAreaHierState();
+  }
+
+  function onAreaSigunguChange() {
+    var sel = $('#area-sigungu-select');
+    if (!sel) return;
+    areaHier.sigungu = sel.value || '';
+    areaHier.dongPick = null;
+    var dongInp = $('#area-dong-input');
+    if (dongInp) dongInp.value = '';
+    var dbox = $('#area-dong-results');
+    if (dbox) { dbox.hidden = true; dbox.innerHTML = ''; }
+    updateAreaHierState();
+  }
+
+  function onDongInput() {
+    var inp = $('#area-dong-input');
+    if (!inp) return;
+    areaHier.dongPick = null;
+    var v = inp.value.trim();
+    if (dongSearchTimer) clearTimeout(dongSearchTimer);
+    var box = $('#area-dong-results');
+    if (box) { box.hidden = true; box.innerHTML = ''; }
+    updateAreaHierState();
+    if (!v || !areaHier.sido || !areaHier.sigungu) { dongSearchSeq++; return; }
+    var seq = ++dongSearchSeq;
+    var q = areaHier.sido + ' ' + areaHier.sigungu + ' ' + v;
+    dongSearchTimer = setTimeout(function () {
+      api('GET', '/api/areas/search?q=' + encodeURIComponent(q)).then(function (d) {
+        if (seq !== dongSearchSeq) return;
+        var inp2 = $('#area-dong-input');
+        if (!inp2 || inp2.value.trim() !== v) return;
+        renderDongResults((d && d.items) || []);
+      }).catch(function () { if (seq === dongSearchSeq) renderDongResults([]); });
+    }, 350);
+  }
+
+  function renderDongResults(items) {
+    var box = $('#area-dong-results');
+    if (!box) return;
+    dongSearchItems = (items || []).slice(0, 8);
+    if (!dongSearchItems.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = dongSearchItems.map(function (it, i) { return areaResultRow(it, false, i); }).join('');
+    box.hidden = false;
+    $$('#area-dong-results .area-result').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var it = dongSearchItems[Number(b.getAttribute('data-idx'))];
+        if (!it) return;
+        areaHier.dongPick = it;
+        $$('#area-dong-results .area-result').forEach(function (x) { x.classList.toggle('is-picked', x === b); });
+        updateAreaHierState();
+      });
+    });
+  }
+
+  function onAreaHierGo() {
+    if (!areaHier.sido || !areaHier.sigungu || areaHier.busy) return;
+    var go = $('#btn-area-hier-go');
+    var dongInp = $('#area-dong-input');
+    var dongText = dongInp ? dongInp.value.trim() : '';
+    areaHier.busy = true;
+    if (go) go.disabled = true;
+    var done = function () { areaHier.busy = false; updateAreaHierState(); };
+    if (areaHier.dongPick) {
+      var it = areaHier.dongPick;
+      if (it.kind === 'area' && it.key) { done(); selectArea(it.key); return; }
+      api('POST', '/api/areas/select', { ref: it.ref || '', key: it.key || '', sido: it.city || '', sigungu: it.district || '', dong: it.dong || '' })
+        .then(function (d) { done(); applyAreaSelectResult(d); })
+        .catch(function (e) { done(); toast((e && e.data && e.data.message) || '지역을 옮기지 못했어요 · 잠시 후 다시 시도해 주세요'); });
+      return;
+    }
+    var body = { sido: areaHier.sido, sigungu: areaHier.sigungu };
+    if (dongText) body.dong = dongText;
+    api('POST', '/api/areas/select', body)
+      .then(function (d) { done(); applyAreaSelectResult(d); })
+      .catch(function (e) {
+        done();
+        var code = e && e.data && e.data.error;
+        if (dongText && code === 'geocode_unavailable') toast('‘' + dongText + '’ 읍·면·동을 찾지 못했어요 · 입력을 지우고 시·군·구로 이동해 보세요');
+        else toast((e && e.data && e.data.message) || '지역을 옮기지 못했어요 · 잠시 후 다시 시도해 주세요');
+      });
+  }
+
+  function loadAreaRegions() {
+    if (areaRegions) { fillAreaSidoSelect(); fillAreaSigunguSelect(); updateAreaHierState(); return; }
+    if (areaRegionsLoading) return;
+    if (!SERVER.on) { areaRegionsError = true; updateAreaHierState(); return; }
+    areaRegionsLoading = true;
+    updateAreaHierState();
+    api('GET', '/api/areas/regions').then(function (d) {
+      areaRegionsLoading = false;
+      areaRegions = (d && Array.isArray(d.sido)) ? d : { sido: [] };
+      if (!areaRegions.sido.length) areaRegionsError = true;
+      fillAreaSidoSelect();
+      fillAreaSigunguSelect();
+      updateAreaHierState();
+    }).catch(function () {
+      areaRegionsLoading = false;
+      areaRegionsError = true;
+      updateAreaHierState();
+    });
+  }
+
+  function resetAreaTools() {
+    var inp = $('#area-search-input');
+    if (inp) inp.value = '';
+    var clr = $('#area-search-clear');
+    if (clr) clr.hidden = true;
+    areaSearchSeq++;
+    areaSearchItems = [];
+    var sbox = $('#area-search-results');
+    if (sbox) { sbox.hidden = true; sbox.innerHTML = ''; }
+    var st = $('#area-search-status');
+    if (st) { st.hidden = true; st.textContent = ''; }
+    var dongInp = $('#area-dong-input');
+    if (dongInp) dongInp.value = '';
+    dongSearchSeq++;
+    dongSearchItems = [];
+    var dbox = $('#area-dong-results');
+    if (dbox) { dbox.hidden = true; dbox.innerHTML = ''; }
+    areaHier.busy = false;
+    areaHier.dongPick = null;
+  }
+
   function openAreaSheet() {
     renderAreaList();
+    resetAreaTools();
     openSheet('sheet-area');
+    loadAreaRegions();
   }
 
   function selectArea(key) {
@@ -3047,7 +3369,8 @@
     renderHome();
     renderProfile();
     if (SERVER.on) serverAreaChanged(a.key);
-    toast(areaLabel(a) + ' ' + a.dong + '으로 이동했어요');
+    var label = areaFullLabel(a);
+    toast(label + josaRo(label) + ' 이동했어요');
   }
 
   function useGps() {
@@ -3377,6 +3700,28 @@
 
     // 지역 / 라운지
     $('#btn-area').addEventListener('click', openAreaSheet);
+    // 전국 지역 검색 · 주소록 선택
+    var aSearchInp = $('#area-search-input');
+    if (aSearchInp) {
+      aSearchInp.addEventListener('input', onAreaSearchInput);
+      aSearchInp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (areaSearchTimer) clearTimeout(areaSearchTimer);
+        var q = aSearchInp.value.trim();
+        if (q) runAreaSearch(q);
+      });
+    }
+    var aSearchClr = $('#area-search-clear');
+    if (aSearchClr) aSearchClr.addEventListener('click', clearAreaSearch);
+    var aSidoSel = $('#area-sido-select');
+    if (aSidoSel) aSidoSel.addEventListener('change', onAreaSidoChange);
+    var aSigunguSel = $('#area-sigungu-select');
+    if (aSigunguSel) aSigunguSel.addEventListener('change', onAreaSigunguChange);
+    var aDongInp = $('#area-dong-input');
+    if (aDongInp) aDongInp.addEventListener('input', onDongInput);
+    var aGoBtn = $('#btn-area-hier-go');
+    if (aGoBtn) aGoBtn.addEventListener('click', onAreaHierGo);
     $('#lounge-card').addEventListener('click', function () {
       var a = curArea();
       var lounge = findRoom('lounge-' + a.key);
