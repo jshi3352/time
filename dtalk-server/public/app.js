@@ -1638,7 +1638,7 @@
     var a = room.areaKey ? areaByKey(room.areaKey) : curArea();
     var areaName = areaFullLabel(a);
     $('#invite-title').textContent = IS_TOSS_MINIAPP ? '이웃 초대하기' : '방 초대하기';
-    $('#invite-sub').textContent = IS_TOSS_MINIAPP ? '동네톡 이웃을 방에 초대해요' : '카톡 공유·초대 링크·현장용 QR로 이웃을 바로 불러요';
+    $('#invite-sub').textContent = IS_TOSS_MINIAPP ? '동네톡 이웃을 방에 초대해요' : '방 공유·초대 링크·현장용 QR로 이웃을 바로 불러요';
     $('#invite-room-title').textContent = room.title;
     $('#invite-room-meta').textContent = (areaName || room.dong || '우리 동네') + ' · ' + memberLabel(room);
     var av = $('#invite-room-avatar');
@@ -2562,7 +2562,7 @@
     var muted = isRoomMuted(room.id);
     items += '<button class="action-item" type="button" data-room-act="invite-open">' +
       '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.2" cy="7.2" r="2.7" stroke="currentColor" stroke-width="1.5"/><path d="M3.4 16c.7-2.4 2.7-3.7 4.8-3.7 1 0 2 .3 2.8.8M15.2 8.4v5M12.7 10.9h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
-      '<span>초대하기<small>' + (isTossMiniApp() ? '동네톡 이웃을 이 방으로 초대해요' : '카톡 공유 · QR · 동네톡 이웃 초대') + '</small></span></button>';
+      '<span>초대하기<small>' + (isTossMiniApp() ? '동네톡 이웃을 이 방으로 초대해요' : '방 공유 · QR · 동네톡 이웃 초대') + '</small></span></button>';
     items += '<button class="action-item" type="button" data-room-act="mute">' +
       '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 8.6a4.6 4.6 0 0 1 9.2 0c0 2.4.6 3.6 1.2 4.4H4.2c.6-.8 1.2-2 1.2-4.4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.4 15.2a1.7 1.7 0 0 0 3.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
       (muted ? '<path d="M3.6 3.6l12.8 12.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' : '') +
@@ -2966,7 +2966,7 @@
   var shareInFlight = false; // 네이티브 공유 창이 떠 있는 동안 중복 호출(InvalidStateError) 방지
   var shareInFlightAt = 0;   // 공유 시작 시각 — Promise 가 끝나지 않은 채 오래 남으면(stuck) 가드를 자동 해제
   var SHARE_INFLIGHT_STALE_MS = 15000;
-  var lastShareDiag = '';    // 마지막 공유 실패 진단 코드 — 토스트 괄호 안에 표시한 값과 같다
+  var lastShareDiag = '';    // 마지막 공유 실패 진단 코드 — window.__dongneTalk.shareDiag() 로만 노출
   function isShareAbort(err) {
     return !!(err && (err.name === 'AbortError' || err.code === 20));
   }
@@ -2993,14 +2993,12 @@
     }
   }
   /** 공유 실패 → 클립보드 복사 + 안내 토스트.
-      reason 에는 실패한 분기의 짧은 진단 코드를 넘긴다 — 사용자가 한 번 누르고 괄호 안 코드를 그대로 알려 줄 수 있게.
-      예) '초대 링크를 복사했어요. 원하는 곳에 붙여넣기 하세요 (공유 불가: NotAllowedError)' */
+      reason 에는 실패한 분기의 짧은 진단 코드를 넘긴다 — 토스트에는 붙이지 않고 lastShareDiag(shareDiag()) 에만 남긴다.
+      예) 토스트 '초대 링크를 복사했어요. 원하는 곳에 붙여넣기 하세요' / lastShareDiag 'NotAllowedError' */
   function copyInviteFallback(info, reason) {
-    var code = String(reason || 'unknown').slice(0, 48);
-    lastShareDiag = code;
+    lastShareDiag = String(reason || 'unknown').slice(0, 48);
     copyInviteLink(info.url).then(function (ok) {
-      var suffix = ' (공유 불가: ' + code + ')';
-      toast((ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요') + suffix, 4200);
+      toast(ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요');
     });
   }
   /** 초대 공유 — 첫 호출은 클릭 이벤트의 동기 콜스택 안에서 즉시 실행해 사용자 활성화(user gesture)를 유지한다.
@@ -3010,7 +3008,7 @@
         ⚠ 이 재시도는 비동기 .then() 안에서 실행돼 user activation 이 이미 소비된 뒤라
           Chromium 계열(삼성 인터넷 포함)에서는 'NotAllowedError' 로 거절될 수 있다.
           그래서 실패 코드는 '1차/2차' 로 함께 표기한다 — 예) NotAllowedError/NotAllowedError
-      · 그래도 실패하거나 navigator.share 미지원이면 클립보드 복사 + 실패 코드가 붙은 안내 토스트
+      · 그래도 실패하거나 navigator.share 미지원이면 클립보드 복사 + 안내 토스트(진단 코드는 shareDiag() 에만 기록)
       · 모든 실패 분기(no-api · cant-share · 1차/2차 오류 코드 · shareInFlight stuck)는 copyInviteFallback(info, 코드) 로 진단 코드를 남긴다 */
   function shareInvite(roomOverride) {
     var info = inviteInfo(roomOverride);
@@ -4226,7 +4224,7 @@
     var roomInviteBtn = $('#room-invite');
     if (roomInviteBtn) roomInviteBtn.addEventListener('click', function () { openInviteSheet(currentRoom); });
     $('#room-menu').addEventListener('click', openRoomMenu);
-    // 방 초대하기 시트 — 카톡·앱 공유 · 링크 복사 · 이웃 검색
+    // 방 초대하기 시트 — 방 공유 · 링크 복사 · 이웃 검색
     var inviteShareBtn = $('#btn-invite-share');
     if (inviteShareBtn) inviteShareBtn.addEventListener('click', function () { shareInvite(inviteSheetRoom || currentRoom); });
     var inviteCopyBtn = $('#btn-invite-copy');
