@@ -3267,10 +3267,53 @@ function serveStatic(req, res, pathname, searchParams) {
   });
 }
 
+/* ── Android APK 직접 다운로드 (GET·HEAD /download/dongnetalk.apk) ───── */
+const APK_DOWNLOAD_PATH = '/download/dongnetalk.apk';
+const APK_DOWNLOAD_FILE = path.join(PUBLIC_DIR, 'downloads', 'dongnetalk.apk');
+const APK_DOWNLOAD_NAME = 'dongnetalk-v1.0.1.apk';
+function serveApkDownload(req, res) {
+  fs.stat(APK_DOWNLOAD_FILE, (err, st) => {
+    if (err || !st.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end('404 Not Found');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Disposition': 'attachment; filename="' + APK_DOWNLOAD_NAME + '"',
+      'Content-Length': String(st.size),
+      'Cache-Control': 'no-store',
+      'CDN-Cache-Control': 'no-store',
+      'Cloudflare-CDN-Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin'
+    });
+    if (req.method === 'HEAD') { res.end(); return; }
+    const stream = fs.createReadStream(APK_DOWNLOAD_FILE);
+    stream.on('error', () => { try { res.destroy(); } catch (e) {} });
+    stream.pipe(res);
+  });
+}
+
 /* ── 서버 기동 ────────────────────────────────────────────────────── */
 const server = http.createServer((req, res) => {
   let url;
   try { url = new URL(req.url, 'http://' + (req.headers.host || 'localhost')); } catch (e) { res.writeHead(400); res.end('Bad Request'); return; }
+  if (url.pathname === APK_DOWNLOAD_PATH) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { Allow: 'GET, HEAD' });
+      res.end('Method Not Allowed');
+      return;
+    }
+    serveApkDownload(req, res);
+    return;
+  }
+  // 예전/정적 경로(/downloads/dongnetalk.apk)는 캐시되지 않는 다운로드 경로로 보낸다
+  if (url.pathname === '/downloads/dongnetalk.apk') {
+    res.writeHead(302, { Location: APK_DOWNLOAD_PATH, 'Cache-Control': 'no-store' });
+    res.end();
+    return;
+  }
   if (url.pathname.indexOf('/api/') === 0) {
     handleApi(req, res, url).catch((e) => {
       console.error('[api] 처리 오류', req.method, url.pathname, e);

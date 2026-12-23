@@ -3257,11 +3257,42 @@
     enablePush();
   }
 
+  /** AndroidBridge.notifyState() — 자체 백그라운드 알림 상태(on/off/permission_denied/logged_out). 구버전 APK 는 '' */
+  function androidPushState() {
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.notifyState === 'function') {
+        return String(window.AndroidBridge.notifyState() || '');
+      }
+    } catch (e) {}
+    return '';
+  }
+  /** AndroidBridge.isNativePushActive() — 자체 백그라운드 알림이 실제로 켜져 있는지 */
+  function androidNativePushActive() {
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.isNativePushActive === 'function') {
+        return window.AndroidBridge.isNativePushActive() === true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   /** 알림 켜기 한 번에 — 권한 요청 → GET /api/push/vapid-public-key → POST /api/push/subscribe */
   function enablePush() {
     if (isAndroidApp()) {
-      // Android APK: 웹 푸시 권한 대신 자체 백그라운드 알림 서비스 연동을 기다린다
-      toast('네이티브 푸시 연동 준비 중이에요');
+      // Android APK v1.0.1+: 자체 백그라운드 알림 서비스 상태에 맞춘 안내 (구버전 APK 는 준비 중 문구 유지)
+      if (androidNativePushActive()) {
+        hidePushPrompt();
+        toast('백그라운드 알림이 켜져 있어요');
+        return;
+      }
+      var ast = androidPushState();
+      if (ast === 'permission_denied') {
+        toast('설정에서 동네톡 알림 권한을 허용해 주세요');
+      } else if (ast) {
+        toast('동네톡 백그라운드 알림');
+      } else {
+        toast('네이티브 푸시 연동 준비 중이에요');
+      }
       return;
     }
     switchPushOn();
@@ -3318,11 +3349,20 @@
     var sub = $('#push-prompt-sub');
     var onBtn = $('#push-prompt-on');
     if (isAndroidApp()) {
-      // Android APK: 깨진 웹 푸시 권한 안내 대신 네이티브 푸시 준비 중 문구만
-      if (state.profile.pushEnabled === true) { el.hidden = true; return; }
+      // Android APK: 웹 푸시 권한 안내 대신 자체 백그라운드 알림 서비스 상태를 보여준다
+      if (androidNativePushActive()) { el.hidden = true; return; }
       if (onBtn) onBtn.hidden = true;
-      if (txt) txt.textContent = '네이티브 푸시 연동 준비 중';
-      if (sub) sub.textContent = '앱 알림 연동이 완료되면 여기서 바로 켤 수 있어요';
+      var ast = androidPushState();
+      if (ast === 'permission_denied') {
+        if (txt) txt.textContent = '설정에서 동네톡 알림 권한을 허용해 주세요';
+        if (sub) sub.textContent = '권한을 허용하면 새 메시지를 백그라운드에서 알려드려요';
+      } else if (ast) {
+        if (txt) txt.textContent = '동네톡 백그라운드 알림';
+        if (sub) sub.textContent = '앱을 열면 새 메시지를 백그라운드에서 알려드려요';
+      } else {
+        if (txt) txt.textContent = '네이티브 푸시 연동 준비 중';
+        if (sub) sub.textContent = '앱 알림 연동이 완료되면 여기서 바로 켤 수 있어요';
+      }
       el.hidden = false;
       el.classList.add('is-on');
       return;

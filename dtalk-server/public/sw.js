@@ -4,7 +4,7 @@
    캐시는 오프라인일 때만 쓰는 최소 폴백이고, 새 버전이 설치되면 이전 캐시는 즉시 삭제합니다.
    Web Push 수신(push)과 알림 클릭(notificationclick) 핸들러를 미리 넣어 두어,
    홈서버에 Web Push(VAPID)를 붙이면 이 파일을 고치지 않고 그대로 쓸 수 있습니다. */
-const CACHE = 'dongnetalk-v20';
+const CACHE = 'dongnetalk-v21';
 const ASSETS = ['./', './index.html', './styles.css', './qr.js', './app.js', './admin.html', './admin.css', './admin.js', './manifest.webmanifest', './icon.svg', './guidelines.html', './fonts/pretendard.css', './fonts/PretendardVariable.woff2'];
 
 self.addEventListener('install', (e) => {
@@ -39,6 +39,8 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   // API·WebSocket 응답은 캐시하지 않고 항상 서버에서 읽어요 (오프라인 폴백도 정적 자산만)
   if (url.pathname.indexOf('/api/') === 0) return;
+  // APK 다운로드(/download/…)는 서비스워커 캐시를 거치지 않고 서버에서 바로 받아요
+  if (url.pathname.indexOf('/download/') === 0) return;
 
   const ext = (url.pathname.match(/\.[a-z0-9]+$/i) || [''])[0].toLowerCase();
   const isCode = ext === '.html' || ext === '.js' || ext === '.css' || ext === '.webmanifest' || req.mode === 'navigate';
