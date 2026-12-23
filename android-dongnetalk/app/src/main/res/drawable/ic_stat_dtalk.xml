@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 흰색 말풍선: 상태바 작은 아이콘용 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4,4h16a2,2 0 0 1 2,2v9a2,2 0 0 1 -2,2h-7.2l-4.3,3.4c-0.5,0.4 -1.2,0 -1.2,-0.6v-2.8h-3.3a2,2 0 0 1 -2,-2v-9a2,2 0 0 1 2,-2zM7,8.5h10v1.6h-10zM7,11.7h7v1.6h-7z" />
+</vector>

@@ -8,12 +8,15 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Gravity;
@@ -57,6 +60,9 @@ import java.util.Locale;
  * - 문자(SMS)·전화·메일·카톡·intent: 링크는 WebView 안이 아니라 안드로이드 기본 앱으로 연다.
  * - 외부 http(s) 도메인 링크는 기본 브라우저로 연다. (Google 로그인 accounts.google.com 만 WebView 안에서 진행)
  * - 하드웨어 뒤로가기: 웹의 시트/방 닫기(__dtalkHandleBack) → WebView 뒤로가기 → 한 번 더 누르면 종료.
+ * - 백그라운드 알림(v1.0.1): 로그인 세션 쿠키(dt_sid)를 NotificationService 에 넘겨
+ *   100% 자체 홈서버 WebSocket(wss://dtalk.apexscalping.com/ws)으로 새 메시지를 받아
+ *   안드로이드 시스템 알림을 띄운다. 앱이 화면에 보이고 그 방을 보고 있으면 중복 알림은 생략한다.
  * - usesCleartextTraffic="false" (HTTPS 전용).
  */
 public class MainActivity extends Activity {
@@ -64,10 +70,12 @@ public class MainActivity extends Activity {
     private static final String TAG = "DongneTalk";
     private static final String HOME_HOST = "dtalk.apexscalping.com";
     private static final String HOME_URL = "https://" + HOME_HOST + "/";
-    private static final String APP_VERSION = "1.0.0";
+    private static final String APP_VERSION = "1.0.1";
 
     private static final int REQUEST_LOCATION_PERMISSION = 4201;
+    private static final int REQUEST_NOTIFICATION_PERMISSION = 4202;
     private static final int REQUEST_PICK_FILE = 4113;
+    private static final long ROOM_POLL_MS = 1200L;
 
     /** 첫 화면에서 뒤로가기를 두 번 눌러야 종료되는 시간 간격. */
     private static final long EXIT_CONFIRM_WINDOW_MS = 2000L;
@@ -86,6 +94,18 @@ public class MainActivity extends Activity {
     private boolean backDispatchPending;
     private long backDispatchStartedAt;
     private long lastExitHintAt;
+
+    /** 백그라운드 알림 중복 방지용 — 현재 화면에 보이는지/어느 방을 보고 있는지 */
+    private volatile boolean resumed;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private final Runnable roomPollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!resumed) return;
+            updateVisibleRoomFromWeb();
+            uiHandler.postDelayed(this, ROOM_POLL_MS);
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -182,6 +202,9 @@ public class MainActivity extends Activity {
                     super.onPageFinished(view, url);
                     hideErrorOverlay();
                     view.evaluateJavascript(BRIDGE_JS, null);
+                    // 로그인 후 dt_sid 쿠키가 생기면 백그라운드 알림 서비스 시작·토큰 갱신
+                    syncSessionAndService();
+                    updateVisibleRoomFromWeb();
                 }
 
                 @Override
@@ -232,6 +255,9 @@ public class MainActivity extends Activity {
             }
 
             registerBackCallback();
+
+            // 이전에 로그인해 둔 세션이 있으면 앱을 여는 즉시 백그라운드 알림 서비스를 깨운다
+            syncSessionAndService();
         } catch (Throwable t) {
             Log.e(TAG, "앱 초기화에 실패했습니다", t);
             showStartupError(t);
@@ -397,6 +423,17 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_NOTIFICATION_PERMISSION) {
+            boolean granted = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                NotificationService.startOrRefresh(this, true);
+                toast("백그라운드 알림이 켜졌어요");
+            } else {
+                toast("알림 권한을 허용해야 새 메시지 알림이 와요");
+            }
+            return;
+        }
         if (requestCode != REQUEST_LOCATION_PERMISSION) return;
         geoPermissionRequestInFlight = false;
 
@@ -521,6 +558,117 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean isAndroidApp() {
             return true;
+        }
+
+        /** 웹 앱이 방 이동 시(history.pushState) 알려 주는 현재 방 ID */
+        @JavascriptInterface
+        public void setCurrentRoom(final String roomId) {
+            String r = (roomId == null || roomId.trim().isEmpty()) ? null : roomId.trim();
+            NotificationService.updateUiState(resumed, r);
+        }
+
+        /** 자체 홈서버 백그라운드 알림 상태: on / off / permission_denied / logged_out */
+        @JavascriptInterface
+        public String notifyState() {
+            if (!NotificationService.hasNotificationPermission(MainActivity.this)) return "permission_denied";
+            if (NotificationService.readToken(MainActivity.this) == null) return "logged_out";
+            return NotificationService.isRunning() ? "on" : "off";
+        }
+
+        /** AndroidBridge.isNativePushActive() — 자체 백그라운드 알림이 실제로 켜져 있는지 */
+        @JavascriptInterface
+        public boolean isNativePushActive() {
+            return NotificationService.isRunning()
+                    && NotificationService.hasNotificationPermission(MainActivity.this);
+        }
+    }
+
+    // ────────────────────────────── 백그라운드 알림 연동 ──────────────────────────────
+
+    /** CookieManager 에서 dtalk.apexscalping.com 의 dt_sid 세션 쿠키를 읽는다. */
+    private String readSessionCookie() {
+        try {
+            String cookies = CookieManager.getInstance().getCookie(HOME_URL);
+            if (cookies == null || cookies.isEmpty()) return null;
+            for (String part : cookies.split(";")) {
+                String p = part.trim();
+                int eq = p.indexOf('=');
+                if (eq <= 0) continue;
+                if ("dt_sid".equals(p.substring(0, eq).trim())) {
+                    String v = p.substring(eq + 1).trim();
+                    return v.isEmpty() ? null : v;
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "세션 쿠키 확인 실패", t);
+        }
+        return null;
+    }
+
+    /**
+     * 웹뷰 로그인 상태와 NotificationService 토큰을 맞춘다.
+     *  - dt_sid 가 생기면 SharedPreferences 에 저장하고 서비스 시작/토큰 갱신
+     *  - dt_sid 가 사라지면(로그아웃) 저장 토큰을 지우고 서비스 중지
+     *  - Android 13+ 알림 권한이 없으면 로그인 후 1회만 권한 창을 띄운다
+     */
+    private void syncSessionAndService() {
+        try {
+            String sid = readSessionCookie();
+            if (sid != null && !sid.isEmpty()) {
+                boolean changed = NotificationService.storeToken(this, sid);
+                if (NotificationService.hasNotificationPermission(this)) {
+                    NotificationService.startOrRefresh(this, changed);
+                } else {
+                    maybeRequestNotificationPermission();
+                }
+            } else {
+                if (NotificationService.clearTokenIfAny(this)) {
+                    NotificationService.stop(this);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "세션·알림 서비스 동기화 실패", t);
+        }
+    }
+
+    private void maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        try {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED) return;
+            SharedPreferences sp = getSharedPreferences(NotificationService.PREFS, MODE_PRIVATE);
+            if (sp.getBoolean(NotificationService.KEY_NOTIF_ASKED, false)) return;
+            sp.edit().putBoolean(NotificationService.KEY_NOTIF_ASKED, true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_NOTIFICATION_PERMISSION);
+        } catch (Throwable t) {
+            Log.w(TAG, "알림 권한 요청 실패", t);
+        }
+    }
+
+    /** 웹 앱의 현재 열린 방 ID(history.state.room)를 읽어 서비스에 공유한다. */
+    private void updateVisibleRoomFromWeb() {
+        final WebView view = webView;
+        if (view == null) return;
+        try {
+            view.evaluateJavascript(ROOM_STATE_JS, value -> {
+                if (!resumed) return;
+                String room = null;
+                if (value != null) {
+                    String v = value.trim();
+                    if ("null".equals(v) || "undefined".equals(v) || v.isEmpty()) {
+                        room = null;
+                    } else {
+                        if (v.length() >= 2 && v.startsWith("\"") && v.endsWith("\"")) {
+                            v = v.substring(1, v.length() - 1);
+                        }
+                        v = v.replace("\\\"", "\"").replace("\\\\", "\\").trim();
+                        room = v.isEmpty() ? null : v;
+                    }
+                }
+                NotificationService.updateUiState(true, room);
+            });
+        } catch (Throwable ignored) {
         }
     }
 
@@ -703,6 +851,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
+        uiHandler.removeCallbacks(roomPollRunnable);
+        NotificationService.updateUiState(false, null);
         if (webView != null) webView.onPause();
         try {
             CookieManager.getInstance().flush();
@@ -713,11 +864,20 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (webView != null) webView.onResume();
+        NotificationService.updateUiState(true, null);
+        syncSessionAndService();
+        updateVisibleRoomFromWeb();
+        uiHandler.removeCallbacks(roomPollRunnable);
+        uiHandler.postDelayed(roomPollRunnable, ROOM_POLL_MS);
     }
 
     @Override
     protected void onDestroy() {
+        resumed = false;
+        uiHandler.removeCallbacks(roomPollRunnable);
+        NotificationService.updateUiState(false, null);
         unregisterBackCallback();
         if (webView != null) {
             webView.setWebChromeClient(null);
@@ -730,6 +890,10 @@ public class MainActivity extends Activity {
     // ───────────────────────────── 주입 스크립트 ─────────────────────────────
 
     private static final String BACK_RESULT_HANDLED = "handled";
+
+    /** 웹 앱이 연 채팅방 ID — app.js 가 방을 열 때 history.pushState({room:id}) 로 남긴다. */
+    private static final String ROOM_STATE_JS =
+            "(function(){try{return (window.history&&history.state&&history.state.room)?String(history.state.room):'';}catch(e){return '';}})()";
 
     /** 동네톡 웹(app.js)의 window.__dtalkHandleBack 으로 시트·채팅방을 먼저 닫는다. */
     private static final String BACK_JS =
@@ -756,6 +920,21 @@ public class MainActivity extends Activity {
             "  var B = window.AndroidBridge;" +
             "  if (!B) return;" +
             "  try { window.__DONGNETALK_ANDROID_APP__ = true; } catch (e) {}" +
+            "  try {" +
+            "    if (history && typeof history.pushState === 'function') {" +
+            "      var _push = history.pushState.bind(history);" +
+            "      history.pushState = function(s, t, u) {" +
+            "        var ret = _push(s, t, u);" +
+            "        try { if (typeof B.setCurrentRoom === 'function') B.setCurrentRoom((s && s.room) ? String(s.room) : ''); } catch (e) {}" +
+            "        return ret;" +
+            "      };" +
+            "      window.addEventListener('popstate', function() {" +
+            "        setTimeout(function() {" +
+            "          try { if (typeof B.setCurrentRoom === 'function') B.setCurrentRoom((history.state && history.state.room) ? String(history.state.room) : ''); } catch (e) {}" +
+            "        }, 60);" +
+            "      });" +
+            "    }" +
+            "  } catch (e) {}" +
             "  var shareFn = function(data) {" +
             "    return new Promise(function(resolve, reject) {" +
             "      try {" +

@@ -4,11 +4,35 @@
 공수달력(`android-gongsudiary`)·월급통(`android-wolgeuptong`)·파일뷰(`android-docviewer`)와 같은 Gradle 설정을 따릅니다.
 
 - 앱 이름: **동네톡** (`res/values/strings.xml` → `app_name`)
-- 패키지: `com.jshi.dongnetalk` · `versionCode 1` · `versionName "1.0.0"`
+- 패키지: `com.jshi.dongnetalk` · `versionCode 2` · `versionName "1.0.1"`
 - minSdk 24 / targetSdk 36 / compileSdk 36 (build-tools 36.0.0)
-- 권한: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`
+- 권한: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
+  `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `RECEIVE_BOOT_COMPLETED`
 - 시작 URL: `https://dtalk.apexscalping.com/` — 웹은 원격이라 서버 배포만으로 앱 재설치 없이 업데이트됩니다.
 - `usesCleartextTraffic="false"` (HTTPS 전용)
+
+## 백그라운드 알림 (v1.0.1 — 100% 자체 홈서버, Firebase/FCM 없음)
+
+- **NotificationService** (`foregroundServiceType="dataSync"` 포그라운드 서비스):
+  - 웹뷰 로그인 쿠키 `dt_sid` 를 읽어 SharedPreferences(`dongnetalk_native`)에 보관하고,
+    **`wss://dtalk.apexscalping.com/ws?token=<dt_sid>`** 에 OkHttp WebSocket 으로 직접 연결합니다.
+  - 25초마다 `{"type":"ping"}` 전송(연결 유지), 끊어지면 **5s → 10s → 30s → 60s** 지수 백오프 재연결.
+    세션 만료(WS close 4401)면 60초 간격으로 토큰을 다시 확인하고, 로그인 후 토큰이 바뀌면 즉시 재연결합니다.
+  - 알림 채널 2개:
+    - `dongnetalk_bg` (IMPORTANCE_LOW, 무음) — 상시 표시: `동네톡 백그라운드 알림` / `새 메시지를 기다리는 중이에요`
+    - `dongnetalk_msg` (IMPORTANCE_HIGH, 소리·진동·헤드업) — 새 메시지: `동네톡 · <방 이름>` / `<닉네임>: <메시지>`
+  - `room_activity` · `message` · `room_invite` 이벤트를 받아 알림을 띄우고, 누르면
+    `https://dtalk.apexscalping.com/?room=<roomId>` 로 바로 이동합니다(알림 PendingIntent → MainActivity).
+  - **중복 알림 방지**: 앱이 화면에 보이고(Foreground) 그 방을 보고 있으면 생략, 본인 메시지(`mine`/`uid=me`/내 userId) 제외,
+    방별 **15초 쿨다운**(초대 60초). 방 이름은 `/api/rooms` 로 캐시하고 모르는 방만 `/api/rooms/<id>` 로 조회합니다.
+- **MainActivity 연동**: Android 13+ `POST_NOTIFICATIONS` 런타임 권한 요청(로그인 후 1회),
+  `onPageFinished`/`onResume` 에서 `dt_sid` 쿠키를 감지해 서비스 시작·토큰 갱신, 로그아웃 시 서비스 중지.
+  `onResume`/`onPause` 와 `history.pushState` 훅(주입 스크립트)으로 현재 열린 방 ID를 서비스에 공유합니다.
+  JS 브리지 `AndroidBridge.notifyState()`(`on`/`off`/`permission_denied`/`logged_out`),
+  `AndroidBridge.isNativePushActive()` 추가.
+- **BootReceiver**: 부팅(`BOOT_COMPLETED`)·앱 업데이트(`MY_PACKAGE_REPLACED`) 후 세션이 있으면 서비스 재시작.
+  (Android 15+ 의 dataSync 포그라운드 서비스 6시간/24시간 제한에 걸리면 `onTimeout` 에서 중지되고,
+   앱을 다시 열면 MainActivity 가 서비스를 다시 시작합니다. 제조사 절전 최적화에서 예외로 두면 더 안정적입니다.)
 
 ## 기능
 
@@ -43,10 +67,10 @@ export ANDROID_HOME=/workspace/.work/sdk
 export GRADLE_USER_HOME=/workspace/.work/gradle-home
 export DONGNETALK_KEYSTORE_PROPERTIES=/workspace/downloads/dongnetalk-keystore.properties
 cd /workspace/time-repo/android-dongnetalk
-/workspace/.work/gradle-8.13/bin/gradle assembleRelease --no-daemon --offline
+/workspace/.work/gradle-8.13/bin/gradle assembleRelease --no-daemon
 ```
 
-- 산출물: `app/build/outputs/apk/release/app-release.apk` → `downloads/dongnetalk_v1.0.0.apk` 로 복사
+- 산출물: `app/build/outputs/apk/release/app-release.apk` → `downloads/dongnetalk_v1.0.1.apk` 로 복사
   (프로젝트 폴더의 `dongnetalk_android_test.apk` 는 같은 파일의 사본, gitignore 대상)
 - 업로드 키: `downloads/dongnetalk-upload.jks` (`alias upload`, 전용 새 키) · 비밀번호는 `downloads/dongnetalk-keystore.properties`
   (저장소에 커밋하지 않음, 600 권한). **분실하면 같은 패키지로 업데이트할 수 없으니 백업 필수**
@@ -64,5 +88,8 @@ android-dongnetalk/
   app/build.gradle                 (applicationId com.jshi.dongnetalk)
   app/src/main/AndroidManifest.xml (권한 · App Link intent-filter)
   app/src/main/java/com/jshi/dongnetalk/MainActivity.java
+  app/src/main/java/com/jshi/dongnetalk/NotificationService.java  (자체 홈서버 WebSocket 백그라운드 알림)
+  app/src/main/java/com/jshi/dongnetalk/BootReceiver.java         (부팅·업데이트 후 서비스 재시작)
+  app/src/main/res/drawable/ic_stat_dtalk.xml                   (상태바 알림 아이콘)
   app/src/main/res/values|xml|mipmap-* ...
 ```
