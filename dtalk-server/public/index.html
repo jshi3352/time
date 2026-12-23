@@ -21,11 +21,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="동네톡">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="manifest" href="manifest.webmanifest?v=20261223-5">
+<link rel="manifest" href="manifest.webmanifest?v=20261223-6">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
-<link rel="stylesheet" href="styles.css?v=20261223-5">
+<link rel="stylesheet" href="styles.css?v=20261223-6">
 </head>
 <body>
 <div class="app" id="app">
@@ -383,6 +383,21 @@
 
     <div class="safety-alert" id="room-safety-alert" role="alert" hidden></div>
 
+    <!-- 알림 켜기 원탭 안내 배너 (방 입장·메시지 전송 직후 노출) -->
+    <div class="push-prompt" id="push-prompt" hidden role="note" aria-label="새 메시지 알림 안내">
+      <span class="push-prompt-ic" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M6.5 10.2a5.5 5.5 0 0 1 11 0c0 4 1.6 5.3 1.6 5.3H4.9s1.6-1.3 1.6-5.3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/><path d="M10.2 18.2a2 2 0 0 0 3.6 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+      </span>
+      <span class="push-prompt-copy">
+        <b id="push-prompt-text">새 메시지 알림 받기</b>
+        <small id="push-prompt-sub">방에 새 메시지가 오면 바로 알려드려요</small>
+      </span>
+      <button class="push-prompt-on" id="push-prompt-on" type="button">켜기</button>
+      <button class="push-prompt-close" id="push-prompt-close" type="button" aria-label="알림 안내 닫기">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </div>
+
     <form class="composer" id="composer" autocomplete="off">
       <div class="attach-preview" id="attach-preview" hidden>
         <img id="attach-img" alt="첨부한 사진 미리보기">
@@ -448,6 +463,7 @@
       <span>내 채팅</span>
       <i class="dot" id="chat-dot" hidden aria-hidden="true"></i>
       <i class="badge invite-badge" id="invite-badge" hidden aria-hidden="true">0</i>
+      <i class="badge unread-badge" id="unread-badge" hidden aria-hidden="true">0</i>
     </button>
     <button type="button" class="tab" data-tab="profile">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.6" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 19.4c.9-3 3.5-4.6 7-4.6s6.1 1.6 7 4.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -855,7 +871,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
-<script src="qr.js?v=20261223-5"></script>
-<script src="app.js?v=20261223-5"></script>
+<script src="qr.js?v=20261223-6"></script>
+<script src="app.js?v=20261223-6"></script>
 </body>
 </html>

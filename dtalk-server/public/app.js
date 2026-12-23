@@ -361,6 +361,8 @@
       talkComments: {}, // {talkId: [{id,uid,nick,text,ts}]}
       talkRooms: {},    // {talkId: roomId} — 토크에서 연 대화방 연결
       joined: {},       // {roomId: ts}
+      lastRead: {},     // {roomId: ts} — 마지막으로 방을 읽은 시각 (안 읽은 메시지 배지 계산)
+      unread: {},       // {roomId: n} — 방별 안 읽은 메시지 개수
       mutedRooms: {},   // {roomId: {at, title}} — 이 방만 답장 알림 끔
       kicked: {},       // {roomId:[uid]}
       demoBase: {},     // {roomId: ts} — 데모 메시지 기준 시각
@@ -416,6 +418,16 @@
       parsed.profile.tags = cleanTags(parsed.profile.tags);
       parsed.profile.pushEnabled = parsed.profile.pushEnabled === true;
       if (typeof parsed.profile.pushAt !== 'number') parsed.profile.pushAt = null;
+      if (!parsed.lastRead || typeof parsed.lastRead !== 'object' || Array.isArray(parsed.lastRead)) parsed.lastRead = {};
+      Object.keys(parsed.lastRead).forEach(function (k) {
+        var lrv = Number(parsed.lastRead[k]);
+        if (!isFinite(lrv) || lrv < 0) delete parsed.lastRead[k]; else parsed.lastRead[k] = lrv;
+      });
+      if (!parsed.unread || typeof parsed.unread !== 'object' || Array.isArray(parsed.unread)) parsed.unread = {};
+      Object.keys(parsed.unread).forEach(function (k) {
+        var unv = Number(parsed.unread[k]);
+        if (!isFinite(unv) || unv <= 0) delete parsed.unread[k]; else parsed.unread[k] = Math.floor(unv);
+      });
       if (!parsed.mutedRooms || typeof parsed.mutedRooms !== 'object' || Array.isArray(parsed.mutedRooms)) parsed.mutedRooms = {};
       if (!parsed.profile.google || typeof parsed.profile.google !== 'object' || typeof parsed.profile.google.email !== 'string' || !parsed.profile.google.email.trim()) {
         parsed.profile.google = null;
@@ -958,6 +970,7 @@
     }).join('') + '<span class="more">+' + Math.max(0, a.online - 3) + '</span>';
 
     renderHomeMode();
+    renderUnreadBadges();
   }
 
   /** 홈 상단 세그먼트(오픈채팅방 / 동네 토크)에 따라 보이는 섹션과 필터를 동기화 */
@@ -1046,6 +1059,7 @@
       var full = isRoomFull(r);
       var metaCls = 'meta' + (full ? ' is-full' : (r.maxMembers ? ' is-cap' : ''));
       var host = hostOf(r);
+      var un = unreadOf(r.id);
       return '' +
         '<button class="room' + (full ? ' is-full' : '') + '" type="button" data-room-id="' + esc(r.id) + '"' +
           (full ? ' aria-disabled="true"' : '') + '>' +
@@ -1054,6 +1068,7 @@
             (r.demo ? '<span class="badge-demo">데모 체험</span>' : '') +
             (full ? '<span class="badge-full">정원 마감</span>' : '') +
             '<span class="dist">' + esc(distLabel(r)) + '</span>' +
+            (un ? '<span class="unread-count room-unread" data-unread-room="' + esc(r.id) + '" aria-label="읽지 않은 메시지 ' + un + '개">' + (un > 99 ? '99+' : un) + '</span>' : '') +
           '</span>' +
           '<h3>' + esc(r.title) + '</h3>' +
           (roomTags(r).length ? '<div class="tagrow room-tagrow">' + tagPills(roomTags(r), 3) + '</div>' : '') +
@@ -1445,6 +1460,7 @@
       var msgs = visibleMessages(r);
       var last = msgs[msgs.length - 1];
       var host = hostOf(r);
+      var un = unreadOf(r.id);
       return '' +
         '<button class="joined" type="button" data-room-id="' + esc(r.id) + '">' +
           avatarTag(host.nick, host.photo, 'avatar', true) +
@@ -1452,6 +1468,7 @@
             '<span class="joined-title">' + esc(r.title) + '</span>' +
             '<span class="joined-sub">' + esc((last ? last.text : (r.intro || '대화를 시작해 보세요')).slice(0, 40)) + ' · ' + esc(relTime(last ? last.ts : (state.joined[r.id] || Date.now()))) + '</span>' +
           '</span>' +
+          (un ? '<span class="unread-count joined-unread" data-unread-room="' + esc(r.id) + '" aria-label="읽지 않은 메시지 ' + un + '개">' + (un > 99 ? '99+' : un) + '</span>' : '') +
           '<span class="joined-go" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>' +
         '</button>';
     }).join('');
@@ -1461,6 +1478,7 @@
     });
     var dot = $('#chat-dot');
     if (dot) dot.hidden = rows.length === 0;
+    renderUnreadBadges();
     renderReceivedInvites();
   }
 
@@ -1908,6 +1926,8 @@
     currentRoom = room;
     hideRoomSafetyAlert();
     if (!SERVER.on) { state.joined[room.id] = Date.now(); save(); }
+    // 방에 들어가면 그 방의 안 읽은 메시지를 모두 읽음 처리한다
+    markRoomRead(room.id, (room.lastMessage && room.lastMessage.ts) || 0);
 
     var a = areaByKey(room.areaKey || state.areaKey);
     $('#room-title').textContent = room.title;
@@ -1945,12 +1965,14 @@
     // 게스트는 입력창 자동 포커스를 건너뛴다 (입력창 포커스는 가입 시트를 연다)
     if (!isGuest()) setTimeout(function () { $('#msg-input').focus({ preventScroll: true }); scrollBottom(); }, 320);
     else scrollBottom();
+    maybeShowPushPrompt();
   }
 
   function closeRoom(fromPop) {
     if (!fromPop && roomPushed) { history.back(); return; }
     if (SERVER.on && currentRoom) wsSend({ type: 'unsubscribe', roomId: currentRoom.id });
     clearReplyTimers();
+    if (currentRoom) markRoomRead(currentRoom.id);
     var panel = $('#room-panel');
     panel.classList.remove('is-open');
     panel.setAttribute('aria-hidden', 'true');
@@ -3115,6 +3137,61 @@
     return Object.keys(state.mutedRooms || {}).length;
   }
 
+  /* ── 안 읽은 메시지 배지 (방별 lastRead · unread) ──────────────
+     · lastRead[roomId] : 내가 그 방을 마지막으로 읽은 시각(ms)
+     · unread[roomId]   : 아직 안 읽은 메시지 개수 (방에 들어가면 0으로 초기화) */
+  function unreadOf(roomId) {
+    var n = Number(state.unread && state.unread[roomId]);
+    return n > 0 ? Math.floor(n) : 0;
+  }
+  function totalUnread() {
+    var total = 0;
+    Object.keys(state.unread || {}).forEach(function (k) {
+      if (findRoom(k)) total += unreadOf(k);
+    });
+    return total;
+  }
+  function renderUnreadBadges() {
+    var total = totalUnread();
+    var badge = $('#unread-badge');
+    if (badge) {
+      badge.hidden = total <= 0;
+      badge.textContent = total > 99 ? '99+' : String(total);
+    }
+  }
+  /** 방을 읽음 처리 — 방을 열거나 보고 있는 중 메시지가 오면 호출 */
+  function markRoomRead(roomId, ts) {
+    if (!roomId) return;
+    var prev = Number(state.lastRead && state.lastRead[roomId]) || 0;
+    var t = Math.max(Date.now(), Number(ts) || 0);
+    if (!state.lastRead) state.lastRead = {};
+    if (t > prev) state.lastRead[roomId] = t;
+    if (state.unread && state.unread[roomId]) delete state.unread[roomId];
+    save();
+    renderUnreadBadges();
+  }
+  /** 보고 있지 않은 방에 새 메시지가 올 때마다 안 읽은 개수 +1 */
+  function bumpUnread(roomId, ts) {
+    if (!roomId) return;
+    if (!state.unread || typeof state.unread !== 'object') state.unread = {};
+    state.unread[roomId] = unreadOf(roomId) + 1;
+    save();
+  }
+  /** 서버에서 방 목록을 새로 불러왔을 때 — 마지막으로 읽은 뒤 새 메시지가 있으면 최소 1개 표시 */
+  function syncUnreadFromRooms() {
+    if (!SERVER.on) return;
+    (state.rooms || []).forEach(function (r) {
+      if (!r || r._source !== 'server') return;
+      var lr = Number(state.lastRead && state.lastRead[r.id]) || 0;
+      if (!lr && !(state.joined && state.joined[r.id])) return;
+      var lm = (r.lastMessage && r.lastMessage.ts) ? Number(r.lastMessage.ts) : 0;
+      if (lm > lr && unreadOf(r.id) < 1) {
+        if (!state.unread || typeof state.unread !== 'object') state.unread = {};
+        state.unread[r.id] = 1;
+      }
+    });
+  }
+
   /** 내 정보 → 답장·댓글 알림 카드의 권한 상태·토글·음소거 개수 표시 */
   function renderNotifSettings() {
     var toggle = $('#btn-notif-toggle');
@@ -3173,20 +3250,33 @@
       save();
       if (SERVER.on) serverUnsubscribePush();
       renderNotifSettings();
+      hidePushPrompt();
       toast('답장·댓글 알림을 껐어요 · 앱 안 배너도 오지 않아요');
       return;
     }
+    enablePush();
+  }
 
-    // 켜기 — 앱 안 배너는 바로 동작하고, 기기 알림은 브라우저 권한이 허용된 때만 옵니다
+  /** 알림 켜기 한 번에 — 권한 요청 → GET /api/push/vapid-public-key → POST /api/push/subscribe */
+  function enablePush() {
+    if (isAndroidApp()) {
+      // Android APK: 웹 푸시 권한 대신 자체 백그라운드 알림 서비스 연동을 기다린다
+      toast('네이티브 푸시 연동 준비 중이에요');
+      return;
+    }
     switchPushOn();
     var perm = notifPermission();
-    if (perm !== 'default') { applyPushPermission(perm); return; }
-
+    if (perm !== 'default') {
+      applyPushPermission(perm);
+      if (perm === 'granted') hidePushPrompt();
+      return;
+    }
     var handled = false;
     function done(p) {
       if (handled) return;
       handled = true;
       applyPushPermission(p);
+      if (p === 'granted') hidePushPrompt();
     }
     try {
       var ret = NOTIF.requestPermission(done);
@@ -3196,6 +3286,55 @@
     } catch (e) {
       done(notifPermission());
     }
+  }
+
+  /* ── 알림 켜기 원탭 안내 배너 (웹/PWA 전환율 개선) ────────────── */
+  var PUSH_PROMPT_KEY = 'dongnetalk.pushPromptDismissedAt';
+  var PUSH_PROMPT_SNOOZE_MS = 7 * 24 * 3600 * 1000;   // 닫으면 7일간 다시 안 띄움
+  function isAndroidApp() {
+    return typeof window !== 'undefined' && !!window.AndroidBridge;
+  }
+  function pushPromptDismissed() {
+    try {
+      var t = Number(localStorage.getItem(PUSH_PROMPT_KEY) || 0);
+      return t > 0 && (Date.now() - t) < PUSH_PROMPT_SNOOZE_MS;
+    } catch (e) { return false; }
+  }
+  function hidePushPrompt() {
+    var el = $('#push-prompt');
+    if (el) el.hidden = true;
+  }
+  function dismissPushPrompt() {
+    try { localStorage.setItem(PUSH_PROMPT_KEY, String(Date.now())); } catch (e) {}
+    hidePushPrompt();
+  }
+  /** 방에 입장하거나 메시지를 보낸 직후 한 번 띄우는 한 줄 안내 배너 */
+  function maybeShowPushPrompt() {
+    var el = $('#push-prompt');
+    if (!el) return;
+    if (!SERVER.on || IS_TOSS_MINIAPP || isGuest() || !SERVER.user) return;
+    if (pushPromptDismissed()) return;
+    var txt = $('#push-prompt-text');
+    var sub = $('#push-prompt-sub');
+    var onBtn = $('#push-prompt-on');
+    if (isAndroidApp()) {
+      // Android APK: 깨진 웹 푸시 권한 안내 대신 네이티브 푸시 준비 중 문구만
+      if (state.profile.pushEnabled === true) { el.hidden = true; return; }
+      if (onBtn) onBtn.hidden = true;
+      if (txt) txt.textContent = '네이티브 푸시 연동 준비 중';
+      if (sub) sub.textContent = '앱 알림 연동이 완료되면 여기서 바로 켤 수 있어요';
+      el.hidden = false;
+      el.classList.add('is-on');
+      return;
+    }
+    var perm = notifPermission();
+    if (perm === 'unsupported' || perm === 'denied') { el.hidden = true; return; }
+    if (state.profile.pushEnabled === true && perm === 'granted') { el.hidden = true; return; }
+    if (onBtn) onBtn.hidden = false;
+    if (txt) txt.textContent = '새 메시지 알림 받기';
+    if (sub) sub.textContent = '방에 새 메시지가 오면 바로 알려드려요';
+    el.hidden = false;
+    el.classList.add('is-on');
   }
 
   /** 알림에 넣을 방(지금 방 → 참여한 방 → 데모 방 순) */
@@ -3250,8 +3389,7 @@
     bar.classList.add('is-on');
     if (inappTimer) clearTimeout(inappTimer);
     inappTimer = setTimeout(hideInAppNotif, INAPP_NOTIF_MS);
-  }
-  function hideInAppNotif() {
+  }  function hideInAppNotif() {
     var bar = $('#inapp-notif');
     if (!bar) return;
     if (inappTimer) { clearTimeout(inappTimer); inappTimer = null; }
@@ -3282,6 +3420,14 @@
   }
 
   /** 권한이 허용된 경우에만 실제 기기 알림 — 서비스워커가 있으면 showNotification, 없으면 Notification */
+  var sysNotifCooldown = {};   // roomId -> 마지막 기기 알림 시각 (Web Push 와 겹침 방지)
+  function showSystemNotificationThrottled(s) {
+    var key = s.roomId || s.talkId || 'demo';
+    var t = Date.now();
+    if (t - (sysNotifCooldown[key] || 0) < 20000) return false;
+    sysNotifCooldown[key] = t;
+    return showSystemNotification(s);
+  }
   function showSystemNotification(s) {
     if (notifPermission() !== 'granted') return false;
     var title = s.roomTitle ? '동네톡 · ' + s.roomTitle : '동네톡';
@@ -4273,6 +4419,7 @@
       if (SERVER.on) {
         api('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/messages', { text: text, img: attach }).then(function (d) {
           if (d && d.message) { mergeIncomingMessage(room.id, d.message); renderRoomMessages(); renderJoined(); }
+          maybeShowPushPrompt();
         }).catch(function (e) {
           if (e.data && e.data.error === 'scam_suspected') { showRoomSafetyAlert(e.data.label || '사기 의심'); toast('사기·외부 유도 표현이 감지돼 보낼 수 없어요'); }
           else if (e.data && e.data.error === 'banned_word') toast('사용할 수 없는 표현이 들어 있어 보낼 수 없어요');
@@ -4285,6 +4432,7 @@
       renderRoomMessages();
       scheduleDemoReply(room);
       scheduleLateReply(room);
+      maybeShowPushPrompt();
     });
 
     // 게스트가 채팅 입력창·첨부·이모티콘을 누르면 가입 시트를 띄운다 (읽기만 가능)
@@ -4365,6 +4513,10 @@
       if (id) openRoom(id);
     });
     $('#inapp-x').addEventListener('click', hideInAppNotif);
+    var pushPromptOn = $('#push-prompt-on');
+    if (pushPromptOn) pushPromptOn.addEventListener('click', function () { enablePush(); });
+    var pushPromptClose = $('#push-prompt-close');
+    if (pushPromptClose) pushPromptClose.addEventListener('click', dismissPushPrompt);
 
     $('#btn-send-report').addEventListener('click', submitReport);
     $('#talk-detail-more').addEventListener('click', function () { if (currentTalk) openTalkActionSheet(currentTalk, null); });
@@ -4608,6 +4760,7 @@
     if (d.kicked && typeof d.kicked === 'object') state.kicked = d.kicked;
     if (d.talkRooms && typeof d.talkRooms === 'object') state.talkRooms = d.talkRooms;
     if (d.moderation && typeof d.moderation === 'object') state.moderation = d.moderation;
+    syncUnreadFromRooms();
     save();
   }
 
@@ -4688,6 +4841,7 @@
       wsSubscribe(rid);
       renderJoined();
       renderHome();
+      if (currentRoom && currentRoom.id === rid) maybeShowPushPrompt();
     }).catch(function () {});
   }
 
@@ -4819,8 +4973,11 @@
       if (!mine && isBlocked(m.uid)) return;   // 차단한 사람의 메시지는 알림·목록에도 반영하지 않는다 (서버도 내려보내지 않음)
       mergeIncomingMessage(d.roomId, m);
       if (viewing) {
+        // 보고 있는 방에 새 메시지 → 읽음 시각 갱신 · 안 읽은 배지 0
+        markRoomRead(d.roomId, m.ts);
         renderRoomMessages();
       } else {
+        if (!mine && room && !isRoomMuted(d.roomId)) bumpUnread(d.roomId, m.ts);
         renderHome();
         renderJoined();
         if (!mine && room && state.joined[d.roomId] && !isRoomMuted(d.roomId) && pushWanted()) {
@@ -4833,8 +4990,29 @@
     }
     if (d.type === 'room_activity' && d.roomId && d.message) {
       var ra = findRoom(d.roomId);
-      if (ra && !(currentRoom && currentRoom.id === d.roomId)) {
-        if (!ra.lastMessage || (ra.lastMessage.ts || 0) <= (d.message.ts || 0)) ra.lastMessage = d.message;
+      var ram = d.message;
+      var viewingRa = !!(currentRoom && currentRoom.id === d.roomId);
+      var mineRa = isMineMsg(ram);
+      if (mineRa) return;
+      if (ram && isBlocked(ram.uid)) return;
+      if (ra && !viewingRa) {
+        // 방 목록 미리보기와 열려 있던 방 메시지 캐시에도 최신 메시지를 반영
+        mergeIncomingMessage(d.roomId, ram);
+        if (!ra.lastMessage || (ra.lastMessage.ts || 0) <= (ram.ts || 0)) ra.lastMessage = ram;
+        if (!isRoomMuted(d.roomId)) {
+          bumpUnread(d.roomId, ram.ts);
+          // 앱 안 상단 배너 + (백그라운드일 때만) 기기 알림
+          var ras = {
+            roomId: ra.id, roomTitle: ra.title, nick: ram.nick,
+            text: ram.text || (ram.img ? '사진을 보냈어요' : '')
+          };
+          showInAppNotif(ras);
+          try {
+            if (typeof document !== 'undefined' && document.hidden && notifPermission() === 'granted') {
+              showSystemNotificationThrottled(ras);
+            }
+          } catch (e) {}
+        }
         renderHome();
         renderJoined();
       }
@@ -5145,7 +5323,7 @@
       deliverLateReply({ roomId: room.id, roomTitle: room.title, uid: uids[0], nick: cand[uids[0]], cat: room.cat });
       return true;
     },
-    version: '1.8',
+    version: '1.9',
     shareInvite: shareInvite,
     inviteInfo: inviteInfo,
     inviteUrlFor: inviteUrlFor,
@@ -5153,6 +5331,10 @@
     isTossMiniApp: isTossMiniApp,
     isTossMini: IS_TOSS_MINIAPP,
     shareInToss: shareInToss,
-    shareDiag: function () { return lastShareDiag; }
+    shareDiag: function () { return lastShareDiag; },
+    unread: function () { return Object.assign({}, state.unread || {}); },
+    lastRead: function () { return Object.assign({}, state.lastRead || {}); },
+    pushEnabled: function () { return !!(state.profile && state.profile.pushEnabled === true); },
+    wsReady: function () { return !!(SERVER.ws && SERVER.ws.readyState === 1); }
   };
 })();

@@ -1015,3 +1015,23 @@ html.toss-mini .room-head{padding-left:16px}
 .invite-user-empty{margin-top:8px;padding:10px 4px;text-align:center;font-size:11px;font-weight:600;color:#A6ADBA}
 /* 토스 미니앱 모드: 외부 공유·링크 복사·QR 숨기고 인앱 이웃 초대만 유지 */
 html.toss-mini #invite-external{display:none!important}
+
+/* ═══ 안 읽은 메시지 배지 (하단 탭 · 방 카드 · 내 채팅) ═══ */
+.tab .badge.unread-badge{right:calc(50% - 46px);background:var(--brand);min-width:16px;height:16px;font-size:9.5px;line-height:16px}
+.unread-count{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--danger);color:#fff;font-size:10.5px;font-weight:800;line-height:1;letter-spacing:0;box-sizing:border-box}
+.joined .joined-unread{margin-left:2px}
+
+/* ═══ 알림 켜기 원탭 안내 배너 (채팅방 입력창 위) ═══ */
+.push-prompt{display:flex;align-items:center;gap:9px;margin:8px 12px 4px;padding:9px 9px 9px 12px;border:1px solid #D9DDFB;border-radius:15px;background:linear-gradient(135deg,#F4F6FF,#FFFFFF);box-shadow:0 10px 24px -18px rgba(43,54,180,.5);animation:pushPromptIn .26s var(--ease) both}
+@keyframes pushPromptIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.push-prompt-ic{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:10px;background:linear-gradient(150deg,#5C6BFF,#3D48DE);color:#fff}
+.push-prompt-ic svg{width:17px;height:17px;display:block}
+.push-prompt-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.push-prompt-copy b{font-size:12px;font-weight:800;letter-spacing:-.02em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.push-prompt-copy small{font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.push-prompt-on{flex:0 0 auto;height:32px;padding:0 13px;border:0;border-radius:10px;background:var(--brand);color:#fff;font-size:12px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.push-prompt-on:active{transform:scale(.96)}
+.push-prompt-close{flex:0 0 28px;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:9px;background:transparent;color:#8A92A3}
+.push-prompt-close svg{width:13px;height:13px}
+.push-prompt-close:active{background:#EEF0F7}
+
