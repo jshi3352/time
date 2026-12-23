@@ -1,0 +1,5 @@
+// 동네톡 Android (홈서버 https://dtalk.apexscalping.com/ 원격 WebView 래퍼)
+// 공수달력(android-gongsudiary)·월급통(android-wolgeuptong)·파일뷰(android-docviewer)와 같은 Gradle 설정을 따릅니다.
+plugins {
+    id 'com.android.application' version '8.11.1' apply false
+}

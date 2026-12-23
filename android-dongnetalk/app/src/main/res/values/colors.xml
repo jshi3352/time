@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="dongnetalk_blue">#3F49D8</color>
+    <color name="dongnetalk_navy">#2A3196</color>
+    <color name="dongnetalk_bg">#FBFBFD</color>
+    <color name="dongnetalk_surface">#FFFFFF</color>
+    <color name="ic_launcher_background">#3F49D8</color>
+</resources>
