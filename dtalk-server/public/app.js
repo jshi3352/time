@@ -330,6 +330,14 @@
   var replyTimers = [];
   var lateReplies = [];   // 내가 방을 나간 뒤 도착하는 이웃 답장(알림 데모)
   var inappTimer = null;
+  var receivedInvites = [];   // 내게 온 pending 방 초대 목록 (서버 room_invites)
+  var inviteSheetRoom = null; // 지금 초대 시트를 연 방
+  var inviteUsers = [];       // 초대 가능한 이웃 목록
+  var inviteUsersQuery = '';
+  var inviteListError = '';
+  var inviteSearchTimer = null;
+  var inviteSearchSeq = 0;
+  var INVITE_EMPTY_DEFAULT = '초대할 수 있는 이웃이 없어요 · 같은 동네에서 대화를 나눈 이웃이 여기에 표시돼요';
 
   /* 늦은 답장이 도착하기까지의 시간(ms) — 데모에서 방을 나간 뒤 알림을 볼 수 있게 */
   var LATE_REPLY_MIN = 6000;
@@ -1453,6 +1461,222 @@
     });
     var dot = $('#chat-dot');
     if (dot) dot.hidden = rows.length === 0;
+    renderReceivedInvites();
+  }
+
+  /* ── 받은 초대 · 동네톡 이웃 초대 ─────────────────────── */
+  function loadReceivedInvites() {
+    if (!SERVER.on || !SERVER.user || isGuest()) { receivedInvites = []; renderReceivedInvites(); return; }
+    api('GET', '/api/invites').then(function (d) {
+      receivedInvites = (d && d.invites) || [];
+      renderReceivedInvites();
+    }).catch(function () {});
+  }
+  function renderReceivedInvites() {
+    var list = $('#received-invite-list');
+    var sec = $('#received-invites');
+    if (!list || !sec) return;
+    var items = (receivedInvites || []).slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    sec.hidden = items.length === 0;
+    var cnt = $('#received-invite-count');
+    if (cnt) cnt.textContent = String(items.length);
+    var badge = $('#invite-badge');
+    if (badge) { badge.hidden = items.length === 0; badge.textContent = items.length > 9 ? '9+' : String(items.length); }
+    list.innerHTML = items.map(function (inv) {
+      var meta = [inv.areaName || inv.dong || '우리 동네', inv.members ? inv.members + '명 참여 중' : '', relTime(inv.createdAt || Date.now())].filter(Boolean).join(' · ');
+      return '<div class="invite-card" data-invite-id="' + esc(inv.id) + '">' +
+        '<div class="invite-card-top">' +
+          avatarTag(inv.fromNick || '이웃', inv.fromPhoto, 'avatar', true) +
+          '<div class="invite-card-main">' +
+            '<div class="invite-card-title">' + esc(inv.roomTitle || '채팅방') + '</div>' +
+            '<div class="invite-card-sub">' + esc(inv.fromNick || '이웃') + '님의 초대 · ' + esc(meta) + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="invite-card-actions">' +
+          '<button class="btn-solid sm" type="button" data-invite-accept="' + esc(inv.id) + '">입장하기</button>' +
+          '<button class="btn-line sm" type="button" data-invite-dismiss="' + esc(inv.id) + '">거절</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    $$('#received-invite-list [data-invite-accept]').forEach(function (b) {
+      b.addEventListener('click', function () { respondInvite(b.getAttribute('data-invite-accept'), 'accept', b); });
+    });
+    $$('#received-invite-list [data-invite-dismiss]').forEach(function (b) {
+      b.addEventListener('click', function () { respondInvite(b.getAttribute('data-invite-dismiss'), 'dismiss', b); });
+    });
+  }
+  function respondInvite(inviteId, action, btn) {
+    if (btn) btn.disabled = true;
+    api('POST', '/api/invites/' + encodeURIComponent(inviteId) + '/respond', { action: action }).then(function (d) {
+      receivedInvites = receivedInvites.filter(function (x) { return x.id !== inviteId; });
+      if (action === 'dismiss') { renderReceivedInvites(); toast('초대를 거절했어요'); return; }
+      var room = d && d.room;
+      if (!room) { renderReceivedInvites(); toast('방 정보를 불러오지 못했어요'); return; }
+      if (room.areaKey && room.areaKey !== state.areaKey) { switchAreaLocal(room.areaKey); serverAreaChanged(room.areaKey); }
+      mergeServerRoom(room);
+      state.joined[room.id] = Date.now();
+      save();
+      renderReceivedInvites();
+      renderHome();
+      renderJoined();
+      openRoom(room.id);
+      toast('「' + room.title + '」 방에 입장했어요');
+    }).catch(function (e) {
+      if (btn) btn.disabled = false;
+      var code = e && e.data && e.data.error;
+      if (code === 'room_full') toast('정원이 찬 방이에요');
+      else if (code === 'room_unavailable') {
+        receivedInvites = receivedInvites.filter(function (x) { return x.id !== inviteId; });
+        renderReceivedInvites();
+        toast('지금은 입장할 수 없는 방이에요');
+      } else if (code === 'already_responded') {
+        receivedInvites = receivedInvites.filter(function (x) { return x.id !== inviteId; });
+        renderReceivedInvites();
+      } else toast('초대를 처리하지 못했어요 · 잠시 후 다시 시도해 주세요');
+    });
+  }
+  /* 현장용 QR — 외부 서버 없이 브라우저 안에서 바로 생성 (qr.js · 바이트 모드/오류정정 M) */
+  function renderInviteQr(text) {
+    var canvas = $('#invite-qr');
+    if (!canvas) return;
+    try {
+      if (!window.QRCode || typeof window.QRCode.get !== 'function') return;
+      var qr = window.QRCode.get(String(text || ''));
+      var quiet = 4;
+      var dim = qr.size + quiet * 2;
+      var scale = 4;
+      canvas.hidden = false;
+      canvas.width = dim * scale;
+      canvas.height = dim * scale;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#111827';
+      for (var r = 0; r < qr.size; r++) {
+        for (var c = 0; c < qr.size; c++) {
+          if (qr.modules[r][c]) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+        }
+      }
+      canvas.setAttribute('data-qr-version', String(qr.version));
+      canvas.setAttribute('data-qr-size', String(qr.size));
+    } catch (e) {
+      canvas.hidden = true;
+    }
+  }
+  function renderInvitableUsers() {
+    var list = $('#invite-user-list');
+    var empty = $('#invite-user-empty');
+    if (!list || !empty) return;
+    if (inviteListError) {
+      list.innerHTML = '';
+      empty.textContent = inviteListError;
+      empty.hidden = false;
+      return;
+    }
+    if (!inviteUsers.length) {
+      list.innerHTML = '';
+      empty.textContent = inviteUsersQuery ? ('“' + inviteUsersQuery + '” 닉네임의 이웃이 없어요') : INVITE_EMPTY_DEFAULT;
+      empty.hidden = false;
+      return;
+    }
+    empty.hidden = true;
+    list.innerHTML = inviteUsers.map(function (u) {
+      var sub = (u.areaName ? u.areaName + ' · ' : '') + (u.relation === 'talked' ? '최근 대화한 이웃' : '같은 생활권 이웃');
+      return '<div class="invite-user-row" data-uid="' + esc(u.id) + '">' +
+        avatarTag(u.nick, u.avatar, 'avatar', true) +
+        '<span class="invite-user-main"><span class="invite-user-nick">' + esc(u.nick) + '</span>' +
+        '<span class="invite-user-sub">' + esc(sub) + '</span></span>' +
+        '<button class="invite-user-btn' + (u.invited ? ' is-invited' : '') + '" type="button" data-invite-uid="' + esc(u.id) + '"' + (u.invited ? ' disabled' : '') + '>' + (u.invited ? '초대함' : '초대') + '</button>' +
+      '</div>';
+    }).join('');
+    $$('#invite-user-list [data-invite-uid]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.disabled) return;
+        sendRoomInvite(inviteSheetRoom ? inviteSheetRoom.id : '', b.getAttribute('data-invite-uid'), b);
+      });
+    });
+  }
+  function loadInvitableUsers(roomId, q) {
+    if (!SERVER.on || isGuest() || !roomId) return;
+    var seq = ++inviteSearchSeq;
+    inviteListError = '';
+    var path = '/api/rooms/' + encodeURIComponent(roomId) + '/invitable-users' + (q ? ('?q=' + encodeURIComponent(q)) : '');
+    api('GET', path).then(function (d) {
+      if (seq !== inviteSearchSeq) return;
+      inviteUsers = (d && d.users) || [];
+      inviteUsersQuery = q || '';
+      renderInvitableUsers();
+    }).catch(function (e) {
+      if (seq !== inviteSearchSeq) return;
+      inviteUsers = [];
+      inviteUsersQuery = q || '';
+      inviteListError = (e && e.status === 403) ? '방 참여자만 이웃을 초대할 수 있어요' : '이웃 목록을 불러오지 못했어요 · 잠시 후 다시 시도해 주세요';
+      renderInvitableUsers();
+    });
+  }
+  function sendRoomInvite(roomId, uid, btn) {
+    var u = inviteUsers.filter(function (x) { return x.id === uid; })[0];
+    if (btn) btn.disabled = true;
+    api('POST', '/api/rooms/' + encodeURIComponent(roomId) + '/invites', { toUserId: uid }).then(function (d) {
+      if (u) u.invited = true;
+      if (btn) { btn.textContent = '초대함'; btn.classList.add('is-invited'); btn.disabled = true; }
+      toast((u ? '「' + u.nick + '」님' : '이웃') + (d && d.duplicate ? '에게 이미 초대했어요' : '에게 초대를 보냈어요'));
+    }).catch(function (e) {
+      if (btn) btn.disabled = false;
+      var code = e && e.data && e.data.error;
+      if (code === 'already_member') toast('이미 이 방에 참여 중인 이웃이에요');
+      else if (code === 'blocked') toast('차단 관계라 초대할 수 없어요');
+      else if (code === 'room_full') toast('정원이 찬 방이에요');
+      else if (e && e.status === 403) toast('방 참여자만 이웃을 초대할 수 있어요');
+      else toast('초대를 보내지 못했어요 · 잠시 후 다시 시도해 주세요');
+    });
+  }
+  function openInviteSheet(roomOverride) {
+    var room = roomOverride || currentRoom;
+    if (!room) return;
+    inviteSheetRoom = room;
+    var a = room.areaKey ? areaByKey(room.areaKey) : curArea();
+    var areaName = areaFullLabel(a);
+    $('#invite-title').textContent = IS_TOSS_MINIAPP ? '이웃 초대하기' : '방 초대하기';
+    $('#invite-sub').textContent = IS_TOSS_MINIAPP ? '동네톡 이웃을 방에 초대해요' : '카톡 공유·초대 링크·현장용 QR로 이웃을 바로 불러요';
+    $('#invite-room-title').textContent = room.title;
+    $('#invite-room-meta').textContent = (areaName || room.dong || '우리 동네') + ' · ' + memberLabel(room);
+    var av = $('#invite-room-avatar');
+    if (av) av.textContent = initial(room.title);
+    var ext = $('#invite-external');
+    if (IS_TOSS_MINIAPP) {
+      if (ext) ext.hidden = true;
+      var urlEl = $('#invite-url');
+      if (urlEl) urlEl.textContent = '';
+      var cv = $('#invite-qr');
+      if (cv) { try { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); } catch (e) {} }
+    } else {
+      if (ext) ext.hidden = false;
+      var info = inviteInfo(room);
+      var uEl = $('#invite-url');
+      if (uEl) uEl.textContent = info.url;
+      renderInviteQr(info.url);
+    }
+    var guest = isGuest();
+    var note = $('#invite-guest-note'), srow = $('#invite-search-row'), list = $('#invite-user-list'), empty = $('#invite-user-empty');
+    if (guest) {
+      if (note) note.hidden = false;
+      if (srow) srow.hidden = true;
+      if (list) list.innerHTML = '';
+      if (empty) empty.hidden = true;
+    } else {
+      if (note) note.hidden = true;
+      if (srow) srow.hidden = false;
+      var inp = $('#invite-user-search');
+      if (inp) inp.value = '';
+      inviteUsers = [];
+      inviteUsersQuery = '';
+      inviteListError = '';
+      if (empty) empty.hidden = true;
+      if (list) list.innerHTML = '<p class="invite-user-empty">이웃 목록을 불러오는 중이에요…</p>';
+      loadInvitableUsers(room.id, '');
+    }
+    openSheet('sheet-room-invite');
   }
 
   /* ── Google 로그인 (관리자 설정 즉시 반영) ─────────────── */
@@ -2333,6 +2557,9 @@
     $('#roommenu-sub').textContent = room.title + ' · ' + (room.demo ? '데모 체험 방' : '내가 만든 방');
     var items = '';
     var muted = isRoomMuted(room.id);
+    items += '<button class="action-item" type="button" data-room-act="invite-open">' +
+      '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.2" cy="7.2" r="2.7" stroke="currentColor" stroke-width="1.5"/><path d="M3.4 16c.7-2.4 2.7-3.7 4.8-3.7 1 0 2 .3 2.8.8M15.2 8.4v5M12.7 10.9h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+      '<span>초대하기<small>' + (isTossMiniApp() ? '동네톡 이웃을 이 방으로 초대해요' : '카톡 공유 · QR · 동네톡 이웃 초대') + '</small></span></button>';
     items += '<button class="action-item" type="button" data-room-act="mute">' +
       '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.4 8.6a4.6 4.6 0 0 1 9.2 0c0 2.4.6 3.6 1.2 4.4H4.2c.6-.8 1.2-2 1.2-4.4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.4 15.2a1.7 1.7 0 0 0 3.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
       (muted ? '<path d="M3.6 3.6l12.8 12.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' : '') +
@@ -2366,6 +2593,11 @@
   function runRoomAct(act) {
     var room = currentRoom;
     if (!room) return;
+    if (act === 'invite-open') {
+      closeSheet('sheet-roommenu');
+      openInviteSheet(room);
+      return;
+    }
     if (act === 'mute') {
       closeSheet('sheet-roommenu');
       var nowMuted = !isRoomMuted(room.id);
@@ -3900,7 +4132,30 @@
 
     // 채팅방
     $('#room-back').addEventListener('click', function () { closeRoom(); });
+    var roomInviteBtn = $('#room-invite');
+    if (roomInviteBtn) roomInviteBtn.addEventListener('click', function () { openInviteSheet(currentRoom); });
     $('#room-menu').addEventListener('click', openRoomMenu);
+    // 방 초대하기 시트 — 카톡·앱 공유 · 링크 복사 · 이웃 검색
+    var inviteShareBtn = $('#btn-invite-share');
+    if (inviteShareBtn) inviteShareBtn.addEventListener('click', function () { shareInvite(inviteSheetRoom || currentRoom); });
+    var inviteCopyBtn = $('#btn-invite-copy');
+    if (inviteCopyBtn) inviteCopyBtn.addEventListener('click', function () {
+      var r = inviteSheetRoom || currentRoom;
+      if (!r) return;
+      var info = inviteInfo(r);
+      copyInviteLink(info.url).then(function (ok) {
+        toast(ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요');
+      });
+    });
+    var inviteSearch = $('#invite-user-search');
+    if (inviteSearch) inviteSearch.addEventListener('input', function () {
+      if (inviteSearchTimer) clearTimeout(inviteSearchTimer);
+      var val = inviteSearch.value.trim();
+      inviteSearchTimer = setTimeout(function () {
+        if (!inviteSheetRoom) return;
+        loadInvitableUsers(inviteSheetRoom.id, val);
+      }, 250);
+    });
     $('#hidden-note-btn').addEventListener('click', function () { setTab('profile'); toast('차단 목록은 내 정보에서 관리할 수 있어요'); });
 
     $('#composer').addEventListener('submit', function (e) {
@@ -4396,6 +4651,7 @@
         mergeServerRoom(room);
       }
       if (SERVER.user) setupPushSubscription();   // 게스트는 WebSocket·푸시 없이 공개 읽기만
+      if (SERVER.user) loadReceivedInvites();
       return serverLoadArea(state.areaKey).then(function () {
         // 초대·지역 링크로 다른 동네에 들어온 로그인 회원은 선택 동네를 내 정보에도 반영
         if (SERVER.user && state.areaKey && SERVER.user.area_key !== state.areaKey) {
@@ -4454,6 +4710,13 @@
       }
       return;
     }
+    if (d.type === 'room_invite' && d.invite) {
+      if (!receivedInvites.some(function (x) { return x.id === d.invite.id; })) receivedInvites.unshift(d.invite);
+      renderReceivedInvites();
+      toast('새 방 초대가 왔어요 · ' + (d.invite.roomTitle || '채팅방'));
+      return;
+    }
+    if (d.type === 'invite_responded') return;
     if (d.type === 'online' && d.online) {
       Object.keys(d.online).forEach(function (k) { for (var i = 0; i < AREAS.length; i++) if (AREAS[i].key === k) AREAS[i].online = d.online[k] || 0; });
       if (!currentRoom) renderHome();
@@ -4793,10 +5056,11 @@
       deliverLateReply({ roomId: room.id, roomTitle: room.title, uid: uids[0], nick: cand[uids[0]], cat: room.cat });
       return true;
     },
-    version: '1.7',
+    version: '1.8',
     shareInvite: shareInvite,
     inviteInfo: inviteInfo,
     inviteUrlFor: inviteUrlFor,
+    openInviteSheet: openInviteSheet,
     isTossMiniApp: isTossMiniApp,
     isTossMini: IS_TOSS_MINIAPP,
     shareInToss: shareInToss

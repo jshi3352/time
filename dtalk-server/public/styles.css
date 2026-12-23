@@ -960,3 +960,56 @@ html.toss-mini #sheet-google{display:none!important}
 html.toss-mini .topbar{display:none!important}
 html.toss-mini #room-back{display:none!important}
 html.toss-mini .room-head{padding-left:16px}
+
+/* ═══ 받은 초대 (내 채팅 상단) ═══ */
+.received-invites{margin-bottom:16px}
+.ri-head h2{font-size:12.5px;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;gap:6px}
+.ri-head p{margin-top:3px;font-size:11px;font-weight:600;color:#A6ADBA}
+.ri-list{display:flex;flex-direction:column;gap:8px;margin-top:9px}
+.invite-card{background:linear-gradient(135deg,#F7F8FF,#FFFFFF);border:1px solid #DFE3FC;border-radius:16px;padding:12px 13px;box-shadow:var(--shadow-1)}
+.invite-card-top{display:flex;align-items:center;gap:10px}
+.invite-card-top .avatar{width:38px;height:38px;border-radius:12px;font-size:13px}
+.invite-card-main{flex:1;min-width:0}
+.invite-card-title{font-size:13.5px;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.invite-card-sub{font-size:11px;font-weight:600;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.invite-card-actions{display:flex;gap:7px;margin-top:10px}
+.invite-card-actions .btn-solid.sm,.invite-card-actions .btn-line.sm{flex:1;display:inline-flex;align-items:center;justify-content:center;height:36px;margin:0}
+.tab .badge{position:absolute;top:3px;right:calc(50% - 24px);min-width:14px;height:14px;padding:0 3px;border-radius:999px;background:var(--danger);color:#fff;font-style:normal;font-size:9px;font-weight:800;line-height:14px;text-align:center;border:1.5px solid #fff;box-sizing:content-box}
+
+/* ═══ 방 초대하기 시트 ═══ */
+.sheet-invite{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+.invite-room{display:flex;align-items:center;gap:11px;padding:11px 12px;border:1px solid #DFE3FC;background:linear-gradient(120deg,#F5F7FF,#EEF1FE);border-radius:15px}
+.invite-room-avatar{width:40px;height:40px;border-radius:13px;font-size:14px;background:linear-gradient(150deg,#5C6BFF,#3A44B8);color:#fff}
+.invite-room-main{min-width:0;flex:1;display:flex;flex-direction:column}
+.invite-room-main b{font-size:13.5px;font-weight:800;letter-spacing:-.025em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.invite-room-main span{font-size:11px;font-weight:600;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.invite-btn-row{display:grid;grid-template-columns:1.25fr 1fr;gap:8px;margin-top:11px}
+.invite-btn-row button{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:42px;padding:0 8px;font-size:12px;border-radius:12px;white-space:nowrap;margin:0;box-shadow:none}
+.invite-share-btn{background:var(--brand)!important}
+.invite-btn-row svg{width:15px;height:15px;flex:0 0 15px}
+.invite-qr-card{display:flex;align-items:center;gap:14px;margin-top:11px;padding:11px 13px;border:1px solid var(--line);border-radius:15px;background:#fff}
+#invite-qr{width:124px;height:124px;flex:0 0 124px;border-radius:10px;border:1px solid var(--line);background:#fff;image-rendering:pixelated}
+.invite-qr-copy{min-width:0;flex:1}
+.invite-qr-copy b{display:block;font-size:12px;font-weight:800;letter-spacing:-.02em}
+.invite-qr-copy p{margin-top:3px;font-size:11px;font-weight:600;color:var(--muted);line-height:1.45}
+.invite-url{display:block;margin-top:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;font-weight:600;color:#7A8293;background:#F6F7FB;border-radius:7px;padding:5px 6px;word-break:break-all;line-height:1.35;max-height:42px;overflow:hidden}
+.invite-neighbors{margin-top:14px;padding-top:13px;border-top:1px dashed var(--line-2)}
+.invite-neighbors-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.invite-neighbors-head h3{font-size:12.5px;font-weight:800;letter-spacing:-.02em}
+.invite-neighbors-note{font-size:11px;font-weight:600;color:#A6ADBA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.invite-guest-note{margin-top:9px;padding:11px 12px;border-radius:12px;background:#F6F7FB;font-size:11.5px;font-weight:600;color:var(--body);text-align:center}
+.invite-search-row{margin-top:9px}
+.invite-search-row .input{height:40px;font-size:13px;border-radius:11px}
+.invite-user-list{margin-top:6px;max-height:168px;overflow-y:auto}
+.invite-user-row{display:flex;align-items:center;gap:9px;padding:8px 2px;border-top:1px solid var(--line)}
+.invite-user-row:first-child{border-top:0}
+.invite-user-row .avatar{width:34px;height:34px;border-radius:11px;font-size:12px}
+.invite-user-main{flex:1;min-width:0}
+.invite-user-nick{font-size:12.5px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.invite-user-sub{font-size:10.5px;font-weight:600;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.invite-user-btn{flex:0 0 auto;height:30px;padding:0 11px;border-radius:9px;border:0;background:var(--brand);color:#fff;font-size:11.5px;font-weight:800;letter-spacing:-.01em}
+.invite-user-btn:active{transform:scale(.96)}
+.invite-user-btn.is-invited,.invite-user-btn:disabled{background:#EEF0F6;color:#9AA2B1;cursor:default}
+.invite-user-empty{margin-top:8px;padding:10px 4px;text-align:center;font-size:11px;font-weight:600;color:#A6ADBA}
+/* 토스 미니앱 모드: 외부 공유·링크 복사·QR 숨기고 인앱 이웃 초대만 유지 */
+html.toss-mini #invite-external{display:none!important}

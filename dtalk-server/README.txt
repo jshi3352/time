@@ -83,6 +83,13 @@
                         · 반경을 지정하지 않은 기본 목록은 내 동네(같은 area_key) 방·토크를 항상 보여 주고,
                           15km 이내 인접 동네(옆 구·동) 방·토크도 거리순으로 함께 보여 줍니다(실시간 WebSocket 도 동일).
                         · 초대 링크 ?area=<동네키>&room=<방ID> 로 들어오면 그 방이 있는 동네로 전환해 방을 바로 엽니다.
+  · 방 초대하기      : 채팅방 헤더의 초대 버튼(또는 방 메뉴 최상단 「초대하기」)으로 여는 시트
+                      · 웹: 카톡·앱으로 공유하기(navigator.share) · 초대 링크 복사 · 현장용 로컬 QR 코드(외부 서버 없이 브라우저에서 생성)
+                      · 동네톡 이웃 초대: 같은 생활권(15km)·최근 대화한 이웃 중 기참여자·차단 관계를 뺀 닉네임 검색/초대, 받은 초대 카드·탭 배지·WebSocket 실시간 알림
+                      · ?room=<방ID> 로 들어온 링크는 서버가 index.html 의 Open Graph(og:title/og:description/og:url/og:image)를
+                        방 이름·동네·참여 인원으로 동적 치환합니다(HTML 이스케이프 · 좌표 미노출 · 없는/삭제된 방은 기본 OG 폴백).
+                      · API: GET /api/rooms/:id/invitable-users?q= · POST /api/rooms/:id/invites · GET /api/invites · POST /api/invites/:id/respond
+                      · 토스 미니앱 모드에서는 외부 공유·링크 복사·QR 을 숨기고 인앱 이웃 초대만 사용합니다.
   · 지역 검색·주소록 : 지역 둘러보기 시트에서 전국 어디든 동네·역·시·군·구 를 검색하거나,
                       주소록처럼 시·도(17개) → 시·군·구(250개) → 읍·면·동 순서로 골라 이동합니다.
                       · GET  /api/areas/regions  — 정적 주소록(lib/korea-regions.json) · 좌표 미노출

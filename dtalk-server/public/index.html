@@ -5,17 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>동네톡 · 우리 동네 오픈채팅</title>
 <meta name="description" content="지금 내 동네 반경 안에서 열리는 오픈채팅. 정확한 위치는 공개하지 않고 동네 이름과 거리대만 보여 주는 위치 기반 동네 채팅 동네톡.">
+<!-- Open Graph — ?room=<방ID> 로 들어오면 서버가 방 이름·동네·인원으로 동적 치환해 내려준다 -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="동네톡">
+<meta property="og:title" content="동네톡 · 우리 동네 오픈채팅">
+<meta property="og:description" content="지금 내 동네 반경 안에서 열리는 오픈채팅. 정확한 위치는 공개하지 않고 동네 이름과 거리대만 보여 주는 위치 기반 동네 채팅 동네톡.">
+<meta property="og:url" content="https://dtalk.apexscalping.com/">
+<meta property="og:image" content="https://dtalk.apexscalping.com/icon-512.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="동네톡 · 우리 동네 오픈채팅">
+<meta name="twitter:description" content="지금 내 동네 반경 안에서 열리는 오픈채팅. 정확한 위치는 공개하지 않고 동네 이름과 거리대만 보여 주는 위치 기반 동네 채팅 동네톡.">
 <meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="light">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="동네톡">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="manifest" href="manifest.webmanifest?v=20261223-1">
+<link rel="manifest" href="manifest.webmanifest?v=20261223-2">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
-<link rel="stylesheet" href="styles.css?v=20261223-1">
+<link rel="stylesheet" href="styles.css?v=20261223-2">
 </head>
 <body>
 <div class="app" id="app">
@@ -182,6 +192,13 @@
       <h1>내 채팅</h1>
       <p>참여한 방이에요. 대화는 이 기기에 저장돼요.</p>
     </header>
+    <section class="received-invites" id="received-invites" hidden aria-label="받은 초대">
+      <div class="ri-head">
+        <h2>받은 초대 <span class="count" id="received-invite-count">0</span></h2>
+        <p>동네 이웃이 보낸 방 초대예요 · 한 번 눌러 바로 입장해요</p>
+      </div>
+      <div class="ri-list" id="received-invite-list"></div>
+    </section>
     <div class="joined-list" id="joined-list"></div>
     <div class="empty" id="joined-empty" hidden>
       <p class="empty-title">아직 참여한 방이 없어요</p>
@@ -327,6 +344,9 @@
         <p class="room-sub" id="room-sub">성정동 · 500m 이내 · 3/8명</p>
         <span class="room-muted" id="room-muted" hidden>알림 꺼짐</span>
       </div>
+      <button class="icon-btn room-invite-btn" id="room-invite" type="button" aria-label="방 초대하기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8.4" r="3.2" stroke="currentColor" stroke-width="1.7"/><path d="M4.4 19c.8-3 3.2-4.6 5.6-4.6 1.2 0 2.3.3 3.2.9M17.4 9.2v6M14.4 12.2h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <button class="icon-btn" id="room-menu" type="button" aria-label="방 메뉴">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="18.5" r="1.6" fill="currentColor"/></svg>
       </button>
@@ -427,6 +447,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 6.6A1.6 1.6 0 0 1 6.2 5h11.6a1.6 1.6 0 0 1 1.6 1.6v7.6a1.6 1.6 0 0 1-1.6 1.6H10l-4.2 3.2a.6.6 0 0 1-1-.5v-2.7H6.2a1.6 1.6 0 0 1-1.6-1.6V6.6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
       <span>내 채팅</span>
       <i class="dot" id="chat-dot" hidden aria-hidden="true"></i>
+      <i class="badge invite-badge" id="invite-badge" hidden aria-hidden="true">0</i>
     </button>
     <button type="button" class="tab" data-tab="profile">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.6" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 19.4c.9-3 3.5-4.6 7-4.6s6.1 1.6 7 4.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -756,6 +777,62 @@
     </div>
   </div>
 
+  <!-- ═══════════════ 시트: 방 초대하기 (공유 · 링크 복사 · 현장용 QR · 동네톡 이웃 초대) ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-room-invite" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet sheet-invite" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="invite-title">방 초대하기</h2>
+        <p id="invite-sub">카톡 공유·초대 링크·현장용 QR로 이웃을 바로 불러요</p>
+      </div>
+
+      <div class="invite-room" id="invite-room">
+        <span class="avatar invite-room-avatar" id="invite-room-avatar" aria-hidden="true">방</span>
+        <span class="invite-room-main">
+          <b id="invite-room-title">방 이름</b>
+          <span id="invite-room-meta">동네 · 참여 인원</span>
+        </span>
+      </div>
+
+      <div class="invite-external" id="invite-external">
+        <div class="invite-btn-row">
+          <button class="btn-solid invite-share-btn" type="button" id="btn-invite-share">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V4M6.6 7.2 10 3.8l3.4 3.4M4.6 10.4v4a1.2 1.2 0 0 0 1.2 1.2h8.4a1.2 1.2 0 0 0 1.2-1.2v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+            카톡·앱으로 공유하기
+          </button>
+          <button class="btn-line invite-copy-btn" type="button" id="btn-invite-copy">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.2 11.8a3.2 3.2 0 0 1 0-4.5l1.7-1.7a3.2 3.2 0 0 1 4.5 4.5l-.8.8M11.8 8.2a3.2 3.2 0 0 1 0 4.5l-1.7 1.7a3.2 3.2 0 0 1-4.5-4.5l.8-.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+            초대 링크 복사
+          </button>
+        </div>
+        <div class="invite-qr-card">
+          <canvas id="invite-qr" width="248" height="248" role="img" aria-label="방 초대 QR 코드"></canvas>
+          <div class="invite-qr-copy">
+            <b>현장용 QR 코드</b>
+            <p>동료가 폰 카메라로<br>찍으면 이 방이 바로 열려요</p>
+            <code class="invite-url" id="invite-url"></code>
+          </div>
+        </div>
+      </div>
+
+      <div class="invite-neighbors" id="invite-neighbors">
+        <div class="invite-neighbors-head">
+          <h3>동네톡 이웃 초대</h3>
+          <span class="invite-neighbors-note">같은 생활권 · 최근 대화한 이웃</span>
+        </div>
+        <p class="invite-guest-note" id="invite-guest-note" hidden>가입 후 동네 이웃을 초대할 수 있어요</p>
+        <div class="invite-search-row" id="invite-search-row">
+          <input class="input" id="invite-user-search" type="search" maxlength="20" placeholder="닉네임으로 이웃 찾기" autocomplete="off" aria-label="초대할 이웃 닉네임 검색">
+        </div>
+        <div class="invite-user-list" id="invite-user-list"></div>
+        <p class="invite-user-empty" id="invite-user-empty" hidden>초대할 수 있는 이웃이 없어요</p>
+      </div>
+
+      <button class="btn-line block" type="button" data-close>닫기</button>
+    </div>
+  </div>
+
   <!-- ═══════════════ 시트: 방 메뉴 ═══════════════ -->
   <div class="sheet-wrap" id="sheet-roommenu" hidden>
     <div class="sheet-backdrop" data-close></div>
@@ -774,6 +851,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
-<script src="app.js?v=20261223-1"></script>
+<script src="qr.js?v=20261223-2"></script>
+<script src="app.js?v=20261223-2"></script>
 </body>
 </html>

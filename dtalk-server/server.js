@@ -60,6 +60,15 @@ const GEO_SEARCH_CACHE_TTL_MS = 24 * 3600 * 1000;  // 검색 성공 캐시 24시
 const GEO_SEARCH_FAIL_TTL_MS = 5 * 60 * 1000;      // 검색 실패 캐시 5분 (외부 API 폭주·장애 보호)
 const GEO_SEARCH_MIN_INTERVAL_MS = 1100;           // Nominatim 약관: 초당 1회 이하
 const LIVING_AREA_RADIUS_M = 15000;  // 반경 미지정 조회에서 함께 보여 주는 인접 생활권 반경(15km) — 같은 area_key 는 거리와 무관하게 항상 포함
+/* 공개 도메인 — 초대 링크·동적 Open Graph(og:url · og:image)의 기준 주소. 필요하면 .env 의 DTALK_PUBLIC_ORIGIN 으로 바꾼다. */
+const PUBLIC_ORIGIN = String(process.env.DTALK_PUBLIC_ORIGIN || 'https://dtalk.apexscalping.com').replace(/\/+$/, '');
+const OG_IMAGE_URL = PUBLIC_ORIGIN + '/icon-512.png';   // public/icon-512.png (512×512 앱 아이콘)
+const OG_DEFAULT = {
+  title: '동네톡 · 우리 동네 오픈채팅',
+  description: '지금 내 동네 반경 안에서 열리는 오픈채팅. 정확한 위치는 공개하지 않고 동네 이름과 거리대만 보여 주는 위치 기반 동네 채팅 동네톡.',
+  url: PUBLIC_ORIGIN + '/',
+  image: OG_IMAGE_URL
+};
 
 /* 사기·외부 메신저 유도 패턴 — 프론트 app.js 와 같은 규칙 (서버 2차 검사) */
 const SCAM_PATTERNS = [
@@ -101,6 +110,30 @@ function detectScam(text) {
   return null;
 }
 function validEmail(e) { return /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e); }
+/* HTML 속성·텍스트 이스케이프 — OG 메타태그·초대 문구에 방 이름·동네를 넣을 때 XSS 를 막는다 */
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+/* 동네 표시 이름 — 시·도 > 시·군·구 > 읍·면·동 중 겹치는 이름은 한 번만 (예: 울산광역시 동구) */
+function areaDisplayLabel(areaKey, fallbackDong) {
+  const a = allAreas().find((x) => x.key === areaKey) || null;
+  const seen = new Set();
+  const parts = [];
+  if (a) {
+    [a.city, a.district, a.dong].forEach((v) => {
+      v = String(v || '').trim();
+      if (v && !seen.has(v)) { seen.add(v); parts.push(v); }
+    });
+  }
+  if (!parts.length && fallbackDong) parts.push(String(fallbackDong).trim());
+  return parts.join(' ');
+}
+/* 동네의 짧은 이름 (읍·면·동 → 시·군·구 → 시) — 초대 목록에 좌표 없이 표시용 */
+function areaShortLabel(areaKey) {
+  const a = allAreas().find((x) => x.key === areaKey);
+  if (!a) return '';
+  return String(a.dong || a.district || a.city || '').trim();
+}
 /* ── areas (동적 동네) — 서버 기동 시 SEEDS.AREAS 를 DB areas 에 시드하고,
       GPS 로 새 동네가 잡히면 DB 에 동적으로 추가한다. ── */
 let areaCache = null;
@@ -356,6 +389,12 @@ CREATE TABLE IF NOT EXISTS geo_cache (
   key TEXT PRIMARY KEY, area_key TEXT, ok INTEGER NOT NULL DEFAULT 0,
   city TEXT, district TEXT, dong TEXT, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS room_invites (
+  id TEXT PRIMARY KEY, room_id TEXT NOT NULL, from_user_id TEXT NOT NULL, to_user_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, responded_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS room_invites_to_idx ON room_invites(to_user_id, status);
+CREATE INDEX IF NOT EXISTS room_invites_room_idx ON room_invites(room_id, to_user_id);
 `;
 
 function ensureColumn(table, col, ddl) {
@@ -1269,6 +1308,7 @@ function auditText(a) {
     case 'room_reopened': return '방 종료 해제 · ' + (d.title || '');
     case 'room_deleted': return '방 삭제 · ' + (d.title || '');
     case 'room_created': return '방 생성 · ' + (d.title || '') + (d.dong ? ' · ' + d.dong : '');
+    case 'room_invited': return '방 초대 · ' + (d.to_nick || '이웃') + ' · ' + (d.roomTitle || '');
     case 'user_suspended': return '회원 이용 정지 · ' + (d.nick || '');
     case 'user_unsuspended': return '회원 정지 해제 · ' + (d.nick || '');
     case 'notice_updated': return d.text ? '공지 변경 · ' + d.text : '공지 삭제';
@@ -1336,6 +1376,35 @@ function serializeMessage(m, viewer) {
     nick: m.nick, text: hidden ? '' : (m.body || ''), img: hidden ? null : (m.img || null),
     ts: m.ts, demo: !!m.demo, hidden, mine
   };
+}
+/* ── 방 초대 직렬화 (room_invites) ─────────────────────────────── */
+function inviteRoomSummary(r) {
+  const members = (Number(r.members_base) || 0) + countRoomMembers(r.id);
+  return {
+    roomId: r.id, roomTitle: r.title, areaKey: r.area_key,
+    dong: r.dong || '', areaName: areaDisplayLabel(r.area_key, r.dong),
+    members, maxMembers: r.max_members || null
+  };
+}
+function serializeInvite(inv, room, fromUser) {
+  const sum = room ? inviteRoomSummary(room) : { roomId: inv.room_id, roomTitle: '채팅방', areaKey: '', dong: '', areaName: '', members: 0, maxMembers: null };
+  return Object.assign({ id: inv.id }, sum, {
+    fromUserId: inv.from_user_id,
+    fromNick: fromUser ? (fromUser.nickname || '이웃') : '이웃',
+    fromPhoto: fromUser ? (fromUser.avatar_url || null) : null,
+    status: inv.status, createdAt: inv.created_at, respondedAt: inv.responded_at || null
+  });
+}
+function pendingInvitesFor(userId) {
+  const rows = q("SELECT * FROM room_invites WHERE to_user_id = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 50", [userId]);
+  const out = [];
+  rows.forEach((inv) => {
+    const room = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL AND closed_at IS NULL', [inv.room_id]);
+    if (!room) return;
+    const fromUser = q1('SELECT id, nickname, avatar_url FROM users WHERE id = ?', [inv.from_user_id]);
+    out.push(serializeInvite(inv, room, fromUser));
+  });
+  return out;
 }
 function serializeRoom(r, viewer, loc) {
   if (!r) return null;
@@ -2846,6 +2915,123 @@ async function handleApi(req, res, url) {
     return json(res, 200, { ok: true });
   }
 
+  /* ── 방 초대하기 (동네톡 이웃 초대) ───────────────────────────────
+     · GET  /api/rooms/:id/invitable-users?q=  — 같은 생활권(15km) 또는 최근 대화한 이웃 중
+            이미 방에 참여 중이거나 차단 관계인 유저를 뺀 닉네임 목록 (좌표·이메일 미노출)
+     · POST /api/rooms/:id/invites  { toUserId } — 방 참여자(또는 방장)만 초대, 상대에게 WS room_invite
+     · GET  /api/invites — 내게 온 pending 초대 목록
+     · POST /api/invites/:inviteId/respond { action: accept | dismiss } — 본인 초대만 처리, accept 면 방 참여까지 */
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/invitable-users$/)) && method === 'GET') {
+    const room = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!room) return json(res, 404, { error: 'not_found' });
+    if (!isRoomMember(room.id, user.id) && room.owner_id !== user.id) return json(res, 403, { error: 'not_room_member' });
+    const qs = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 30);
+    // 제외 대상: 나 · 이미 방 참여자 · 이 방에서 강퇴된 사람 · 쌍방 차단 · 정지/미가입 회원
+    const excluded = new Set([user.id]);
+    q('SELECT user_id AS x FROM room_members WHERE room_id = ?', [room.id]).forEach((r) => excluded.add(r.x));
+    q('SELECT user_id AS x FROM room_kicks WHERE room_id = ?', [room.id]).forEach((r) => excluded.add(r.x));
+    q('SELECT blocked_user_id AS x FROM blocks WHERE user_id = ?', [user.id]).forEach((r) => excluded.add(r.x));
+    q('SELECT user_id AS x FROM blocks WHERE blocked_user_id = ?', [user.id]).forEach((r) => excluded.add(r.x));
+    q("SELECT id AS x FROM users WHERE status != 'active' OR onboarded_at IS NULL").forEach((r) => excluded.add(r.x));
+    // 최근 대화했던 이웃 — 나와 같은 방에 참여한 적이 있는 사용자
+    const talked = new Set();
+    q('SELECT DISTINCT m2.user_id AS x FROM room_members m1 JOIN room_members m2 ON m1.room_id = m2.room_id WHERE m1.user_id = ?', [user.id])
+      .forEach((r) => talked.add(r.x));
+    const ref = (room.lat !== null && room.lng !== null && isFinite(Number(room.lat)) && isFinite(Number(room.lng)))
+      ? { lat: Number(room.lat), lng: Number(room.lng) } : areaCenter(room.area_key);
+    const pendingSet = new Set(q("SELECT to_user_id AS x FROM room_invites WHERE room_id = ? AND status = 'pending'", [room.id]).map((r) => r.x));
+    const out = [];
+    q("SELECT id, nickname, avatar_url, area_key FROM users WHERE status = 'active' AND onboarded_at IS NOT NULL AND id != ?", [user.id]).forEach((u) => {
+      if (excluded.has(u.id)) return;
+      if (qs && String(u.nickname || '').toLowerCase().indexOf(qs) === -1) return;
+      const uc = u.area_key && validArea(u.area_key) ? areaCenter(u.area_key) : null;
+      let living = u.area_key === room.area_key;
+      if (!living && ref && uc) living = haversineM(ref.lat, ref.lng, uc.lat, uc.lng) <= LIVING_AREA_RADIUS_M;
+      const talkedWith = talked.has(u.id);
+      if (!living && !talkedWith) return;
+      out.push({
+        id: u.id, nick: u.nickname, avatar: u.avatar_url || null,
+        areaName: areaShortLabel(u.area_key),
+        relation: talkedWith ? 'talked' : 'neighbor',
+        invited: pendingSet.has(u.id)
+      });
+    });
+    out.sort((a, b) => (a.invited === b.invited ? 0 : (a.invited ? -1 : 1)) || String(a.nick).localeCompare(String(b.nick), 'ko'));
+    return json(res, 200, { users: out.slice(0, 40) });
+  }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/invites$/)) && method === 'POST') {
+    const room = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
+    if (!room) return json(res, 404, { error: 'not_found' });
+    if (!isRoomMember(room.id, user.id) && room.owner_id !== user.id) return json(res, 403, { error: 'not_room_member' });
+    if (room.closed_at) return json(res, 409, { error: 'room_closed' });
+    const b = await readJson(req);
+    const toUserId = String(b.toUserId || b.userId || b.uid || '').trim();
+    if (!toUserId) return json(res, 400, { error: 'to_user_required' });
+    if (toUserId === user.id) return json(res, 400, { error: 'cannot_invite_self' });
+    const target = q1('SELECT * FROM users WHERE id = ?', [toUserId]);
+    if (!target || target.status !== 'active' || !target.onboarded_at) return json(res, 404, { error: 'user_not_found' });
+    if (isRoomMember(room.id, target.id)) return json(res, 409, { error: 'already_member' });
+    if (q1('SELECT 1 AS x FROM room_kicks WHERE room_id = ? AND user_id = ?', [room.id, target.id])) return json(res, 403, { error: 'kicked_from_room' });
+    const blockedEither = q1('SELECT 1 AS x FROM blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?)',
+      [user.id, target.id, target.id, user.id]);
+    if (blockedEither) return json(res, 403, { error: 'blocked' });
+    const existingPending = q1("SELECT * FROM room_invites WHERE room_id = ? AND to_user_id = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1", [room.id, target.id]);
+    if (existingPending) return json(res, 200, { ok: true, duplicate: true, invite: serializeInvite(existingPending, room, user) });
+    const curMembers = (Number(room.members_base) || 0) + countRoomMembers(room.id);
+    if (room.max_members && curMembers >= room.max_members) return json(res, 409, { error: 'room_full' });
+    const id = nid('ri');
+    const t = now();
+    run('INSERT INTO room_invites(id, room_id, from_user_id, to_user_id, status, created_at) VALUES (?,?,?,?,?,?)',
+      [id, room.id, user.id, target.id, 'pending', t]);
+    const inv = q1('SELECT * FROM room_invites WHERE id = ?', [id]);
+    const payload = serializeInvite(inv, room, user);
+    sendToUser(target.id, { type: 'room_invite', invite: payload });
+    try {
+      const ps = q1('SELECT id FROM push_subscriptions WHERE user_id = ? LIMIT 1', [target.id]);
+      if (ps) {
+        sendPushToUser(target.id, {
+          title: '동네톡 · 방 초대',
+          body: (user.nickname || '이웃') + '님이 「' + room.title + '」 방에 초대했어요',
+          roomId: room.id, talkId: '', url: './?room=' + encodeURIComponent(room.id)
+        }).then((pr) => addAudit(null, 'push_sent', 'room_invite', id, { user_id: target.id, status: 'sent:' + pr.sent }));
+      }
+    } catch (e) {}
+    addAudit(user.id, 'room_invited', 'room', room.id, { to_user_id: target.id, to_nick: target.nickname, roomTitle: room.title });
+    return json(res, 201, { ok: true, duplicate: false, invite: payload });
+  }
+  if (method === 'GET' && p === '/api/invites') {
+    return json(res, 200, { invites: pendingInvitesFor(user.id) });
+  }
+  if ((m = p.match(/^\/api\/invites\/([^/]+)\/respond$/)) && method === 'POST') {
+    const inv = q1('SELECT * FROM room_invites WHERE id = ?', [decodeURIComponent(m[1])]);
+    if (!inv) return json(res, 404, { error: 'not_found' });
+    if (inv.to_user_id !== user.id) return json(res, 403, { error: 'forbidden' });
+    if (inv.status !== 'pending') return json(res, 409, { error: 'already_responded', status: inv.status });
+    const b = await readJson(req);
+    const action = String(b.action || '').trim();
+    if (action !== 'accept' && action !== 'dismiss') return json(res, 400, { error: 'bad_action' });
+    if (action === 'dismiss') {
+      run("UPDATE room_invites SET status = 'dismissed', responded_at = ? WHERE id = ?", [now(), inv.id]);
+      sendToUser(inv.from_user_id, { type: 'invite_responded', inviteId: inv.id, status: 'dismissed', roomId: inv.room_id, userId: user.id, nick: user.nickname });
+      return json(res, 200, { ok: true, status: 'dismissed' });
+    }
+    const room = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [inv.room_id]);
+    if (!room || room.closed_at) {
+      run("UPDATE room_invites SET status = 'dismissed', responded_at = ? WHERE id = ?", [now(), inv.id]);
+      return json(res, 409, { error: 'room_unavailable' });
+    }
+    if (q1('SELECT 1 AS x FROM room_kicks WHERE room_id = ? AND user_id = ?', [room.id, user.id])) return json(res, 403, { error: 'kicked_from_room' });
+    if (!isRoomMember(room.id, user.id)) {
+      const members = (Number(room.members_base) || 0) + countRoomMembers(room.id);
+      if (room.max_members && members >= room.max_members) return json(res, 409, { error: 'room_full' });
+      run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [room.id, user.id, now()]);
+      broadcastRoomUpdate(room);
+    }
+    run("UPDATE room_invites SET status = 'accepted', responded_at = ? WHERE id = ?", [now(), inv.id]);
+    sendToUser(inv.from_user_id, { type: 'invite_responded', inviteId: inv.id, status: 'accepted', roomId: room.id, userId: user.id, nick: user.nickname });
+    return json(res, 200, { ok: true, status: 'accepted', room: serializeRoom(room, user, areaCenter(room.area_key)) });
+  }
+
   /* ── 신고 · 차단 ── */
   if (method === 'POST' && p === '/api/reports') {
     const b = await readJson(req);
@@ -2981,6 +3167,44 @@ async function handleApi(req, res, url) {
   return json(res, 404, { error: 'not_found' });
 }
 
+/* ── 동적 Open Graph(OG) — 카톡·SNS 링크 미리보기 ──────────────────
+   GET / 또는 /index.html 에 ?room=<방ID> 가 있으면 그 방의 이름·동네·인원을
+   meta 태그에 동적으로 넣는다. 방 이름·동네는 반드시 HTML 이스케이프해 XSS 를 막고,
+   내부 좌표(lat/lng)는 절대 넣지 않는다. 없는·숨긴·삭제된 방은 기본 동네톡 OG 로 폴백. */
+function ogForRoomId(roomIdRaw) {
+  const roomId = String(roomIdRaw || '').trim().slice(0, 80);
+  if (!roomId) return OG_DEFAULT;
+  const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL AND closed_at IS NULL', [roomId]);
+  if (!row) return OG_DEFAULT;
+  const areaText = areaDisplayLabel(row.area_key, row.dong);
+  const members = (Number(row.members_base) || 0) + countRoomMembers(row.id);
+  return {
+    title: '[동네톡] ' + String(row.title || ''),
+    description: areaText + ' · ' + members + '명 참여 중 · 지금 눌러서 바로 입장하세요',
+    url: PUBLIC_ORIGIN + '/?area=' + encodeURIComponent(row.area_key) + '&room=' + encodeURIComponent(row.id),
+    image: OG_IMAGE_URL
+  };
+}
+function replaceMetaTag(html, attr, key, content) {
+  const escKey = String(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('<meta\\s+[^>]*' + attr + '="' + escKey + '"[^>]*>', 'i');
+  const tag = '<meta ' + attr + '="' + key + '" content="' + escHtml(content) + '">';
+  if (re.test(html)) return html.replace(re, () => tag);
+  return html.replace('</head>', () => tag + '\n</head>');
+}
+function injectOgMeta(html, og) {
+  let out = html;
+  out = replaceMetaTag(out, 'property', 'og:title', og.title);
+  out = replaceMetaTag(out, 'property', 'og:description', og.description);
+  out = replaceMetaTag(out, 'property', 'og:url', og.url);
+  out = replaceMetaTag(out, 'property', 'og:image', og.image);
+  out = replaceMetaTag(out, 'name', 'twitter:card', 'summary_large_image');
+  out = replaceMetaTag(out, 'name', 'twitter:title', og.title);
+  out = replaceMetaTag(out, 'name', 'twitter:description', og.description);
+  out = out.replace(/<title>[\s\S]*?<\/title>/i, () => '<title>' + escHtml(og.title) + '</title>');
+  return out;
+}
+
 /* ── 정적 파일 ───────────────────────────────────────────────────── */
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -2995,7 +3219,7 @@ const MIME = {
   '.wasm': 'application/wasm',
   '.woff2': 'font/woff2'
 };
-function serveStatic(req, res, pathname) {
+function serveStatic(req, res, pathname, searchParams) {
   let p = pathname;
   if (p === '/' || p === '') p = '/index.html';
   if (p === '/admin') p = '/admin.html';
@@ -3029,8 +3253,17 @@ function serveStatic(req, res, pathname) {
       headers['Cache-Control'] = 'public, max-age=3600';
     }
     if (rel === 'sw.js') headers['Service-Worker-Allowed'] = '/';
+    let body = data;
+    // index.html 요청에 ?room=<방ID> 가 있으면 방 정보로 동적 OG 메타태그를 채워 내려준다
+    if (rel === 'index.html' && searchParams) {
+      const roomId = searchParams.get('room');
+      if (roomId) {
+        try { body = Buffer.from(injectOgMeta(data.toString('utf8'), ogForRoomId(roomId)), 'utf8'); }
+        catch (e) { body = data; }
+      }
+    }
     res.writeHead(200, headers);
-    if (req.method === 'HEAD') res.end(); else res.end(data);
+    if (req.method === 'HEAD') res.end(); else res.end(body);
   });
 }
 
@@ -3046,7 +3279,7 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  if (req.method === 'GET' || req.method === 'HEAD') { serveStatic(req, res, url.pathname); return; }
+  if (req.method === 'GET' || req.method === 'HEAD') { serveStatic(req, res, url.pathname, url.searchParams); return; }
   res.writeHead(405, { Allow: 'GET, HEAD' });
   res.end('Method Not Allowed');
 });
