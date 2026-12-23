@@ -987,6 +987,8 @@ html.toss-mini .room-head{padding-left:16px}
 .invite-btn-row button{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:42px;padding:0 8px;font-size:12px;border-radius:12px;white-space:nowrap;margin:0;box-shadow:none}
 .invite-share-btn{background:var(--brand)!important}
 .invite-btn-row svg{width:15px;height:15px;flex:0 0 15px}
+.invite-sms-btn{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;height:38px;margin-top:8px;padding:0 10px;font-size:12px;border-radius:12px;text-decoration:none;color:var(--ink-2);box-sizing:border-box}
+.invite-sms-btn svg{width:15px;height:15px;flex:0 0 15px}
 .invite-qr-card{display:flex;align-items:center;gap:14px;margin-top:11px;padding:11px 13px;border:1px solid var(--line);border-radius:15px;background:#fff}
 #invite-qr{width:124px;height:124px;flex:0 0 124px;border-radius:10px;border:1px solid var(--line);background:#fff;image-rendering:pixelated}
 .invite-qr-copy{min-width:0;flex:1}

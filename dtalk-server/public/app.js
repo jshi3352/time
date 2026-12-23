@@ -1644,10 +1644,12 @@
     var av = $('#invite-room-avatar');
     if (av) av.textContent = initial(room.title);
     var ext = $('#invite-external');
+    var smsEl = $('#invite-sms');
     if (IS_TOSS_MINIAPP) {
       if (ext) ext.hidden = true;
       var urlEl = $('#invite-url');
       if (urlEl) urlEl.textContent = '';
+      if (smsEl) smsEl.removeAttribute('href');
       var cv = $('#invite-qr');
       if (cv) { try { cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); } catch (e) {} }
     } else {
@@ -1655,6 +1657,7 @@
       var info = inviteInfo(room);
       var uEl = $('#invite-url');
       if (uEl) uEl.textContent = info.url;
+      if (smsEl) smsEl.href = inviteSmsHref(info);
       renderInviteQr(info.url);
     }
     var guest = isGuest();
@@ -2896,6 +2899,12 @@
     var base = location.origin + location.pathname;
     return base + (params.length ? '?' + params.join('&') : '');
   }
+  /** 공유·문자 페이로드용 한 줄 정리 — 줄바꿈·탭·연속 공백을 없애고 과도한 길이를 자른다 */
+  function shareSafeText(v, max) {
+    var s = String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    var lim = max || 60;
+    return s.length > lim ? s.slice(0, lim) : s;
+  }
   function inviteInfo(roomOverride) {
     var room = roomOverride || currentRoom || null;
     var a = room && room.areaKey ? areaByKey(room.areaKey) : (curArea() || {});
@@ -2906,16 +2915,23 @@
       return true;
     }).join(' ');
     var url = inviteUrlFor(room);
-    var roomTitle = room ? String(room.title || '') : '';
+    var roomTitle = room ? shareSafeText(room.title, 40) : '';
+    var where = shareSafeText(areaName || '우리 동네', 30);
     return {
       areaName: areaName,
       roomId: room ? room.id : '',
       url: url,
-      title: roomTitle ? ('동네톡 · ' + roomTitle + ' 초대') : ('동네톡 · ' + (areaName || '우리 동네') + ' 오픈채팅'),
+      title: roomTitle ? ('동네톡 · ' + roomTitle + ' 초대') : ('동네톡 · ' + where + ' 오픈채팅'),
+      // 네이티브 공유가 거부하지 않도록 줄바꿈·특수 괄호 없이 한 줄로 깔끔하게
       text: roomTitle
-        ? ((areaName || '우리 동네') + ' 이웃들이 모이는 「동네톡」의 「' + roomTitle + '」 방에 초대해요!\n아래 링크로 들어오면 이 방이 바로 열려요.')
-        : ((areaName || '우리 동네') + ' 이웃들이 모이는 동네 오픈채팅 「동네톡」에 초대해요!\n아래 링크로 들어와 인사해 보세요.')
+        ? (where + ' 이웃들이 모이는 동네톡 · ' + roomTitle + ' 방에 초대해요! 아래 링크를 누르면 바로 입장돼요.')
+        : (where + ' 이웃들이 모이는 동네 오픈채팅 동네톡에 초대해요! 아래 링크를 누르면 바로 입장돼요.')
     };
+  }
+  /** 문자(SMS) 앱으로 초대 문구+링크를 바로 보내는 링크. 외부 URL 이므로 토스 미니앱에서는 만들지 않는다 */
+  function inviteSmsHref(info) {
+    if (isTossMiniApp()) return '';
+    return 'sms:?body=' + encodeURIComponent(info.text + ' ' + info.url);
   }
   /** 클립보드 API 가 막힌 환경(textarea + execCommand)용 복사 폴백 */
   function copyInviteText(text) {
@@ -2947,27 +2963,69 @@
     });
   }
   var COPY_TOAST = '초대 링크를 복사했어요. 원하는 곳에 붙여넣기 하세요';
+  var shareInFlight = false; // 네이티브 공유 창이 떠 있는 동안 중복 호출(InvalidStateError) 방지
+  function isShareAbort(err) {
+    return !!(err && (err.name === 'AbortError' || err.code === 20));
+  }
+  /** navigator.canShare 가 있으면 사전 검증한다. 없거나 던지면 일단 시도한다 */
+  function canShareData(data) {
+    try {
+      if (typeof navigator.canShare === 'function') return !!navigator.canShare(data);
+    } catch (e) {}
+    return true;
+  }
+  /** navigator.share 를 동기로 부르고 항상 Promise 로 돌려준다 — 동기 throw(TypeError·DataError·NotAllowedError)도 거부로 바꾼다 */
+  function callNavigatorShare(data) {
+    try {
+      var p = navigator.share(data);
+      return (p && typeof p.then === 'function') ? p : Promise.resolve();
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  }
+  function copyInviteFallback(info) {
+    copyInviteLink(info.url).then(function (ok) {
+      toast(ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요');
+    });
+  }
+  /** 초대 공유 — 첫 호출은 클릭 이벤트의 동기 콜스택 안에서 즉시 실행해 사용자 활성화(user gesture)를 유지한다.
+      · 1차: { title, text, url } (canShare 사전 검증)
+      · 취소(AbortError)가 아닌 실패(TypeError·DataError·NotAllowedError·InvalidStateError 등)면
+        최소 페이로드 { url } 로 1회 재시도 (title·text·특수문자·길이 때문에 거부된 경우 구제)
+      · 그래도 실패하거나 navigator.share 미지원이면 클립보드 복사 + 안내 토스트 */
   function shareInvite(roomOverride) {
     var info = inviteInfo(roomOverride);
     if (isTossMiniApp()) return shareInToss(info);
-    if (navigator.share && typeof navigator.share === 'function') {
-      var p = null;
-      try { p = navigator.share({ title: info.title, text: info.text, url: info.url }); } catch (err) { p = null; }
-      if (p && typeof p.then === 'function') {
-        p.then(function () {
-          // 공유 시트가 열렸어요 — 별도 토스트 없이 조용히 마무리
-        }, function (err) {
-          // 사용자가 공유 창을 취소한 경우(AbortError)는 에러 토스트 없이 조용히 닫기
-          if (err && (err.name === 'AbortError' || err.code === 20)) return;
-          copyInviteLink(info.url).then(function (ok) {
-            toast(ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요');
-          });
-        });
-        return true;
-      }
+    if (shareInFlight) return false;
+    if (typeof navigator.share !== 'function') {
+      copyInviteFallback(info);
+      return true;
     }
-    copyInviteLink(info.url).then(function (ok) {
-      toast(ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요');
+    var full = { title: info.title, text: info.text, url: info.url };
+    var minimal = { url: info.url };
+    var payload = canShareData(full) ? full : (canShareData(minimal) ? minimal : null);
+    if (!payload) {
+      copyInviteFallback(info);
+      return true;
+    }
+    var triedFull = payload === full;
+    shareInFlight = true;
+    callNavigatorShare(payload).then(function () {
+      // 공유 시트가 열렸어요 — 별도 토스트 없이 조용히 마무리
+      shareInFlight = false;
+    }, function (err) {
+      shareInFlight = false;
+      // 사용자가 공유 창을 취소한 경우(AbortError)는 에러 토스트·복사 없이 조용히 닫기
+      if (isShareAbort(err)) return;
+      if (!triedFull || !canShareData(minimal)) { copyInviteFallback(info); return; }
+      shareInFlight = true;
+      callNavigatorShare(minimal).then(function () {
+        shareInFlight = false;
+      }, function (err2) {
+        shareInFlight = false;
+        if (isShareAbort(err2)) return;
+        copyInviteFallback(info);
+      });
     });
     return true;
   }
