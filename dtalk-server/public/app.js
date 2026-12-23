@@ -2864,13 +2864,13 @@
     t.classList.toggle('is-over-panel', !!document.querySelector('.room-panel.is-open'));
     t.classList.toggle('is-over-sheet', !!document.querySelector('.sheet-wrap:not([hidden])'));
   }
-  function toast(msg) {
+  function toast(msg, ms) {
     var t = $('#toast');
     t.textContent = msg;
     t.classList.add('is-on');
     syncToastLayer();
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2400);
+    toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, ms || 2400);
   }
 
   /* ── 공유하기 (초대 링크) ────────────────────────────────
@@ -2964,8 +2964,17 @@
   }
   var COPY_TOAST = '초대 링크를 복사했어요. 원하는 곳에 붙여넣기 하세요';
   var shareInFlight = false; // 네이티브 공유 창이 떠 있는 동안 중복 호출(InvalidStateError) 방지
+  var shareInFlightAt = 0;   // 공유 시작 시각 — Promise 가 끝나지 않은 채 오래 남으면(stuck) 가드를 자동 해제
+  var SHARE_INFLIGHT_STALE_MS = 15000;
+  var lastShareDiag = '';    // 마지막 공유 실패 진단 코드 — 토스트 괄호 안에 표시한 값과 같다
   function isShareAbort(err) {
     return !!(err && (err.name === 'AbortError' || err.code === 20));
+  }
+  /** 공유 실패 진단용 짧은 코드 — DOMException/TypeError 의 name (예: NotAllowedError·TypeError·DataError·InvalidStateError) */
+  function shareErrCode(err) {
+    if (!err) return 'unknown';
+    var n = err.name || (typeof err === 'string' ? err : '') || (err.code ? ('code' + err.code) : 'Error');
+    return String(n).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || 'Error';
   }
   /** navigator.canShare 가 있으면 사전 검증한다. 없거나 던지면 일단 시도한다 */
   function canShareData(data) {
@@ -2983,48 +2992,72 @@
       return Promise.reject(err);
     }
   }
-  function copyInviteFallback(info) {
+  /** 공유 실패 → 클립보드 복사 + 안내 토스트.
+      reason 에는 실패한 분기의 짧은 진단 코드를 넘긴다 — 사용자가 한 번 누르고 괄호 안 코드를 그대로 알려 줄 수 있게.
+      예) '초대 링크를 복사했어요. 원하는 곳에 붙여넣기 하세요 (공유 불가: NotAllowedError)' */
+  function copyInviteFallback(info, reason) {
+    var code = String(reason || 'unknown').slice(0, 48);
+    lastShareDiag = code;
     copyInviteLink(info.url).then(function (ok) {
-      toast(ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요');
+      var suffix = ' (공유 불가: ' + code + ')';
+      toast((ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요') + suffix, 4200);
     });
   }
   /** 초대 공유 — 첫 호출은 클릭 이벤트의 동기 콜스택 안에서 즉시 실행해 사용자 활성화(user gesture)를 유지한다.
       · 1차: { title, text, url } (canShare 사전 검증)
       · 취소(AbortError)가 아닌 실패(TypeError·DataError·NotAllowedError·InvalidStateError 등)면
         최소 페이로드 { url } 로 1회 재시도 (title·text·특수문자·길이 때문에 거부된 경우 구제)
-      · 그래도 실패하거나 navigator.share 미지원이면 클립보드 복사 + 안내 토스트 */
+        ⚠ 이 재시도는 비동기 .then() 안에서 실행돼 user activation 이 이미 소비된 뒤라
+          Chromium 계열(삼성 인터넷 포함)에서는 'NotAllowedError' 로 거절될 수 있다.
+          그래서 실패 코드는 '1차/2차' 로 함께 표기한다 — 예) NotAllowedError/NotAllowedError
+      · 그래도 실패하거나 navigator.share 미지원이면 클립보드 복사 + 실패 코드가 붙은 안내 토스트
+      · 모든 실패 분기(no-api · cant-share · 1차/2차 오류 코드 · shareInFlight stuck)는 copyInviteFallback(info, 코드) 로 진단 코드를 남긴다 */
   function shareInvite(roomOverride) {
     var info = inviteInfo(roomOverride);
     if (isTossMiniApp()) return shareInToss(info);
-    if (shareInFlight) return false;
+    if (shareInFlight) {
+      // 공유 창이 떠 있는 동안의 중복 클릭은 무시한다. 단 15초가 넘도록 안 끝났으면
+      // Promise 가 영영 안 끝난 stuck 상태로 보고 가드를 풀어 한 번 더 시도하게 한다.
+      if (Date.now() - shareInFlightAt < SHARE_INFLIGHT_STALE_MS) return false;
+      shareInFlight = false;
+      shareInFlightAt = 0;
+    }
     if (typeof navigator.share !== 'function') {
-      copyInviteFallback(info);
+      copyInviteFallback(info, 'no-api');
       return true;
     }
     var full = { title: info.title, text: info.text, url: info.url };
     var minimal = { url: info.url };
     var payload = canShareData(full) ? full : (canShareData(minimal) ? minimal : null);
     if (!payload) {
-      copyInviteFallback(info);
+      copyInviteFallback(info, 'cant-share');
       return true;
     }
     var triedFull = payload === full;
     shareInFlight = true;
+    shareInFlightAt = Date.now();
     callNavigatorShare(payload).then(function () {
       // 공유 시트가 열렸어요 — 별도 토스트 없이 조용히 마무리
       shareInFlight = false;
+      shareInFlightAt = 0;
     }, function (err) {
       shareInFlight = false;
+      shareInFlightAt = 0;
       // 사용자가 공유 창을 취소한 경우(AbortError)는 에러 토스트·복사 없이 조용히 닫기
       if (isShareAbort(err)) return;
-      if (!triedFull || !canShareData(minimal)) { copyInviteFallback(info); return; }
+      var code1 = shareErrCode(err);
+      if (!triedFull) { copyInviteFallback(info, code1); return; }
+      if (!canShareData(minimal)) { copyInviteFallback(info, code1 + '/cant-share'); return; }
       shareInFlight = true;
+      shareInFlightAt = Date.now();
       callNavigatorShare(minimal).then(function () {
         shareInFlight = false;
+        shareInFlightAt = 0;
       }, function (err2) {
         shareInFlight = false;
+        shareInFlightAt = 0;
         if (isShareAbort(err2)) return;
-        copyInviteFallback(info);
+        copyInviteFallback(info, code1 + '/' + shareErrCode(err2));
       });
     });
     return true;
@@ -5121,6 +5154,7 @@
     openInviteSheet: openInviteSheet,
     isTossMiniApp: isTossMiniApp,
     isTossMini: IS_TOSS_MINIAPP,
-    shareInToss: shareInToss
+    shareInToss: shareInToss,
+    shareDiag: function () { return lastShareDiag; }
   };
 })();
