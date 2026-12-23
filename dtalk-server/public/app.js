@@ -581,6 +581,16 @@
     if (!gpsLoc) return '';
     return '&lat=' + encodeURIComponent(gpsLoc.lat) + '&lng=' + encodeURIComponent(gpsLoc.lng);
   }
+  /* 방 상세·메시지 조회에 현재 보고 있는 동네(area)를 함께 보내 거리 기준을 맞춘다 */
+  function areaQuery() {
+    var parts = [];
+    if (state.areaKey) parts.push('area=' + encodeURIComponent(state.areaKey));
+    if (gpsLoc) {
+      parts.push('lat=' + encodeURIComponent(gpsLoc.lat));
+      parts.push('lng=' + encodeURIComponent(gpsLoc.lng));
+    }
+    return parts.length ? ('?' + parts.join('&')) : '';
+  }
   /* 새 방·토크에 보내는 대략적 좌표(소수점 3자리 ~100m 단위) */
   function gpsBody() {
     if (!gpsLoc) return {};
@@ -662,7 +672,8 @@
   }
   function allTalks(areaKey) {
     if (SERVER.on) {
-      return state.talks.filter(function (t) { return t._source === 'server' && t.areaKey === areaKey; });
+      // 내 동네(_viewArea)로 불러온 인접 생활권 동네 토크까지 함께 보여 준다
+      return state.talks.filter(function (t) { return t._source === 'server' && (t.areaKey === areaKey || t._viewArea === areaKey); });
     }
     var mine = state.talks.filter(function (t) { return t.areaKey === areaKey; });
     return demoTalksFor(areaKey).concat(mine);
@@ -761,7 +772,8 @@
 
   function allRooms(areaKey) {
     if (SERVER.on) {
-      return state.rooms.filter(function (r) { return r._source === 'server' && r.areaKey === areaKey && !isRoomClosed(r.id); });
+      // 내 동네(_viewArea)로 불러온 인접 생활권 동네 방까지 함께 보여 준다
+      return state.rooms.filter(function (r) { return r._source === 'server' && (r.areaKey === areaKey || r._viewArea === areaKey) && !isRoomClosed(r.id); });
     }
     var mine = state.rooms.filter(function (r) { return r.areaKey === areaKey && !isRoomClosed(r.id); });
     return demoRoomsFor(areaKey).filter(function (r) { return !isRoomClosed(r.id); }).concat(mine);
@@ -1654,7 +1666,7 @@
     var room = findRoom(id);
     if (!room) {
       if (SERVER.on && id) {
-        api('GET', '/api/rooms/' + encodeURIComponent(id)).then(function (d) {
+        api('GET', '/api/rooms/' + encodeURIComponent(id) + areaQuery()).then(function (d) {
           if (d && d.room) { mergeServerRoom(d.room); openRoom(id); }
           else toast('방을 찾지 못했어요');
         }).catch(function () { toast('방을 찾지 못했어요'); });
@@ -2328,6 +2340,11 @@
       '<span>' + (muted ? '이 방 알림 켜기' : '이 방 알림 끄기') +
       '<small>' + (muted ? '지금은 이 방 답장 알림이 꺼져 있어요' : '이 방은 답장 알림을 받지 않아요') + '</small></span>' +
       '<span class="menu-state' + (muted ? '' : ' is-on') + '">' + (muted ? '꺼짐' : '켜짐') + '</span></button>';
+    if (!isTossMiniApp()) {
+      items += '<button class="action-item" type="button" data-room-act="invite">' +
+        '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.2 11.8a3.2 3.2 0 0 1 0-4.5l1.7-1.7a3.2 3.2 0 0 1 4.5 4.5l-.8.8M11.8 8.2a3.2 3.2 0 0 1 0 4.5l-1.7 1.7a3.2 3.2 0 0 1-4.5-4.5l.8-.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+        '<span>초대 링크 복사<small>이 방으로 바로 들어오는 링크를 복사해요</small></span></button>';
+    }
     if (room.ownerMe) {
       items += '<button class="action-item danger" type="button" data-room-act="delete">' +
         '<span class="ai-ic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.8 6.4h10.4M8 6.4V4.6h4v1.8M6.4 6.4l.6 8.6a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
@@ -2363,6 +2380,15 @@
       if (badge) badge.hidden = !nowMuted;
       renderNotifSettings();
       toast(nowMuted ? '이 방 답장 알림을 껐어요 · 다른 방은 그대로예요' : '이 방 답장 알림을 켰어요');
+      return;
+    }
+    if (act === 'invite') {
+      closeSheet('sheet-roommenu');
+      var invite = inviteInfo(room);
+      if (isTossMiniApp()) { shareInToss(invite); return; }
+      copyInviteLink(invite.url).then(function (ok) {
+        toast(ok ? COPY_TOAST : '초대 링크를 복사하지 못했어요 · 주소창의 링크를 복사해 주세요');
+      });
       return;
     }
     if (act === 'info') {
@@ -2629,20 +2655,34 @@
     toast('토스 미니앱에서는 공유 기능을 준비 중이에요');
     return false;
   }
-  function inviteInfo() {
-    var a = curArea() || {};
+  /** 초대 링크 주소 — 현재 동네(?area=)와, 방 화면이면 그 방(?room=)까지 바로 열리게 담는다 */
+  function inviteUrlFor(room) {
+    var ak = (room && room.areaKey) ? room.areaKey : state.areaKey;
+    var params = [];
+    if (ak) params.push('area=' + encodeURIComponent(ak));
+    if (room && room.id) params.push('room=' + encodeURIComponent(room.id));
+    var base = location.origin + location.pathname;
+    return base + (params.length ? '?' + params.join('&') : '');
+  }
+  function inviteInfo(roomOverride) {
+    var room = roomOverride || currentRoom || null;
+    var a = room && room.areaKey ? areaByKey(room.areaKey) : (curArea() || {});
     var seen = {};
     var areaName = [a.city, a.district, a.dong].filter(function (x) {
       if (!x || seen[x]) return false;
       seen[x] = true;
       return true;
     }).join(' ');
-    var url = location.origin;
+    var url = inviteUrlFor(room);
+    var roomTitle = room ? String(room.title || '') : '';
     return {
       areaName: areaName,
+      roomId: room ? room.id : '',
       url: url,
-      title: '동네톡 · ' + (areaName || '우리 동네') + ' 오픈채팅',
-      text: (areaName || '우리 동네') + ' 이웃들이 모이는 동네 오픈채팅 「동네톡」에 초대해요!\n아래 링크로 들어와 인사해 보세요.'
+      title: roomTitle ? ('동네톡 · ' + roomTitle + ' 초대') : ('동네톡 · ' + (areaName || '우리 동네') + ' 오픈채팅'),
+      text: roomTitle
+        ? ((areaName || '우리 동네') + ' 이웃들이 모이는 「동네톡」의 「' + roomTitle + '」 방에 초대해요!\n아래 링크로 들어오면 이 방이 바로 열려요.')
+        : ((areaName || '우리 동네') + ' 이웃들이 모이는 동네 오픈채팅 「동네톡」에 초대해요!\n아래 링크로 들어와 인사해 보세요.')
     };
   }
   /** 클립보드 API 가 막힌 환경(textarea + execCommand)용 복사 폴백 */
@@ -2675,8 +2715,8 @@
     });
   }
   var COPY_TOAST = '초대 링크를 복사했어요. 원하는 곳에 붙여넣기 하세요';
-  function shareInvite() {
-    var info = inviteInfo();
+  function shareInvite(roomOverride) {
+    var info = inviteInfo(roomOverride);
     if (isTossMiniApp()) return shareInToss(info);
     if (navigator.share && typeof navigator.share === 'function') {
       var p = null;
@@ -2970,24 +3010,54 @@
     else toast('알림 미리보기예요 · 기기 알림은 브라우저 권한을 허용해야 와요');
   }
 
-  /** 알림을 눌러 들어온 경우(?room= / ?talk=) 바로 그 방·토크를 연다 */
+  /** 링크 파라미터(?room= / ?talk= / ?area=) 읽기 */
+  function readEntryParams() {
+    var out = { roomId: '', talkId: '', areaKey: '', roomMissing: false };
+    try {
+      var q = new URLSearchParams(location.search || '');
+      out.roomId = q.get('room') || '';
+      out.talkId = q.get('talk') || '';
+      out.areaKey = q.get('area') || '';
+    } catch (e) {}
+    return out;
+  }
+  var entryLink = null;   // 시작 시 링크 파라미터로 이미 처리한 방 (중복 조회·안내 방지)
+
+  /** 현재 동네만 바꾼다 — 서버 동네 목록 로딩 전이라 아직 AREAS 에 없는 동적 동네 키도 그대로 받아 둔다 */
+  function switchAreaLocal(key) {
+    if (!key || typeof key !== 'string') return false;
+    state.areaKey = key;
+    state.areaMode = 'manual';
+    save();
+    return true;
+  }
+
+  /** 링크로 들어온 방·토크를 연다.
+     ?room= 이면 그 방이 있는 동네로 전환해 방을 바로 연다(비로그인 둘러보기 포함). */
   function applyDeepLink() {
-    if (!state.profile || state.profile.onboarded !== true) return false;
     var q = null;
-    try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
+    try { q = new URLSearchParams(location.search || ''); } catch (e) { q = null; }
     if (!q) return false;
     var roomId = q.get('room');
     var talkId = q.get('talk');
     if (roomId) {
+      if (entryLink && entryLink.roomId === roomId && entryLink.roomMissing) return false;
       if (findRoom(roomId)) { openRoom(roomId); return true; }
       if (SERVER.on) {
-        api('GET', '/api/rooms/' + encodeURIComponent(roomId)).then(function (d) {
-          if (d && d.room) { mergeServerRoom(d.room); openRoom(roomId); }
-          else toast('알림에 있던 방을 찾지 못했어요');
-        }).catch(function () { toast('알림에 있던 방을 찾지 못했어요'); });
+        api('GET', '/api/rooms/' + encodeURIComponent(roomId) + areaQuery()).then(function (d) {
+          if (d && d.room) {
+            if (d.room.areaKey && d.room.areaKey !== state.areaKey) {
+              // 동네·GPS와 상관없이 초대한 방이 있는 동네로 전환
+              switchAreaLocal(d.room.areaKey);
+              serverAreaChanged(d.room.areaKey);
+            }
+            mergeServerRoom(d.room);
+            openRoom(roomId);
+          } else toast('초대한 방을 찾지 못했어요');
+        }).catch(function () { toast('초대한 방을 찾지 못했어요'); });
         return true;
       }
-      toast('알림에 있던 방을 찾지 못했어요');
+      toast('초대한 방을 찾지 못했어요');
       return false;
     }
     if (talkId) {
@@ -4159,15 +4229,34 @@
     }
     if (d.authConfig) state.authConfig = { enabled: d.authConfig.enabled === true, clientId: d.authConfig.enabled ? 'server' : '', clientSecret: '', redirectUri: '', adminEmails: '' };
     var area = d.area || state.areaKey;
+    // 서버가 정한 동네(유효하지 않은 ?area= 는 서버가 기본 동네로 폴백)로 현재 동네를 맞춘다
+    if (area) { var areaHit = ensureArea({ key: area, city: '', district: '', dong: '', online: 0 }); if (areaHit) state.areaKey = areaHit.key; }
     var incoming = d.rooms || [];
-    state.rooms = state.rooms.filter(function (r) { return !(r._source === 'server' && r.areaKey === area); });
-    incoming.forEach(function (r) { r._source = 'server'; state.rooms.push(r); });
+    // 이 동네 문맥(_viewArea)으로 불러온 방은 새 응답으로 통째로 교체한다 (인접 동네 방도 _viewArea 로 구분)
+    state.rooms = state.rooms.filter(function (r) { return !(r._source === 'server' && r._viewArea === area); });
+    incoming.forEach(function (r) {
+      r._source = 'server';
+      r._viewArea = area;
+      var replaced = false;
+      for (var ri = 0; ri < state.rooms.length; ri++) {
+        if (state.rooms[ri]._source === 'server' && state.rooms[ri].id === r.id) { state.rooms[ri] = r; replaced = true; break; }
+      }
+      if (!replaced) state.rooms.push(r);
+    });
     if (Array.isArray(d.joinedRooms)) {
       d.joinedRooms.forEach(function (r) { r._source = 'server'; if (!state.rooms.some(function (x) { return x.id === r.id; })) state.rooms.push(r); });
     }
     var areaTalks = d.talks || [];
-    state.talks = state.talks.filter(function (t) { return !(t._source === 'server' && t.areaKey === area); });
-    areaTalks.forEach(function (t) { t._source = 'server'; state.talks.push(t); });
+    state.talks = state.talks.filter(function (t) { return !(t._source === 'server' && t._viewArea === area); });
+    areaTalks.forEach(function (t) {
+      t._source = 'server';
+      t._viewArea = area;
+      var replacedT = false;
+      for (var ti = 0; ti < state.talks.length; ti++) {
+        if (state.talks[ti]._source === 'server' && state.talks[ti].id === t.id) { state.talks[ti] = t; replacedT = true; break; }
+      }
+      if (!replacedT) state.talks.push(t);
+    });
     if (d.joined) state.joined = d.joined;
     if (Array.isArray(d.blocked)) state.blocked = d.blocked;
     if (d.mutedRooms && typeof d.mutedRooms === 'object') state.mutedRooms = d.mutedRooms;
@@ -4210,7 +4299,7 @@
     var rid = room.id;
     if (isGuest()) {
       // 게스트: 입장(join) 없이 공개 읽기 API로 대화 내용만 불러온다
-      api('GET', '/api/rooms/' + encodeURIComponent(rid) + '/messages').then(function (d) {
+      api('GET', '/api/rooms/' + encodeURIComponent(rid) + '/messages' + areaQuery()).then(function (d) {
         if (!d) return;
         if (d.room) mergeServerRoom(d.room);
         state.msgs[rid] = d.messages || [];
@@ -4238,7 +4327,7 @@
           return null;
         });
     joinP.then(function () {
-      return api('GET', '/api/rooms/' + encodeURIComponent(rid) + '/messages');
+      return api('GET', '/api/rooms/' + encodeURIComponent(rid) + '/messages' + areaQuery());
     }).then(function (d) {
       if (!d) return;
       if (d.room) mergeServerRoom(d.room);
@@ -4286,23 +4375,40 @@
 
   function serverAfterLogin() {
     syncGuestUi();
-    if (!SERVER.user) {
-      // 게스트 둘러보기 — 공개 읽기 API로 방·토크만 불러온다 (WebSocket·푸시는 가입 후)
+    var entry = readEntryParams();
+    entryLink = entry;
+    // ?area=<키> — 해당 동네를 초기 동네로 선택해 열기
+    if (entry.areaKey && entry.areaKey !== state.areaKey) switchAreaLocal(entry.areaKey);
+    // ?room=<방ID> — 방을 먼저 조회해 그 방이 있는 동네를 기준 동네로 삼는다 (동네·GPS 무관)
+    var roomP = Promise.resolve(null);
+    if (entry.roomId) {
+      roomP = api('GET', '/api/rooms/' + encodeURIComponent(entry.roomId)).then(function (d) {
+        return (d && d.room) ? d.room : null;
+      }).catch(function () { return null; });
+    }
+    return roomP.then(function (room) {
+      if (entry.roomId && !room) {
+        entry.roomMissing = true;
+        toast('초대한 방을 찾지 못했어요 · 동네를 둘러볼게요');
+      }
+      if (room) {
+        if (room.areaKey && room.areaKey !== state.areaKey) switchAreaLocal(room.areaKey);
+        mergeServerRoom(room);
+      }
+      if (SERVER.user) setupPushSubscription();   // 게스트는 WebSocket·푸시 없이 공개 읽기만
       return serverLoadArea(state.areaKey).then(function () {
+        // 초대·지역 링크로 다른 동네에 들어온 로그인 회원은 선택 동네를 내 정보에도 반영
+        if (SERVER.user && state.areaKey && SERVER.user.area_key !== state.areaKey) {
+          SERVER.user.area_key = state.areaKey;
+          api('PUT', '/api/profile', { areaKey: state.areaKey }).catch(function () {});
+        }
         renderHome();
         renderJoined();
         renderProfile();
+        if (SERVER.user) wsConnect();
         setTimeout(applyDeepLink, 120);
       }).catch(function () {});
-    }
-    setupPushSubscription();
-    return serverLoadArea(state.areaKey).then(function () {
-      renderHome();
-      renderJoined();
-      renderProfile();
-      wsConnect();
-      setTimeout(applyDeepLink, 120);
-    }).catch(function () {});
+    });
   }
 
   /* ── WebSocket ── */
@@ -4394,6 +4500,8 @@
     }
     if (d.type === 'room_update' || d.type === 'room_created') {
       if (d.room) {
+        // 인접 생활권 동네의 실시간 방도 내 동네 목록(_viewArea)에 나타나게 한다
+        if (d.room.areaKey !== state.areaKey && !d.room._viewArea) d.room._viewArea = state.areaKey;
         mergeServerRoom(d.room);
         renderHome(); renderJoined();
         if (currentRoom && currentRoom.id === d.room.id) {
@@ -4454,6 +4562,7 @@
     }
     if (d.type === 'talk_created' && d.talk) {
       d.talk._source = 'server';
+      if (d.talk.areaKey !== state.areaKey && !d.talk._viewArea) d.talk._viewArea = state.areaKey;
       if (!isHiddenTalk(d.talk) && !findTalk(d.talk.id)) state.talks.unshift(d.talk);
       if (homeMode === 'talks') renderTalkList();
       return;
@@ -4686,6 +4795,8 @@
     },
     version: '1.7',
     shareInvite: shareInvite,
+    inviteInfo: inviteInfo,
+    inviteUrlFor: inviteUrlFor,
     isTossMiniApp: isTossMiniApp,
     isTossMini: IS_TOSS_MINIAPP,
     shareInToss: shareInToss

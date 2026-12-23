@@ -59,6 +59,7 @@ const GEO_FALLBACK_RADIUS_M = 25000; // Nominatim 장애 시 가장 가까운 �
 const GEO_SEARCH_CACHE_TTL_MS = 24 * 3600 * 1000;  // 검색 성공 캐시 24시간
 const GEO_SEARCH_FAIL_TTL_MS = 5 * 60 * 1000;      // 검색 실패 캐시 5분 (외부 API 폭주·장애 보호)
 const GEO_SEARCH_MIN_INTERVAL_MS = 1100;           // Nominatim 약관: 초당 1회 이하
+const LIVING_AREA_RADIUS_M = 15000;  // 반경 미지정 조회에서 함께 보여 주는 인접 생활권 반경(15km) — 같은 area_key 는 거리와 무관하게 항상 포함
 
 /* 사기·외부 메신저 유도 패턴 — 프론트 app.js 와 같은 규칙 (서버 2차 검사) */
 const SCAM_PATTERNS = [
@@ -172,15 +173,60 @@ function itemDistanceM(row, loc) {
   }
   return haversineM(loc.lat, loc.lng, lat, lng);
 }
-/* 요청의 ?lat=&lng= 우선, 없으면 로그인 회원의 선택 동네 중심, 없으면 요청 동네 중심 */
+/* 같은 area_key 이거나 기준 위치(loc)에서 생활권 반경(LIVING_AREA_RADIUS_M) 이내인 인접 동네 항목인지.
+   반경 미지정 목록에서 내 동네 방·토크는 항상 보이고, 옆 구·동의 방·토크는
+   15km 이내일 때만 거리순으로 함께 보여 준다 (서울 강남 ↔ 울산 동구 같은 원거리는 섞이지 않음). */
+function inLivingArea(row, areaKey, loc) {
+  if (!row) return false;
+  if (row.area_key === areaKey) return true;
+  if (!loc) return false;
+  return itemDistanceM(row, loc) <= LIVING_AREA_RADIUS_M;
+}
+/* WebSocket 브로드캐스트용: 구독 중인 사용자의 동네(areaKey)가 이 방·토크의 생활권 안인지 */
+function areaInLivingRange(areaKey, row) {
+  if (!areaKey || !row) return false;
+  if (areaKey === row.area_key) return true;
+  const c = areaCenter(areaKey);
+  if (!c) return false;
+  return itemDistanceM(row, c) <= LIVING_AREA_RADIUS_M;
+}
+function livingRoomRows(areaKey, loc) {
+  return q('SELECT * FROM rooms WHERE deleted_at IS NULL ORDER BY created_at ASC')
+    .filter((r) => inLivingArea(r, areaKey, loc));
+}
+function livingTalkRows(areaKey, loc) {
+  return q('SELECT * FROM talks WHERE deleted_at IS NULL AND hidden_at IS NULL ORDER BY ts DESC')
+    .filter((t) => inLivingArea(t, areaKey, loc));
+}
+/* 요청의 ?lat=&lng= 우선, 없으면 조회 대상 동네(areaKey) 중심, 없으면 로그인 회원의 동네 중심.
+   회원이 다른 동네를 둘러보거나 초대 링크로 들어와도 요청 동네 중심을 기준으로 거리를 잰다. */
 function viewerLocFor(url, viewer, areaKey) {
   const qloc = parseCoordsParams(url && url.searchParams);
   if (qloc) return qloc;
+  const ac = areaKey && validArea(areaKey) ? areaCenter(areaKey) : null;
+  if (ac) return ac;
   if (viewer && viewer.area_key && validArea(viewer.area_key)) {
     const c = areaCenter(viewer.area_key);
     if (c) return c;
   }
-  return areaCenter(areaKey);
+  return null;
+}
+/* WebSocket 수신자 기준 위치 — 수신자가 보고 있는 동네 중심(없으면 방·토크의 동네 중심) */
+function wsViewerLoc(ws, row) {
+  const c = ws && ws._areaKey ? areaCenter(ws._areaKey) : null;
+  return c || (row ? areaCenter(row.area_key) : null);
+}
+/* 방 상세·메시지 조회 기준 위치 — ?lat&lng → 명시된 ?area → 회원 동네 → 방이 속한 동네 중심.
+   다른 동네·비로그인에서 방을 직접 열어도 그 방 동네 기준 거리로 보인다. */
+function roomViewerLoc(url, viewer, row, areaParam) {
+  const qloc = parseCoordsParams(url && url.searchParams);
+  if (qloc) return qloc;
+  if (areaParam && validArea(areaParam)) return areaCenter(areaParam);
+  if (viewer && viewer.area_key && validArea(viewer.area_key)) {
+    const vc = areaCenter(viewer.area_key);
+    if (vc) return vc;
+  }
+  return row ? areaCenter(row.area_key) : null;
 }
 
 /* ── DB (sql.js) ──────────────────────────────────────────────────── */
@@ -1406,11 +1452,12 @@ function broadcastRoomMessage(roomId, mRow) {
     wsSendJson(ws, { type: 'message', roomId, message: serializeMessage(mRow, ws._user) });
   });
 }
-function broadcastRoomActivity(areaKey, roomId, mRow) {
+function broadcastRoomActivity(row, mRow) {
+  const roomId = row.id;
   const subs = roomSubs.get(roomId) || new Set();
   wss.clients.forEach((ws) => {
     if (ws.readyState !== 1 || !ws._user) return;
-    if (ws._areaKey !== areaKey) return;
+    if (!areaInLivingRange(ws._areaKey, row)) return;
     if (subs.has(ws)) return;
     if (hiddenAuthorSet(ws._user, roomId).has(mRow.user_id)) return;
     wsSendJson(ws, { type: 'room_activity', roomId, message: serializeMessage(mRow, ws._user) });
@@ -1418,30 +1465,30 @@ function broadcastRoomActivity(areaKey, roomId, mRow) {
 }
 function broadcastRoomUpdate(r) {
   const set = roomSubs.get(r.id);
-  if (set) set.forEach((ws) => { wsSendJson(ws, { type: 'room_update', room: serializeRoom(r, ws._user) }); });
+  if (set) set.forEach((ws) => { wsSendJson(ws, { type: 'room_update', room: serializeRoom(r, ws._user, wsViewerLoc(ws, r)) }); });
   wss.clients.forEach((ws) => {
-    if (ws.readyState === 1 && ws._user && ws._areaKey === r.area_key && !(set && set.has(ws))) {
-      wsSendJson(ws, { type: 'room_update', room: serializeRoom(r, ws._user) });
+    if (ws.readyState === 1 && ws._user && areaInLivingRange(ws._areaKey, r) && !(set && set.has(ws))) {
+      wsSendJson(ws, { type: 'room_update', room: serializeRoom(r, ws._user, wsViewerLoc(ws, r)) });
     }
   });
 }
 function broadcastAreaRoomCreated(r, exceptUserId) {
   wss.clients.forEach((ws) => {
-    if (ws.readyState === 1 && ws._user && ws._areaKey === r.area_key && ws._user.id !== exceptUserId) {
-      wsSendJson(ws, { type: 'room_created', room: serializeRoom(r, ws._user) });
+    if (ws.readyState === 1 && ws._user && areaInLivingRange(ws._areaKey, r) && ws._user.id !== exceptUserId) {
+      wsSendJson(ws, { type: 'room_created', room: serializeRoom(r, ws._user, wsViewerLoc(ws, r)) });
     }
   });
 }
 function broadcastTalkCreated(t) {
   wss.clients.forEach((ws) => {
-    if (ws.readyState === 1 && ws._user && ws._areaKey === t.area_key && !hiddenAuthorSet(ws._user).has(t.user_id)) {
-      wsSendJson(ws, { type: 'talk_created', talk: serializeTalk(t, ws._user) });
+    if (ws.readyState === 1 && ws._user && areaInLivingRange(ws._areaKey, t) && !hiddenAuthorSet(ws._user).has(t.user_id)) {
+      wsSendJson(ws, { type: 'talk_created', talk: serializeTalk(t, ws._user, wsViewerLoc(ws, t)) });
     }
   });
 }
 function broadcastTalkComment(talkRow, cRow) {
   wss.clients.forEach((ws) => {
-    if (ws.readyState === 1 && ws._user && ws._areaKey === talkRow.area_key && !hiddenAuthorSet(ws._user).has(cRow.user_id)) {
+    if (ws.readyState === 1 && ws._user && areaInLivingRange(ws._areaKey, talkRow) && !hiddenAuthorSet(ws._user).has(cRow.user_id)) {
       wsSendJson(ws, { type: 'talk_comment', talkId: talkRow.id, comment: serializeTalkComment(cRow, ws._user) });
     }
   });
@@ -1971,10 +2018,10 @@ function bootstrapPayload(user, areaKey, opts) {
   const area = validArea(areaKey) ? areaKey : (user && validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
   const loc = opts.loc || viewerLocFor(null, user, area);
   const rooms = filterAndSortByDistance(
-    q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [area]).map((r) => serializeRoom(r, user, loc)), opts, 'lastTs');
+    livingRoomRows(area, loc).map((r) => serializeRoom(r, user, loc)), opts, 'lastTs');
   const talkHide = hiddenAuthorSet(user);
   const talks = filterAndSortByDistance(
-    q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL AND hidden_at IS NULL ORDER BY ts DESC', [area])
+    livingTalkRows(area, loc)
       .filter((t) => !talkHide.has(t.user_id))
       .map((t) => serializeTalk(t, user, loc)), opts, 'lastActivity');
   const joined = {};
@@ -2514,7 +2561,7 @@ async function handleApi(req, res, url) {
       return json(res, 200, bootstrapPayload(viewer, bootArea, { loc: viewerLocFor(url, viewer, bootArea), radius: radiusParam, sort: sortParam }));
     }
     if (p === '/api/rooms') {
-      const baseRooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [areaKey]).map((r) => serializeRoom(r, viewer, loc));
+      const baseRooms = livingRoomRows(areaKey, loc).map((r) => serializeRoom(r, viewer, loc));
       const rooms = filterAndSortByDistance(baseRooms, roomOptions, 'lastTs');
       return json(res, 200, { rooms, online: onlineMap()[areaKey] || 0 });
     }
@@ -2522,26 +2569,26 @@ async function handleApi(req, res, url) {
       const ak = decodeURIComponent(m[1]);
       if (!validArea(ak)) return json(res, 404, { error: 'not_found' });
       const akLoc = viewerLocFor(url, viewer, ak);
-      const baseRooms = q('SELECT * FROM rooms WHERE area_key = ? AND deleted_at IS NULL ORDER BY created_at ASC', [ak]).map((r) => serializeRoom(r, viewer, akLoc));
+      const baseRooms = livingRoomRows(ak, akLoc).map((r) => serializeRoom(r, viewer, akLoc));
       const rooms = filterAndSortByDistance(baseRooms, roomOptions, 'lastTs');
       return json(res, 200, { rooms, online: onlineMap()[ak] || 0 });
     }
     if ((m = p.match(/^\/api\/rooms\/([^/]+)$/))) {
       const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
       if (!row) return json(res, 404, { error: 'not_found' });
-      return json(res, 200, { room: serializeRoom(row, viewer, loc) });
+      return json(res, 200, { room: serializeRoom(row, viewer, roomViewerLoc(url, viewer, row, areaParam)) });
     }
     if ((m = p.match(/^\/api\/rooms\/([^/]+)\/messages$/))) {
       const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
       if (!row) return json(res, 404, { error: 'not_found' });
-      return json(res, 200, { room: serializeRoom(row, viewer, loc), messages: visibleRoomMessages(row.id, viewer) });
+      return json(res, 200, { room: serializeRoom(row, viewer, roomViewerLoc(url, viewer, row, areaParam)), messages: visibleRoomMessages(row.id, viewer) });
     }
     if (p === '/api/talks') {
       const radius = url.searchParams.get('radius') || '';
       const tag = url.searchParams.get('tag') || '';
       const sort = url.searchParams.get('sort') || 'near';
       const talkHide = hiddenAuthorSet(viewer);
-      const baseTalks = q('SELECT * FROM talks WHERE area_key = ? AND deleted_at IS NULL AND hidden_at IS NULL ORDER BY ts DESC', [areaKey])
+      const baseTalks = livingTalkRows(areaKey, loc)
         .filter((t) => !talkHide.has(t.user_id))
         .map((t) => serializeTalk(t, viewer, loc));
       let talks = filterAndSortByDistance(baseTalks, { radius, sort }, 'lastActivity');
@@ -2754,7 +2801,7 @@ async function handleApi(req, res, url) {
       [id, row.id, user.id, user.nickname, text, img, now(), 0]);
     const mRow = q1('SELECT * FROM messages WHERE id = ?', [id]);
     broadcastRoomMessage(row.id, mRow);
-    broadcastRoomActivity(row.area_key, row.id, mRow);
+    broadcastRoomActivity(row, mRow);
     notifyRoomMessage(row, mRow, user);
     return json(res, 201, { message: serializeMessage(mRow, user) });
   }
