@@ -5265,8 +5265,33 @@
     return room;
   };
 
+  /* ── 서버 이전 작업 안내 배너 (2026-12-24 12:00 ~ 12-28 21:00 · 지나면 자동 해제 · 닫기는 sessionStorage) ── */
+  var SERVER_MOVE_NOTICE_KEY = 'dtalk_server_move_notice_20261224';
+  var SERVER_MOVE_NOTICE_FROM = Date.parse('2026-12-24T00:00:00+09:00');
+  var SERVER_MOVE_NOTICE_UNTIL = Date.parse('2026-12-28T21:00:00+09:00');
+  function initServerMoveNotice() {
+    var box = document.getElementById('server-move-notice');
+    if (!box) return;
+    var now = Date.now();
+    var closed = false;
+    try { closed = sessionStorage.getItem(SERVER_MOVE_NOTICE_KEY) === '1'; } catch (e) {}
+    if (now < SERVER_MOVE_NOTICE_FROM || now >= SERVER_MOVE_NOTICE_UNTIL || closed) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    var btn = document.getElementById('server-move-notice-close');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        box.hidden = true;
+        try { sessionStorage.setItem(SERVER_MOVE_NOTICE_KEY, '1'); } catch (e) {}
+      });
+    }
+  }
+
   /* ── 시작 ─────────────────────────────────────────────── */
   function init() {
+    initServerMoveNotice();
     bind();
     syncFilterChips();
     renderHome();

@@ -2903,6 +2903,30 @@
     }
     .toss-quick-btn:active { background: var(--bg); }
 
+    /* ── 서버 이전 작업 안내 배너 (2026-12-24 12:00 ~ 12-28 21:00 · 자동 해제) ── */
+    .smn {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin: 10px 16px 0;
+      padding: 12px 12px 12px 13px;
+      border: 1px solid #F2CF8C;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #FFF9EC 0%, var(--orange-soft) 100%);
+      box-shadow: 0 10px 24px -18px rgba(180, 83, 9, .6);
+      color: var(--text-primary);
+    }
+    .smn[hidden] { display: none !important; }
+    .smn-ic { width: 28px; height: 28px; flex: 0 0 28px; margin-top: 1px; border-radius: 9px; background: #fff; color: #C27800; display: grid; place-items: center; box-shadow: 0 2px 6px -2px rgba(180, 83, 9, .3); }
+    .smn-ic svg { width: 16px; height: 16px; display: block; }
+    .smn-body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
+    .smn-title { font-size: 13px; font-weight: 800; letter-spacing: -.02em; line-height: 1.35; color: #8A5200; }
+    .smn-text { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: -.015em; line-height: 1.5; color: #5E4A28; word-break: keep-all; overflow-wrap: anywhere; }
+    .smn-sub { margin: 3px 0 0; font-size: 11.5px; font-weight: 600; letter-spacing: -.01em; line-height: 1.45; color: #7A5A24; word-break: keep-all; overflow-wrap: anywhere; }
+    .smn-close { flex: 0 0 26px; width: 26px; height: 26px; margin: -2px -3px 0 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #A06A12; display: grid; place-items: center; cursor: pointer; }
+    .smn-close svg { width: 14px; height: 14px; display: block; }
+    .smn-close:active { background: rgba(180, 83, 9, .12); }
+
     @media print {
       body.ts-printing * { visibility: hidden !important; }
       body.ts-printing #payrollPrintArea, body.ts-printing #payrollPrintArea * { visibility: visible !important; }
@@ -2912,6 +2936,21 @@
 </head>
 <body>
   <div class="app-shell">
+    <!-- 서버 이전 작업 안내 배너 (2026-12-24 12:00 ~ 12-28 21:00 · 자동 해제) -->
+    <div class="smn" id="serverMoveNotice" role="note" aria-label="서버 이전 작업 안내" hidden>
+      <span class="smn-ic" aria-hidden="true">
+        <svg viewBox="0 0 20 20"><path d="M3.2 8.1h2.2l5.1-3.3v10.4l-5.1-3.3H3.2a1 1 0 0 1-1-1V9.1a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M13.4 7.3a3.8 3.8 0 0 1 0 5.4M15.4 5.3a6.6 6.6 0 0 1 0 9.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </span>
+      <div class="smn-body">
+        <strong class="smn-title">서버 이전 작업 안내</strong>
+        <p class="smn-text">12월 24일(목) 12:00 ~ 12월 28일(월) 21:00 동안 서버 이전 작업으로 인해 일부 기능 이용이 제한되거나 일시적으로 중단될 수 있습니다. 이용에 불편을 드려 죄송합니다.</p>
+        <p class="smn-sub">개인 공수 달력은 이 기기에 저장되어 정상 이용할 수 있으며, 팀 관리 기능(출역 승인 · 미수금/손익 · 서류함 · 노무비 명세서 · 현장 공지/채팅)만 제한될 수 있습니다.</p>
+      </div>
+      <button class="smn-close" id="serverMoveNoticeClose" type="button" aria-label="공지 닫기">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </div>
+
     <header class="topbar">
       <button class="menu-btn" id="btnMenu" onclick="openDrawer()" title="전체 메뉴"
               aria-label="전체 메뉴 열기" aria-expanded="false" aria-controls="drawerMenu">
@@ -11161,6 +11200,27 @@
         })
         .catch(() => {});
     } catch (e) {}
+  </script>
+
+  <!-- 서버 이전 작업 안내 배너: 시각이 2026-12-28 21:00(KST)을 지나면 자동으로 숨기고, 닫기는 sessionStorage 기준 -->
+  <script>
+    (function () {
+      var KEY = 'gongsu_server_move_notice_20261224';
+      var FROM = Date.parse('2026-12-24T00:00:00+09:00');
+      var UNTIL = Date.parse('2026-12-28T21:00:00+09:00');
+      var box = document.getElementById('serverMoveNotice');
+      if (!box) return;
+      var now = Date.now();
+      var closed = false;
+      try { closed = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
+      if (now < FROM || now >= UNTIL || closed) { box.hidden = true; return; }
+      box.hidden = false;
+      var btn = document.getElementById('serverMoveNoticeClose');
+      if (btn) btn.addEventListener('click', function () {
+        box.hidden = true;
+        try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+      });
+    })();
   </script>
 </body>
 </html>
