@@ -10,8 +10,8 @@
 <meta name="description" content="동네톡 운영 관리자 페이지 — 신고 처리, 채팅방 관리, 회원 관리, 공지·금칙어·구글 로그인 설정.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
-<link rel="stylesheet" href="styles.css?v=20261222-3">
-<link rel="stylesheet" href="admin.css?v=20261222-3">
+<link rel="stylesheet" href="styles.css?v=20261227-1">
+<link rel="stylesheet" href="admin.css?v=20261227-1">
 </head>
 <body class="ad-body">
 <div class="ad-shell" id="ad-shell">
@@ -49,6 +49,10 @@
       <button type="button" class="ad-nav-btn" data-tab="settings">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8 16.2 5v4.6c0 3.6-2.4 6.4-6.2 7.6-3.8-1.2-6.2-4-6.2-7.6V5L10 2.8Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.2 9.8 9.3 12l3.6-4" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>공지·안전 설정</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="points">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.6" stroke-width="1.5"/><path d="M10 6.4v7.2M8.2 8.3c0-.9.8-1.5 1.8-1.5s1.8.6 1.8 1.4c0 1-.9 1.3-1.8 1.5-.9.2-1.8.5-1.8 1.5 0 .8.8 1.4 1.8 1.4s1.8-.6 1.8-1.5" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span>🪙 포인트·결제</span>
       </button>
       <button type="button" class="ad-nav-btn" data-tab="google">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="11.4" r="3.7" stroke-width="1.5"/><path d="M10.7 8.7 16 3.4M13.2 6.2l2 2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -196,6 +200,211 @@
       </section>
     </section>
 
+    <!-- ── 포인트 · 결제 설정 ── -->
+    <section class="ad-panel" id="panel-points" data-panel="points" hidden aria-label="포인트 · 결제 설정">
+      <!-- 마스터 토글 -->
+      <section class="ad-card ad-pt-master" id="pt-master">
+        <div class="ad-pt-master-main">
+          <span class="ad-pt-coin" aria-hidden="true">🪙</span>
+          <div>
+            <h2>결제 · 포인트 마스터 토글</h2>
+            <p id="pt-master-desc">지금은 OFF(무료 운영)예요 · 모든 방 입장이 무료이고 출석체크·방 만들기 보상·충전·입장 차감이 모두 꺼져 있어요.</p>
+          </div>
+        </div>
+        <div class="ad-pt-master-right">
+          <span class="ad-badge pending" id="pt-master-badge">OFF · 무료 운영</span>
+          <label class="ad-switch ad-pt-switch" for="pt-payment-enabled">
+            <input type="checkbox" id="pt-payment-enabled" aria-label="결제·포인트 기능 켜기/끄기">
+            <span class="ad-switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+      </section>
+
+      <div class="ad-grid-2">
+        <!-- 토스 결제 코드 -->
+        <section class="ad-card ad-auth-card">
+          <div class="ad-card-head">
+            <h2>토스 결제 코드 사전 입력</h2>
+            <p>미리 입력해 두고 마스터 토글을 켜면 바로 적용돼요. Secret Key 는 서버에서 AES-256-GCM 으로 암호화해 보관하고 화면에는 끝 4자리만 보여 줘요.</p>
+          </div>
+          <div class="ad-field">
+            <span class="ad-label">토스 결제 모드</span>
+            <div class="ad-seg" id="pt-mode" role="group" aria-label="토스 결제 모드">
+              <button type="button" class="ad-seg-btn is-on" data-ptmode="sandbox">테스트 (sandbox)</button>
+              <button type="button" class="ad-seg-btn" data-ptmode="live">운영 (live)</button>
+            </div>
+          </div>
+          <div class="ad-field">
+            <label class="ad-label" for="pt-client-key">토스페이먼츠 Client Key</label>
+            <input class="ad-input" id="pt-client-key" type="text" placeholder="예) test_ck_... / live_ck_..." autocomplete="off" autocapitalize="none" spellcheck="false">
+            <p class="ad-field-help">토스페이먼츠 개발자센터 → 내 상점의 <b>API 키</b>에서 복사해 붙여 넣으세요. Client Key 는 결제창을 띄우는 공개 키예요.</p>
+          </div>
+          <div class="ad-field">
+            <div class="ad-label-row">
+              <label class="ad-label" for="pt-secret-key">토스페이먼츠 Secret Key</label>
+              <span class="ad-secret-state" id="pt-secret-state">미설정</span>
+            </div>
+            <div class="ad-input-with-btn">
+              <input class="ad-input" id="pt-secret-key" type="password" placeholder="Secret Key 입력" autocomplete="new-password" autocapitalize="none" spellcheck="false">
+              <button type="button" class="ad-btn line sm" id="pt-secret-clear" hidden>초기화</button>
+            </div>
+            <p class="ad-field-help">비워 두거나 마스킹된 값을 그대로 두고 저장하면 <b>기존 Secret Key를 그대로 유지</b>해요. 평문은 다시 화면에 보여 주지 않아요.</p>
+          </div>
+          <div class="ad-field">
+            <label class="ad-label" for="pt-inapp-skus">토스 인앱 결제 SKU 코드 목록 <span class="ad-count">(앱인토스용 · 쉼표/줄바꿈 구분)</span></label>
+            <textarea class="ad-textarea" id="pt-inapp-skus" rows="3" placeholder="예) dongnetalk_points_1000, dongnetalk_points_3000"></textarea>
+            <p class="ad-field-help">사업자 등록·심사 통과 후 앱인토스 콘솔에 등록한 상품 ID(SKU)를 적어 두는 곳이에요.</p>
+          </div>
+          <div class="ad-form-error" id="pt-toss-error" role="alert" hidden></div>
+          <div class="ad-auth-actions">
+            <button type="button" class="ad-btn solid" id="pt-toss-save">토스 결제 코드 저장</button>
+            <span class="ad-save-note" id="pt-toss-ready-note"></span>
+          </div>
+        </section>
+
+        <!-- 단가 · 보상 -->
+        <section class="ad-card ad-auth-card">
+          <div class="ad-card-head">
+            <h2>단가 · 보상 설정</h2>
+            <p>0 으로 두면 해당 보상은 지급하지 않아요. 모든 값은 마스터 토글이 ON 일 때만 동작해요.</p>
+          </div>
+          <div class="ad-grid-2 ad-pt-fields">
+            <div class="ad-field">
+              <label class="ad-label" for="pt-points-per-krw">결제 비율 (1원 = N P)</label>
+              <input class="ad-input" id="pt-points-per-krw" type="number" min="1" step="1" inputmode="numeric">
+            </div>
+            <div class="ad-field">
+              <label class="ad-label" for="pt-entry-cost">방 1회 입장 차감 P</label>
+              <input class="ad-input" id="pt-entry-cost" type="number" min="0" step="1" inputmode="numeric">
+            </div>
+          </div>
+
+          <label class="ad-switch-row" for="pt-checkin-enabled">
+            <span class="ad-switch-copy">
+              <b>출석체크 보상</b>
+              <small>하루 1회(한국시간 자정 기준) 출석하면 보상을 지급해요.</small>
+            </span>
+            <span class="ad-switch">
+              <input type="checkbox" id="pt-checkin-enabled">
+              <span class="ad-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div class="ad-field">
+            <label class="ad-label" for="pt-checkin-reward">출석체크 지급 P</label>
+            <input class="ad-input" id="pt-checkin-reward" type="number" min="0" step="1" inputmode="numeric">
+          </div>
+
+          <label class="ad-switch-row" for="pt-create-enabled">
+            <span class="ad-switch-copy">
+              <b>방 만들기 보상</b>
+              <small>새 방을 만들면 보상을 지급해요 · 어뷰징을 막기 위해 하루 최대 횟수를 제한해요.</small>
+            </span>
+            <span class="ad-switch">
+              <input type="checkbox" id="pt-create-enabled">
+              <span class="ad-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div class="ad-grid-2 ad-pt-fields">
+            <div class="ad-field">
+              <label class="ad-label" for="pt-create-reward">방 만들기 지급 P</label>
+              <input class="ad-input" id="pt-create-reward" type="number" min="0" step="1" inputmode="numeric">
+            </div>
+            <div class="ad-field">
+              <label class="ad-label" for="pt-create-cap">일일 최대 횟수</label>
+              <input class="ad-input" id="pt-create-cap" type="number" min="0" max="100" step="1" inputmode="numeric">
+            </div>
+          </div>
+
+          <div class="ad-field">
+            <label class="ad-label" for="pt-signup-reward">가입 축하 P (0 = 미지급)</label>
+            <input class="ad-input" id="pt-signup-reward" type="number" min="0" step="1" inputmode="numeric">
+            <p class="ad-field-help">처음 가입한 회원에게 계정당 1회만 지급해요.</p>
+          </div>
+
+          <div class="ad-form-error" id="pt-rules-error" role="alert" hidden></div>
+          <div class="ad-auth-actions">
+            <button type="button" class="ad-btn solid" id="pt-rules-save">단가 · 보상 저장</button>
+            <span class="ad-save-note">저장 즉시 적용돼요</span>
+          </div>
+        </section>
+      </div>
+
+      <div class="ad-grid-2">
+        <!-- 수동 지급/차감 -->
+        <section class="ad-card">
+          <div class="ad-card-head">
+            <h2>회원 수동 포인트 지급 / 차감</h2>
+            <p>사유를 남기면 변동 이력에 기록돼요. 마스터 토글이 OFF여도 항상 사용할 수 있어요.</p>
+          </div>
+          <div class="ad-field">
+            <label class="ad-label" for="pt-adjust-user">회원</label>
+            <select class="ad-input" id="pt-adjust-user"><option value="">회원을 선택하세요</option></select>
+          </div>
+          <div class="ad-grid-2 ad-pt-fields">
+            <div class="ad-field">
+              <label class="ad-label" for="pt-adjust-delta">포인트 (양수 = 지급, 음수 = 차감)</label>
+              <input class="ad-input" id="pt-adjust-delta" type="number" step="1" inputmode="numeric" placeholder="예) 500 또는 -100">
+            </div>
+            <div class="ad-field">
+              <label class="ad-label" for="pt-adjust-reason">사유 (필수)</label>
+              <input class="ad-input" id="pt-adjust-reason" type="text" maxlength="100" placeholder="예) 이벤트 지급">
+            </div>
+          </div>
+          <div class="ad-form-error" id="pt-adjust-error" role="alert" hidden></div>
+          <div class="ad-auth-actions">
+            <button type="button" class="ad-btn solid" id="pt-adjust-submit">지급 / 차감 실행</button>
+            <span class="ad-save-note" id="pt-adjust-note">회원의 잔액은 바로 반영돼요</span>
+          </div>
+        </section>
+
+        <!-- 동작 규칙 안내 -->
+        <aside class="ad-card ad-card-quiet">
+          <div class="ad-card-head">
+            <h2>포인트 · 과금 동작 규칙</h2>
+            <p>아래 규칙은 서버(<code>server.js</code>)가 강제하고, 이 화면의 토글이 최우선이에요.</p>
+          </div>
+          <ul class="ad-plain-list">
+            <li><b>마스터 토글 OFF</b> — 포인트 시스템 전체가 꺼져요. 모든 방 입장이 무료이고 출석체크·방 만들기 보상·가입 보상·입장 차감·충전이 모두 동작하지 않으며 포인트 이력도 남지 않아요. 회원 화면에서 포인트 배지·버튼도 완전히 숨겨져요.</li>
+            <li><b>마스터 토글 ON</b> — 새 방(또는 다른 방)에 입장할 때 <code>방 1회 입장 차감 P</code>가 차감돼요. 같은 방에 머무는 동안과 앱을 꺼다가 다시 열거나 푸시 알림을 눌러 <b>같은 방으로 복귀</b>할 때는 무료예요.</li>
+            <li><b>방 나가기</b> — ‘방 나가기’를 누르면 입장 세션이 끝나서 다음 입장부터 다시 차감돼요. 방금 내가 만든 방은 입장료 없이 바로 이어져요.</li>
+            <li><b>충전</b> — 결제 금액 × <code>결제 비율</code> 만큼 정확히 포인트를 지급해요. 토스 승인 금액이 주문 금액과 다르면 지급하지 않아요.</li>
+            <li><b>보상</b> — 출석체크는 하루 1회(KST), 방 만들기 보상은 일일 최대 횟수까지만, 가입 축하는 계정당 1회만 지급해요.</li>
+          </ul>
+        </aside>
+      </div>
+
+      <!-- 변동 이력 -->
+      <section class="ad-card">
+        <div class="ad-card-head">
+          <h2>포인트 변동 이력 <span class="ad-count-badge" id="pt-ledger-count">0</span></h2>
+          <p>최근 100건 · 닉네임·이메일·사유·회원 ID로 검색할 수 있어요.</p>
+        </div>
+        <div class="ad-toolbar">
+          <div class="ad-search">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.4" stroke="currentColor" stroke-width="1.5"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <input type="text" id="pt-ledger-search" placeholder="닉네임·이메일·사유 검색" autocomplete="off" aria-label="포인트 이력 검색">
+          </div>
+          <div class="ad-seg" id="pt-ledger-filter" role="group" aria-label="포인트 이력 유형 필터">
+            <button type="button" class="ad-seg-btn is-on" data-pttype="">전체</button>
+            <button type="button" class="ad-seg-btn" data-pttype="charge">충전</button>
+            <button type="button" class="ad-seg-btn" data-pttype="room_entry">방 입장</button>
+            <button type="button" class="ad-seg-btn" data-pttype="checkin">출석</button>
+            <button type="button" class="ad-seg-btn" data-pttype="create_room">방 만들기</button>
+            <button type="button" class="ad-seg-btn" data-pttype="signup">가입</button>
+            <button type="button" class="ad-seg-btn" data-pttype="admin">운영자</button>
+          </div>
+          <button type="button" class="ad-btn line sm" id="pt-ledger-refresh">새로고침</button>
+        </div>
+        <div class="ad-pt-summary" id="pt-ledger-summary"></div>
+        <div class="ad-pt-table-wrap">
+          <table class="ad-pt-table" aria-label="포인트 변동 이력">
+            <thead><tr><th>시간</th><th>회원</th><th>구분</th><th>변동</th><th>잔액</th><th>사유</th></tr></thead>
+            <tbody id="pt-ledger-body"><tr><td colspan="6" class="ad-pt-empty">불러오는 중…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
     <!-- ── 구글 로그인 설정 ── -->
     <section class="ad-panel" id="panel-google" data-panel="google" hidden aria-label="구글 로그인 설정">
       <div class="ad-google-banner">
@@ -319,6 +528,6 @@
 </div>
 
 <div class="ad-toast" id="ad-toast" role="status" aria-live="polite"></div>
-<script src="admin.js?v=20261222-3"></script>
+<script src="admin.js?v=20261227-1"></script>
 </body>
 </html>

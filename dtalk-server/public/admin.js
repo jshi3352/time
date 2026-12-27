@@ -86,6 +86,7 @@
     rooms: { kicker: '채팅방 관리', title: '채팅방 목록' },
     members: { kicker: '회원 관리', title: '회원 목록' },
     settings: { kicker: '공지·안전 설정', title: '공지·금칙어' },
+    points: { kicker: '포인트 · 결제', title: '포인트 · 결제 설정' },
     google: { kicker: '구글 로그인 설정', title: 'Google OAuth 키 설정' }
   };
 
@@ -340,6 +341,7 @@
     else if (tab === 'rooms') renderRooms();
     else if (tab === 'members') renderMembers();
     else if (tab === 'settings') renderSettings();
+    else if (tab === 'points') renderPoints();
     else if (tab === 'google') renderGoogle();
   }
 
@@ -1396,6 +1398,286 @@
   }
 
   /* ═══════════════════════════════════════════════════════
+     포인트 · 결제 설정 (마스터 토글 · 토스 코드 · 단가/보상 · 수동 조정 · 이력)
+     · 관리자 화면은 과금 OFF 에서도 모든 항목을 조회·저장할 수 있다
+     ═══════════════════════════════════════════════════════ */
+  var POINTS_UI = { settings: null, ledger: [], summary: null, loaded: false, loading: false, typeFilter: '', query: '', mode: 'sandbox' };
+  var PT_TYPE_LABEL = { charge: '충전', room_entry: '방 입장', checkin: '출석체크', create_room: '방 만들기', signup: '가입 축하', admin: '운영자', refund: '환불' };
+  var ptSearchTimer = null;
+
+  function ptSetError(sel, msg) {
+    var box = $(sel);
+    if (!box) return;
+    box.textContent = msg || '';
+    box.hidden = !msg;
+  }
+  function ptLoad() {
+    if (!SERVER.on) return Promise.resolve();
+    var qs = '/api/admin/points/ledger?limit=100' +
+      (POINTS_UI.typeFilter ? '&type=' + encodeURIComponent(POINTS_UI.typeFilter) : '') +
+      (POINTS_UI.query ? '&q=' + encodeURIComponent(POINTS_UI.query) : '');
+    return Promise.all([
+      api('GET', '/api/admin/points/settings'),
+      api('GET', qs)
+    ]).then(function (arr) {
+      POINTS_UI.settings = (arr[0] && arr[0].settings) || null;
+      POINTS_UI.ledger = (arr[1] && arr[1].ledger) || [];
+      POINTS_UI.summary = (arr[1] && arr[1].summary) || null;
+      POINTS_UI.loaded = true;
+    }).catch(function () {
+      POINTS_UI.loaded = true;
+      toast('포인트 설정을 불러오지 못했어요');
+    });
+  }
+  function ptNum(n) {
+    var v = Number(n || 0);
+    if (!isFinite(v)) v = 0;
+    try { return v.toLocaleString('ko-KR'); } catch (e) { return String(v); }
+  }
+  function ptInt(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (s === '') return NaN;
+    var n = Number(s);
+    return (isFinite(n) && Math.round(n) === n) ? n : NaN;
+  }
+  function renderPoints() {
+    if (!SERVER.on) return;
+    if (!POINTS_UI.loaded) {
+      if (!POINTS_UI.loading) {
+        POINTS_UI.loading = true;
+        ptLoad().then(function () { POINTS_UI.loading = false; renderPoints(); });
+      }
+      return;
+    }
+    var s = POINTS_UI.settings;
+    if (!s) return;
+    var on = s.paymentEnabled === true;
+    var chk = $('#pt-payment-enabled');
+    if (chk) chk.checked = on;
+    var badge = $('#pt-master-badge');
+    if (badge) {
+      badge.className = 'ad-badge ' + (on ? 'resolved' : 'pending');
+      badge.textContent = on ? 'ON · 과금 활성' : 'OFF · 무료 운영';
+    }
+    var desc = $('#pt-master-desc');
+    if (desc) {
+      desc.textContent = on
+        ? '지금은 ON(과금 활성)이에요 · 새 방에 입장할 때 ' + ptNum(s.entryCostPoints) + 'P가 차감되고 출석체크·방 만들기 보상·충전이 동작해요. 같은 방에 머무는 동안과 다시 들어오기는 무료예요.'
+        : '지금은 OFF(무료 운영)예요 · 모든 방 입장이 무료이고 출석체크·방 만들기 보상·가입 보상·입장 차감·충전이 모두 꺼져 있어요. 회원 화면의 포인트 배지·버튼도 완전히 숨겨져요.';
+    }
+    // 토스 코드
+    POINTS_UI.mode = s.tossMode === 'live' ? 'live' : 'sandbox';
+    $$('#pt-mode .ad-seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-ptmode') === POINTS_UI.mode); });
+    var ck = $('#pt-client-key'); if (ck && document.activeElement !== ck) ck.value = s.tossClientKey || '';
+    var sk = $('#pt-secret-key');
+    var hasSec = s.hasSecretKey === true;
+    if (sk && document.activeElement !== sk) sk.value = '';
+    if (sk) sk.placeholder = hasSec ? ('설정됨 ' + (s.tossSecretKeyMasked || '••••') + ' (바꾸려면 새 값 입력)') : 'Secret Key 입력';
+    var secState = $('#pt-secret-state');
+    if (secState) { secState.textContent = hasSec ? ('설정됨 ' + (s.tossSecretKeyMasked || '••••')) : '미설정'; secState.classList.toggle('is-set', hasSec); }
+    var secClear = $('#pt-secret-clear'); if (secClear) secClear.hidden = !hasSec;
+    var sku = $('#pt-inapp-skus'); if (sku && document.activeElement !== sku) sku.value = s.tossInappSkus || '';
+    var note = $('#pt-toss-ready-note');
+    if (note) note.textContent = s.tossReady ? '토스 결제 코드 준비됨 · 토글을 켜면 충전 버튼이 나타나요' : 'Client Key 와 Secret Key 를 모두 저장하면 충전을 켤 수 있어요';
+    // 단가 · 보상
+    var setVal = function (sel, v) { var el = $(sel); if (el && document.activeElement !== el) el.value = String(v); };
+    setVal('#pt-points-per-krw', s.pointsPerKrw);
+    setVal('#pt-entry-cost', s.entryCostPoints);
+    var ci = $('#pt-checkin-enabled'); if (ci) ci.checked = s.checkinEnabled === true;
+    setVal('#pt-checkin-reward', s.checkinRewardPoints);
+    var cr = $('#pt-create-enabled'); if (cr) cr.checked = s.createRoomEnabled === true;
+    setVal('#pt-create-reward', s.createRoomRewardPoints);
+    setVal('#pt-create-cap', s.createRoomRewardDailyCap);
+    setVal('#pt-signup-reward', s.signupRewardPoints);
+    // 회원 선택 목록 (관리자 state 의 serverMembers)
+    var sel = $('#pt-adjust-user');
+    if (sel) {
+      var keep = sel.value;
+      var members = (state.serverMembers || []).filter(function (u) { return u && u.userId; });
+      members.sort(function (a, b) { return String(a.nick || '').localeCompare(String(b.nick || ''), 'ko'); });
+      sel.innerHTML = '<option value="">회원을 선택하세요</option>' + members.map(function (u) {
+        return '<option value="' + esc(u.userId) + '">' + esc(u.nick || '이름없음') + (u.email ? ' (' + esc(u.email) + ')' : '') + ' · ' + ptNum(u.points) + 'P' + (u.role === 'admin' ? ' · 관리자' : '') + '</option>';
+      }).join('');
+      if (keep) sel.value = keep;
+    }
+    // 변동 이력
+    var body = $('#pt-ledger-body');
+    var countEl = $('#pt-ledger-count');
+    if (countEl) countEl.textContent = String(POINTS_UI.ledger.length);
+    var sumEl = $('#pt-ledger-summary');
+    if (sumEl && POINTS_UI.summary) {
+      sumEl.innerHTML =
+        '<span class="ad-pt-sum-chip">전체 잔액 <b>' + ptNum(POINTS_UI.summary.totalBalance) + 'P</b></span>' +
+        '<span class="ad-pt-sum-chip">지급 누계 <b>+' + ptNum(POINTS_UI.summary.issued) + 'P</b></span>' +
+        '<span class="ad-pt-sum-chip">사용·차감 누계 <b>-' + ptNum(POINTS_UI.summary.used) + 'P</b></span>' +
+        '<span class="ad-pt-sum-chip">기록 <b>' + ptNum(POINTS_UI.summary.count) + '건</b></span>';
+    }
+    if (body) {
+      if (!POINTS_UI.ledger.length) {
+        body.innerHTML = '<tr><td colspan="6" class="ad-pt-empty">아직 포인트 변동 이력이 없어요</td></tr>';
+      } else {
+        body.innerHTML = POINTS_UI.ledger.map(function (r) {
+          var plus = Number(r.delta) > 0;
+          return '<tr>' +
+            '<td class="ad-pt-time">' + esc(fullTime(r.createdAt)) + '</td>' +
+            '<td><b>' + esc(r.nick || '알 수 없음') + '</b>' + (r.email ? '<small>' + esc(r.email) + '</small>' : '') + '</td>' +
+            '<td><span class="ad-badge ' + (r.type === 'charge' || r.type === 'checkin' || r.type === 'signup' || r.type === 'create_room' ? 'resolved' : r.type === 'room_entry' ? 'brand' : 'pending') + '">' + esc(PT_TYPE_LABEL[r.type] || r.type) + '</span></td>' +
+            '<td class="ad-pt-delta' + (plus ? ' is-plus' : '') + '">' + (plus ? '+' : '') + ptNum(r.delta) + 'P</td>' +
+            '<td class="ad-pt-bal">' + ptNum(r.balanceAfter) + 'P</td>' +
+            '<td class="ad-pt-reason">' + esc(r.reason || '') + '</td>' +
+          '</tr>';
+        }).join('');
+      }
+    }
+    ptSetError('#pt-toss-error', '');
+  }
+
+  function savePointsToss() {
+    ptSetError('#pt-toss-error', '');
+    var body = {
+      tossMode: POINTS_UI.mode === 'live' ? 'live' : 'sandbox',
+      tossClientKey: ($('#pt-client-key').value || '').trim(),
+      tossSecretKey: ($('#pt-secret-key').value || '').trim(),
+      tossInappSkus: ($('#pt-inapp-skus').value || '').trim()
+    };
+    if (body.tossSecretKey && body.tossSecretKey.indexOf('•') !== -1) body.tossSecretKey = ''; // 마스킹 표시는 보존
+    api('PUT', '/api/admin/points/settings', body).then(function (d) {
+      if (d && d.settings) POINTS_UI.settings = d.settings;
+      $('#pt-secret-key').value = '';
+      renderPoints();
+      toast('토스 결제 코드를 저장했어요' + (POINTS_UI.settings && POINTS_UI.settings.tossReady ? ' · 충전 준비됨' : ''));
+    }).catch(function (e) {
+      ptSetError('#pt-toss-error', (e && e.data && e.data.message) || '저장하지 못했어요 · 값을 확인해 주세요');
+    });
+  }
+  function savePointsRules() {
+    ptSetError('#pt-rules-error', '');
+    var ratio = ptInt($('#pt-points-per-krw').value), entry = ptInt($('#pt-entry-cost').value), ckReward = ptInt($('#pt-checkin-reward').value), crReward = ptInt($('#pt-create-reward').value), cap = ptInt($('#pt-create-cap').value), signup = ptInt($('#pt-signup-reward').value);
+    var bad = [];
+    if (!(ratio >= 1)) bad.push('결제 비율(1원 = N P)은 1 이상의 정수여야 해요');
+    if (!(entry >= 0)) bad.push('방 입장 차감 P는 0 이상의 정수여야 해요');
+    if (!(ckReward >= 0)) bad.push('출석체크 지급 P는 0 이상의 정수여야 해요');
+    if (!(crReward >= 0)) bad.push('방 만들기 지급 P는 0 이상의 정수여야 해요');
+    if (!(cap >= 0)) bad.push('일일 최대 횟수는 0 이상의 정수여야 해요');
+    if (!(signup >= 0)) bad.push('가입 축하 P는 0 이상의 정수여야 해요');
+    if (bad.length) { ptSetError('#pt-rules-error', bad[0]); return; }
+    api('PUT', '/api/admin/points/settings', {
+      pointsPerKrw: ratio, entryCostPoints: entry,
+      checkinEnabled: $('#pt-checkin-enabled').checked, checkinRewardPoints: ckReward,
+      createRoomEnabled: $('#pt-create-enabled').checked, createRoomRewardPoints: crReward, createRoomRewardDailyCap: cap,
+      signupRewardPoints: signup
+    }).then(function (d) {
+      if (d && d.settings) POINTS_UI.settings = d.settings;
+      renderPoints();
+      toast('단가 · 보상 설정을 저장했어요');
+    }).catch(function (e) {
+      ptSetError('#pt-rules-error', (e && e.data && e.data.message) || '저장하지 못했어요 · 값을 확인해 주세요');
+    });
+  }
+  function togglePointsMaster(next) {
+    var chk = $('#pt-payment-enabled');
+    askConfirm({
+      title: next ? '결제 · 포인트 기능을 켤까요?' : '결제 · 포인트 기능을 끌까요?',
+      desc: next
+        ? '새 방에 입장할 때 포인트가 차감되고, 출석체크·방 만들기 보상·충전이 켜져요.\n같은 방에 머무는 동안과 다시 들어오기는 무료예요.'
+        : '모든 방 입장이 무료로 돌아가요.\n출석체크·방 만들기 보상·가입 보상·입장 차감·충전이 모두 꺼지고, 회원 화면의 포인트 배지·버튼도 숨겨져요.',
+      yes: next ? '켜기' : '끄기'
+    }).then(function (ok) {
+      if (!ok) { if (chk) chk.checked = !next; return; }
+      api('PUT', '/api/admin/points/settings', { paymentEnabled: next }).then(function (d) {
+        if (d && d.settings) POINTS_UI.settings = d.settings;
+        POINTS_UI.loaded = true;
+        renderPoints();
+        toast(next ? '결제 · 포인트 기능을 켰어요 (ON)' : '결제 · 포인트 기능을 껐어요 · 지금부터 완전 무료 운영 (OFF)');
+      }).catch(function () {
+        if (chk) chk.checked = !next;
+        toast('토글을 바꾸지 못했어요 · 잠시 후 다시 시도해 주세요');
+      });
+    });
+  }
+  function clearPointsSecret() {
+    if (!POINTS_UI.settings || !POINTS_UI.settings.hasSecretKey) { toast('저장된 Secret Key 가 없어요'); return; }
+    askConfirm({ title: '토스 Secret Key 를 초기화할까요?', desc: '서버에 암호화 저장된 토스페이먼츠 Secret Key 를 지워요.\n충전 기능은 다시 키를 저장할 때까지 멈춰요.', yes: '초기화' }).then(function (ok) {
+      if (!ok) return;
+      api('PUT', '/api/admin/points/settings', { clearSecretKey: true }).then(function (d) {
+        if (d && d.settings) POINTS_UI.settings = d.settings;
+        $('#pt-secret-key').value = '';
+        renderPoints();
+        toast('토스 Secret Key 를 초기화했어요');
+      }).catch(function () { toast('초기화하지 못했어요'); });
+    });
+  }
+  function submitPointsAdjust() {
+    ptSetError('#pt-adjust-error', '');
+    var uid = $('#pt-adjust-user').value || '';
+    var delta = ptInt($('#pt-adjust-delta').value);
+    var reason = ($('#pt-adjust-reason').value || '').trim();
+    if (!uid) { ptSetError('#pt-adjust-error', '회원을 선택해 주세요'); return; }
+    if (!isFinite(delta) || delta === 0) { ptSetError('#pt-adjust-error', '0 이 아닌 정수를 입력해 주세요 (양수=지급, 음수=차감)'); return; }
+    if (!reason) { ptSetError('#pt-adjust-error', '사유를 입력해 주세요'); return; }
+    api('POST', '/api/admin/points/adjust', { userId: uid, delta: delta, reason: reason }).then(function (d) {
+      $('#pt-adjust-delta').value = '';
+      $('#pt-adjust-reason').value = '';
+      toast((d.nick || '회원') + '님 ' + (delta > 0 ? '+' : '') + ptNum(delta) + 'P ' + (delta > 0 ? '지급' : '차감') + ' · 잔액 ' + ptNum(d.points) + 'P');
+      return loadServerState().then(function () {
+        POINTS_UI.loaded = false;
+        renderPoints();
+      });
+    }).catch(function (e) {
+      ptSetError('#pt-adjust-error', (e && e.data && e.data.message) || '지급/차감하지 못했어요');
+    });
+  }
+  function reloadPointsLedger() {
+    if (!SERVER.on) return;
+    var qs = '/api/admin/points/ledger?limit=100' +
+      (POINTS_UI.typeFilter ? '&type=' + encodeURIComponent(POINTS_UI.typeFilter) : '') +
+      (POINTS_UI.query ? '&q=' + encodeURIComponent(POINTS_UI.query) : '');
+    api('GET', qs).then(function (d) {
+      POINTS_UI.ledger = (d && d.ledger) || [];
+      POINTS_UI.summary = (d && d.summary) || null;
+      renderPoints();
+    }).catch(function () { toast('이력을 불러오지 못했어요'); });
+  }
+  function bindPoints() {
+    var chk = $('#pt-payment-enabled');
+    if (chk) chk.addEventListener('change', function () { togglePointsMaster(chk.checked === true); });
+    $$('#pt-mode .ad-seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        POINTS_UI.mode = b.getAttribute('data-ptmode') === 'live' ? 'live' : 'sandbox';
+        $$('#pt-mode .ad-seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+      });
+    });
+    var tossSave = $('#pt-toss-save'); if (tossSave) tossSave.addEventListener('click', savePointsToss);
+    var secClear = $('#pt-secret-clear'); if (secClear) secClear.addEventListener('click', clearPointsSecret);
+    var rulesSave = $('#pt-rules-save'); if (rulesSave) rulesSave.addEventListener('click', savePointsRules);
+    var adjSubmit = $('#pt-adjust-submit'); if (adjSubmit) adjSubmit.addEventListener('click', submitPointsAdjust);
+    var ref = $('#pt-ledger-refresh');
+    if (ref) ref.addEventListener('click', function () {
+      POINTS_UI.loaded = false;
+      loadServerState().then(function () { return ptLoad(); }).then(function () {
+        POINTS_UI.loaded = true;
+        renderPoints();
+        toast('포인트 설정·이력을 새로고침했어요');
+      }).catch(function () {});
+    });
+    $$('#pt-ledger-filter .ad-seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        POINTS_UI.typeFilter = b.getAttribute('data-pttype') || '';
+        $$('#pt-ledger-filter .ad-seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        reloadPointsLedger();
+      });
+    });
+    var search = $('#pt-ledger-search');
+    if (search) search.addEventListener('input', function () {
+      if (ptSearchTimer) clearTimeout(ptSearchTimer);
+      ptSearchTimer = setTimeout(function () {
+        POINTS_UI.query = (search.value || '').trim();
+        reloadPointsLedger();
+      }, 260);
+    });
+  }
+
+  /* ═══════════════════════════════════════════════════════
      이벤트 바인딩
      ═══════════════════════════════════════════════════════ */
   function bind() {
@@ -1490,6 +1772,9 @@
       if (e.key === 'Enter') { e.preventDefault(); saveGoogleSettings(); }
     });
 
+    // 포인트 · 결제 설정
+    bindPoints();
+
     // 확인 모달
     $('#ad-confirm-yes').addEventListener('click', function () { closeConfirm(true); });
     $('#ad-confirm-no').addEventListener('click', function () { closeConfirm(false); });
@@ -1558,6 +1843,7 @@
       state = (d && d.state) || defaults();
       if (!state.serverMembers) state.serverMembers = [];
       if (!state.serverActivity) state.serverActivity = [];
+      POINTS_UI.loaded = false;
       renderCurrent();
     });
   }

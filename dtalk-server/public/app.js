@@ -62,6 +62,8 @@
   window.__dtalkOnTossEnvReady = onTossEnvReady;
 
   var loadedRooms = {};   // 서버에서 메시지를 불러온 방 {roomId: true}
+  /* ── 포인트 상태 (런타임 전용 · 과금 OFF 면 관련 UI 를 전혀 표시하지 않는다) ── */
+  var POINTS = { data: null, ledger: [], loadedLedger: false, busy: false };
   /* GPS로 받은 좌표 — 브라우저 메모리에만 임시 보관한다 (localStorage·화면에 저장·노출하지 않음).
      방·토크 생성 좌표와 목록 거리 계산(?lat=&lng=)에만 쓰고, 서버도 응답에는 동네 이름·거리 구간만 준다. */
   var gpsLoc = null;
@@ -1315,6 +1317,7 @@
         renderHome();
         renderJoined();
         toast('토크 주제로 대화방을 열었어요');
+        applyCreateRoomReward(d && d.reward);
         openRoom(d.room.id);
       }).catch(function () { toast('대화방을 열지 못했어요'); });
       return;
@@ -1537,12 +1540,15 @@
       renderReceivedInvites();
       renderHome();
       renderJoined();
+      if (d.entry) applyEntryResult(d.entry);
       openRoom(room.id);
-      toast('「' + room.title + '」 방에 입장했어요');
+      var chargedNote = (d.entry && d.entry.charged) ? ' · -' + fmtPointNumber(d.entry.cost) + 'P (잔액 ' + fmtPointNumber(d.entry.points) + 'P)' : '';
+      toast('「' + room.title + '」 방에 입장했어요' + chargedNote);
     }).catch(function (e) {
       if (btn) btn.disabled = false;
       var code = e && e.data && e.data.error;
-      if (code === 'room_full') toast('정원이 찬 방이에요');
+      if (e && e.status === 402) handleInsufficientPoints(e.data || {});
+      else if (code === 'room_full') toast('정원이 찬 방이에요');
       else if (code === 'room_unavailable') {
         receivedInvites = receivedInvites.filter(function (x) { return x.id !== inviteId; });
         renderReceivedInvites();
@@ -1817,6 +1823,247 @@
   }
 
   /* ── 내 정보 ──────────────────────────────────────────── */
+  /* ═══════════════════════════════════════════════════════════════
+     포인트 · 과금 ON 일 때만 동작하는 UI
+     · paymentEnabled === false : 배지·시트·출석·충전·안내 토스트를 모두 숨긴다
+       (사용자에게는 지금과 똑같은 무료 동네톡)
+     · paymentEnabled === true  : 잔액 배지, 출석체크, 방 만들기 보상,
+       방 입장 차감/잔액 부족 안내, 토스 충전(키 준비 시)을 보여 준다
+     ═══════════════════════════════════════════════════════════════ */
+  var POINT_TYPE_META = {
+    charge: { label: '충전' }, room_entry: { label: '방 입장' }, checkin: { label: '출석체크' },
+    create_room: { label: '방 만들기 보상' }, signup: { label: '가입 축하' }, admin: { label: '운영자 조정' }, refund: { label: '환불' }
+  };
+  function pointsActive() {
+    return !!(SERVER.on && !isGuest() && POINTS.data && POINTS.data.paymentEnabled === true);
+  }
+  function fmtPointNumber(n) {
+    var v = Number(n || 0);
+    if (!isFinite(v)) v = 0;
+    try { return v.toLocaleString('ko-KR'); } catch (e) { return String(v); }
+  }
+  function loadPoints() {
+    if (!SERVER.on || isGuest()) {
+      POINTS.data = null; POINTS.ledger = []; POINTS.loadedLedger = false;
+      renderPointsUi();
+      return Promise.resolve(null);
+    }
+    return api('GET', '/api/points/me').then(function (d) {
+      POINTS.data = d || null;
+      renderPointsUi();
+      return POINTS.data;
+    }).catch(function () { return null; });
+  }
+  function loadPointsLedger() {
+    if (!pointsActive()) { POINTS.ledger = []; return Promise.resolve([]); }
+    return api('GET', '/api/points/ledger?limit=30').then(function (d) {
+      POINTS.ledger = (d && d.ledger) || [];
+      POINTS.loadedLedger = true;
+      renderPointsSheet();
+      return POINTS.ledger;
+    }).catch(function () { POINTS.loadedLedger = true; return []; });
+  }
+  function renderPointsUi() {
+    var on = pointsActive();
+    var badge = $('#points-badge');
+    if (badge) {
+      badge.hidden = !on;
+      if (on) { var numEl = $('#points-badge-num'); if (numEl) numEl.textContent = fmtPointNumber(POINTS.data.points); }
+    }
+    var card = $('#profile-points-card');
+    if (card) {
+      card.hidden = !on;
+      if (on) { var bal = $('#profile-points-balance'); if (bal) bal.textContent = fmtPointNumber(POINTS.data.points); }
+    }
+    if (!on) {
+      var wrap = document.getElementById('sheet-points');
+      if (wrap && !wrap.hidden) closeSheet('sheet-points');
+      return;
+    }
+    var sp = document.getElementById('sheet-points');
+    if (sp && !sp.hidden) renderPointsSheet();
+  }
+  function renderPointsSheet() {
+    if (!pointsActive()) return;
+    var d = POINTS.data;
+    var bal = $('#points-balance');
+    if (bal) bal.textContent = fmtPointNumber(d.points);
+    var note = $('#points-policy-note');
+    if (note) {
+      note.textContent = d.entryCostPoints > 0
+        ? '새 방에 입장할 때 ' + fmtPointNumber(d.entryCostPoints) + 'P가 차감돼요 · 같은 방에 머무는 동안과 다시 들어오기는 무료'
+        : '지금은 방 입장 차감 포인트가 0P예요 · 무료로 입장할 수 있어요';
+    }
+    var ckBox = $('#points-checkin-box');
+    var ckBtn = $('#points-checkin-btn');
+    var showCk = !!(d.checkinEnabled && d.checkinRewardPoints > 0);
+    if (ckBox) ckBox.hidden = !showCk;
+    if (ckBtn && showCk) {
+      if (d.checkedInToday) { ckBtn.disabled = true; ckBtn.textContent = '오늘 출석 완료 ✓'; ckBtn.classList.add('is-done'); }
+      else { ckBtn.disabled = POINTS.busy; ckBtn.textContent = '출석체크 +' + fmtPointNumber(d.checkinRewardPoints) + 'P'; ckBtn.classList.remove('is-done'); }
+      var desc = $('#points-checkin-desc');
+      if (desc) desc.textContent = '하루 한 번 · 자정(KST) 기준 · 매일 ' + fmtPointNumber(d.checkinRewardPoints) + 'P';
+    }
+    var chBox = $('#points-charge-box');
+    var showCharge = !!(d.paymentEnabled && d.tossReady);
+    if (chBox) chBox.hidden = !showCharge;
+    if (showCharge) {
+      var rate = $('#points-charge-rate');
+      if (rate) rate.textContent = '1원 = ' + fmtPointNumber(d.pointsPerKrw) + 'P';
+      var hint = $('#points-charge-hint');
+      if (hint) hint.textContent = '결제한 금액만큼 포인트가 바로 입금돼요 (' + (d.tossMode === 'live' ? '실결제' : '테스트 결제') + ')';
+      var amtEl = $('#points-charge-amount');
+      var cur = amtEl ? Number(amtEl.value) || 0 : 0;
+      $$('#points-charge-chips .chip').forEach(function (c) { c.classList.toggle('is-on', Number(c.getAttribute('data-pay-amount')) === cur); });
+    }
+    var list = $('#points-ledger-list');
+    if (list) {
+      if (!POINTS.loadedLedger) list.innerHTML = '<p class="points-empty">불러오는 중…</p>';
+      else if (!POINTS.ledger.length) list.innerHTML = '<p class="points-empty">아직 포인트 내역이 없어요</p>';
+      else list.innerHTML = POINTS.ledger.map(function (row) {
+        var meta = POINT_TYPE_META[row.type] || { label: row.type };
+        var plus = row.delta > 0;
+        return '<div class="points-row">' +
+          '<span class="points-row-main"><b>' + esc(row.reason || meta.label) + '</b>' +
+          '<small>' + esc(meta.label) + ' · ' + esc(relTime(row.createdAt)) + '</small></span>' +
+          '<span class="points-row-amt' + (plus ? ' is-plus' : '') + '">' + (plus ? '+' : '') + fmtPointNumber(row.delta) + 'P</span>' +
+          '<span class="points-row-bal">잔액 ' + fmtPointNumber(row.balanceAfter) + 'P</span>' +
+        '</div>';
+      }).join('');
+    }
+  }
+  function openPointsSheet() {
+    if (!pointsActive()) return;
+    POINTS.loadedLedger = false;
+    renderPointsSheet();
+    openSheet('sheet-points');
+    loadPointsLedger();
+  }
+  function doPointsCheckin() {
+    if (!pointsActive() || POINTS.busy) return;
+    POINTS.busy = true;
+    renderPointsSheet();
+    api('POST', '/api/points/checkin', {}).then(function (d) {
+      POINTS.busy = false;
+      if (POINTS.data) { POINTS.data.points = d.points; POINTS.data.checkedInToday = true; }
+      renderPointsUi();
+      toast('출석체크 완료 · +' + fmtPointNumber(d.awarded) + 'P');
+      loadPointsLedger();
+    }).catch(function (e) {
+      POINTS.busy = false;
+      var code = e && e.data && e.data.error;
+      if (code === 'already_checked_in') { if (POINTS.data) POINTS.data.checkedInToday = true; renderPointsUi(); toast('오늘은 이미 출석체크했어요'); }
+      else if (e && e.status === 403) { loadPoints(); }
+      else toast('출석체크에 실패했어요 · 잠시 후 다시 시도해 주세요');
+      renderPointsSheet();
+    });
+  }
+  /* Toss Payments 웹 SDK (충전 버튼을 눌렀을 때만 내려받는다) */
+  var tossSdkPromise = null;
+  function loadTossSdk() {
+    if (window.TossPayments) return Promise.resolve(window.TossPayments);
+    if (tossSdkPromise) return tossSdkPromise;
+    tossSdkPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://js.tosspayments.com/v2/standard';
+      s.async = true;
+      s.onload = function () { if (window.TossPayments) resolve(window.TossPayments); else reject(new Error('sdk_missing')); };
+      s.onerror = function () { reject(new Error('sdk_load_failed')); };
+      document.head.appendChild(s);
+      setTimeout(function () { if (!window.TossPayments) reject(new Error('sdk_timeout')); }, 8000);
+    });
+    return tossSdkPromise;
+  }
+  function startPointsCharge() {
+    if (!pointsActive() || !POINTS.data || !POINTS.data.tossReady || POINTS.busy) return;
+    var amtEl = $('#points-charge-amount');
+    var amount = Number(amtEl ? amtEl.value : 0);
+    if (!isFinite(amount) || Math.round(amount) !== amount || amount < 100) {
+      toast('충전 금액은 100원 이상 입력해 주세요');
+      if (amtEl) amtEl.focus();
+      return;
+    }
+    POINTS.busy = true;
+    var btn = $('#points-charge-btn');
+    if (btn) btn.disabled = true;
+    api('POST', '/api/points/charge/prepare', { amount: amount }).then(function (d) {
+      return loadTossSdk().then(function (TossPayments) {
+        var base = location.origin + location.pathname;
+        var tp = new TossPayments(d.clientKey);
+        return tp.requestPayment({
+          method: '카드', amount: d.amount, orderId: d.orderId,
+          orderName: d.orderName || ('동네톡 포인트 ' + d.points + 'P'),
+          successUrl: base + '?pay=success', failUrl: base + '?pay=fail'
+        });
+      });
+    }).then(function () {
+      POINTS.busy = false; if (btn) btn.disabled = false;
+    }).catch(function (e) {
+      POINTS.busy = false; if (btn) btn.disabled = false;
+      if (e && (e.code === 'PAY_PROCESS_CANCELED' || e.code === 'USER_CANCEL')) { toast('충전을 취소했어요'); return; }
+      if (e && /^sdk_/.test(String(e.message || ''))) { toast('결제 모듈을 불러오지 못했어요 · 잠시 후 다시 시도해 주세요'); return; }
+      var code = e && e.data && e.data.error;
+      if (code === 'toss_not_configured') toast('토스 결제 키가 아직 설정되지 않았어요');
+      else if (code === 'invalid_amount') toast((e.data && e.data.message) || '충전 금액을 확인해 주세요');
+      else if (e && e.status === 403) loadPoints();
+      else toast('충전을 시작하지 못했어요 · 잠시 후 다시 시도해 주세요');
+    });
+  }
+  /* 토스 결제창에서 돌아온 경우(?pay=success|fail) — 승인 호출 후 주소 정리 */
+  function handlePointsPaymentReturn() {
+    if (POINTS.returnHandled) return false;
+    var sp;
+    try { sp = new URLSearchParams(location.search || ''); } catch (e) { return false; }
+    var payState = sp.get('pay');
+    if (payState !== 'success' && payState !== 'fail') return false;
+    POINTS.returnHandled = true;
+    var keep = [];
+    ['room', 'talk', 'area'].forEach(function (k) { if (sp.get(k)) keep.push(k + '=' + encodeURIComponent(sp.get(k))); });
+    try { history.replaceState({}, '', location.pathname + (keep.length ? '?' + keep.join('&') : '')); } catch (e) {}
+    if (payState === 'fail') { toast(sp.get('message') || '결제가 취소되었거나 실패했어요'); return true; }
+    var paymentKey = sp.get('paymentKey') || '', orderId = sp.get('orderId') || '', amount = Number(sp.get('amount'));
+    if (!SERVER.user) { toast('로그인 후 결제를 확인할 수 있어요'); return true; }
+    if (!paymentKey || !orderId || !isFinite(amount)) return true;
+    api('POST', '/api/points/charge/confirm', { paymentKey: paymentKey, orderId: orderId, amount: amount }).then(function (d) {
+      toast('포인트 충전 완료 · +' + fmtPointNumber(d.credited) + 'P (잔액 ' + fmtPointNumber(d.points) + 'P)');
+      loadPoints().then(function () { openPointsSheet(); });
+    }).catch(function (e) {
+      toast((e && e.data && e.data.message) || '결제 승인에 실패했어요 · 잠시 후 다시 시도해 주세요');
+      loadPoints();
+    });
+    return true;
+  }
+  /* 방 입장 결과 반영 — 과금 ON 일 때만 차감 안내 */
+  function applyEntryResult(entry) {
+    if (!entry) return;
+    if (POINTS.data && typeof entry.points === 'number') POINTS.data.points = entry.points;
+    if (entry.charged) {
+      renderPointsUi();
+      if (pointsActive()) toast('방 입장 · -' + fmtPointNumber(entry.cost) + 'P (잔액 ' + fmtPointNumber(entry.points) + 'P)');
+    }
+  }
+  /* 잔액 부족(402) — 필요한 포인트·현재 잔액을 분명히 알리고 포인트 시트를 연다 */
+  function handleInsufficientPoints(data) {
+    data = data || {};
+    if (POINTS.data && typeof data.points === 'number') POINTS.data.points = data.points;
+    renderPointsUi();
+    var msg = data.message || '포인트가 부족해요';
+    if (typeof data.entryCostPoints === 'number') msg += ' (필요 ' + fmtPointNumber(data.entryCostPoints) + 'P · 잔액 ' + fmtPointNumber(data.points || 0) + 'P)';
+    toast(msg, 4200);
+    if (pointsActive()) setTimeout(openPointsSheet, 200);
+  }
+  /* 방 만들기 보상 토스트 — 과금 ON 응답에 reward 가 있을 때만 */
+  function applyCreateRoomReward(reward) {
+    if (!reward) return;
+    if (POINTS.data && typeof reward.points === 'number') POINTS.data.points = reward.points;
+    renderPointsUi();
+    if (reward.awarded > 0) {
+      setTimeout(function () { if (pointsActive()) toast('방 만들기 보상 +' + fmtPointNumber(reward.awarded) + 'P 지급!'); }, 1300);
+    } else if (reward.capped) {
+      setTimeout(function () { if (pointsActive()) toast('오늘 방 만들기 보상은 모두 받았어요'); }, 1300);
+    }
+  }
+
   function renderProfileTags() {
     var box = $('#profile-tags');
     var tags = state.profile.tags || [];
@@ -1891,6 +2138,7 @@
 
     renderNotifSettings();
     renderGoogleUi();
+    renderPointsUi();
   }
 
   /* ── 뷰 전환 ──────────────────────────────────────────── */
@@ -2776,6 +3024,7 @@
         renderHome();
         renderJoined();
         toast('방을 만들었어요 · ' + (max ? '최대 ' + max + '명' : '인원 제한 없음'));
+        applyCreateRoomReward(d && d.reward);
         return sroom;
       });
     }
@@ -4233,6 +4482,26 @@
       b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
     });
     $('#btn-me').addEventListener('click', function () { setTab('profile'); });
+    // 포인트 (과금 ON 일 때만 보이는 UI · OFF 면 배지·시트 모두 숨겨져 있다)
+    var pBadge = $('#points-badge');
+    if (pBadge) pBadge.addEventListener('click', openPointsSheet);
+    var pOpen = $('#profile-points-open');
+    if (pOpen) pOpen.addEventListener('click', openPointsSheet);
+    var pCk = $('#points-checkin-btn');
+    if (pCk) pCk.addEventListener('click', doPointsCheckin);
+    var pChargeBtn = $('#points-charge-btn');
+    if (pChargeBtn) pChargeBtn.addEventListener('click', startPointsCharge);
+    var pAmt = $('#points-charge-amount');
+    if (pAmt) pAmt.addEventListener('input', function () {
+      var cur = Number(pAmt.value) || 0;
+      $$('#points-charge-chips .chip').forEach(function (c) { c.classList.toggle('is-on', Number(c.getAttribute('data-pay-amount')) === cur); });
+    });
+    $$('#points-charge-chips .chip').forEach(function (c) {
+      c.addEventListener('click', function () {
+        if (pAmt) pAmt.value = c.getAttribute('data-pay-amount');
+        $$('#points-charge-chips .chip').forEach(function (x) { x.classList.toggle('is-on', x === c); });
+      });
+    });
     $('#go-home').addEventListener('click', function () { setTab('home'); });
 
     // 필터 (반경 · 정렬 · 카테고리 · 관심사 태그)
@@ -4853,17 +5122,23 @@
       }).catch(function () {});
       return;
     }
-    var joinP = room.joined
-      ? Promise.resolve()
-      : api('POST', '/api/rooms/' + encodeURIComponent(rid) + '/join', {}).then(function (d) {
-          if (d && d.room) mergeServerRoom(d.room);
-        }).catch(function (e) {
-          if (e && e.data && e.data.error === 'room_full') toast('정원이 찼어요 · 다른 방을 둘러보세요');
-          else if (e && e.data && e.data.error === 'room_closed') toast('종료된 방이에요');
-          else if (e && e.status === 401) toast('로그인 후 이용할 수 있어요');
-          return null;
-        });
-    joinP.then(function () {
+    var joinP = api('POST', '/api/rooms/' + encodeURIComponent(rid) + '/enter', {}).then(function (d) {
+      if (d && d.room) mergeServerRoom(d.room);
+      applyEntryResult(d && d.entry);
+    }).catch(function (e) {
+      if (e && e.status === 402) {
+        // 포인트 부족 — 입장 거부, 방을 닫고 안내 + 포인트 시트 (과금 ON 일 때만 402 가 온다)
+        handleInsufficientPoints(e.data || {});
+        if (currentRoom && currentRoom.id === rid) closeRoom(true);
+        return 'denied';
+      }
+      if (e && e.data && e.data.error === 'room_full') toast('정원이 찼어요 · 다른 방을 둘러보세요');
+      else if (e && e.data && e.data.error === 'room_closed') toast('종료된 방이에요');
+      else if (e && e.status === 401) toast('로그인 후 이용할 수 있어요');
+      return null;
+    });
+    joinP.then(function (res) {
+      if (res === 'denied') return null;
       return api('GET', '/api/rooms/' + encodeURIComponent(rid) + '/messages' + areaQuery());
     }).then(function (d) {
       if (!d) return;
@@ -4913,6 +5188,7 @@
 
   function serverAfterLogin() {
     syncGuestUi();
+    if (SERVER.user) loadPoints(); else { POINTS.data = null; renderPointsUi(); }
     var entry = readEntryParams();
     entryLink = entry;
     // ?area=<키> — 해당 동네를 초기 동네로 선택해 열기
@@ -4945,6 +5221,7 @@
         renderJoined();
         renderProfile();
         if (SERVER.user) wsConnect();
+        if (SERVER.user) { loadPoints(); handlePointsPaymentReturn(); }
         setTimeout(applyDeepLink, 120);
       }).catch(function () {});
     });
@@ -5120,6 +5397,26 @@
       if (currentRoom) renderRoomMessages();
       if (homeMode === 'talks') renderTalkList();
       if (currentTalk && document.getElementById('sheet-talk-detail') && !document.getElementById('sheet-talk-detail').hidden) renderTalkDetail();
+      return;
+    }
+    if (d.type === 'points_updated') {
+      // 잔액 변동 실시간 반영 (다른 탭·기기에서 입장·충전·운영자 조정이 일어난 경우)
+      if (POINTS.data) {
+        if (typeof d.points === 'number') POINTS.data.points = d.points;
+        renderPointsUi();
+        var pSheet = document.getElementById('sheet-points');
+        if (pSheet && !pSheet.hidden) loadPointsLedger();
+      } else {
+        loadPoints();
+      }
+      return;
+    }
+    if (d.type === 'points_settings_updated') {
+      // 관리자가 결제·포인트 토글을 바꾼 경우 — 켜지면 배지·시트가 나타나고, 꺼지면 모두 사라진다
+      loadPoints().then(function () {
+        var pSheet2 = document.getElementById('sheet-points');
+        if ((!pointsActive()) && pSheet2 && !pSheet2.hidden) closeSheet('sheet-points');
+      });
       return;
     }
     if (d.type === 'notice_updated') { state.notice = d.text || ''; renderHome(); return; }

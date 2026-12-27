@@ -21,11 +21,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="동네톡">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="manifest" href="manifest.webmanifest?v=20261224-1">
+<link rel="manifest" href="manifest.webmanifest?v=20261227-1">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
-<link rel="stylesheet" href="styles.css?v=20261224-1">
+<link rel="stylesheet" href="styles.css?v=20261227-1">
 </head>
 <body>
 <div class="app" id="app">
@@ -74,9 +74,15 @@
           <em>우리 동네가 지금, 여기</em>
         </span>
       </div>
-      <button class="me" id="btn-me" type="button" aria-label="내 정보 열기">
-        <span id="me-initial">성</span>
-      </button>
+      <div class="topbar-right">
+        <button class="points-badge" id="points-badge" type="button" hidden aria-label="포인트 잔액 보기 · 포인트 내역 열기">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.6" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 6.4v7.2M8.2 8.3c0-.9.8-1.5 1.8-1.5s1.8.6 1.8 1.4c0 1-.9 1.3-1.8 1.5-.9.2-1.8.5-1.8 1.5 0 .8.8 1.4 1.8 1.4s1.8-.6 1.8-1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>
+          <b id="points-badge-num">0</b><span>P</span>
+        </button>
+        <button class="me" id="btn-me" type="button" aria-label="내 정보 열기">
+          <span id="me-initial">성</span>
+        </button>
+      </div>
     </header>
 
     <!-- 관리자 페이지에서 설정한 운영 공지 (없으면 숨김) -->
@@ -256,6 +262,17 @@
       <p class="field-label">관심사 태그 <span class="opt">최대 3개</span></p>
       <div class="chips wrap" id="profile-tags" role="group" aria-label="내 관심사 태그"></div>
       <p class="hint">고른 관심사는 내 정보와 방·토크 카드에 표시되고, 같은 관심사로 모아 볼 수 있어요</p>
+    </section>
+
+    <section class="card points-card" id="profile-points-card" hidden aria-label="내 포인트">
+      <div class="card-head">
+        <h2>내 포인트</h2>
+        <p>방에 새로 입장할 때 쓰는 포인트예요 · 같은 방에 머무는 동안은 무료예요</p>
+      </div>
+      <div class="points-card-row">
+        <p class="points-card-bal"><b id="profile-points-balance">0</b><span>P</span></p>
+        <button class="btn-line sm" id="profile-points-open" type="button">출석체크 · 내역 · 충전</button>
+      </div>
     </section>
 
     <section class="card google-card" id="profile-google-card">
@@ -867,6 +884,57 @@
     </div>
   </div>
 
+  <!-- ═══════════════ 시트: 내 포인트 (과금 ON 일 때만 표시) ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-points" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet sheet-points" role="dialog" aria-modal="true" aria-labelledby="points-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="points-title">내 포인트</h2>
+        <p id="points-sub">방 입장권으로 쓰는 포인트예요</p>
+      </div>
+
+      <div class="points-hero">
+        <p class="points-hero-label">보유 포인트</p>
+        <p class="points-hero-num"><b id="points-balance">0</b><span>P</span></p>
+        <p class="points-hero-note" id="points-policy-note"></p>
+      </div>
+
+      <div class="points-checkin" id="points-checkin-box" hidden>
+        <div class="points-checkin-copy">
+          <b>출석체크</b>
+          <small id="points-checkin-desc">하루 한 번 · 자정(KST) 기준 · 매일 보상</small>
+        </div>
+        <button type="button" class="btn-solid sm" id="points-checkin-btn">출석체크</button>
+      </div>
+
+      <div class="points-charge" id="points-charge-box" hidden>
+        <div class="points-sec-head">
+          <h3>포인트 충전</h3>
+          <span id="points-charge-rate">1원 = 1P</span>
+        </div>
+        <div class="chips wrap" id="points-charge-chips" role="group" aria-label="충전 금액 선택">
+          <button type="button" class="chip" data-pay-amount="1000">1,000원</button>
+          <button type="button" class="chip" data-pay-amount="3000">3,000원</button>
+          <button type="button" class="chip" data-pay-amount="5000">5,000원</button>
+          <button type="button" class="chip" data-pay-amount="10000">10,000원</button>
+        </div>
+        <div class="field-row">
+          <input class="input" id="points-charge-amount" type="number" inputmode="numeric" min="100" step="100" placeholder="충전 금액(원)" aria-label="충전 금액(원)">
+          <button type="button" class="btn-solid sm" id="points-charge-btn">충전하기</button>
+        </div>
+        <p class="hint" id="points-charge-hint">결제한 금액만큼 포인트가 바로 입금돼요</p>
+      </div>
+
+      <div class="points-ledger-box">
+        <div class="points-sec-head"><h3>최근 포인트 내역</h3></div>
+        <div class="points-ledger" id="points-ledger-list"></div>
+      </div>
+
+      <button class="btn-line block" type="button" data-close>닫기</button>
+    </div>
+  </div>
+
   <!-- ═══════════════ 시트: 방 메뉴 ═══════════════ -->
   <div class="sheet-wrap" id="sheet-roommenu" hidden>
     <div class="sheet-backdrop" data-close></div>
@@ -885,7 +953,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
-<script src="qr.js?v=20261224-1"></script>
-<script src="app.js?v=20261224-1"></script>
+<script src="qr.js?v=20261227-1"></script>
+<script src="app.js?v=20261227-1"></script>
 </body>
 </html>

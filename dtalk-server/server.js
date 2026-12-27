@@ -17,6 +17,7 @@ const { WebSocketServer } = require('ws');
 const webpush = require('web-push');
 const SEEDS = require('./seeds.js');
 const KOREA_REGIONS = require('./lib/korea-regions.json');
+const POINTS = require('./lib/points-core.js');
 
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
@@ -62,6 +63,8 @@ const GEO_SEARCH_MIN_INTERVAL_MS = 1100;           // Nominatim 약관: 초당 1
 const LIVING_AREA_RADIUS_M = 15000;  // 반경 미지정 조회에서 함께 보여 주는 인접 생활권 반경(15km) — 같은 area_key 는 거리와 무관하게 항상 포함
 /* 공개 도메인 — 초대 링크·동적 Open Graph(og:url · og:image)의 기준 주소. 필요하면 .env 의 DTALK_PUBLIC_ORIGIN 으로 바꾼다. */
 const PUBLIC_ORIGIN = String(process.env.DTALK_PUBLIC_ORIGIN || 'https://dtalk.apexscalping.com').replace(/\/+$/, '');
+/* 토스페이먼츠 결제 승인 API 기준 주소 — 테스트에서는 로컬 목 서버로 바꿀 수 있다 */
+const TOSS_PAYMENTS_API_BASE = String(process.env.TOSS_PAYMENTS_API_BASE || 'https://api.tosspayments.com').replace(/\/+$/, '');
 const OG_IMAGE_URL = PUBLIC_ORIGIN + '/icon-512.png';   // public/icon-512.png (512×512 앱 아이콘)
 const OG_DEFAULT = {
   title: '동네톡 · 우리 동네 오픈채팅',
@@ -395,6 +398,51 @@ CREATE TABLE IF NOT EXISTS room_invites (
 );
 CREATE INDEX IF NOT EXISTS room_invites_to_idx ON room_invites(to_user_id, status);
 CREATE INDEX IF NOT EXISTS room_invites_room_idx ON room_invites(room_id, to_user_id);
+CREATE TABLE IF NOT EXISTS point_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  payment_enabled INTEGER NOT NULL DEFAULT 0,
+  toss_mode TEXT NOT NULL DEFAULT 'sandbox',
+  toss_client_key TEXT NOT NULL DEFAULT '',
+  toss_secret_key TEXT NOT NULL DEFAULT '',
+  toss_inapp_skus TEXT NOT NULL DEFAULT '',
+  points_per_krw INTEGER NOT NULL DEFAULT 1,
+  entry_cost_points INTEGER NOT NULL DEFAULT 100,
+  checkin_enabled INTEGER NOT NULL DEFAULT 1,
+  checkin_reward_points INTEGER NOT NULL DEFAULT 50,
+  create_room_enabled INTEGER NOT NULL DEFAULT 1,
+  create_room_reward_points INTEGER NOT NULL DEFAULT 100,
+  create_room_reward_daily_cap INTEGER NOT NULL DEFAULT 3,
+  signup_reward_points INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER,
+  updated_by TEXT
+);
+CREATE TABLE IF NOT EXISTS point_ledger (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  delta INTEGER NOT NULL,
+  balance_after INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  reason TEXT,
+  room_id TEXT,
+  ref_id TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS point_ledger_user_idx ON point_ledger(user_id, created_at);
+CREATE INDEX IF NOT EXISTS point_ledger_created_idx ON point_ledger(created_at);
+CREATE TABLE IF NOT EXISTS point_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id TEXT NOT NULL UNIQUE,
+  user_id TEXT NOT NULL,
+  payment_key TEXT,
+  amount INTEGER NOT NULL,
+  points INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ready',
+  provider TEXT,
+  raw_status TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS point_payments_user_idx ON point_payments(user_id, created_at);
 `;
 
 function ensureColumn(table, col, ddl) {
@@ -426,6 +474,23 @@ async function initDb() {
   ensureColumn('reports', 'talk_comment_id', 'TEXT');
   // 전국 지역 검색 결과 캐시(좌표 포함 — 응답에는 절대 내보내지 않는다)
   ensureColumn('geo_cache', 'payload', 'TEXT');
+  // 포인트·과금 마이그레이션 (기존 users 행은 points 0 으로 채워진다 · 반복 실행해도 안전)
+  ensureColumn('users', 'points', 'INTEGER DEFAULT 0');
+  ensureColumn('users', 'active_room_id', 'TEXT');
+  ensureColumn('users', 'last_checkin_date', 'TEXT');
+  ensureColumn('point_settings', 'toss_mode', "TEXT NOT NULL DEFAULT 'sandbox'");
+  ensureColumn('point_settings', 'toss_client_key', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('point_settings', 'toss_secret_key', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('point_settings', 'toss_inapp_skus', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('point_settings', 'points_per_krw', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('point_settings', 'entry_cost_points', 'INTEGER NOT NULL DEFAULT 100');
+  ensureColumn('point_settings', 'checkin_enabled', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('point_settings', 'checkin_reward_points', 'INTEGER NOT NULL DEFAULT 50');
+  ensureColumn('point_settings', 'create_room_enabled', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('point_settings', 'create_room_reward_points', 'INTEGER NOT NULL DEFAULT 100');
+  ensureColumn('point_settings', 'create_room_reward_daily_cap', 'INTEGER NOT NULL DEFAULT 3');
+  ensureColumn('point_settings', 'signup_reward_points', 'INTEGER NOT NULL DEFAULT 0');
+  ensurePointSettingsRow();
   run("UPDATE reports SET target_type = CASE WHEN message_id IS NOT NULL THEN 'message' WHEN talk_comment_id IS NOT NULL THEN 'talk_comment' WHEN talk_id IS NOT NULL THEN 'talk' ELSE 'room' END WHERE target_type IS NULL OR target_type = ''");
   persistNow();
 }
@@ -510,6 +575,211 @@ function decryptSecret(enc) {
     return Buffer.concat([d.update(data), d.final()]).toString('utf8');
   } catch (e) { return ''; }
 }
+
+/* ══ 포인트 · 과금 (point_settings / point_ledger / point_payments) ══
+   핵심 원칙: payment_enabled = 0 이면 포인트 시스템 전체가 꺼진 상태다.
+   · 방 입장 100% 무료 · 포인트 차감/원장 기록 없음
+   · 출석체크 · 방 만들기 보상 · 가입 보상 · 충전 모두 동작하지 않음
+   · 관리자 화면의 설정 조회·저장·수동 지급/차감·이력은 OFF 에서도 항상 가능 */
+function runChanges(sql, params) {
+  db.run(sql, params || []);
+  const n = db.getRowsModified();
+  markDirty();
+  return n;
+}
+function ensurePointSettingsRow() {
+  try {
+    db.run('INSERT OR IGNORE INTO point_settings(id, payment_enabled, updated_at) VALUES (1, ?, ?)', [0, now()]);
+    markDirty();
+  } catch (e) { console.warn('[points] 기본 설정 생성 실패', e.message); }
+}
+function getPointSettings() {
+  const row = q1('SELECT * FROM point_settings WHERE id = 1') || {};
+  const out = {};
+  Object.keys(POINTS.POINT_SETTING_DEFAULTS).forEach((k) => {
+    const dv = POINTS.POINT_SETTING_DEFAULTS[k];
+    let v = row[k];
+    if (v === undefined || v === null) v = dv;
+    out[k] = typeof dv === 'number' ? (isFinite(Number(v)) ? Number(v) : dv) : String(v);
+  });
+  out.updated_at = row.updated_at || null;
+  out.updated_by = row.updated_by || null;
+  return out;
+}
+/* 관리자 화면용 — Secret Key 평문은 절대 내려보내지 않고 설정 여부·끝 4자리만 보여 준다 */
+function pointSettingsAdminView(s) {
+  const secret = decryptSecret(s.toss_secret_key);
+  return {
+    paymentEnabled: !!s.payment_enabled,
+    tossMode: s.toss_mode === 'live' ? 'live' : 'sandbox',
+    tossClientKey: s.toss_client_key || '',
+    tossSecretKey: '',
+    hasSecretKey: !!secret,
+    tossSecretKeyMasked: secret ? POINTS.maskSecret(secret) : '',
+    tossReady: !!(s.toss_client_key && secret),
+    tossInappSkus: s.toss_inapp_skus || '',
+    tossInappSkuList: POINTS.parseSkuList(s.toss_inapp_skus),
+    pointsPerKrw: s.points_per_krw,
+    entryCostPoints: s.entry_cost_points,
+    checkinEnabled: !!s.checkin_enabled,
+    checkinRewardPoints: s.checkin_reward_points,
+    createRoomEnabled: !!s.create_room_enabled,
+    createRoomRewardPoints: s.create_room_reward_points,
+    createRoomRewardDailyCap: s.create_room_reward_daily_cap,
+    signupRewardPoints: s.signup_reward_points,
+    updatedAt: s.updated_at || null,
+    updatedBy: s.updated_by || null
+  };
+}
+function pointBalanceOf(userId) {
+  const u = q1('SELECT points FROM users WHERE id = ?', [userId]);
+  const n = Number(u && u.points);
+  return isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+function pointLedgerInsert(userId, delta, balanceAfter, type, reason, roomId, refId) {
+  run('INSERT INTO point_ledger(user_id, delta, balance_after, type, reason, room_id, ref_id, created_at) VALUES (?,?,?,?,?,?,?,?)',
+    [userId, delta, balanceAfter, type, reason || '', roomId || null, refId || null, now()]);
+}
+function serializeLedgerRow(r) {
+  return {
+    id: r.id, userId: r.user_id, delta: Number(r.delta) || 0, balanceAfter: Number(r.balance_after) || 0,
+    type: r.type, reason: r.reason || '', roomId: r.room_id || null, refId: r.ref_id || null, createdAt: r.created_at
+  };
+}
+function grantPoints(userId, amount, type, reason, roomId, refId) {
+  const amt = Math.floor(Number(amount) || 0);
+  if (!(amt > 0)) return { points: pointBalanceOf(userId), delta: 0 };
+  const next = pointBalanceOf(userId) + amt;
+  run('UPDATE users SET points = ? WHERE id = ?', [next, userId]);
+  pointLedgerInsert(userId, amt, next, type, reason, roomId, refId);
+  return { points: next, delta: amt };
+}
+/* 차감 — 잔액이 모자라면 null (원장 기록 없음) */
+function debitPoints(userId, amount, type, reason, roomId, refId) {
+  const amt = Math.floor(Number(amount) || 0);
+  const cur = pointBalanceOf(userId);
+  if (!(amt > 0)) return { points: cur, delta: 0 };
+  if (cur < amt) return null;
+  const next = cur - amt;
+  run('UPDATE users SET points = ? WHERE id = ?', [next, userId]);
+  pointLedgerInsert(userId, -amt, next, type, reason, roomId, refId);
+  return { points: next, delta: -amt };
+}
+function createRoomRewardsUsedToday(userId) {
+  const r = POINTS.kstDayRange(now());
+  const row = q1("SELECT COUNT(*) AS n FROM point_ledger WHERE user_id = ? AND type = 'create_room' AND created_at >= ? AND created_at < ?", [userId, r.start, r.end]);
+  return Number(row && row.n) || 0;
+}
+/* 가입 축하 포인트 — 과금 ON 이고 설정 > 0 일 때 계정당 1회만 */
+function awardSignupRewardIfAny(userId) {
+  const s = getPointSettings();
+  if (!s.payment_enabled) return 0;
+  const amt = Math.max(0, s.signup_reward_points);
+  if (!(amt > 0)) return 0;
+  if (q1("SELECT 1 AS x FROM point_ledger WHERE user_id = ? AND type = 'signup' LIMIT 1", [userId])) return 0;
+  grantPoints(userId, amt, 'signup', '가입 축하 포인트', null, null);
+  return amt;
+}
+/* 사용자에게 포인트 변동을 실시간으로 알린다 (다른 탭·기기 화면의 잔액 배지 갱신용) */
+function notifyPointsUpdated(userId, info) {
+  if (!info || !(info.delta !== 0)) return;
+  try {
+    sendToUser(userId, {
+      type: 'points_updated', points: info.points, delta: info.delta || 0,
+      reason: info.type || 'points', ledgerType: info.type || null, roomId: info.roomId || null
+    });
+  } catch (e) {}
+}
+/* 방 입장 처리 — 과금 ON 일 때만 active_room_id 기준으로 차감한다.
+   · OFF : 완전 무료 · 포인트·원장은 전혀 건드리지 않는다 (active_room_id 만 기록)
+   · ON  : 같은 방 복귀(앱 재실행·새로고침·푸시 탭) → 무료 · 새 방/다른 방 전환 → 입장료 차감
+   · 잔액 부족 → { error: 402, body } (차감·원장 기록 없음) */
+function enterRoomForUser(userId, room) {
+  const s = getPointSettings();
+  const u = q1('SELECT id, points, active_room_id FROM users WHERE id = ?', [userId]);
+  if (!u) return { error: 404, body: { error: 'not_found' } };
+  const balance = Math.max(0, Number(u.points) || 0);
+  if (!s.payment_enabled) {
+    if (u.active_room_id !== room.id) run('UPDATE users SET active_room_id = ? WHERE id = ?', [room.id, userId]);
+    return { ok: true, charged: false, free: true, cost: 0, points: balance, balanceBefore: balance, delta: 0 };
+  }
+  if (u.active_room_id === room.id) {
+    return { ok: true, charged: false, free: true, sameRoom: true, cost: 0, points: balance, balanceBefore: balance, delta: 0 };
+  }
+  const cost = Math.max(0, s.entry_cost_points);
+  if (cost > 0) {
+    if (balance < cost) {
+      return {
+        error: 402,
+        body: {
+          error: 'insufficient_points',
+          message: '포인트가 부족해요 · 방 입장에 ' + cost + 'P가 필요해요',
+          points: balance, entryCostPoints: cost, shortfall: cost - balance,
+          roomId: room.id, roomTitle: room.title || ''
+        }
+      };
+    }
+    const next = balance - cost;
+    run('UPDATE users SET points = ?, active_room_id = ? WHERE id = ?', [next, room.id, userId]);
+    pointLedgerInsert(userId, -cost, next, 'room_entry', '방 입장 · ' + (room.title || '채팅방'), room.id, null);
+    return { ok: true, charged: true, free: false, cost: cost, points: next, balanceBefore: balance, delta: -cost };
+  }
+  run('UPDATE users SET active_room_id = ? WHERE id = ?', [room.id, userId]);
+  return { ok: true, charged: false, free: true, cost: 0, points: balance, balanceBefore: balance, delta: 0 };
+}
+/* 방을 새로 만들었을 때 — 방금 만든 방으로 active_room_id 를 옮겨 입장료 없이 이어 가게 하고,
+   과금 ON 이면 방 만들기 보상을 일일 한도까지 지급한다. 과금 OFF 면 null (응답에 reward 필드 없음). */
+function afterRoomCreatedByUser(userId, room, title) {
+  run('UPDATE users SET active_room_id = ? WHERE id = ?', [room.id, userId]);
+  const s = getPointSettings();
+  if (!s.payment_enabled) return null;
+  let reward = { awarded: 0, capped: false, points: pointBalanceOf(userId) };
+  if (s.create_room_enabled && s.create_room_reward_points > 0) {
+    const used = createRoomRewardsUsedToday(userId);
+    if (used < s.create_room_reward_daily_cap) {
+      const g = grantPoints(userId, s.create_room_reward_points, 'create_room', '방 만들기 보상 · ' + (title || room.title || '채팅방'), room.id, null);
+      reward = { awarded: g.delta, capped: false, points: g.points };
+      notifyPointsUpdated(userId, { points: g.points, delta: g.delta, type: 'create_room', roomId: room.id });
+    } else {
+      reward = { awarded: 0, capped: true, points: pointBalanceOf(userId) };
+    }
+  }
+  return reward;
+}
+function pointsMePayload(user) {
+  const s = getPointSettings();
+  const u = q1('SELECT points, active_room_id, last_checkin_date FROM users WHERE id = ?', [user.id]) || {};
+  const today = POINTS.kstDateStr(now());
+  const secret = decryptSecret(s.toss_secret_key);
+  const tossReady = !!(s.toss_client_key && secret);
+  return {
+    points: Math.max(0, Number(u.points) || 0),
+    activeRoomId: u.active_room_id || null,
+    paymentEnabled: !!s.payment_enabled,
+    entryCostPoints: s.entry_cost_points,
+    checkinEnabled: !!s.checkin_enabled,
+    checkinRewardPoints: s.checkin_reward_points,
+    checkedInToday: u.last_checkin_date === today,
+    createRoomEnabled: !!s.create_room_enabled,
+    createRoomRewardPoints: s.create_room_reward_points,
+    createRoomRewardDailyCap: s.create_room_reward_daily_cap,
+    createRoomRewardUsedToday: createRoomRewardsUsedToday(user.id),
+    signupRewardPoints: s.signup_reward_points,
+    pointsPerKrw: s.points_per_krw,
+    tossMode: s.toss_mode === 'live' ? 'live' : 'sandbox',
+    tossReady: tossReady,
+    tossClientKey: (s.payment_enabled && tossReady) ? s.toss_client_key : ''
+  };
+}
+function publicPaymentView(p) {
+  return {
+    orderId: p.order_id, amount: Number(p.amount) || 0, points: Number(p.points) || 0,
+    status: p.status, provider: p.provider || null, rawStatus: p.raw_status || null,
+    createdAt: p.created_at, updatedAt: p.updated_at || null
+  };
+}
+/* 과금 OFF 안내 — 포인트 계열 API 공통 거절 응답 */
+const POINTS_DISABLED_BODY = { error: 'points_disabled', message: '포인트·결제 기능이 비활성 상태입니다.' };
 
 /* ── Google OAuth 설정 · 관리자 이메일 ──────────────────────────── */
 function getAuthConfig() {
@@ -1315,6 +1585,8 @@ function auditText(a) {
     case 'banned_words_added': return '금칙어 ' + (d.added || 0) + '개 추가 · ' + ((d.words || []).join(', '));
     case 'banned_word_removed': return '금칙어 삭제 · ' + (d.word || '');
     case 'auth_config_updated': return 'Google 로그인 설정 저장 · ' + (d.summary || '');
+    case 'points_settings_updated': return '포인트·결제 설정 저장 · ' + (d.summary || '');
+    case 'points_adjusted': return '포인트 수동 ' + (Number(d.delta) > 0 ? '지급 +' : '차감 ') + Math.abs(Number(d.delta) || 0) + 'P · ' + (d.nick || '') + ' · ' + (d.reason || '');
     case 'auth_secret_cleared': return 'Google 로그인 Client Secret 초기화';
     case 'scam_blocked': return '사기 패턴 자동 차단 · ' + (d.label || '') + ' · ' + (d.surface || '');
     case 'user_blocked': return '사용자 차단 · ' + (d.nick || '');
@@ -1785,6 +2057,7 @@ async function googleCallback(req, res, url) {
       run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
         [id, info.sub, email, nick, info.picture || null, '[]', 'cheonan-seobuk', null, 'user', 'active', t, t]);
       user = q1('SELECT * FROM users WHERE id = ?', [id]);
+      awardSignupRewardIfAny(id);   // 과금 ON 이고 signup_reward_points > 0 일 때만 1회 지급
     }
     user = syncRole(q1('SELECT * FROM users WHERE id = ?', [user.id]));
     if (user.status === 'suspended') return errRedirect('suspended');
@@ -1823,6 +2096,7 @@ async function localSignup(req, res) {
     run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
       [id, null, null, nickname, photo, JSON.stringify(tags), areaKey, t, 'user', 'active', t, t]);
     user = q1('SELECT * FROM users WHERE id = ?', [id]);
+    awardSignupRewardIfAny(id);   // 과금 ON 이고 signup_reward_points > 0 일 때만 1회 지급
     sid = createSession(id);
     setSessionCookie(req, res, sid);
   }
@@ -1957,6 +2231,7 @@ function upsertTossAnonUser(anonKey, b) {
     run('INSERT INTO users(id, toss_anon_key, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [id, key, null, null, nick, photo, JSON.stringify(tags), areaKey, onboarded, 'user', 'active', t, t]);
     u = q1('SELECT * FROM users WHERE id = ?', [id]);
+    awardSignupRewardIfAny(id);   // 과금 ON 이고 signup_reward_points > 0 일 때만 1회 지급
   }
   if (u && !u.onboarded_at && b && String(b.nickname || '').trim()) {
     run('UPDATE users SET nickname = ?, avatar_url = COALESCE(?, avatar_url), interest_tags = ?, area_key = ?, onboarded_at = ?, last_login_at = ? WHERE id = ?',
@@ -2150,6 +2425,7 @@ function adminState(adminUser) {
       uid: me ? 'me' : u.id, userId: u.id, nick: u.nickname, photo: u.avatar_url || null,
       me, sample: false, hostCount, msgCount, reportCount,
       email: u.email || null, role: u.role, status: u.status, google: !!u.google_sub,
+      points: Math.max(0, Number(u.points) || 0),
       created: u.created_at, suspendedAt: u.suspended_at || null
     };
   });
@@ -2219,6 +2495,8 @@ function adminDashboard() {
     notice: getSetting('notice', ''),
     bannedWords: bannedWordsList().length,
     googleReady: googleLoginReady(),
+    paymentEnabled: !!getPointSettings().payment_enabled,
+    pointsTotal: Number((q1('SELECT COALESCE(SUM(points),0) AS n FROM users') || {}).n) || 0,
     recentActivity: activity
   };
 }
@@ -2592,6 +2870,103 @@ async function handleApi(req, res, url) {
       return json(res, 200, { ok: true, authConfig: adminAuthConfigView(getAuthConfig()), googleReady: ready });
     }
 
+    /* ── 관리자: 포인트 · 결제 설정 (과금 OFF 에서도 조회·저장·수동 조정 항상 가능) ── */
+    if (method === 'GET' && p === '/api/admin/points/settings') {
+      return json(res, 200, { settings: pointSettingsAdminView(getPointSettings()), types: POINTS.POINT_TYPES });
+    }
+    if (method === 'PUT' && p === '/api/admin/points/settings') {
+      const b = await readJson(req);
+      const v = POINTS.validateSettingsPatch(b);
+      if (v.errors.length) return json(res, 400, { error: 'invalid_field', field: v.errors[0].field, message: v.errors[0].message });
+      const patch = v.patch;
+      const before = getPointSettings();
+      // Secret Key — 빈 값·마스킹 표시(••••)·기존 값 그대로면 보존, clearSecretKey 면 삭제, 새 값은 AES-256-GCM 으로 암호화 저장
+      const clearSecret = b.clearSecretKey === true || b.clearSecret === true;
+      if (clearSecret) {
+        patch.toss_secret_key = '';
+      } else {
+        const rawSec = typeof b.tossSecretKey === 'string' ? b.tossSecretKey : (typeof b.toss_secret_key === 'string' ? b.toss_secret_key : '');
+        const sec = rawSec.trim();
+        const curSecret = decryptSecret(before.toss_secret_key);
+        const isMasked = sec.indexOf('•') !== -1 || /^\*+/.test(sec);
+        if (sec && !isMasked && sec !== curSecret) patch.toss_secret_key = encryptSecret(sec);
+      }
+      const cols = Object.keys(patch);
+      if (cols.length) {
+        const sets = cols.map((k) => k + ' = ?').join(', ');
+        const vals = cols.map((k) => patch[k]);
+        db.run('UPDATE point_settings SET ' + sets + ', updated_at = ?, updated_by = ? WHERE id = 1', vals.concat([now(), admin.id]));
+        markDirty();
+      }
+      const after = getPointSettings();
+      const summary = (after.payment_enabled ? '과금 ON' : '과금 OFF(무료 운영)') +
+        ' · 입장 ' + after.entry_cost_points + 'P · 1원=' + after.points_per_krw + 'P' +
+        ' · 출석 ' + (after.checkin_enabled ? 'ON' : 'OFF') + ' ' + after.checkin_reward_points + 'P' +
+        ' · 방생성 ' + (after.create_room_enabled ? 'ON' : 'OFF') + ' ' + after.create_room_reward_points + 'P(하루 ' + after.create_room_reward_daily_cap + '회)' +
+        ' · 가입 ' + after.signup_reward_points + 'P' +
+        (cols.length ? '' : ' · 변경 없음');
+      addAudit(admin.id, 'points_settings_updated', 'settings', 'point_settings', { summary, fields: cols });
+      // 모든 접속 중인 화면이 /api/points/me 를 다시 읽도록 신호만 보낸다 (설정·키 값은 브로드캐스트하지 않음)
+      broadcastAll({ type: 'points_settings_updated', paymentEnabled: !!after.payment_enabled });
+      return json(res, 200, { ok: true, settings: pointSettingsAdminView(after) });
+    }
+    if (method === 'POST' && p === '/api/admin/points/adjust') {
+      const b = await readJson(req);
+      const userId = String(b.userId || b.uid || '').trim();
+      const deltaRaw = b.delta;
+      const delta = Number(deltaRaw);
+      const reason = String(b.reason || '').trim().slice(0, 100);
+      if (!userId) return json(res, 400, { error: 'user_required', message: '회원을 선택해 주세요' });
+      if (deltaRaw === '' || deltaRaw === null || deltaRaw === undefined || !isFinite(delta) || Math.round(delta) !== delta || delta === 0) {
+        return json(res, 400, { error: 'invalid_delta', message: '지급/차감 포인트는 0 이 아닌 정수여야 해요' });
+      }
+      if (Math.abs(delta) > 1000000) return json(res, 400, { error: 'invalid_delta', message: '한 번에 1,000,000P 까지만 조정할 수 있어요' });
+      if (!reason) return json(res, 400, { error: 'reason_required', message: '지급/차감 사유를 입력해 주세요' });
+      const target = q1('SELECT id, nickname, email, points FROM users WHERE id = ?', [userId]);
+      if (!target) return json(res, 404, { error: 'user_not_found' });
+      let g;
+      if (delta > 0) {
+        g = grantPoints(userId, delta, 'admin', reason, null, admin.id);
+      } else {
+        g = debitPoints(userId, -delta, 'admin', reason, null, admin.id);
+        if (!g) return json(res, 400, { error: 'insufficient_points', message: '잔액이 부족해 차감할 수 없어요 (현재 ' + pointBalanceOf(userId) + 'P)', points: pointBalanceOf(userId) });
+      }
+      addAudit(admin.id, 'points_adjusted', 'user', userId, { nick: target.nickname, delta, reason, balance: g.points });
+      notifyPointsUpdated(userId, { points: g.points, delta, type: 'admin' });
+      const fresh = q1('SELECT id, nickname, email, points FROM users WHERE id = ?', [userId]);
+      return json(res, 200, { ok: true, userId, nick: fresh.nickname, points: Math.max(0, Number(fresh.points) || 0), delta, reason });
+    }
+    if (method === 'GET' && p === '/api/admin/points/ledger') {
+      const lim = Math.max(1, Math.min(300, Number(url.searchParams.get('limit')) || 100));
+      const uid = String(url.searchParams.get('userId') || '').trim();
+      const typ = String(url.searchParams.get('type') || '').trim();
+      const qs = String(url.searchParams.get('q') || '').trim().toLowerCase();
+      let sql = 'SELECT l.*, u.nickname AS nick, u.email AS email, u.points AS user_points FROM point_ledger l LEFT JOIN users u ON u.id = l.user_id WHERE 1=1';
+      const params = [];
+      if (uid) { sql += ' AND l.user_id = ?'; params.push(uid); }
+      if (typ) { sql += ' AND l.type = ?'; params.push(typ); }
+      if (qs) {
+        sql += " AND (LOWER(COALESCE(u.nickname,'')) LIKE ? OR LOWER(COALESCE(u.email,'')) LIKE ? OR LOWER(COALESCE(l.reason,'')) LIKE ? OR LOWER(l.user_id) LIKE ?)";
+        const like = '%' + qs + '%';
+        params.push(like, like, like, like);
+      }
+      sql += ' ORDER BY l.created_at DESC, l.id DESC LIMIT ?';
+      params.push(lim);
+      const rows = q(sql, params).map((r) => Object.assign(serializeLedgerRow(r), {
+        nick: r.nick || '알 수 없음', email: r.email || null,
+        userPoints: Math.max(0, Number(r.user_points) || 0)
+      }));
+      const st = q1("SELECT COUNT(*) AS cnt, COALESCE(SUM(CASE WHEN delta > 0 THEN delta ELSE 0 END),0) AS issued, COALESCE(SUM(CASE WHEN delta < 0 THEN -delta ELSE 0 END),0) AS used FROM point_ledger") || {};
+      const bal = q1('SELECT COALESCE(SUM(points),0) AS total FROM users') || {};
+      return json(res, 200, {
+        ledger: rows, types: POINTS.POINT_TYPES,
+        summary: {
+          count: Number(st.cnt) || 0, issued: Number(st.issued) || 0, used: Number(st.used) || 0,
+          totalBalance: Number(bal.total) || 0, paymentEnabled: !!getPointSettings().payment_enabled
+        }
+      });
+    }
+
     if (method === 'GET' && p === '/api/admin/audit-logs') {
       const limit = Math.max(1, Math.min(200, Number(url.searchParams.get('limit')) || 50));
       const logs = q('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT ?', [limit]).map((a) => ({
@@ -2684,6 +3059,122 @@ async function handleApi(req, res, url) {
   const user = requireAuth(req, res);
   if (!user) return;
 
+  /* ── 포인트 (payment_enabled = 0 이면 포인트 기능 전체가 꺼진 상태) ── */
+  if (method === 'GET' && p === '/api/points/me') {
+    return json(res, 200, pointsMePayload(user));
+  }
+  if (method === 'GET' && p === '/api/points/ledger') {
+    const lim = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 30));
+    const rows = q('SELECT * FROM point_ledger WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?', [user.id, lim]);
+    return json(res, 200, { ledger: rows.map(serializeLedgerRow) });
+  }
+  if (method === 'POST' && p === '/api/points/checkin') {
+    const s = getPointSettings();
+    if (!s.payment_enabled) return json(res, 403, POINTS_DISABLED_BODY);
+    if (!s.checkin_enabled) return json(res, 403, { error: 'checkin_disabled', message: '출석체크 보상이 비활성 상태입니다.' });
+    const u = q1('SELECT id, points, last_checkin_date FROM users WHERE id = ?', [user.id]);
+    const today = POINTS.kstDateStr(now());
+    if (u && u.last_checkin_date === today) {
+      return json(res, 409, { error: 'already_checked_in', message: '오늘은 이미 출석체크했어요', checkedInToday: true, points: Math.max(0, Number(u.points) || 0), date: today });
+    }
+    // KST 날짜 기준 1일 1회 — 조건부 UPDATE 가 실제로 반영된 경우에만 지급한다
+    const changed = runChanges("UPDATE users SET last_checkin_date = ? WHERE id = ? AND (last_checkin_date IS NULL OR last_checkin_date != ?)", [today, user.id, today]);
+    if (!changed) {
+      return json(res, 409, { error: 'already_checked_in', message: '오늘은 이미 출석체크했어요', checkedInToday: true, points: pointBalanceOf(user.id), date: today });
+    }
+    const reward = Math.max(0, s.checkin_reward_points);
+    let g = { points: pointBalanceOf(user.id), delta: 0 };
+    if (reward > 0) {
+      g = grantPoints(user.id, reward, 'checkin', '출석체크 보상', null, today);
+      notifyPointsUpdated(user.id, { points: g.points, delta: g.delta, type: 'checkin' });
+    }
+    return json(res, 200, { ok: true, awarded: reward, points: g.points, checkedInToday: true, date: today });
+  }
+  /* 토스페이먼츠 결제 사전 준비 — 주문을 만들고 결제창에 필요한 값을 돌려준다 */
+  if (method === 'POST' && p === '/api/points/charge/prepare') {
+    const s = getPointSettings();
+    if (!s.payment_enabled) return json(res, 403, POINTS_DISABLED_BODY);
+    const secret = decryptSecret(s.toss_secret_key);
+    if (!s.toss_client_key || !secret) return json(res, 503, { error: 'toss_not_configured', message: '토스 결제 키가 아직 설정되지 않았어요' });
+    const b = await readJson(req);
+    const amount = Number(b.amount);
+    if (!isFinite(amount) || Math.round(amount) !== amount || amount < 100 || amount > 10000000) {
+      return json(res, 400, { error: 'invalid_amount', message: '충전 금액은 100원 이상 10,000,000원 이하로 입력해 주세요' });
+    }
+    const points = POINTS.calcChargePoints(amount, s.points_per_krw);
+    if (!(points > 0)) return json(res, 400, { error: 'invalid_amount', message: '지급 포인트가 0이에요 · 포인트 지급 비율을 확인해 주세요' });
+    const orderId = 'DT' + Date.now().toString(36).toUpperCase() + crypto.randomBytes(4).toString('hex').toUpperCase();
+    const t = now();
+    run('INSERT INTO point_payments(order_id, user_id, payment_key, amount, points, status, provider, raw_status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [orderId, user.id, null, amount, points, 'ready', 'toss:' + (s.toss_mode === 'live' ? 'live' : 'sandbox'), null, t, t]);
+    return json(res, 200, {
+      ok: true, orderId, orderName: '동네톡 포인트 ' + points + 'P', amount, points,
+      pointsPerKrw: s.points_per_krw, clientKey: s.toss_client_key, tossMode: s.toss_mode === 'live' ? 'live' : 'sandbox'
+    });
+  }
+  /* 토스페이먼츠 결제 승인 — 금액 검증 후 정확한 포인트만 적립, order_id 기준 멱등 */
+  if (method === 'POST' && p === '/api/points/charge/confirm') {
+    const s = getPointSettings();
+    if (!s.payment_enabled) return json(res, 403, POINTS_DISABLED_BODY);
+    const secret = decryptSecret(s.toss_secret_key);
+    if (!s.toss_client_key || !secret) return json(res, 503, { error: 'toss_not_configured', message: '토스 결제 키가 아직 설정되지 않았어요' });
+    const b = await readJson(req);
+    const paymentKey = String(b.paymentKey || '').trim().slice(0, 300);
+    const orderId = String(b.orderId || '').trim().slice(0, 80);
+    const amount = Number(b.amount);
+    if (!paymentKey || !orderId || !isFinite(amount)) return json(res, 400, { error: 'missing_params', message: '결제 승인에 필요한 값이 빠져 있어요' });
+    let pay = q1('SELECT * FROM point_payments WHERE order_id = ?', [orderId]);
+    if (!pay || pay.user_id !== user.id) return json(res, 404, { error: 'order_not_found' });
+    if (pay.status === 'confirmed') {
+      return json(res, 200, { ok: true, alreadyConfirmed: true, orderId, credited: 0, points: pointBalanceOf(user.id), payment: publicPaymentView(pay) });
+    }
+    if (Math.round(amount) !== Number(pay.amount)) {
+      if (pay.status === 'ready') run("UPDATE point_payments SET status = 'failed', raw_status = ?, updated_at = ? WHERE order_id = ? AND status = 'ready'", ['amount_mismatch', now(), orderId]);
+      return json(res, 400, { error: 'amount_mismatch', message: '결제 금액이 주문 금액과 달라요' });
+    }
+    const t = now();
+    // 동시 승인 요청 방지 — ready(또는 오래된 processing·failed) 를 processing 으로 선점한 요청만 토스에 승인 요청
+    const claimed = runChanges("UPDATE point_payments SET status = 'processing', payment_key = ?, updated_at = ? WHERE order_id = ? AND (status = 'ready' OR status = 'failed' OR (status = 'processing' AND updated_at < ?))", [paymentKey, t, orderId, t - 120000]);
+    if (!claimed) {
+      pay = q1('SELECT * FROM point_payments WHERE order_id = ?', [orderId]);
+      if (pay && pay.status === 'confirmed') {
+        return json(res, 200, { ok: true, alreadyConfirmed: true, orderId, credited: 0, points: pointBalanceOf(user.id), payment: publicPaymentView(pay) });
+      }
+      return json(res, 409, { error: 'payment_pending', message: '결제 승인 처리 중이에요 · 잠시 후 다시 확인해 주세요' });
+    }
+    const auth = 'Basic ' + Buffer.from(secret + ':').toString('base64');
+    let r;
+    try {
+      r = await httpsRequestJson(TOSS_PAYMENTS_API_BASE + '/v1/payments/confirm', {
+        method: 'POST',
+        headers: { Authorization: auth, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ orderId, paymentKey, amount: Number(pay.amount) })
+      });
+    } catch (e) {
+      run("UPDATE point_payments SET status = 'failed', raw_status = ?, updated_at = ? WHERE order_id = ? AND status = 'processing'", ['network_error', now(), orderId]);
+      return json(res, 502, { error: 'toss_unreachable', message: '토스 결제 승인 서버에 연결하지 못했어요 · 잠시 후 다시 시도해 주세요' });
+    }
+    const j = r.body || {};
+    const rawStatus = String(j.status || (j.code ? ('error:' + j.code) : ('http_' + r.status))).slice(0, 80);
+    if (r.status < 200 || r.status >= 300 || j.status !== 'DONE') {
+      run("UPDATE point_payments SET status = 'failed', raw_status = ?, updated_at = ? WHERE order_id = ? AND status = 'processing'", [rawStatus, now(), orderId]);
+      return json(res, 402, { error: 'payment_failed', message: j.message || '결제 승인에 실패했어요', code: j.code || null, status: rawStatus });
+    }
+    if (j.totalAmount !== undefined && Number(j.totalAmount) !== Number(pay.amount)) {
+      run("UPDATE point_payments SET status = 'failed', raw_status = 'amount_mismatch', updated_at = ? WHERE order_id = ? AND status = 'processing'", [now(), orderId]);
+      return json(res, 400, { error: 'amount_mismatch', message: '승인된 결제 금액이 주문 금액과 달라요' });
+    }
+    const done = runChanges("UPDATE point_payments SET status = 'confirmed', payment_key = ?, raw_status = ?, updated_at = ? WHERE order_id = ? AND status = 'processing'", [paymentKey, rawStatus, now(), orderId]);
+    if (!done) return json(res, 409, { error: 'payment_pending', message: '결제 승인 상태를 확인하지 못했어요 · 잠시 후 다시 확인해 주세요' });
+    const credited = Math.max(0, Number(pay.points) || 0);
+    const g = credited > 0
+      ? grantPoints(pay.user_id, credited, 'charge', '포인트 충전 · ' + Number(pay.amount).toLocaleString('ko-KR') + '원 결제', null, orderId)
+      : { points: pointBalanceOf(pay.user_id), delta: 0 };
+    notifyPointsUpdated(pay.user_id, { points: g.points, delta: g.delta, type: 'charge' });
+    pay = q1('SELECT * FROM point_payments WHERE order_id = ?', [orderId]);
+    return json(res, 200, { ok: true, alreadyConfirmed: false, orderId, amount: Number(pay.amount), credited, points: g.points, payment: publicPaymentView(pay) });
+  }
+
   if (method === 'PUT' && p === '/api/profile') {
     const b = await readJson(req, 2 * 1024 * 1024);
     const sets = [], vals = [];
@@ -2771,8 +3262,11 @@ async function handleApi(req, res, url) {
     run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [id, user.id, t]);
     addAudit(user.id, 'room_created', 'room', id, { title, dong: talk.dong || '' });
     const room = q1('SELECT * FROM rooms WHERE id = ?', [id]);
+    const reward = afterRoomCreatedByUser(user.id, room, title);
     broadcastAreaRoomCreated(room, user.id);
-    return json(res, 201, { room: serializeRoom(room, user, areaCenter(talk.area_key)), existing: false });
+    const talkRoomOut = { room: serializeRoom(room, user, areaCenter(talk.area_key)), existing: false };
+    if (reward) talkRoomOut.reward = reward;
+    return json(res, 201, talkRoomOut);
   }
   // 내 토크 댓글 삭제
   if ((m = p.match(/^\/api\/talks\/([^/]+)\/comments\/([^/]+)$/)) && method === 'DELETE') {
@@ -2824,30 +3318,48 @@ async function handleApi(req, res, url) {
     run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [id, user.id, t]);
     addAudit(user.id, 'room_created', 'room', id, { title, dong: a.dong });
     const room = q1('SELECT * FROM rooms WHERE id = ?', [id]);
+    // 방금 만든 방으로 입장 세션을 옮기고(입장료 없음), 과금 ON 이면 방 만들기 보상을 지급한다
+    const reward = afterRoomCreatedByUser(user.id, room, title);
     broadcastAreaRoomCreated(room, user.id);
-    return json(res, 201, { room: serializeRoom(room, user, responseLocFor(b, a)) });
+    const createdOut = { room: serializeRoom(room, user, responseLocFor(b, a)) };
+    if (reward) createdOut.reward = reward;   // 과금 OFF 면 reward 필드 자체를 넣지 않는다
+    return json(res, 201, createdOut);
   }
-  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/join$/)) && method === 'POST') {
+  /* 방 입장 — /join(기존) 과 /enter(포인트 입장)는 같은 처리다.
+     가입(멤버십)과 별개로 enterRoomForUser 가 과금 ON 일 때만 입장료를 차감한다.
+     과금 OFF: 완전 무료(포인트·원장 건드리지 않음) · ON: 같은 방 복귀 무료, 새 방/전환은 차감 */
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/(?:join|enter)$/)) && method === 'POST') {
     const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
     if (!row) return json(res, 404, { error: 'not_found' });
     if (row.closed_at) return json(res, 409, { error: 'room_closed' });
     // 방장이 내보낸(강퇴) 사용자는 다시 들어올 수 없다
     if (q1('SELECT 1 AS x FROM room_kicks WHERE room_id = ? AND user_id = ?', [row.id, user.id])) return json(res, 403, { error: 'kicked_from_room' });
-    if (!isRoomMember(row.id, user.id)) {
+    const alreadyMember = isRoomMember(row.id, user.id);
+    if (!alreadyMember) {
       const members = (Number(row.members_base) || 0) + countRoomMembers(row.id);
       if (row.max_members && members >= row.max_members) {
         broadcastRoomUpdate(row);
         return json(res, 409, { error: 'room_full' });
       }
+    }
+    const entry = enterRoomForUser(user.id, row);
+    if (entry.error) return json(res, entry.error, entry.body);
+    if (!alreadyMember) {
       run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [row.id, user.id, now()]);
       broadcastRoomUpdate(row);
     }
-    return json(res, 200, { ok: true, room: serializeRoom(row, user) });
+    if (entry.charged) notifyPointsUpdated(user.id, { points: entry.points, delta: entry.delta, type: 'room_entry', roomId: row.id });
+    return json(res, 200, {
+      ok: true, room: serializeRoom(row, user),
+      entry: { charged: !!entry.charged, cost: entry.cost || 0, free: !!entry.free, sameRoom: !!entry.sameRoom, points: entry.points, balanceBefore: entry.balanceBefore }
+    });
   }
   if ((m = p.match(/^\/api\/rooms\/([^/]+)\/leave$/)) && method === 'POST') {
     const row = q1('SELECT * FROM rooms WHERE id = ?', [decodeURIComponent(m[1])]);
     if (!row) return json(res, 404, { error: 'not_found' });
     run('DELETE FROM room_members WHERE room_id = ? AND user_id = ?', [row.id, user.id]);
+    // 명시적으로 방을 나가면 입장 세션 종료 — 다음 입장(과금 ON)에는 다시 차감된다
+    run('UPDATE users SET active_room_id = NULL WHERE id = ? AND active_room_id = ?', [user.id, row.id]);
     broadcastRoomUpdate(row);
     return json(res, 200, { ok: true, room: serializeRoom(row, user) });
   }
@@ -3024,12 +3536,21 @@ async function handleApi(req, res, url) {
     if (!isRoomMember(room.id, user.id)) {
       const members = (Number(room.members_base) || 0) + countRoomMembers(room.id);
       if (room.max_members && members >= room.max_members) return json(res, 409, { error: 'room_full' });
+    }
+    // 초대 수락 = 그 방에 입장 — 과금 ON 이면 여기서 입장료를 검사·차감한다 (부족하면 수락 전 402)
+    const invEntry = enterRoomForUser(user.id, room);
+    if (invEntry.error) return json(res, invEntry.error, invEntry.body);
+    if (!isRoomMember(room.id, user.id)) {
       run('INSERT OR IGNORE INTO room_members(room_id, user_id, joined_at) VALUES (?, ?, ?)', [room.id, user.id, now()]);
       broadcastRoomUpdate(room);
     }
     run("UPDATE room_invites SET status = 'accepted', responded_at = ? WHERE id = ?", [now(), inv.id]);
     sendToUser(inv.from_user_id, { type: 'invite_responded', inviteId: inv.id, status: 'accepted', roomId: room.id, userId: user.id, nick: user.nickname });
-    return json(res, 200, { ok: true, status: 'accepted', room: serializeRoom(room, user, areaCenter(room.area_key)) });
+    if (invEntry.charged) notifyPointsUpdated(user.id, { points: invEntry.points, delta: invEntry.delta, type: 'room_entry', roomId: room.id });
+    return json(res, 200, {
+      ok: true, status: 'accepted', room: serializeRoom(room, user, areaCenter(room.area_key)),
+      entry: { charged: !!invEntry.charged, cost: invEntry.cost || 0, free: !!invEntry.free, sameRoom: !!invEntry.sameRoom, points: invEntry.points, balanceBefore: invEntry.balanceBefore }
+    });
   }
 
   /* ── 신고 · 차단 ── */
@@ -3367,6 +3888,7 @@ async function main() {
     console.log('  · Web Push  : VAPID 자동 생성됨 ' + vapid.publicKey.slice(0, 16) + '…');
     console.log('  · 토스 anon : ' + (tossAnonConfigured() ? '설정됨 (mTLS 인증서)' : '미설정 — .env 에 TOSS_MTLS_CERT_PATH · TOSS_MTLS_KEY_PATH'));
     console.log('  · 더미 시드  : ' + (DEMO_SEED ? '켜짐 (SEED_DEMO=1)' : '꺼짐 — 빈 상태로 시작'));
+    { const ps = getPointSettings(); console.log('  · 포인트 과금: ' + (ps.payment_enabled ? 'ON (방 입장 ' + ps.entry_cost_points + 'P · 1원=' + ps.points_per_krw + 'P)' : 'OFF — 무료 운영 (포인트 기능 모두 꺼짐)')); }
     console.log('  · 전국 GPS  : ' + allAreas().length + '개 동네 · 새 동네는 Nominatim 역지오코딩으로 자동 생성');
     console.log('');
   });
