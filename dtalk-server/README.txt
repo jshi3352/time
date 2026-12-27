@@ -82,6 +82,7 @@
                       회원가입(온보딩)과 내 정보에서 등록·수정한다 (PUT /api/profile · POST /api/auth/local · 토스 anon)
                       사진 초기화(clearPhoto:true 또는 photo:null) → avatar_url NULL · 구글 로그인 사진이 있으면 restoreGooglePhoto:true 로 되돌리기
                       서버 시작 시 google_avatar_url 이 빈 기존 구글 회원은 avatar_url(https) 로 백필 · 아바타/첨부 파일 선택은 누를 때마다 새 input(file-pick-hidden)으로 열어 재선택·취소 후에도 동작
+                      구글 로그인 시 ID 토큰에 picture 가 없으면 access_token 으로 userinfo 를 한 번 더 조회해 google_avatar_url 보완
                       방장 표시는 남성=파랑 · 여성=빨강 배지/아바타 링, 미설정은 기존 중립 색상
                       방 성별 필터(전체·남자방·여자방): GET /api/rooms · /api/bootstrap · /api/areas/:key/rooms?gender=M|F
                       방 만들기(POST /api/rooms · POST /api/talks/:id/room)는 로그인한 회원만 가능 (게스트 401 login_required)

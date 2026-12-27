@@ -2406,11 +2406,27 @@ async function googleCallback(req, res, url) {
     let info = null;
     if (tokenJson.id_token) {
       info = await verifyGoogleIdToken(tokenJson.id_token, c.google_client_id);
-    } else if (tokenJson.access_token) {
-      const ur = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + tokenJson.access_token } });
-      if (!ur.ok) return errRedirect('userinfo');
-      const uj = await ur.json();
-      info = { sub: uj.sub, email: uj.email, name: uj.name, picture: uj.picture };
+    }
+    // ID 토큰은 profile 스코프여도 picture·name 을 보장하지 않는다(계정에 사진이 없거나 가끔 생략) —
+    // access_token 이 있으면 userinfo 로 사진·이름을 보완한다(기존 Google 계정 사진 복원 버튼에 필요)
+    if (tokenJson.access_token && (!info || !info.picture || !info.name)) {
+      try {
+        const ur = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + tokenJson.access_token } });
+        if (ur.ok) {
+          const uj = await ur.json();
+          if (!info) {
+            info = { sub: uj.sub, email: uj.email, name: uj.name, picture: uj.picture };
+          } else {
+            if (!info.picture && uj.picture) info.picture = uj.picture;
+            if (!info.name && uj.name) info.name = uj.name;
+            if (!info.email && uj.email) info.email = uj.email;
+          }
+        } else if (!info) {
+          return errRedirect('userinfo');
+        }
+      } catch (e) {
+        if (!info) return errRedirect('userinfo');
+      }
     }
     if (!info || !info.sub) return errRedirect('no_sub');
 
