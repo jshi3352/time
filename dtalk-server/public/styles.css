@@ -1105,3 +1105,74 @@ html.toss-mini #invite-external{display:none!important}
 .points-row-amt.is-plus{color:#0A7A55}
 .points-row-bal{grid-column:1 / -1;font-size:10.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
 .points-empty{padding:18px 12px;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
+
+/* ═══════════════════════════════════════════════════════════
+   프로필 확장(나이·성별·소개) · 성별 색상 — 남성(M) 파랑 / 여성(F) 빨강
+   ═══════════════════════════════════════════════════════════ */
+.gpill{
+  flex:0 0 auto;display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:999px;
+  font-size:10px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;line-height:1;
+  background:#F1F2F7;color:#5A6270;border:1px solid #E3E6EE;
+}
+.gpill.is-m{background:#EFF6FF;color:#1D4ED8;border-color:#BFDBFE}
+.gpill.is-f{background:#FEF2F2;color:#DC2626;border-color:#FECACA}
+.hostchip{max-width:160px}
+.hostchip .gpill{height:17px;padding:0 5px;font-size:9.5px}
+.hostchip.is-m .avatar{box-shadow:0 0 0 1.5px #fff,0 0 0 3px #3B82F6}
+.hostchip.is-f .avatar{box-shadow:0 0 0 1.5px #fff,0 0 0 3px #EF4444}
+.joined.is-m .avatar{box-shadow:0 0 0 2px #fff,0 0 0 3.5px #3B82F6}
+.joined.is-f .avatar{box-shadow:0 0 0 2px #fff,0 0 0 3.5px #EF4444}
+.joined-title-row{display:flex;align-items:center;gap:5px;min-width:0}
+.joined-title-row .joined-title{min-width:0}
+.talk-detail-author.is-m .avatar{box-shadow:0 0 0 1.5px #fff,0 0 0 3px #3B82F6}
+.talk-detail-author.is-f .avatar{box-shadow:0 0 0 1.5px #fff,0 0 0 3px #EF4444}
+.room-host{cursor:pointer}
+.room-host.is-m{background:#F8FBFF;border-color:#BFDBFE}
+.room-host.is-f{background:#FFF9F9;border-color:#FECACA}
+.room-host.is-m .avatar{box-shadow:0 0 0 2px #fff,0 0 0 3.5px #3B82F6}
+.room-host.is-f .avatar{box-shadow:0 0 0 2px #fff,0 0 0 3.5px #EF4444}
+.room-host.is-m .host-badge{background:#EFF6FF;color:#1D4ED8}
+.room-host.is-f .host-badge{background:#FEF2F2;color:#DC2626}
+
+/* 방 성별 필터 칩 */
+.gender-chips{margin-top:9px}
+.chip.chip-m{background:#EFF6FF;border-color:#BFDBFE;color:#1D4ED8}
+.chip.chip-f{background:#FEF2F2;border-color:#FECACA;color:#DC2626}
+.chip.chip-m.is-on{background:#2563EB;border-color:#2563EB;color:#fff}
+.chip.chip-f.is-on{background:#DC2626;border-color:#DC2626;color:#fff}
+
+/* 내 정보 · 시작하기 프로필 입력 */
+.profile-nick-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.profile-bio-view{margin-top:4px;font-size:12px;font-weight:600;color:var(--ink-2);line-height:1.45;word-break:keep-all}
+.profile-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.field-col{min-width:0}
+.profile-fields .field-label{margin-top:0}
+.profile-fields + .field-label{margin-top:14px}
+.seg.seg-gender{grid-template-columns:repeat(3,1fr);margin-top:0}
+.seg-gender .seg-btn{font-size:10.5px;padding:0 2px;letter-spacing:-.04em;white-space:nowrap}
+.seg-gender .seg-btn.is-on[data-gender="M"]{background:#EFF6FF;color:#1D4ED8;box-shadow:inset 0 0 0 1.5px #BFDBFE}
+.seg-gender .seg-btn.is-on[data-gender="F"]{background:#FEF2F2;color:#DC2626;box-shadow:inset 0 0 0 1.5px #FECACA}
+.textarea-bio{height:auto;min-height:60px;padding:10px 13px;resize:vertical;line-height:1.45;font-size:13px}
+.bio-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-top:4px}
+.bio-foot .hint{margin-top:0}
+.bio-count{flex:0 0 auto;font-size:10.5px;font-weight:700;color:#A6ADBA;font-variant-numeric:tabular-nums}
+.avatar-actions{flex-wrap:wrap}
+
+/* 방 정보 시트 */
+.roominfo-host{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:var(--shadow-1);margin-bottom:12px}
+.roominfo-host.is-m{background:#F8FBFF;border-color:#BFDBFE}
+.roominfo-host.is-f{background:#FFF9F9;border-color:#FECACA}
+.roominfo-avatar{flex:0 0 auto;display:block;border-radius:50%}
+.roominfo-host.is-m .roominfo-avatar .avatar{box-shadow:0 0 0 2px #fff,0 0 0 4px #3B82F6}
+.roominfo-host.is-f .roominfo-avatar .avatar{box-shadow:0 0 0 2px #fff,0 0 0 4px #EF4444}
+.roominfo-main{min-width:0;flex:1}
+.roominfo-nick-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.roominfo-nick-row b{font-size:14.5px;font-weight:800;letter-spacing:-.03em}
+.roominfo-bio{margin-top:5px;font-size:12px;font-weight:600;color:var(--ink-2);line-height:1.45;word-break:keep-all}
+.roominfo-bio.is-empty{color:#A6ADBA;font-weight:500}
+.roominfo-tags{margin-top:8px}
+.roominfo-meta{border:1px solid var(--line);border-radius:16px;background:#fff;padding:4px 14px;margin-bottom:4px}
+.roominfo-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:12px}
+.roominfo-row:first-child{border-top:0}
+.roominfo-row span{color:var(--muted);font-weight:600;flex:0 0 auto}
+.roominfo-row b{color:var(--ink-2);font-weight:700;text-align:right;word-break:keep-all}

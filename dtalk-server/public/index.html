@@ -25,7 +25,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
-<link rel="stylesheet" href="styles.css?v=20261227-1">
+<link rel="stylesheet" href="styles.css?v=20261228-1">
 </head>
 <body>
 <div class="app" id="app">
@@ -154,6 +154,11 @@
         <button type="button" class="seg-btn" data-radius="1000">1km 이내</button>
         <button type="button" class="seg-btn" data-radius="3000">3km 이내</button>
       </div>
+      <div class="chips gender-chips" id="gender-filter" role="group" aria-label="방 성별 필터">
+        <button type="button" class="chip is-on" data-gender="">전체</button>
+        <button type="button" class="chip chip-m" data-gender="M">남자방</button>
+        <button type="button" class="chip chip-f" data-gender="F">여자방</button>
+      </div>
       <div class="chips" id="cat-chips" role="group" aria-label="카테고리 선택">
         <button type="button" class="chip is-on" data-cat="전체">전체</button>
         <button type="button" class="chip" data-cat="동네수다">동네수다</button>
@@ -243,20 +248,37 @@
           </span>
         </button>
         <div class="profile-id">
-          <p class="profile-nick" id="profile-nick">동네주민</p>
+          <p class="profile-nick-row"><span class="profile-nick" id="profile-nick">동네주민</span><span id="profile-gender-pill"></span></p>
           <p class="profile-sub" id="profile-area">천안시 서북구 성정동</p>
+          <p class="profile-bio-view" id="profile-bio-view" hidden></p>
           <p class="profile-tags-view" id="profile-tags-view" hidden></p>
           <div class="avatar-actions">
             <button class="btn-line sm" id="btn-avatar-pick" type="button">사진 등록</button>
-            <button class="btn-line sm" id="btn-avatar-clear" type="button" hidden>기본 아바타</button>
+            <button class="btn-line sm" id="btn-avatar-clear" type="button" hidden>기본 아바타로 초기화</button>
+            <button class="btn-line sm" id="btn-avatar-google" type="button" hidden>구글 사진으로 되돌리기</button>
           </div>
         </div>
       </div>
       <label class="field-label" for="nick-input">닉네임</label>
-      <div class="field-row">
-        <input class="input" id="nick-input" type="text" maxlength="12" placeholder="닉네임을 입력하세요" autocomplete="off">
-        <button class="btn-solid sm" id="btn-save-nick" type="button">저장</button>
+      <input class="input" id="nick-input" type="text" maxlength="12" placeholder="닉네임을 입력하세요 (2~12자)" autocomplete="off">
+      <div class="profile-fields">
+        <div class="field-col">
+          <label class="field-label" for="profile-age-input">나이 <span class="opt">선택</span></label>
+          <input class="input" id="profile-age-input" type="number" min="14" max="99" step="1" inputmode="numeric" placeholder="선택 (예: 29)">
+        </div>
+        <div class="field-col">
+          <p class="field-label">성별 <span class="opt">선택</span></p>
+          <div class="seg seg-gender" id="profile-gender" role="group" aria-label="성별 선택">
+            <button type="button" class="seg-btn is-on" data-gender="">선택 안 함</button>
+            <button type="button" class="seg-btn" data-gender="M">남성</button>
+            <button type="button" class="seg-btn" data-gender="F">여성</button>
+          </div>
+        </div>
       </div>
+      <label class="field-label" for="profile-bio-input">한 줄 소개 <span class="opt">선택 · 최대 80자</span></label>
+      <textarea class="input textarea-bio" id="profile-bio-input" maxlength="80" rows="2" placeholder="동네 이웃에게 나를 한 줄로 소개해 보세요"></textarea>
+      <div class="bio-foot"><span class="hint">나이·성별은 방장 표시와 방 성별 필터에 쓰여요</span><span class="bio-count" id="profile-bio-count">0/80</span></div>
+      <button class="btn-solid block" id="btn-save-nick" type="button">프로필 저장</button>
       <p class="hint">동네 이름은 닉네임에 표시되지 않아요 · 실명 대신 별명을 권해요</p>
       <p class="hint">프로필 사진은 160×160으로 줄여 홈서버에 저장돼요 · 내가 만든 방의 방장 사진으로도 쓰여요</p>
       <p class="field-label">관심사 태그 <span class="opt">최대 3개</span></p>
@@ -401,6 +423,7 @@
         <span class="host-line">
           <span class="host-name" id="room-host-name">방장</span>
           <span class="host-badge">방장</span>
+          <span class="gpill" id="room-host-gender" hidden></span>
         </span>
         <span class="host-sub" id="room-host-sub">이 방을 만든 이웃</span>
       </span>
@@ -509,7 +532,7 @@
       <span class="grab" aria-hidden="true"></span>
       <div class="sheet-head">
         <h2 id="welcome-title">동네톡 시작하기</h2>
-        <p>동네톡은 로그인 없이도 자유롭게 둘러볼 수 있어요 · 대화에 참여하려면 닉네임과 프로필 사진을 등록해 주세요. 사진은 160×160으로 줄여 홈서버에만 저장돼요.</p>
+        <p>동네톡은 로그인 없이도 자유롭게 둘러볼 수 있어요 · 대화에 참여하려면 닉네임과 프로필(사진·나이·성별·소개)을 등록해 주세요. 사진은 160×160으로 줄여 홈서버에만 저장돼요.</p>
       </div>
       <p class="hint is-warn" id="welcome-reason" role="status" hidden></p>
       <div class="google-signup" id="welcome-google-box">
@@ -536,12 +559,30 @@
           <p class="signup-desc">내가 만든 방에는 이 사진이 방장 사진으로 보여요</p>
           <div class="avatar-actions">
             <button class="btn-line sm" id="welcome-photo-pick" type="button">사진 등록</button>
-            <button class="btn-line sm" id="welcome-photo-clear" type="button" hidden>기본 아바타</button>
+            <button class="btn-line sm" id="welcome-photo-clear" type="button" hidden>기본 아바타로 초기화</button>
+            <button class="btn-line sm" id="welcome-photo-google" type="button" hidden>구글 사진으로 되돌리기</button>
           </div>
         </div>
       </div>
       <label class="field-label" for="welcome-nick">닉네임</label>
-      <input class="input" id="welcome-nick" type="text" maxlength="12" placeholder="예) 성정동주민" autocomplete="off">
+      <input class="input" id="welcome-nick" type="text" maxlength="12" placeholder="예) 성정동주민 (2~12자)" autocomplete="off">
+      <div class="profile-fields">
+        <div class="field-col">
+          <label class="field-label" for="welcome-age">나이 <span class="opt">선택</span></label>
+          <input class="input" id="welcome-age" type="number" min="14" max="99" step="1" inputmode="numeric" placeholder="선택 (예: 29)">
+        </div>
+        <div class="field-col">
+          <p class="field-label">성별 <span class="opt">선택</span></p>
+          <div class="seg seg-gender" id="welcome-gender" role="group" aria-label="성별 선택">
+            <button type="button" class="seg-btn is-on" data-gender="">선택 안 함</button>
+            <button type="button" class="seg-btn" data-gender="M">남성</button>
+            <button type="button" class="seg-btn" data-gender="F">여성</button>
+          </div>
+        </div>
+      </div>
+      <label class="field-label" for="welcome-bio">한 줄 소개 <span class="opt">선택 · 최대 80자</span></label>
+      <textarea class="input textarea-bio" id="welcome-bio" maxlength="80" rows="2" placeholder="동네 이웃에게 나를 한 줄로 소개해 보세요"></textarea>
+      <div class="bio-foot"><span class="hint">나이·성별은 방장 표시와 방 성별 필터에 쓰여요</span><span class="bio-count" id="welcome-bio-count">0/80</span></div>
       <p class="field-label">관심사 태그 <span class="opt">선택 · 최대 3개</span></p>
       <div class="chips wrap" id="welcome-tags" role="group" aria-label="관심사 태그 선택"></div>
       <button class="btn-solid block" id="btn-welcome-done" type="button">동네톡 시작하기</button>
@@ -935,6 +976,21 @@
     </div>
   </div>
 
+  <!-- ═══════════════ 시트: 방 정보 (방장 프로필 · 소개 · 태그) ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-roominfo" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="roominfo-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="roominfo-title">방 정보</h2>
+        <p id="roominfo-sub"></p>
+      </div>
+      <div class="roominfo-host" id="roominfo-host"></div>
+      <div class="roominfo-meta" id="roominfo-meta"></div>
+      <button class="btn-line block" type="button" data-close>닫기</button>
+    </div>
+  </div>
+
   <!-- ═══════════════ 시트: 방 메뉴 ═══════════════ -->
   <div class="sheet-wrap" id="sheet-roommenu" hidden>
     <div class="sheet-backdrop" data-close></div>
@@ -954,6 +1010,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
 <script src="qr.js?v=20261227-1"></script>
-<script src="app.js?v=20261227-3"></script>
+<script src="app.js?v=20261228-1"></script>
 </body>
 </html>

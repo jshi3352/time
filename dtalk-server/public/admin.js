@@ -772,7 +772,9 @@
           '<div class="ad-rep-target">' +
             avatarHtml(r.hostNick, r.hostPhoto) +
             '<div class="ad-rep-user">' +
-              '<p class="ad-rep-nick">' + esc(r.hostNick) + ' <span class="ad-badge brand">방장</span></p>' +
+              '<p class="ad-rep-nick">' + esc(r.hostNick) + ' <span class="ad-badge brand">방장</span>' +
+                ((r.hostAge || r.hostGender) ? ' <span class="ad-badge ' + (r.hostGender === 'M' ? 'gender-m' : r.hostGender === 'F' ? 'gender-f' : '') + '">' + esc(adminAgeGender(r.hostAge, r.hostGender)) + '</span>' : '') +
+              '</p>' +
               '<p class="ad-rep-meta">' + esc(a.city + ' ' + a.district + ' · ' + distLabel(r)) + '</p>' +
             '</div>' +
           '</div>' +
@@ -941,6 +943,14 @@
     return list;
   }
 
+  function adminAgeGender(age, gender) {
+    var bits = [];
+    if (age) bits.push(age + '세');
+    if (gender === 'M') bits.push('남');
+    else if (gender === 'F') bits.push('여');
+    return bits.join(' · ');
+  }
+
   function memberActivityText(mm) {
     if (mm.me) return '내 프로필 · ' + areaName(state.areaKey);
     var bits = [];
@@ -1003,6 +1013,7 @@
           '<div class="ad-member-main">' +
             '<p class="ad-member-nick">' + esc(x.nick) +
               (x.me ? '<span class="ad-badge brand">내 프로필</span>' : '') +
+              ((x.age || x.gender) ? '<span class="ad-badge ' + (x.gender === 'M' ? 'gender-m' : x.gender === 'F' ? 'gender-f' : '') + '">' + esc(adminAgeGender(x.age, x.gender)) + '</span>' : '') +
               (SERVER.on
                 ? ((x.role === 'admin' ? '<span class="ad-badge brand">관리자</span>' : '') + (x.google ? '<span class="ad-badge brand">Google</span>' : ''))
                 : '<span class="ad-badge brand">구글 연동 예정</span>') +
@@ -1011,6 +1022,7 @@
             '<p class="ad-member-sub">' +
               '<code>' + esc(x.uid) + '</code>' +
               '<span>' + esc(memberActivityText(x)) + '</span>' +
+              (x.bio ? '<span class="ad-member-bio">' + esc(x.bio) + '</span>' : '') +
               (suspended ? '<span>정지 ' + esc(relTime(susInfo.at)) + '</span>' : '') +
             '</p>' +
           '</div>' +

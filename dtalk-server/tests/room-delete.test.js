@@ -259,10 +259,10 @@ async function main() {
     section('정적 파일 버전·삭제 버튼 코드');
     let html = '';
     { const rr = await fetch(base + '/admin'); html = await rr.text(); eq(rr.status, 200, 'GET /admin 200'); }
-    ok(html.includes('admin.js?v=20261227-4'), '/admin → admin.js?v=20261227-4');
+    ok(html.includes('admin.js?v=20261228-1'), '/admin → admin.js?v=20261228-1');
     let sw = '';
     { const rr = await fetch(base + '/sw.js'); sw = await rr.text(); eq(rr.status, 200, 'GET /sw.js 200'); }
-    ok(sw.includes("dongnetalk-v26"), '/sw.js 캐시 dongnetalk-v26');
+    ok(sw.includes("dongnetalk-v27"), '/sw.js 캐시 dongnetalk-v27');
     let ajs = '';
     { const rr = await fetch(base + '/admin.js'); ajs = await rr.text(); eq(rr.status, 200, 'GET /admin.js 200'); }
     ok(ajs.includes('data-room-act="delete"'), 'admin.js 에 방 삭제 버튼(data-room-act="delete")');

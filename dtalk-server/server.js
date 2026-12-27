@@ -309,8 +309,9 @@ function lastId() { const r = q1('SELECT last_insert_rowid() AS id'); return r ?
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY, google_sub TEXT UNIQUE, toss_anon_key TEXT UNIQUE, email TEXT, nickname TEXT NOT NULL, avatar_url TEXT,
+  id TEXT PRIMARY KEY, google_sub TEXT UNIQUE, toss_anon_key TEXT UNIQUE, email TEXT, nickname TEXT NOT NULL, avatar_url TEXT, google_avatar_url TEXT,
   interest_tags TEXT NOT NULL DEFAULT '[]', area_key TEXT, onboarded_at INTEGER,
+  age INTEGER, gender TEXT, bio TEXT,
   role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active', suspended_at INTEGER,
   created_at INTEGER NOT NULL, last_login_at INTEGER
 );
@@ -485,6 +486,12 @@ async function initDb() {
   ensureColumn('users', 'points', 'INTEGER DEFAULT 0');
   ensureColumn('users', 'active_room_id', 'TEXT');
   ensureColumn('users', 'last_checkin_date', 'TEXT');
+  // 프로필 확장(나이·성별·한 줄 소개) — 기존 회원은 NULL 로 시작한다
+  ensureColumn('users', 'age', 'INTEGER');
+  ensureColumn('users', 'gender', 'TEXT');
+  ensureColumn('users', 'bio', 'TEXT');
+  // 구글 로그인 사진 원본 — 프로필 사진을 지웠을 때 '구글 사진으로 되돌리기' 용
+  ensureColumn('users', 'google_avatar_url', 'TEXT');
   ensureColumn('point_settings', 'toss_mode', "TEXT NOT NULL DEFAULT 'sandbox'");
   ensureColumn('point_settings', 'toss_client_key', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('point_settings', 'toss_secret_key', "TEXT NOT NULL DEFAULT ''");
@@ -1490,6 +1497,10 @@ function publicUser(u) {
   return {
     id: u.id, email: u.email || null, nickname: u.nickname, nick: u.nickname,
     avatar_url: u.avatar_url || null, photo: u.avatar_url || null,
+    google_avatar_url: u.google_avatar_url || null,
+    age: (u.age === null || u.age === undefined || u.age === '') ? null : Number(u.age),
+    gender: (u.gender === 'M' || u.gender === 'F') ? u.gender : null,
+    bio: u.bio ? String(u.bio) : null,
     tags: jparse(u.interest_tags, []), area_key: u.area_key || 'cheonan-seobuk',
     role: u.role, status: u.status, onboarded: !!u.onboarded_at, onboarded_at: u.onboarded_at || null,
     provider: u.toss_anon_key ? 'toss' : (u.google_sub ? 'google' : 'local'),
@@ -1627,6 +1638,56 @@ function checkText(text, surface, user) {
   return null;
 }
 
+/* ── 프로필 확장 입력 검증 (나이 14~99 · 성별 M/F · 소개 80자) ──────────
+   { provided: false } = 요청에 없음(기존 값 유지), provided + value(null 허용),
+   error 가 있으면 400 응답용 {status, body}. */
+function parseProfileAge(v) {
+  if (v === undefined) return { provided: false };
+  if (v === null || v === '') return { provided: true, value: null };
+  if (typeof v === 'boolean' || typeof v === 'object') {
+    return { provided: true, error: { status: 400, body: { error: 'invalid_age', message: '나이는 14~99 사이로 입력해 주세요' } } };
+  }
+  const n = Number(v);
+  if (!isFinite(n) || Math.floor(n) !== n || n < 14 || n > 99) {
+    return { provided: true, error: { status: 400, body: { error: 'invalid_age', message: '나이는 14~99 사이로 입력해 주세요' } } };
+  }
+  return { provided: true, value: n };
+}
+function parseProfileGender(v) {
+  if (v === undefined) return { provided: false };
+  if (v === null || v === '') return { provided: true, value: null };
+  if (v === 'M' || v === 'F') return { provided: true, value: v };
+  return { provided: true, error: { status: 400, body: { error: 'invalid_gender', message: '성별은 남성·여성 중에서 선택해 주세요' } } };
+}
+function parseProfileBio(v, user) {
+  if (v === undefined) return { provided: false };
+  if (v === null) return { provided: true, value: null };
+  if (typeof v !== 'string') {
+    return { provided: true, error: { status: 400, body: { error: 'invalid_bio', message: '한 줄 소개는 80자 이내로 입력해 주세요' } } };
+  }
+  let s = v.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  if (s) {
+    const chk = checkText(s, 'profile_bio', user);
+    if (chk) return { provided: true, error: chk };
+    if (s.length > 80) s = s.slice(0, 80);
+  }
+  return { provided: true, value: s || null };
+}
+/** 다른 회원에게 보여 줄 공개 프로필 요약 — 이메일·google_sub·toss_anon_key 등 비공개 필드는 절대 담지 않는다 */
+function publicProfileMeta(userId) {
+  const empty = { nick: null, photo: null, age: null, gender: null, bio: null, tags: [] };
+  if (!userId) return empty;
+  const u = q1('SELECT nickname, avatar_url, age, gender, bio, interest_tags FROM users WHERE id = ?', [userId]);
+  if (!u) return empty;
+  return {
+    nick: u.nickname || null, photo: u.avatar_url || null,
+    age: (u.age === null || u.age === undefined || u.age === '') ? null : Number(u.age),
+    gender: (u.gender === 'M' || u.gender === 'F') ? u.gender : null,
+    bio: u.bio ? String(u.bio) : null,
+    tags: jparse(u.interest_tags, [])
+  };
+}
+
 /* ── 조회자 화면에서 숨길 작성자 ─────────────────────────────────────
    내가 차단한 사용자 + 이용 정지 회원 (+ 그 방에서 강퇴된 사용자).
    메시지·방 마지막 메시지·토크·토크 댓글·실시간 broadcast 에 모두 적용한다. */
@@ -1650,10 +1711,12 @@ function serializeMessage(m, viewer) {
   if (!m) return null;
   const hidden = !!m.hidden_at;
   const mine = !!(viewer && (m.user_id === viewer.id || m.user_id === 'me'));
+  const author = publicProfileMeta(m.user_id);
   return {
     id: m.id, roomId: m.room_id,
     uid: mine ? 'me' : m.user_id, userId: m.user_id,
     nick: m.nick, text: hidden ? '' : (m.body || ''), img: hidden ? null : (m.img || null),
+    age: author.age, gender: author.gender, bio: author.bio,
     ts: m.ts, demo: !!m.demo, hidden, mine
   };
 }
@@ -1699,12 +1762,17 @@ function serializeRoom(r, viewer, loc) {
   const ref = loc || areaCenter(r.area_key) || null;
   const rawDist = ref ? itemDistanceM(r, ref) : 0;
   const distanceM = Math.round(rawDist / 100) * 100;
+  const hostMeta = publicProfileMeta(r.host_uid || r.owner_id);
   return {
     id: r.id, areaKey: r.area_key, cat: r.cat, title: r.title, intro: r.intro || '',
     radius: r.radius, d: distanceM, dong: r.dong || '', members, maxMembers: r.max_members || null,
     distanceM, distanceBand: distanceBand(rawDist),
     tags: jparse(r.tags, []), demo: !!r.demo, ownerMe,
-    host: { uid: r.host_uid || null, nick: r.host_nick || '동네지기', photo: r.host_photo || null },
+    host: {
+      uid: r.host_uid || null, nick: r.host_nick || hostMeta.nick || '동네지기',
+      photo: r.host_photo || hostMeta.photo || null,
+      age: hostMeta.age, gender: hostMeta.gender, bio: hostMeta.bio, tags: hostMeta.tags
+    },
     created: r.created_at, fromTalk: r.from_talk_id || null, closed: !!r.closed_at,
     joined, joinedAt: joinedRow ? joinedRow.joined_at : null,
     lastMessage: last ? serializeMessage(last, viewer) : null,
@@ -1718,9 +1786,11 @@ function visibleRoomMessages(roomId, viewer) {
 }
 function serializeTalkComment(c, viewer) {
   const mine = !!(viewer && c.user_id && c.user_id === viewer.id);
+  const author = publicProfileMeta(c.user_id);
   return {
     id: c.id, uid: mine ? 'me' : (c.user_id || null), userId: c.user_id || null,
     nick: c.nick || '이웃', text: c.hidden_at ? '' : (c.body || ''), ts: c.ts,
+    age: author.age, gender: author.gender, bio: author.bio,
     demo: !!c.demo, mine, hidden: !!c.hidden_at
   };
 }
@@ -1734,10 +1804,11 @@ function serializeTalk(t, viewer, loc) {
   const ref = loc || areaCenter(t.area_key) || null;
   const rawDist = ref ? itemDistanceM(t, ref) : 0;
   const distanceM = Math.round(rawDist / 100) * 100;
+  const author = publicProfileMeta(t.user_id);
   return {
     id: t.id, areaKey: t.area_key, title: t.title || '', text: t.body, tags: jparse(t.tags, []),
     dong: t.dong || '', d: distanceM, distanceM, distanceBand: distanceBand(rawDist), ts: t.ts, uid: mine ? 'me' : t.user_id, userId: t.user_id,
-    nick: t.nick || '이웃', demo: !!t.demo, mine,
+    nick: t.nick || '이웃', age: author.age, gender: author.gender, bio: author.bio, demo: !!t.demo, mine,
     comments, commentsCount: comments.length, roomId: link ? link.room_id : null,
     lastActivity: Math.max(t.ts, comments.length ? comments[comments.length - 1].ts : 0)
   };
@@ -2186,12 +2257,12 @@ async function googleCallback(req, res, url) {
     if (!user && email) user = q1('SELECT * FROM users WHERE email = ? AND google_sub IS NULL', [email]);
     const t = now();
     if (user) {
-      run('UPDATE users SET google_sub = ?, email = COALESCE(?, email), last_login_at = ? WHERE id = ?', [info.sub, email, t, user.id]);
+      run('UPDATE users SET google_sub = ?, email = COALESCE(?, email), google_avatar_url = COALESCE(?, google_avatar_url), last_login_at = ? WHERE id = ?', [info.sub, email, info.picture || null, t, user.id]);
     } else {
       const id = nid('u');
       const nick = String(info.name || (email ? email.split('@')[0] : '구글이웃')).trim().slice(0, 12) || '구글이웃';
-      run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-        [id, info.sub, email, nick, info.picture || null, '[]', 'cheonan-seobuk', null, 'user', 'active', t, t]);
+      run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, google_avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [id, info.sub, email, nick, info.picture || null, info.picture || null, '[]', 'cheonan-seobuk', null, 'user', 'active', t, t]);
       user = q1('SELECT * FROM users WHERE id = ?', [id]);
       awardSignupRewardIfAny(id);   // 과금 ON 이고 signup_reward_points > 0 일 때만 1회 지급
     }
@@ -2219,24 +2290,39 @@ async function googleCallback(req, res, url) {
 async function localSignup(req, res) {
   if (googleLoginReady()) return json(res, 403, { error: 'google_required' });
   const b = await readJson(req, 2 * 1024 * 1024);
-  const nickname = String(b.nickname || '').trim().slice(0, 12) || '동네주민';
+  const rawNick = String(b.nickname || '').trim();
+  if (rawNick && rawNick.length < 2) return json(res, 400, { error: 'invalid_nickname', message: '닉네임은 2~12자로 입력해 주세요' });
+  const nickname = rawNick.slice(0, 12) || '동네주민';
   const chk = checkText(nickname, 'profile', userFromReq(req));
   if (chk) return json(res, chk.status, chk.body);
+  const ageP = parseProfileAge(b.age);
+  if (ageP.error) return json(res, ageP.error.status, ageP.error.body);
+  const genderP = parseProfileGender(b.gender);
+  if (genderP.error) return json(res, genderP.error.status, genderP.error.body);
+  const bioP = parseProfileBio(b.bio, userFromReq(req));
+  if (bioP.error) return json(res, bioP.error.status, bioP.error.body);
   let photo = null;
   if (typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0 && b.photo.length < 500000) photo = b.photo;
+  else if (typeof b.avatar_url === 'string' && b.avatar_url.indexOf('data:image/') === 0 && b.avatar_url.length < 500000) photo = b.avatar_url;
   const tags = cleanTags(b.tags);
   const areaKey = validArea(b.areaKey) ? b.areaKey : 'cheonan-seobuk';
   const t = now();
   let sid = null;
   let user = userFromReq(req);
   if (user) {
-    run('UPDATE users SET nickname = ?, avatar_url = COALESCE(?, avatar_url), interest_tags = ?, area_key = ?, onboarded_at = COALESCE(onboarded_at, ?), last_login_at = ? WHERE id = ?',
-      [nickname, photo, JSON.stringify(tags), areaKey, t, t, user.id]);
+    const sets = ['nickname = ?', 'avatar_url = COALESCE(?, avatar_url)', 'interest_tags = ?', 'area_key = ?', 'onboarded_at = COALESCE(onboarded_at, ?)', 'last_login_at = ?'];
+    const vals = [nickname, photo, JSON.stringify(tags), areaKey, t, t];
+    if (ageP.provided) { sets.push('age = ?'); vals.push(ageP.value); }
+    if (genderP.provided) { sets.push('gender = ?'); vals.push(genderP.value); }
+    if (bioP.provided) { sets.push('bio = ?'); vals.push(bioP.value); }
+    run('UPDATE users SET ' + sets.join(', ') + ' WHERE id = ?', vals.concat([user.id]));
     sid = user._sid || null;
   } else {
     const id = nid('u');
-    run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-      [id, null, null, nickname, photo, JSON.stringify(tags), areaKey, t, 'user', 'active', t, t]);
+    run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, age, gender, bio, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, null, null, nickname, photo, JSON.stringify(tags), areaKey,
+        ageP.provided ? ageP.value : null, genderP.provided ? genderP.value : null, bioP.provided ? bioP.value : null,
+        t, 'user', 'active', t, t]);
     user = q1('SELECT * FROM users WHERE id = ?', [id]);
     awardSignupRewardIfAny(id);   // 과금 ON 이고 signup_reward_points > 0 일 때만 1회 지급
     sid = createSession(id);
@@ -2369,15 +2455,23 @@ function upsertTossAnonUser(anonKey, b) {
     const photo = (b && typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0 && b.photo.length < 500000) ? b.photo : null;
     const tags = cleanTags(b && b.tags);
     const areaKey = validArea(b && b.areaKey) ? b.areaKey : 'cheonan-seobuk';
+    const ageP = parseProfileAge(b && b.age);
+    const genderP = parseProfileGender(b && b.gender);
+    const bioP = parseProfileBio(b && b.bio, null);
     const onboarded = String((b && b.nickname) || '').trim() ? t : null;
-    run('INSERT INTO users(id, toss_anon_key, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      [id, key, null, null, nick, photo, JSON.stringify(tags), areaKey, onboarded, 'user', 'active', t, t]);
+    run('INSERT INTO users(id, toss_anon_key, google_sub, email, nickname, avatar_url, interest_tags, area_key, age, gender, bio, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, key, null, null, nick, photo, JSON.stringify(tags), areaKey,
+        (ageP.provided && !ageP.error) ? ageP.value : null, (genderP.provided && !genderP.error) ? genderP.value : null, (bioP.provided && !bioP.error) ? bioP.value : null,
+        onboarded, 'user', 'active', t, t]);
     u = q1('SELECT * FROM users WHERE id = ?', [id]);
     awardSignupRewardIfAny(id);   // 과금 ON 이고 signup_reward_points > 0 일 때만 1회 지급
   }
   if (u && !u.onboarded_at && b && String(b.nickname || '').trim()) {
-    run('UPDATE users SET nickname = ?, avatar_url = COALESCE(?, avatar_url), interest_tags = ?, area_key = ?, onboarded_at = ?, last_login_at = ? WHERE id = ?',
-      [String(b.nickname).trim().slice(0, 12), (typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0) ? b.photo : null, JSON.stringify(cleanTags(b.tags)), validArea(b.areaKey) ? b.areaKey : u.area_key, t, t, u.id]);
+    const ageP = parseProfileAge(b.age), genderP = parseProfileGender(b.gender), bioP = parseProfileBio(b.bio, null);
+    run('UPDATE users SET nickname = ?, avatar_url = COALESCE(?, avatar_url), interest_tags = ?, area_key = ?, age = ?, gender = ?, bio = ?, onboarded_at = ?, last_login_at = ? WHERE id = ?',
+      [String(b.nickname).trim().slice(0, 12), (typeof b.photo === 'string' && b.photo.indexOf('data:image/') === 0) ? b.photo : null, JSON.stringify(cleanTags(b.tags)), validArea(b.areaKey) ? b.areaKey : u.area_key,
+        (ageP.provided && !ageP.error) ? ageP.value : null, (genderP.provided && !genderP.error) ? genderP.value : null, (bioP.provided && !bioP.error) ? bioP.value : null,
+        t, t, u.id]);
   }
   return q1('SELECT * FROM users WHERE id = ?', [u.id]);
 }
@@ -2643,13 +2737,21 @@ function filterAndSortByDistance(items, opts, tsKey) {
   }
   return out;
 }
+function parseGenderFilter(url) {
+  const g = String(url.searchParams.get('gender') || '').trim().toUpperCase();
+  return (g === 'M' || g === 'F') ? g : '';
+}
+function filterRoomsByGender(rooms, gender) {
+  if (gender !== 'M' && gender !== 'F') return rooms;
+  return rooms.filter((r) => r && r.host && r.host.gender === gender);
+}
 function bootstrapPayload(user, areaKey, opts) {
   opts = opts || {};
   const authed = !!user;
   const area = validArea(areaKey) ? areaKey : (user && validArea(user.area_key) ? user.area_key : 'cheonan-seobuk');
   const loc = opts.loc || viewerLocFor(null, user, area);
   const rooms = filterAndSortByDistance(
-    livingRoomRows(area, loc).map((r) => serializeRoom(r, user, loc)), opts, 'lastTs');
+    filterRoomsByGender(livingRoomRows(area, loc).map((r) => serializeRoom(r, user, loc)), opts.gender), opts, 'lastTs');
   const talkHide = hiddenAuthorSet(user);
   const talks = filterAndSortByDistance(
     livingTalkRows(area, loc)
@@ -2692,10 +2794,12 @@ function bootstrapPayload(user, areaKey, opts) {
 }
 
 function adminRoomView(r, adminUser) {
+  const hm = publicProfileMeta(r.host_uid || r.owner_id);
   return {
     id: r.id, areaKey: r.area_key, cat: r.cat, title: r.title, dong: r.dong || '', d: r.d || 0,
     members: (Number(r.members_base) || 0) + countRoomMembers(r.id), maxMembers: r.max_members || null,
-    hostUid: r.host_uid || 'me', hostNick: r.host_nick || '동네지기', hostPhoto: r.host_photo || null,
+    hostUid: r.host_uid || 'me', hostNick: r.host_nick || '동네지기', hostPhoto: r.host_photo || hm.photo || null,
+    hostAge: hm.age, hostGender: hm.gender, hostBio: hm.bio,
     mine: r.owner_id === adminUser.id, demo: !!r.demo, created: r.created_at,
     closed: !!r.closed_at, closedAt: r.closed_at || 0
   };
@@ -2710,6 +2814,9 @@ function adminState(adminUser) {
     const reportCount = Number((q1('SELECT COUNT(*) AS n FROM reports WHERE target_uid = ?', [u.id]) || {}).n) || 0;
     return {
       uid: me ? 'me' : u.id, userId: u.id, nick: u.nickname, photo: u.avatar_url || null,
+      age: (u.age === null || u.age === undefined || u.age === '') ? null : Number(u.age),
+      gender: (u.gender === 'M' || u.gender === 'F') ? u.gender : null,
+      bio: u.bio ? String(u.bio) : null,
       me, sample: false, hostCount, msgCount, reportCount,
       email: u.email || null, role: u.role, status: u.status, google: !!u.google_sub,
       points: Math.max(0, Number(u.points) || 0),
@@ -3319,12 +3426,13 @@ async function handleApi(req, res, url) {
     const loc = viewerLocFor(url, viewer, areaKey);
     const roomOptions = { radius: radiusParam, sort: sortParam };
 
+    const genderFilter = parseGenderFilter(url);
     if (p === '/api/bootstrap') {
       const bootArea = validArea(areaParam) ? areaParam : areaKey;
-      return json(res, 200, bootstrapPayload(viewer, bootArea, { loc: viewerLocFor(url, viewer, bootArea), radius: radiusParam, sort: sortParam }));
+      return json(res, 200, bootstrapPayload(viewer, bootArea, { loc: viewerLocFor(url, viewer, bootArea), radius: radiusParam, sort: sortParam, gender: genderFilter }));
     }
     if (p === '/api/rooms') {
-      const baseRooms = livingRoomRows(areaKey, loc).map((r) => serializeRoom(r, viewer, loc));
+      const baseRooms = filterRoomsByGender(livingRoomRows(areaKey, loc).map((r) => serializeRoom(r, viewer, loc)), genderFilter);
       const rooms = filterAndSortByDistance(baseRooms, roomOptions, 'lastTs');
       return json(res, 200, { rooms, online: onlineMap()[areaKey] || 0 });
     }
@@ -3332,7 +3440,7 @@ async function handleApi(req, res, url) {
       const ak = decodeURIComponent(m[1]);
       if (!validArea(ak)) return json(res, 404, { error: 'not_found' });
       const akLoc = viewerLocFor(url, viewer, ak);
-      const baseRooms = livingRoomRows(ak, akLoc).map((r) => serializeRoom(r, viewer, akLoc));
+      const baseRooms = filterRoomsByGender(livingRoomRows(ak, akLoc).map((r) => serializeRoom(r, viewer, akLoc)), genderFilter);
       const rooms = filterAndSortByDistance(baseRooms, roomOptions, 'lastTs');
       return json(res, 200, { rooms, online: onlineMap()[ak] || 0 });
     }
@@ -3498,15 +3606,38 @@ async function handleApi(req, res, url) {
     const b = await readJson(req, 2 * 1024 * 1024);
     const sets = [], vals = [];
     if (typeof b.nickname === 'string' && b.nickname.trim()) {
-      const nextNick = b.nickname.trim().slice(0, 12);
+      const rawNick = b.nickname.trim();
+      if (rawNick.length < 2) return json(res, 400, { error: 'invalid_nickname', message: '닉네임은 2~12자로 입력해 주세요' });
+      const nextNick = rawNick.slice(0, 12);
       const nickChk = checkText(nextNick, 'profile', user);
       if (nickChk) return json(res, nickChk.status, nickChk.body);
       sets.push('nickname = ?'); vals.push(nextNick);
     }
-    if (b.photo === null) { sets.push('avatar_url = ?'); vals.push(null); }
-    else if (typeof b.photo === 'string') {
-      if (b.photo.indexOf('data:image/') !== 0 || b.photo.length >= 500000) return json(res, 400, { error: 'invalid_photo' });
-      sets.push('avatar_url = ?'); vals.push(b.photo);
+    // 나이(14~99 정수, null/빈값이면 지움) · 성별(M/F, 빈값이면 지움) · 소개(80자·금칙어/사기 패턴 검사)
+    const ageP = parseProfileAge(b.age);
+    if (ageP.error) return json(res, ageP.error.status, ageP.error.body);
+    if (ageP.provided) { sets.push('age = ?'); vals.push(ageP.value); }
+    const genderP = parseProfileGender(b.gender);
+    if (genderP.error) return json(res, genderP.error.status, genderP.error.body);
+    if (genderP.provided) { sets.push('gender = ?'); vals.push(genderP.value); }
+    const bioP = parseProfileBio(b.bio, user);
+    if (bioP.error) return json(res, bioP.error.status, bioP.error.body);
+    if (bioP.provided) { sets.push('bio = ?'); vals.push(bioP.value); }
+    if (b.clearPhoto === true) {
+      // 기본 아바타로 초기화 — avatar_url 을 NULL 로 지우고 아래에서 내 방 host_photo 도 함께 비운다
+      sets.push('avatar_url = ?'); vals.push(null);
+    } else if (b.restoreGooglePhoto === true) {
+      // 구글 계정 사진으로 되돌리기 — googleCallback 이 저장해 둔 google_avatar_url 이 있을 때만
+      const gu = q1('SELECT google_avatar_url FROM users WHERE id = ?', [user.id]);
+      if (!gu || !gu.google_avatar_url) return json(res, 400, { error: 'google_photo_unavailable', message: '되돌릴 구글 계정 사진이 없어요' });
+      sets.push('avatar_url = ?'); vals.push(gu.google_avatar_url);
+    } else {
+      const photoInput = (b.photo !== undefined) ? b.photo : b.avatar_url;
+      if (photoInput === null) { sets.push('avatar_url = ?'); vals.push(null); }
+      else if (typeof photoInput === 'string') {
+        if (photoInput.indexOf('data:image/') !== 0 || photoInput.length >= 500000) return json(res, 400, { error: 'invalid_photo' });
+        sets.push('avatar_url = ?'); vals.push(photoInput);
+      }
     }
     if (Array.isArray(b.tags)) { sets.push('interest_tags = ?'); vals.push(JSON.stringify(cleanTags(b.tags))); }
     if (typeof b.areaKey === 'string' && validArea(b.areaKey)) { sets.push('area_key = ?'); vals.push(b.areaKey); }
@@ -3514,6 +3645,8 @@ async function handleApi(req, res, url) {
     if (sets.length) run('UPDATE users SET ' + sets.join(', ') + ' WHERE id = ?', vals.concat([user.id]));
     const fresh = q1('SELECT * FROM users WHERE id = ?', [user.id]);
     run('UPDATE rooms SET host_nick = ?, host_photo = ? WHERE owner_id = ?', [fresh.nickname, fresh.avatar_url || null, fresh.id]);
+    // 내가 만든 방의 방장 정보(나이·성별·소개)를 보고 있는 다른 이웃 화면에도 바로 반영
+    q('SELECT * FROM rooms WHERE owner_id = ? AND deleted_at IS NULL', [fresh.id]).forEach((rm) => broadcastRoomUpdate(rm));
     return json(res, 200, { ok: true, user: publicUser(fresh) });
   }
 
