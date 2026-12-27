@@ -1581,6 +1581,7 @@ function auditText(a) {
     case 'room_invited': return '방 초대 · ' + (d.to_nick || '이웃') + ' · ' + (d.roomTitle || '');
     case 'user_suspended': return '회원 이용 정지 · ' + (d.nick || '');
     case 'user_unsuspended': return '회원 정지 해제 · ' + (d.nick || '');
+    case 'user_deleted': return '회원 삭제 · ' + (d.nick || '') + (d.email ? ' (' + d.email + ')' : '');
     case 'notice_updated': return d.text ? '공지 변경 · ' + d.text : '공지 삭제';
     case 'banned_words_added': return '금칙어 ' + (d.added || 0) + '개 추가 · ' + ((d.words || []).join(', '));
     case 'banned_word_removed': return '금칙어 삭제 · ' + (d.word || '');
@@ -2326,6 +2327,151 @@ function setUserSuspended(admin, userId, suspend) {
   }
   return q1('SELECT * FROM users WHERE id = ?', [userId]);
 }
+
+/* ── 회원 삭제 (관리자) — 되돌릴 수 없이 계정과 개인 데이터를 정리한다 ─────────
+   · 계정·인증: users · sessions · push_subscriptions · room_members · muted_rooms
+     · blocks(양방향) · room_kicks(내가 대상) · room_invites(보낸/받은)
+   · 작성 콘텐츠: 이 회원의 채팅 메시지 · 토크(딸린 댓글·talk_rooms 포함) · 토크 댓글 삭제
+   · 이 회원이 만든 방: 다른 참여자의 대화는 보존 — owner_id/host_uid 를 비우고 host_nick 을 '탈퇴한 회원' 으로 익명화
+   · 신고: 이 회원이 대상인 신고는 대상 익명화 + 대기 중이면 '회원 삭제' 로 종결,
+          이 회원이 접수한 신고는 reporter_id 를 삭제 표식으로 익명화(모더레이션 기록은 보존)
+   · 포인트: point_ledger · point_payments 는 회계 기록이라 행은 보존하고 user_id 만 삭제 표식으로 익명화
+   · 감사 로그: 삭제한 회원 id · 닉네임 · 이메일 스냅샷과 함께 user_deleted 기록
+   · 실시간 연결: 이 회원의 WebSocket 을 즉시 종료 */
+const DELETED_MEMBER_LABEL = '탈퇴한 회원';
+function deletedUserTombstone(userId) {
+  return 'deleted:' + crypto.createHash('sha1').update(String(userId || '')).digest('hex').slice(0, 12);
+}
+function disconnectUserSockets(userId) {
+  let closed = 0;
+  wss.clients.forEach((ws) => {
+    if (!ws || !ws._user || ws._user.id !== userId) return;
+    closed++;
+    try { wsSendJson(ws, { type: 'account_deleted' }); } catch (e) {}
+    // 4401 은 앱·웹 클라이언트가 재연결을 시도하지 않는 코드다 (세션도 삭제되어 재연결이 불가능하다)
+    try { ws.close(4401, 'account_deleted'); } catch (e) {}
+    setTimeout(() => { try { if (ws.readyState !== 3) ws.terminate(); } catch (err) {} }, 1500).unref();
+  });
+  if (closed) broadcastOnline();
+  return closed;
+}
+/* 신고 맥락 스냅샷(context_msgs)에 남은 이 회원의 닉네임·아이디 흔적을 익명화한다.
+   reporter_id 를 삭제 표식으로 바꾸기 전에 실행해야 '내가 접수한 신고'의 mine 항목도 잡힌다. */
+function scrubReportSnapshotsForDeletedUser(userId, tomb) {
+  q('SELECT id, reporter_id, context_msgs FROM reports').forEach((r) => {
+    if (!r.context_msgs) return;
+    let ctx;
+    try { ctx = JSON.parse(r.context_msgs); } catch (e) { return; }
+    if (!Array.isArray(ctx) || !ctx.length) return;
+    let changed = false;
+    ctx.forEach((c) => {
+      if (!c || typeof c !== 'object') return;
+      const authoredByDeleted = c.uid === userId || (r.reporter_id === userId && (c.mine === true || c.uid === 'me'));
+      if (authoredByDeleted) {
+        c.uid = null; c.nick = DELETED_MEMBER_LABEL; c.mine = false;
+        changed = true;
+      }
+    });
+    if (changed) run('UPDATE reports SET context_msgs = ? WHERE id = ?', [JSON.stringify(ctx), r.id]);
+  });
+}
+function deleteUserAdmin(admin, target) {
+  const uid = target.id;
+  const tomb = deletedUserTombstone(uid);
+  const t = now();
+  const cnt = (sql, params) => Number((q1(sql, params) || {}).n) || 0;
+  const counts = {};
+  let talkRows = [];
+  let affectedRoomIds = [];
+  db.run('BEGIN TRANSACTION');
+  try {
+    // 1) 신고 스냅샷 익명화 (reporter_id 변경 전)
+    scrubReportSnapshotsForDeletedUser(uid, tomb);
+
+    // 2) 이 회원이 접수한 신고 → reporter_id 익명화 (기록 보존)
+    counts.reportsFiled = cnt('SELECT COUNT(*) AS n FROM reports WHERE reporter_id = ?', [uid]);
+    if (counts.reportsFiled) run('UPDATE reports SET reporter_id = ? WHERE reporter_id = ?', [tomb, uid]);
+
+    // 3) 이 회원을 대상으로 한 신고 → 대상 익명화, 대기 중이면 종결
+    const pendingAgainst = q("SELECT id FROM reports WHERE target_uid = ? AND status != 'resolved'", [uid]).map((r) => r.id);
+    counts.reportsAgainst = cnt('SELECT COUNT(*) AS n FROM reports WHERE target_uid = ?', [uid]);
+    counts.reportsResolved = pendingAgainst.length;
+    if (counts.reportsAgainst) run('UPDATE reports SET target_uid = NULL, target_nick = ? WHERE target_uid = ?', [DELETED_MEMBER_LABEL, uid]);
+    pendingAgainst.forEach((rid) => run("UPDATE reports SET status = 'resolved', result = ?, resolved_at = ?, resolved_by = ? WHERE id = ?", ['회원 삭제', t, admin.id, rid]));
+
+    // 4) 이 회원이 만든 방 — 참여자 대화는 보존하고 방장 정보만 익명화
+    q('SELECT id FROM rooms WHERE owner_id = ? OR host_uid = ?', [uid, uid]).forEach((r) => affectedRoomIds.push(r.id));
+    q('SELECT DISTINCT room_id FROM room_members WHERE user_id = ?', [uid]).forEach((r) => { if (affectedRoomIds.indexOf(r.room_id) === -1) affectedRoomIds.push(r.room_id); });
+    counts.roomsAnonymized = cnt('SELECT COUNT(*) AS n FROM rooms WHERE owner_id = ? OR host_uid = ?', [uid, uid]);
+    run('UPDATE rooms SET owner_id = NULL, host_uid = NULL, host_nick = ?, host_photo = NULL WHERE owner_id = ? OR host_uid = ?', [DELETED_MEMBER_LABEL, uid, uid]);
+
+    // 5) 작성 콘텐츠 삭제 — 메시지 · 토크(딸린 댓글·talk_rooms 포함) · 토크 댓글
+    counts.messages = cnt('SELECT COUNT(*) AS n FROM messages WHERE user_id = ?', [uid]);
+    run('DELETE FROM messages WHERE user_id = ?', [uid]);
+    talkRows = q('SELECT id, area_key FROM talks WHERE user_id = ?', [uid]);
+    const talkIds = talkRows.map((r) => r.id);
+    counts.talks = talkIds.length;
+    if (talkIds.length) {
+      const ph = talkIds.map(() => '?').join(',');
+      counts.talkComments = cnt('SELECT COUNT(*) AS n FROM talk_comments WHERE user_id = ? OR talk_id IN (' + ph + ')', [uid].concat(talkIds));
+      run('DELETE FROM talk_comments WHERE talk_id IN (' + ph + ')', talkIds);
+      run('DELETE FROM talk_rooms WHERE talk_id IN (' + ph + ')', talkIds);
+      run('DELETE FROM talks WHERE id IN (' + ph + ')', talkIds);
+      run('DELETE FROM talk_comments WHERE user_id = ?', [uid]);
+    } else {
+      counts.talkComments = cnt('SELECT COUNT(*) AS n FROM talk_comments WHERE user_id = ?', [uid]);
+      run('DELETE FROM talk_comments WHERE user_id = ?', [uid]);
+    }
+
+    // 6) 계정 · 인증 · 관계 데이터
+    counts.sessions = cnt('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?', [uid]);
+    run('DELETE FROM sessions WHERE user_id = ?', [uid]);
+    counts.pushSubscriptions = cnt('SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?', [uid]);
+    run('DELETE FROM push_subscriptions WHERE user_id = ?', [uid]);
+    counts.roomMembers = cnt('SELECT COUNT(*) AS n FROM room_members WHERE user_id = ?', [uid]);
+    run('DELETE FROM room_members WHERE user_id = ?', [uid]);
+    counts.mutedRooms = cnt('SELECT COUNT(*) AS n FROM muted_rooms WHERE user_id = ?', [uid]);
+    run('DELETE FROM muted_rooms WHERE user_id = ?', [uid]);
+    counts.blocks = cnt('SELECT COUNT(*) AS n FROM blocks WHERE user_id = ? OR blocked_user_id = ?', [uid, uid]);
+    run('DELETE FROM blocks WHERE user_id = ? OR blocked_user_id = ?', [uid, uid]);
+    counts.roomKicks = cnt('SELECT COUNT(*) AS n FROM room_kicks WHERE user_id = ?', [uid]);
+    run('DELETE FROM room_kicks WHERE user_id = ?', [uid]);
+    counts.roomInvites = cnt('SELECT COUNT(*) AS n FROM room_invites WHERE from_user_id = ? OR to_user_id = ?', [uid, uid]);
+    run('DELETE FROM room_invites WHERE from_user_id = ? OR to_user_id = ?', [uid, uid]);
+
+    // 7) 포인트 원장 · 결제 기록 — 회계 보존을 위해 행은 남기고 user_id 만 익명화
+    counts.pointLedger = cnt('SELECT COUNT(*) AS n FROM point_ledger WHERE user_id = ?', [uid]);
+    run('UPDATE point_ledger SET user_id = ? WHERE user_id = ?', [tomb, uid]);
+    counts.pointPayments = cnt('SELECT COUNT(*) AS n FROM point_payments WHERE user_id = ?', [uid]);
+    run('UPDATE point_payments SET user_id = ? WHERE user_id = ?', [tomb, uid]);
+
+    // 8) 회원 행 삭제
+    run('DELETE FROM users WHERE id = ?', [uid]);
+    counts.users = 1;
+
+    // 9) 감사 로그 — 삭제한 회원 id · 닉네임/이메일 스냅샷 + 정리 건수
+    addAudit(admin.id, 'user_deleted', 'user', uid, {
+      nick: target.nickname || '', email: target.email || null, role: target.role || 'user', counts
+    });
+    db.run('COMMIT');
+  } catch (e) {
+    try { db.run('ROLLBACK'); } catch (err) {}
+    console.error('[admin] 회원 삭제 실패', e && e.message);
+    return { error: 'delete_failed', message: '회원을 삭제하지 못했어요' };
+  }
+  markDirty();
+  persistNow();
+
+  // 실시간 화면 반영 — 접속 중인 다른 회원 화면에서도 이 회원의 메시지·토크가 바로 숨겨진다
+  broadcastAll({ type: 'user_suspended', userId: uid, nick: target.nickname || '' });
+  talkRows.forEach((tk) => broadcastAll({ type: 'talk_deleted', talkId: tk.id, areaKey: tk.area_key }));
+  affectedRoomIds.forEach((rid) => {
+    const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [rid]);
+    if (row) broadcastRoomUpdate(row);
+  });
+  const socketsClosed = disconnectUserSockets(uid);
+  return { ok: true, deleted: { id: uid, nick: target.nickname, email: target.email || null }, counts, socketsClosed };
+}
 /* 토크·토크 댓글 숨김 — 신고 처리에서 사용 */
 function hideTalkAdmin(admin, talkId) {
   const t = q1('SELECT * FROM talks WHERE id = ?', [talkId]);
@@ -2791,6 +2937,17 @@ async function handleApi(req, res, url) {
       const u = setUserSuspended(admin, uid, false);
       if (!u) return json(res, 404, { error: 'not_found' });
       return json(res, 200, { ok: true, user: publicUser(u) });
+    }
+    /* 회원 삭제 — 되돌릴 수 없음. 관리자 계정과 자기 자신은 삭제할 수 없다 */
+    if ((m = p.match(/^\/api\/admin\/users\/([^/]+)$/)) && method === 'DELETE') {
+      const uid = decodeURIComponent(m[1]);
+      if (uid === admin.id) return json(res, 400, { error: 'cannot_delete_self', message: '현재 로그인한 관리자 계정은 삭제할 수 없어요' });
+      const target = q1('SELECT * FROM users WHERE id = ?', [uid]);
+      if (!target) return json(res, 404, { error: 'not_found', message: '회원을 찾을 수 없어요' });
+      if (target.role === 'admin') return json(res, 403, { error: 'cannot_delete_admin', message: '관리자 계정은 삭제할 수 없어요' });
+      const out = deleteUserAdmin(admin, target);
+      if (out && out.error) return json(res, 500, { error: out.error, message: out.message });
+      return json(res, 200, out);
     }
 
     if (method === 'GET' && p === '/api/admin/settings/notice') return json(res, 200, { notice: getSetting('notice', '') });

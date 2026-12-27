@@ -977,11 +977,19 @@
       var susInfo = suspended ? m.suspended[x.uid] : null;
       var action;
       if (x.me) {
-        action = '<button type="button" class="ad-btn sm line" disabled title="내 프로필은 여기서 정지할 수 없어요">내 프로필</button>';
+        action = '<button type="button" class="ad-btn sm line" disabled title="내 프로필은 여기서 정지·삭제할 수 없어요">내 프로필</button>';
       } else if (suspended) {
         action = '<button type="button" class="ad-btn sm line" data-member-act="unsuspend" data-uid="' + esc(x.uid) + '">정지 해제</button>';
       } else {
         action = '<button type="button" class="ad-btn sm danger" data-member-act="suspend" data-uid="' + esc(x.uid) + '" data-nick="' + esc(x.nick) + '">이용 정지</button>';
+      }
+      // 회원 삭제 — 자기 자신·관리자 계정은 삭제할 수 없어 관리자에게는 비활성 버튼으로 표시한다
+      if (!x.me && SERVER.on) {
+        if (x.role === 'admin') {
+          action += '<button type="button" class="ad-btn sm danger" disabled title="관리자 계정은 삭제할 수 없어요">삭제</button>';
+        } else {
+          action += '<button type="button" class="ad-btn sm danger" data-member-act="delete" data-uid="' + esc(x.uid) + '" data-nick="' + esc(x.nick) + '" data-email="' + esc(x.email || '') + '">삭제</button>';
+        }
       }
       return '' +
         '<article class="ad-item ad-member' + (suspended ? ' is-suspended' : '') + '" data-member-card="' + esc(x.uid) + '">' +
@@ -1032,6 +1040,20 @@
           .then(function () { return loadServerState(); })
           .then(function () { toast(mm.nick + '님의 정지를 해제했어요'); })
           .catch(function () { toast('정지를 해제하지 못했어요'); });
+        return;
+      }
+      if (act === 'delete') {
+        askConfirm({
+          title: mm.nick + '님을 삭제할까요?',
+          desc: '회원: ' + mm.nick + ' (' + (mm.email || '이메일 없음') + ')\n삭제한 회원은 복구할 수 없어요. 정말 삭제할까요?',
+          yes: '삭제'
+        }).then(function (ok) {
+          if (!ok) return;
+          api('DELETE', '/api/admin/users/' + encodeURIComponent(targetId))
+            .then(function () { return loadServerState(); })
+            .then(function () { toast(mm.nick + '님을 삭제했어요'); })
+            .catch(function (e) { toast((e && e.data && e.data.message) || '회원을 삭제하지 못했어요'); });
+        });
         return;
       }
       return;

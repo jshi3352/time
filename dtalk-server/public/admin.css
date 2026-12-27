@@ -395,6 +395,11 @@
 }
 .ad-console-link:hover{background:#F7F8FC}
 .ad-console-link svg{width:13px;height:13px;fill:none}
+.ad-oauth-links{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.ad-oauth-links .ad-console-link{flex:1 1 190px;height:40px;padding:0 12px;border-radius:11px;border-color:#D9DDF3;background:#F6F7FE;color:var(--brand-ink);font-size:12px}
+.ad-oauth-links .ad-console-link:hover{background:#EDEFFD;border-color:#C4CAF3}
+.ad-inline-link{font-weight:800;color:var(--brand-ink);text-decoration:none;white-space:nowrap}
+.ad-inline-link:hover{text-decoration:underline}
 
 /* ── 모달·토스트 ──────────────────────────────────────── */
 .ad-modal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
