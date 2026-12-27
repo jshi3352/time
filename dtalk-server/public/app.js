@@ -243,6 +243,58 @@
     return { enabled: false, clientId: '', clientSecret: '', redirectUri: '', adminEmails: '' };
   }
 
+  var SITE_NOTICE_DISMISS_KEY = 'dongnetalk.siteNotice.dismissed';
+  function normalizeSiteNotice(raw) {
+    var base = { enabled: false, title: '', body: '', dismissible: true, tone: 'warn', version: 0 };
+    if (!raw || typeof raw !== 'object') return base;
+    var tone = (raw.tone === 'info' || raw.tone === 'alert' || raw.tone === 'warn') ? raw.tone : 'warn';
+    return {
+      enabled: raw.enabled === true,
+      title: typeof raw.title === 'string' ? raw.title : '',
+      body: typeof raw.body === 'string' ? raw.body : '',
+      dismissible: raw.dismissible !== false,
+      tone: tone,
+      version: Number(raw.version) || 0
+    };
+  }
+  var SITE_NOTICE_ICONS = {
+    warn: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 8.1h2.2l5.1-3.3v10.4l-5.1-3.3H3.2a1 1 0 0 1-1-1V9.1a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M13.4 7.3a3.8 3.8 0 0 1 0 5.4M15.4 5.3a6.6 6.6 0 0 1 0 9.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    info: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9.2v4M10 6.6v.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    alert: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.4 17.4 16.2H2.6L10 3.4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8.2v3.4M10 13.8v.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+  };
+  /** 상단 공지 배너 — 관리자 페이지에서 켠 공지를 서버 설정(state.siteNotice)대로 그린다.
+      꺼져 있거나 내용이 없으면 아무것도 그리지 않는다. 닫기는 공지 version 별로 기억한다. */
+  function renderSiteNotice() {
+    var slot = document.getElementById('site-notice-slot');
+    if (!slot) return;
+    var n = normalizeSiteNotice(state.siteNotice);
+    var title = String(n.title || '').trim();
+    var body = String(n.body || '').trim();
+    if (!n.enabled || (!title && !body)) { slot.innerHTML = ''; return; }
+    if (n.dismissible) {
+      var dismissed = '';
+      try { dismissed = localStorage.getItem(SITE_NOTICE_DISMISS_KEY) || ''; } catch (e) {}
+      if (dismissed && dismissed === String(n.version)) { slot.innerHTML = ''; return; }
+    }
+    var tone = SITE_NOTICE_ICONS[n.tone] ? n.tone : 'warn';
+    slot.innerHTML =
+      '<div class="site-notice" id="site-notice" role="note" aria-label="공지" data-tone="' + tone + '" data-version="' + esc(String(n.version)) + '">' +
+        '<span class="sn-ic" aria-hidden="true">' + SITE_NOTICE_ICONS[tone] + '</span>' +
+        '<div class="sn-body">' +
+          (title ? '<strong class="sn-title">' + esc(title) + '</strong>' : '') +
+          (body ? '<p class="sn-text">' + esc(body) + '</p>' : '') +
+        '</div>' +
+        (n.dismissible ? '<button class="sn-close" id="site-notice-close" type="button" aria-label="공지 닫기"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button>' : '') +
+      '</div>';
+    var btn = document.getElementById('site-notice-close');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        try { localStorage.setItem(SITE_NOTICE_DISMISS_KEY, String(n.version)); } catch (e) {}
+        renderSiteNotice();
+      });
+    }
+  }
+
   function defaults() {
     return {
       profile: { nick: '동네주민', photo: null, googleAvatar: null, age: null, gender: null, bio: '', onboarded: false, google: null, tags: [], pushEnabled: false, pushAt: null },
@@ -262,6 +314,7 @@
       kicked: {},       // {roomId:[uid]}
       demoBase: {},     // {roomId: ts} — 데모 메시지 기준 시각
       notice: '',       // 관리자 공지 문구 (홈 상단·라운지에 표시)
+      siteNotice: { enabled: false, title: '', body: '', dismissible: true, tone: 'warn', version: 0 }, // 상단 공지 배너 (관리자 페이지에서 켜고 끔)
       bannedWords: [],  // 금칙어 목록 (메시지 전송 시 검사)
       authConfig: defaultAuthConfig(), // 관리자 페이지가 저장한 Google OAuth 설정 (데모)
       moderation: {     // 관리자 페이지(admin.html)가 쓰는 조치 기록
@@ -406,6 +459,7 @@
         r.contextMsgs = cleanContext(r.contextMsgs);
       });
       if (typeof parsed.notice !== 'string') parsed.notice = '';
+      parsed.siteNotice = normalizeSiteNotice(parsed.siteNotice);
       if (!Array.isArray(parsed.bannedWords)) parsed.bannedWords = [];
       parsed.bannedWords = parsed.bannedWords.filter(function (w) { return typeof w === 'string' && w.trim(); });
       var ac = parsed.authConfig && typeof parsed.authConfig === 'object' ? parsed.authConfig : defaultAuthConfig();
@@ -1201,6 +1255,7 @@
     return rooms.some(function (r) { return r.id === 'lounge-' + a.key && r._source === 'server'; });
   }
   function renderHome() {
+    renderSiteNotice();
     var a = curArea();
     $('#loc-dong').textContent = a.dong;
     $('#loc-city').textContent = areaLabel(a);
@@ -5637,6 +5692,8 @@
     if (d.settings) {
       state.notice = d.settings.notice || '';
       state.bannedWords = Array.isArray(d.settings.bannedWords) ? d.settings.bannedWords : [];
+      if (d.settings.siteNotice) state.siteNotice = normalizeSiteNotice(d.settings.siteNotice);
+      else if (d.settings.siteNotice === null) state.siteNotice = normalizeSiteNotice(null);
     }
     if (d.authConfig) state.authConfig = { enabled: d.authConfig.enabled === true, clientId: d.authConfig.enabled ? 'server' : '', clientSecret: '', redirectUri: '', adminEmails: '' };
     var area = d.area || state.areaKey;
@@ -6027,6 +6084,7 @@
       return;
     }
     if (d.type === 'notice_updated') { state.notice = d.text || ''; renderHome(); return; }
+    if (d.type === 'site_notice_updated') { state.siteNotice = normalizeSiteNotice(d.notice); renderSiteNotice(); return; }
     if (d.type === 'banned_words_updated') { state.bannedWords = d.words || []; return; }
     if (d.type === 'auth_config_updated') {
       var en = d.enabled === true;
@@ -6149,34 +6207,10 @@
     return room;
   };
 
-  /* ── 서버 이전 작업 안내 배너 (2026-12-24 12:00 ~ 12-28 21:00 · 지나면 자동 해제 · 닫기는 sessionStorage) ── */
-  var SERVER_MOVE_NOTICE_KEY = 'dtalk_server_move_notice_20261224';
-  var SERVER_MOVE_NOTICE_FROM = Date.parse('2026-12-24T00:00:00+09:00');
-  var SERVER_MOVE_NOTICE_UNTIL = Date.parse('2026-12-28T21:00:00+09:00');
-  function initServerMoveNotice() {
-    var box = document.getElementById('server-move-notice');
-    if (!box) return;
-    var now = Date.now();
-    var closed = false;
-    try { closed = sessionStorage.getItem(SERVER_MOVE_NOTICE_KEY) === '1'; } catch (e) {}
-    if (now < SERVER_MOVE_NOTICE_FROM || now >= SERVER_MOVE_NOTICE_UNTIL || closed) {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
-    var btn = document.getElementById('server-move-notice-close');
-    if (btn) {
-      btn.addEventListener('click', function () {
-        box.hidden = true;
-        try { sessionStorage.setItem(SERVER_MOVE_NOTICE_KEY, '1'); } catch (e) {}
-      });
-    }
-  }
-
   /* ── 시작 ─────────────────────────────────────────────── */
   function init() {
-    initServerMoveNotice();
     bind();
+    renderSiteNotice();
     syncFilterChips();
     renderHome();
     renderJoined();
@@ -6285,6 +6319,8 @@
     unread: function () { return Object.assign({}, state.unread || {}); },
     lastRead: function () { return Object.assign({}, state.lastRead || {}); },
     pushEnabled: function () { return !!(state.profile && state.profile.pushEnabled === true); },
-    wsReady: function () { return !!(SERVER.ws && SERVER.ws.readyState === 1); }
+    wsReady: function () { return !!(SERVER.ws && SERVER.ws.readyState === 1); },
+    siteNotice: function () { return normalizeSiteNotice(state.siteNotice); },
+    refreshSiteNotice: function () { return api('GET', '/api/notice').then(function (d) { state.siteNotice = normalizeSiteNotice(d); renderSiteNotice(); return state.siteNotice; }); }
   };
 })();

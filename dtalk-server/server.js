@@ -581,6 +581,62 @@ function setSetting(key, val) {
   markDirty();
 }
 
+/* ── 상단 공지 배너 (관리자 페이지에서 켜고 끄는 동적 공지) ─────────────
+   기본값은 OFF. 예전 하드코딩 '서버 이전 작업 안내' 배너는 제거됐다.
+   settings 테이블 key='site_notice' 에 JSON 으로 저장하며, 저장할 때마다
+   version 을 올려 사용자가 × 로 닫아 둔 공지도 새로 저장하면 다시 보이게 한다. */
+const SITE_NOTICE_TONES = ['warn', 'info', 'alert'];
+const SITE_NOTICE_LIMITS = { title: 60, body: 300 };
+function getSiteNotice() {
+  const raw = getSetting('site_notice', null) || {};
+  const tone = SITE_NOTICE_TONES.indexOf(raw.tone) !== -1 ? raw.tone : 'warn';
+  return {
+    enabled: raw.enabled === true,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    body: typeof raw.body === 'string' ? raw.body : '',
+    dismissible: raw.dismissible !== false,
+    tone,
+    version: Number(raw.version) || 0,
+    updated_at: Number(raw.updated_at) || 0,
+    updated_by: raw.updated_by || null
+  };
+}
+function publicSiteNotice() {
+  const n = getSiteNotice();
+  const show = n.enabled && !!(n.title || n.body);
+  return { enabled: show, title: n.title, body: n.body, dismissible: n.dismissible, tone: n.tone, version: n.version };
+}
+function siteNoticeAdminView() {
+  const n = getSiteNotice();
+  return {
+    enabled: n.enabled, title: n.title, body: n.body, dismissible: n.dismissible, tone: n.tone,
+    version: n.version, shown: !!(n.enabled && (n.title || n.body)),
+    updatedAt: n.updated_at || null, updatedBy: n.updated_by || null
+  };
+}
+function validateSiteNoticePatch(b) {
+  const errors = [];
+  const out = {};
+  if (b.enabled !== undefined) out.enabled = (b.enabled === true || b.enabled === 1 || b.enabled === '1' || b.enabled === 'true');
+  if (b.title !== undefined) {
+    const t = String(b.title == null ? '' : b.title).trim();
+    if (t.length > SITE_NOTICE_LIMITS.title) errors.push({ field: 'title', message: '제목은 ' + SITE_NOTICE_LIMITS.title + '자까지 입력할 수 있어요' });
+    out.title = t;
+  }
+  if (b.body !== undefined) {
+    const t = String(b.body == null ? '' : b.body).trim();
+    if (t.length > SITE_NOTICE_LIMITS.body) errors.push({ field: 'body', message: '내용은 ' + SITE_NOTICE_LIMITS.body + '자까지 입력할 수 있어요' });
+    out.body = t;
+  }
+  if (b.dismissible !== undefined) out.dismissible = !(b.dismissible === false || b.dismissible === 0 || b.dismissible === '0' || b.dismissible === 'false');
+  if (b.tone !== undefined) {
+    const tone = String(b.tone || '').trim();
+    if (SITE_NOTICE_TONES.indexOf(tone) === -1) errors.push({ field: 'tone', message: '스타일은 warn / info / alert 중 하나여야 해요' });
+    else out.tone = tone;
+  }
+  return { errors, patch: out };
+}
+
 /* ── 비밀값 암호화 (AES-256-GCM) ─────────────────────────────────── */
 let cachedKey = null;
 function encKey() {
@@ -1648,6 +1704,7 @@ function auditText(a) {
     case 'user_unsuspended': return '회원 정지 해제 · ' + (d.nick || '');
     case 'user_deleted': return '회원 삭제 · ' + (d.nick || '') + (d.email ? ' (' + d.email + ')' : '');
     case 'notice_updated': return d.text ? '공지 변경 · ' + d.text : '공지 삭제';
+    case 'site_notice_updated': return '상단 공지 배너 · ' + (d.summary || '');
     case 'banned_words_added': return '금칙어 ' + (d.added || 0) + '개 추가 · ' + ((d.words || []).join(', '));
     case 'banned_word_removed': return '금칙어 삭제 · ' + (d.word || '');
     case 'auth_config_updated': return 'Google 로그인 설정 저장 · ' + (d.summary || '');
@@ -2968,7 +3025,7 @@ function bootstrapPayload(user, areaKey, opts) {
   const areas = allAreas().map((a) => ({ key: a.key, city: a.city, district: a.district, dong: a.dong, online: om[a.key] || 0 }));
   return {
     user: publicUser(user), guest: !authed, area, areas, rooms, joinedRooms, talks, joined, blocked, mutedRooms, reports, kicked, moderation, talkRooms,
-    settings: { notice: getSetting('notice', ''), bannedWords: bannedWordsList() },
+    settings: { notice: getSetting('notice', ''), bannedWords: bannedWordsList(), siteNotice: publicSiteNotice() },
     authConfig: { enabled: googleLoginReady(), clientId: googleLoginReady() ? 'server' : '' }
   };
 }
@@ -3025,6 +3082,7 @@ function adminState(adminUser) {
     joined: {}, msgs: {}, talks: [], talkComments: {}, talkRooms: {}, blocked: [], kicked: {}, demoBase: {},
     reports: q('SELECT * FROM reports ORDER BY created_at DESC').map((r) => serializeReport(r, adminUser)),
     notice: getSetting('notice', ''),
+    siteNotice: siteNoticeAdminView(),
     bannedWords: bannedWordsList(),
     moderation,
     authConfig: {
@@ -3067,6 +3125,7 @@ function adminDashboard() {
     suspendedUsers: users.filter((u) => u.status === 'suspended').length,
     hiddenMessages: hidden,
     notice: getSetting('notice', ''),
+    siteNotice: siteNoticeAdminView(),
     bannedWords: bannedWordsList().length,
     googleReady: googleLoginReady(),
     paymentEnabled: !!getPointSettings().payment_enabled,
@@ -3294,8 +3353,9 @@ async function handleApi(req, res, url) {
     return json(res, 200, { publicKey: vapid.publicKey, key: vapid.publicKey });
   }
   if (method === 'GET' && p === '/api/settings/public') {
-    return json(res, 200, { notice: getSetting('notice', ''), bannedWords: bannedWordsList(), authConfig: { enabled: googleLoginReady() } });
+    return json(res, 200, { notice: getSetting('notice', ''), bannedWords: bannedWordsList(), siteNotice: publicSiteNotice(), authConfig: { enabled: googleLoginReady() } });
   }
+  if (method === 'GET' && p === '/api/notice') return json(res, 200, publicSiteNotice());
   /* GPS 좌표 → 전국 어디서나 동네(시·구·동) 매칭
      1) DB areas 에서 1.5km 이내 동네를 먼저 찾고(빠른 응답)
      2) 없으면 OpenStreetMap Nominatim 으로 역지오코딩 → 새 동네를 areas 에 저장 + 광역 라운지 자동 생성
@@ -3546,6 +3606,34 @@ async function handleApi(req, res, url) {
       addAudit(admin.id, 'notice_updated', 'settings', 'notice', { text });
       broadcastAll({ type: 'notice_updated', text });
       return json(res, 200, { ok: true, notice: text });
+    }
+    /* ── 관리자: 상단 공지 배너 (site_notice) ──
+       동네톡 상단에 노란/파란/빨간 배너를 띄우는 설정. 기본 OFF. 저장 즉시 WebSocket 으로 접속 중인 화면에 반영된다. */
+    if (method === 'GET' && p === '/api/admin/notice') return json(res, 200, { notice: siteNoticeAdminView() });
+    if (method === 'PUT' && p === '/api/admin/notice') {
+      const b = await readJson(req);
+      const v = validateSiteNoticePatch(b);
+      if (v.errors.length) return json(res, 400, { error: 'invalid_field', field: v.errors[0].field, message: v.errors[0].message });
+      const cur = getSiteNotice();
+      const next = {
+        enabled: v.patch.enabled !== undefined ? v.patch.enabled : cur.enabled,
+        title: v.patch.title !== undefined ? v.patch.title : cur.title,
+        body: v.patch.body !== undefined ? v.patch.body : cur.body,
+        dismissible: v.patch.dismissible !== undefined ? v.patch.dismissible : cur.dismissible,
+        tone: v.patch.tone !== undefined ? v.patch.tone : cur.tone
+      };
+      if (next.enabled && !next.title && !next.body) {
+        return json(res, 400, { error: 'content_required', field: 'title', message: '배너를 켜려면 제목이나 내용을 입력해 주세요' });
+      }
+      const t = now();
+      const version = Math.max(t, (cur.version || 0) + 1);
+      setSetting('site_notice', Object.assign({}, next, { version, updated_at: t, updated_by: admin.id }));
+      const summary = (next.enabled ? 'ON' : 'OFF') + ' · ' + next.tone +
+        (next.title ? ' · ' + next.title.slice(0, 30) : '') +
+        (next.enabled ? (next.dismissible ? ' · 닫기 허용' : ' · 닫기 불가') : '');
+      addAudit(admin.id, 'site_notice_updated', 'settings', 'site_notice', { summary, fields: Object.keys(v.patch) });
+      broadcastAll({ type: 'site_notice_updated', notice: publicSiteNotice() });
+      return json(res, 200, { ok: true, notice: siteNoticeAdminView() });
     }
     if (method === 'GET' && p === '/api/admin/settings/banned-words') {
       return json(res, 200, { bannedWords: bannedWordsList() });

@@ -10,8 +10,8 @@
 <meta name="description" content="동네톡 운영 관리자 페이지 — 신고 처리, 채팅방 관리, 회원 관리, 공지·금칙어·구글 로그인 설정.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
-<link rel="stylesheet" href="styles.css?v=20261228-1">
-<link rel="stylesheet" href="admin.css?v=20261228-1">
+<link rel="stylesheet" href="styles.css?v=20261228-4">
+<link rel="stylesheet" href="admin.css?v=20261228-4">
 </head>
 <body class="ad-body">
 <div class="ad-shell" id="ad-shell">
@@ -32,6 +32,10 @@
       <button type="button" class="ad-nav-btn is-on" data-tab="dashboard" aria-current="page">
         <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="3.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/><rect x="11.2" y="3.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/><rect x="3.2" y="11.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/><rect x="11.2" y="11.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/></svg>
         <span>대시보드</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="notice">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 8.1h2.2l5.1-3.3v10.4l-5.1-3.3H3.2a1 1 0 0 1-1-1V9.1a1 1 0 0 1 1-1Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M13.4 7.3a3.8 3.8 0 0 1 0 5.4M15.4 5.3a6.6 6.6 0 0 1 0 9.4" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span>공지 배너</span>
       </button>
       <button type="button" class="ad-nav-btn" data-tab="reports">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2 17.6 16.4H2.4L10 3.2Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8v3.6M10 14v.1" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -110,6 +114,90 @@
       </div>
     </section>
 
+    <!-- ── 공지 배너 ── -->
+    <section class="ad-panel" id="panel-notice" data-panel="notice" hidden aria-label="공지 배너">
+      <section class="ad-card ad-sn-master" id="sn-master">
+        <div class="ad-sn-master-main">
+          <span class="ad-sn-ic" aria-hidden="true">📣</span>
+          <div>
+            <h2>상단 공지 배너</h2>
+            <p id="sn-master-desc">지금은 OFF예요 · 동네톡 화면 맨 위에 배너가 나타나지 않아요.</p>
+          </div>
+        </div>
+        <div class="ad-sn-master-right">
+          <span class="ad-badge pending" id="sn-master-badge">OFF</span>
+          <label class="ad-switch ad-pt-switch" for="sn-enabled">
+            <input type="checkbox" id="sn-enabled" aria-label="상단 공지 배너 표시하기">
+            <span class="ad-switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+      </section>
+
+      <div class="ad-grid-2">
+        <section class="ad-card">
+          <div class="ad-card-head">
+            <h2>배너 내용</h2>
+            <p>저장하면 동네톡을 열어 둔 모든 화면에 바로 반영돼요. 배너를 켜려면 제목이나 내용 중 하나는 꼭 입력해 주세요.</p>
+          </div>
+          <div class="ad-field">
+            <div class="ad-label-row">
+              <label class="ad-label" for="sn-title">제목</label>
+              <span class="ad-count"><b id="sn-title-len">0</b>/60</span>
+            </div>
+            <input class="ad-input" id="sn-title" type="text" maxlength="60" placeholder="예) 서버 점검 안내" autocomplete="off">
+          </div>
+          <div class="ad-field">
+            <div class="ad-label-row">
+              <label class="ad-label" for="sn-body">내용</label>
+              <span class="ad-count"><b id="sn-body-len">0</b>/300</span>
+            </div>
+            <textarea class="ad-textarea" id="sn-body" rows="4" maxlength="300" placeholder="예) 오늘 밤 11시부터 30분간 서버 점검이 있어요. 이용에 불편을 드려 죄송합니다."></textarea>
+          </div>
+          <div class="ad-field">
+            <span class="ad-label">스타일</span>
+            <div class="ad-seg" id="sn-tone" role="group" aria-label="배너 스타일">
+              <button type="button" class="ad-seg-btn is-on" data-sntone="warn">노란색 안내</button>
+              <button type="button" class="ad-seg-btn" data-sntone="info">파란색 정보</button>
+              <button type="button" class="ad-seg-btn" data-sntone="alert">빨간색 긴급</button>
+            </div>
+          </div>
+          <div class="ad-field">
+            <div class="ad-switch-row">
+              <div class="ad-switch-copy">
+                <b>사용자가 닫기(×) 허용</b>
+                <small>끄면 회원이 배너를 닫을 수 없어요. 공지를 고쳐 다시 저장하면 닫았던 배너도 새 버전으로 다시 보여요.</small>
+              </div>
+              <label class="ad-switch" for="sn-dismissible">
+                <input type="checkbox" id="sn-dismissible" checked aria-label="사용자가 배너 닫기 허용">
+                <span class="ad-switch-track" aria-hidden="true"></span>
+              </label>
+            </div>
+          </div>
+          <div class="ad-form-error" id="sn-error" role="alert" hidden></div>
+          <div class="ad-auth-actions">
+            <button type="button" class="ad-btn solid" id="sn-save">배너 저장</button>
+            <span class="ad-save-note" id="sn-save-note">저장을 누르면 접속 중인 동네톡 화면에 바로 반영돼요</span>
+          </div>
+        </section>
+
+        <aside class="ad-card ad-card-quiet ad-sn-preview-card">
+          <div class="ad-card-head">
+            <h2>동네톡 화면 미리보기</h2>
+            <p>입력 중인 내용이 실제 동네톡 화면 맨 위에서 어떻게 보이는지 바로 확인할 수 있어요.</p>
+          </div>
+          <div class="ad-preview-phone ad-sn-phone" aria-hidden="true">
+            <span class="ad-preview-grab"></span>
+            <b class="ad-preview-title">동네톡</b>
+            <div id="sn-preview" class="ad-sn-preview"></div>
+            <span class="ad-preview-line"></span>
+            <span class="ad-preview-line short"></span>
+          </div>
+          <p class="ad-sn-preview-state" id="sn-preview-state">꺼짐 · 배너가 표시되지 않아요</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ── 신고 관리 ── -->
     <!-- ── 신고 관리 ── -->
     <section class="ad-panel" id="panel-reports" data-panel="reports" hidden aria-label="신고 관리">
       <div class="ad-toolbar">
@@ -533,6 +621,6 @@
 </div>
 
 <div class="ad-toast" id="ad-toast" role="status" aria-live="polite"></div>
-<script src="admin.js?v=20261228-1"></script>
+<script src="admin.js?v=20261228-4"></script>
 </body>
 </html>

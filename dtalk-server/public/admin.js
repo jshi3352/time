@@ -85,6 +85,7 @@
     reports: { kicker: '신고 관리', title: '접수된 신고 처리' },
     rooms: { kicker: '채팅방 관리', title: '채팅방 목록' },
     members: { kicker: '회원 관리', title: '회원 목록' },
+    notice: { kicker: '공지 배너', title: '상단 공지 배너' },
     settings: { kicker: '공지·안전 설정', title: '공지·금칙어' },
     points: { kicker: '포인트 · 결제', title: '포인트 · 결제 설정' },
     google: { kicker: '구글 로그인 설정', title: 'Google OAuth 키 설정' }
@@ -115,6 +116,7 @@
       kicked: {},
       demoBase: {},
       notice: '',
+      siteNotice: defaultSiteNotice(),
       bannedWords: [],
       moderation: { hiddenMsgs: [], suspended: {}, closedRooms: {}, log: [] },
       authConfig: defaultAuthConfig(),
@@ -125,6 +127,28 @@
 
   function defaultAuthConfig() {
     return { enabled: false, clientId: '', clientSecret: '', redirectUri: '', adminEmails: '' };
+  }
+
+  var NOTICE_UI = { loaded: false, tone: 'warn' };
+  var NOTICE_TONES = ['warn', 'info', 'alert'];
+  var NOTICE_ICONS = {
+    warn: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 8.1h2.2l5.1-3.3v10.4l-5.1-3.3H3.2a1 1 0 0 1-1-1V9.1a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M13.4 7.3a3.8 3.8 0 0 1 0 5.4M15.4 5.3a6.6 6.6 0 0 1 0 9.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    info: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9.2v4M10 6.6v.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    alert: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.4 17.4 16.2H2.6L10 3.4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 8.2v3.4M10 13.8v.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+  };
+  function defaultSiteNotice() {
+    return { enabled: false, title: '', body: '', dismissible: true, tone: 'warn', version: 0 };
+  }
+  function normalizeSiteNotice(raw) {
+    var base = defaultSiteNotice();
+    if (!raw || typeof raw !== 'object') return base;
+    base.enabled = raw.enabled === true;
+    base.title = typeof raw.title === 'string' ? raw.title : '';
+    base.body = typeof raw.body === 'string' ? raw.body : '';
+    base.dismissible = raw.dismissible !== false;
+    base.tone = NOTICE_TONES.indexOf(raw.tone) !== -1 ? raw.tone : 'warn';
+    base.version = Number(raw.version) || 0;
+    return base;
   }
 
   function normalizeAuthConfig(raw) {
@@ -187,6 +211,7 @@
     if (!mod.suspended || typeof mod.suspended !== 'object') mod.suspended = {};
     if (!mod.closedRooms || typeof mod.closedRooms !== 'object') mod.closedRooms = {};
     if (!Array.isArray(mod.log)) mod.log = [];
+    parsed.siteNotice = normalizeSiteNotice(parsed.siteNotice);
     parsed.authConfig = normalizeAuthConfig(parsed.authConfig);
     return parsed;
   }
@@ -340,6 +365,7 @@
     else if (tab === 'reports') renderReports();
     else if (tab === 'rooms') renderRooms();
     else if (tab === 'members') renderMembers();
+    else if (tab === 'notice') renderNotice();
     else if (tab === 'settings') renderSettings();
     else if (tab === 'points') renderPoints();
     else if (tab === 'google') renderGoogle();
@@ -1103,6 +1129,96 @@
   }
 
   /* ═══════════════════════════════════════════════════════
+     4-1) 상단 공지 배너 (site_notice · 서버 /api/admin/notice)
+     ═══════════════════════════════════════════════════════ */
+  function noticeForm() {
+    return {
+      enabled: $('#sn-enabled').checked === true,
+      title: ($('#sn-title').value || '').trim(),
+      body: ($('#sn-body').value || '').trim(),
+      dismissible: $('#sn-dismissible').checked === true,
+      tone: NOTICE_TONES.indexOf(NOTICE_UI.tone) !== -1 ? NOTICE_UI.tone : 'warn'
+    };
+  }
+  function noticePreviewHtml(f) {
+    var title = String(f.title || '').trim();
+    var body = String(f.body || '').trim();
+    if (!f.enabled || (!title && !body)) return '';
+    var tone = NOTICE_TONES.indexOf(f.tone) !== -1 ? f.tone : 'warn';
+    return '<div class="site-notice" data-tone="' + tone + '">' +
+      '<span class="sn-ic" aria-hidden="true">' + NOTICE_ICONS[tone] + '</span>' +
+      '<div class="sn-body">' +
+        (title ? '<strong class="sn-title">' + esc(title) + '</strong>' : '') +
+        (body ? '<p class="sn-text">' + esc(body) + '</p>' : '') +
+      '</div>' +
+      (f.dismissible ? '<span class="sn-close" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></span>' : '') +
+    '</div>';
+  }
+  function updateNoticePreview() {
+    var f = noticeForm();
+    var tl = $('#sn-title-len'), bl = $('#sn-body-len');
+    if (tl) tl.textContent = String(($('#sn-title').value || '').length);
+    if (bl) bl.textContent = String(($('#sn-body').value || '').length);
+    $$('#sn-tone .ad-seg-btn').forEach(function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-sntone') === NOTICE_UI.tone);
+    });
+    var badge = $('#sn-master-badge');
+    if (badge) {
+      badge.textContent = f.enabled ? '표시 중' : 'OFF';
+      badge.className = 'ad-badge ' + (f.enabled ? 'resolved' : 'pending');
+    }
+    var desc = $('#sn-master-desc');
+    if (desc) desc.textContent = f.enabled
+      ? '지금은 ON 이에요 · 저장하면 동네톡 화면 맨 위에 이 배너가 나타나요.'
+      : '지금은 OFF예요 · 동네톡 화면 맨 위에 배너가 나타나지 않아요.';
+    var pv = $('#sn-preview');
+    var html = noticePreviewHtml(f);
+    if (pv) pv.innerHTML = html || '<p class="ad-sn-preview-off">배너가 꺼져 있거나 내용이 비어 있어요</p>';
+    var st = $('#sn-preview-state');
+    if (st) st.textContent = html ? '저장 후 동네톡 화면 맨 위에 이렇게 보여요' : '꺼짐 · 배너가 표시되지 않아요';
+  }
+  function renderNotice() {
+    var n = normalizeSiteNotice(state.siteNotice);
+    if (!NOTICE_UI.loaded) {
+      $('#sn-enabled').checked = n.enabled;
+      $('#sn-title').value = n.title;
+      $('#sn-body').value = n.body;
+      $('#sn-dismissible').checked = n.dismissible;
+      NOTICE_UI.tone = n.tone;
+      NOTICE_UI.loaded = true;
+    }
+    noticeError('');
+    updateNoticePreview();
+  }
+  function noticeError(msg) {
+    var box = $('#sn-error');
+    if (!box) return;
+    box.textContent = msg || '';
+    box.hidden = !msg;
+  }
+  function saveNoticeBanner() {
+    noticeError('');
+    var f = noticeForm();
+    if (f.enabled && !f.title && !f.body) {
+      noticeError('배너를 켜려면 제목이나 내용을 입력해 주세요.');
+      $('#sn-title').focus();
+      return;
+    }
+    var btn = $('#sn-save');
+    btn.disabled = true;
+    api('PUT', '/api/admin/notice', f).then(function (d) {
+      if (d && d.notice) state.siteNotice = d.notice;
+      NOTICE_UI.loaded = false;
+      renderNotice();
+      toast(f.enabled ? '공지 배너를 저장했어요 · 동네톡 화면 맨 위에 바로 보여요' : '공지 배너를 껐어요 · 동네톡에서 배너가 사라져요');
+    }).catch(function (e) {
+      var msg = (e && e.data && e.data.message) || '공지 배너를 저장하지 못했어요';
+      noticeError(msg);
+      toast(msg);
+    }).then(function () { btn.disabled = false; });
+  }
+
+  /* ═══════════════════════════════════════════════════════
      5) 공지·안전 설정
      ═══════════════════════════════════════════════════════ */
   function renderSettings() {
@@ -1782,6 +1898,24 @@
       onMemberAction(btn.getAttribute('data-member-act'), btn.getAttribute('data-uid'));
     });
 
+    // 공지 배너
+    var snEnabled = $('#sn-enabled');
+    if (snEnabled) snEnabled.addEventListener('change', updateNoticePreview);
+    var snDismissible = $('#sn-dismissible');
+    if (snDismissible) snDismissible.addEventListener('change', updateNoticePreview);
+    var snTitle = $('#sn-title');
+    if (snTitle) snTitle.addEventListener('input', function () { noticeError(''); updateNoticePreview(); });
+    var snBody = $('#sn-body');
+    if (snBody) snBody.addEventListener('input', function () { noticeError(''); updateNoticePreview(); });
+    $$('#sn-tone .ad-seg-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        NOTICE_UI.tone = b.getAttribute('data-sntone') || 'warn';
+        updateNoticePreview();
+      });
+    });
+    var snSave = $('#sn-save');
+    if (snSave) snSave.addEventListener('click', saveNoticeBanner);
+
     // 공지·금칙어
     var noticeInput = $('#notice-input');
     noticeInput.addEventListener('input', function () {
@@ -1885,6 +2019,7 @@
       if (!state.serverMembers) state.serverMembers = [];
       if (!state.serverActivity) state.serverActivity = [];
       POINTS_UI.loaded = false;
+      NOTICE_UI.loaded = false;
       renderCurrent();
     });
   }
