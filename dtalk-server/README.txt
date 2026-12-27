@@ -124,7 +124,9 @@
                       (NODE_ENV=production 이면 SEED_DEMO=1 이어도 시드하지 않음).
                       기존 DB 에 남은 더미 데이터는 관리자 코드로 POST /api/admin/maintenance/purge-demo 를 호출해
                       data/backup/ 에 SQLite 백업을 남긴 뒤 삭제합니다(실제 회원 데이터·admin-code.txt 보존).
-  · 관리자          : 신고 처리(무혐의·메시지 숨김·방 강제 종료·이용 정지) · 채팅방 · 회원(이용 정지·해제·영구 삭제) ·
+  · 관리자          : 신고 처리(무혐의·메시지 숨김·방 강제 종료·이용 정지) · 채팅방(강제 종료·종료 해제·삭제) · 회원(이용 정지·해제·영구 삭제) ·
+                      방 삭제(DELETE /api/admin/rooms/:id)는 deleted_at 소프트 삭제로 목록·앱에서 즉시 사라지고
+                      감사 로그 room_deleted · WebSocket room_deleted 로 알리며 복구할 수 없습니다.
                       라운지 공지 · 금칙어 · Google OAuth 키(콘솔 바로가기 링크) · 감사 로그
                       회원 삭제(DELETE /api/admin/users/:id)는 되돌릴 수 없고 자기 자신은 거절합니다.
                       다른 관리자가 남아 있으면(관리자 2명 이상) 관리자 계정도 삭제할 수 있고, 마지막 관리자 계정은

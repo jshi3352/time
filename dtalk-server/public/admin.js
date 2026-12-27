@@ -751,7 +751,10 @@
       } else {
         actions += '<button type="button" class="ad-btn sm danger" data-room-act="close" data-id="' + esc(r.id) + '">강제 종료</button>';
       }
-      if (r.mine) {
+      if (SERVER.on) {
+        // 홈서버 관리자: 방 삭제 — 되돌릴 수 없으므로 모든 방에 빨간 삭제 버튼 + 확인 모달을 둔다 (회원 삭제 버튼과 같은 danger 스타일)
+        actions += '<button type="button" class="ad-btn sm danger" data-room-act="delete" data-id="' + esc(r.id) + '">삭제</button>';
+      } else if (r.mine) {
         actions += '<button type="button" class="ad-btn sm ghost" data-room-act="delete" data-id="' + esc(r.id) + '">방 삭제</button>';
       }
       var closedAt = r.closed && m.closedRooms[r.id] ? m.closedRooms[r.id].at : 0;
@@ -760,7 +763,7 @@
           '<div class="ad-item-top">' +
             '<div class="ad-item-tags">' +
               '<span class="ad-badge brand">' + esc(r.cat) + '</span>' +
-              '<span class="ad-badge ' + (r.mine ? 'resolved' : '') + '">' + (r.mine ? '내가 만든 방' : '데모 방') + '</span>' +
+              '<span class="ad-badge ' + (r.mine ? 'resolved' : '') + '">' + (r.mine ? '내가 만든 방' : (r.demo ? '데모 방' : '회원 방')) + '</span>' +
               (r.closed ? '<span class="ad-badge danger">종료됨</span>' : '') +
             '</div>' +
             '<span class="ad-item-time">' + (r.closed && closedAt ? esc(relTime(closedAt)) + ' 종료' : (r.created ? esc(relTime(r.created)) + ' 생성' : '데모 체험 방')) + '</span>' +
@@ -821,16 +824,16 @@
         return;
       }
       if (act === 'delete') {
-        if (!r.mine) return;
+        // 방 삭제(DELETE /api/admin/rooms/:id) — deleted_at 기록 + 감사 로그 room_deleted + WebSocket room_deleted 브로드캐스트. 복구 불가.
         askConfirm({
-          title: '방을 삭제할까요?',
-          desc: '"' + r.title + '" 방과 대화가 홈서버에서 숨겨져요.\n되돌릴 수 없어요.',
-          yes: '방 삭제'
+          title: '"' + r.title + '" 방을 삭제할까요?',
+          desc: '삭제한 방은 목록과 앱에서 즉시 사라지며 복구할 수 없어요. 정말 삭제할까요?',
+          yes: '삭제'
         }).then(function (ok) {
           if (!ok) return;
           api('DELETE', '/api/admin/rooms/' + encodeURIComponent(id))
             .then(function () { return loadServerState(); })
-            .then(function () { toast('방을 삭제했어요'); })
+            .then(function () { toast('"' + r.title + '" 방을 삭제했어요'); })
             .catch(function () { toast('방을 삭제하지 못했어요'); });
         });
         return;

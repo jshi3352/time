@@ -468,13 +468,13 @@ async function main() {
     section('정적 파일 버전 확인');
     let html = '';
     { const rr = await fetch(base + '/admin'); html = await rr.text(); eq(rr.status, 200, 'GET /admin 200'); }
-    ok(html.includes('admin.js?v=20261227-3'), '/admin → admin.js?v=20261227-3');
+    ok(html.includes('admin.js?v=20261227-4'), '/admin → admin.js?v=20261227-4');
     ok(html.includes('admin.css?v=20261227-2'), '/admin → admin.css?v=20261227-2');
     ok(html.includes('마지막 관리자 계정은 삭제할 수 없어요'), '/admin 회원 관리 안내에 마지막 관리자 보호 문구');
     ok(html.includes('회원 삭제는 되돌릴 수 없으며'), '/admin 회원 관리 안내 문구에 삭제 주의');
     let sw = '';
     { const rr = await fetch(base + '/sw.js'); sw = await rr.text(); eq(rr.status, 200, 'GET /sw.js 200'); }
-    ok(sw.includes("dongnetalk-v25"), '/sw.js 캐시 dongnetalk-v25');
+    ok(sw.includes("dongnetalk-v26"), '/sw.js 캐시 dongnetalk-v26');
     let ajs = '';
     { const rr = await fetch(base + '/admin.js'); ajs = await rr.text(); }
     ok(ajs.includes("data-member-act=\\\"delete\\\"") || ajs.includes('data-member-act="delete"'), 'admin.js 에 삭제 버튼 렌더링 포함');
@@ -482,6 +482,9 @@ async function main() {
     ok(ajs.includes('마지막 관리자 계정은 삭제할 수 없어요'), 'admin.js 에 마지막 관리자 비활성 버튼 문구 포함');
     ok(ajs.includes('관리자 계정입니다. 다른 관리자가 남아 있어 삭제할 수 있어요.'), 'admin.js 에 관리자 계정 삭제 확인 경고 문구 포함');
     ok(ajs.includes('adminCount <= 1'), 'admin.js 가 관리자 수(adminCount)로 삭제 버튼 활성/비활성 결정');
+    ok(ajs.includes('data-room-act="delete"') && ajs.includes('ad-btn sm danger" data-room-act="delete"'), 'admin.js 에 방 삭제 빨간 danger 버튼 렌더링 포함');
+    ok(ajs.includes('방을 삭제할까요?') && ajs.includes('삭제한 방은 목록과 앱에서 즉시 사라지며 복구할 수 없어요. 정말 삭제할까요?'), 'admin.js 에 방 삭제 확인 모달 문구 포함');
+    ok(ajs.includes('/api/admin/rooms/'), 'admin.js 가 DELETE /api/admin/rooms/:id 를 호출');
 
     /* ── DB 파일 직접 검증 ──────────────────────────────────────── */
     section('서버 종료 후 DB 파일 검증');
