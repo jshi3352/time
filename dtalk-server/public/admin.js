@@ -953,6 +953,8 @@
     var all = buildMembers();
     var susCount = all.filter(function (x) { return !x.me && m.suspended[x.uid]; }).length;
     var normalCount = all.length - susCount;
+    // 관리자 계정 수도 함께 센다 — 다른 관리자가 남아 있으면(2명 이상) 다른 관리자 계정도 삭제할 수 있다
+    var adminCount = all.filter(function (x) { return x.role === 'admin'; }).length;
     $('#mf-all').textContent = all.length;
     $('#mf-normal').textContent = normalCount;
     $('#mf-suspended').textContent = susCount;
@@ -983,12 +985,13 @@
       } else {
         action = '<button type="button" class="ad-btn sm danger" data-member-act="suspend" data-uid="' + esc(x.uid) + '" data-nick="' + esc(x.nick) + '">이용 정지</button>';
       }
-      // 회원 삭제 — 자기 자신·관리자 계정은 삭제할 수 없어 관리자에게는 비활성 버튼으로 표시한다
+      // 회원 삭제 — 자기 자신은 삭제할 수 없다.
+      // 다른 관리자 계정은 남는 관리자가 있을 때(adminCount > 1)만 삭제할 수 있고, 마지막 관리자면 비활성 버튼으로 표시한다.
       if (!x.me && SERVER.on) {
-        if (x.role === 'admin') {
-          action += '<button type="button" class="ad-btn sm danger" disabled title="관리자 계정은 삭제할 수 없어요">삭제</button>';
+        if (x.role === 'admin' && adminCount <= 1) {
+          action += '<button type="button" class="ad-btn sm danger" disabled title="마지막 관리자 계정은 삭제할 수 없어요">삭제</button>';
         } else {
-          action += '<button type="button" class="ad-btn sm danger" data-member-act="delete" data-uid="' + esc(x.uid) + '" data-nick="' + esc(x.nick) + '" data-email="' + esc(x.email || '') + '">삭제</button>';
+          action += '<button type="button" class="ad-btn sm danger" data-member-act="delete" data-uid="' + esc(x.uid) + '" data-nick="' + esc(x.nick) + '" data-email="' + esc(x.email || '') + '"' + (x.role === 'admin' ? ' data-role="admin"' : '') + '>삭제</button>';
         }
       }
       return '' +
@@ -1045,7 +1048,8 @@
       if (act === 'delete') {
         askConfirm({
           title: mm.nick + '님을 삭제할까요?',
-          desc: '회원: ' + mm.nick + ' (' + (mm.email || '이메일 없음') + ')\n삭제한 회원은 복구할 수 없어요. 정말 삭제할까요?',
+          desc: (mm.role === 'admin' ? '관리자 계정입니다. 다른 관리자가 남아 있어 삭제할 수 있어요.\n' : '')
+            + '회원: ' + mm.nick + ' (' + (mm.email || '이메일 없음') + ')\n삭제한 회원은 복구할 수 없어요. 정말 삭제할까요?',
           yes: '삭제'
         }).then(function (ok) {
           if (!ok) return;

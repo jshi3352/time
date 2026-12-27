@@ -42,6 +42,8 @@
 
   · admin.html 을 열면 "운영자 로그인" 화면이 나옵니다.
   · data/admin-code.txt 의 관리자 코드를 입력하면 관리자로 들어갑니다.
+    이미 Google 관리자 계정(role=admin · google_sub 있음)이 있으면 운영자 계정을 새로 만들지 않고
+    그 Google 관리자 계정으로 로그인합니다(관리자 계정 하나만 유지 · 신규 설치 때만 운영자 계정 생성).
   · 구글 로그인을 설정한 뒤 "관리자 이메일"에 등록한 Google 계정으로 로그인하면
     role=admin 이 자동으로 부여되어 바로 관리자 화면으로 들어옵니다.
 
@@ -71,6 +73,9 @@
 ■ 동작 요약
 
   · 회원가입/로그인 : Google OAuth 2.0(Authorization Code + PKCE) 또는 (미설정 시) 일반 가입
+                      안드로이드 앱(v1.0.2)은 /api/auth/google?client=android → 외부 브라우저 로그인 → dongnetalk://auth?code=...
+                      1회용 교환 코드(90초) → GET /api/auth/app-exchange?code=... 로 WebView 세션 쿠키를 받습니다.
+                      (웹/PC 로그인은 예전과 동일 · APK 다운로드 GET /download/dongnetalk.apk = v1.0.2)
                       세션은 HttpOnly 쿠키(30일) — 비밀번호를 저장하지 않습니다.
   · 실시간 채팅     : WebSocket /ws — 같은 방의 여러 기기·브라우저가 실시간으로 대화 공유
   · 동네 토크       : 한 줄 글 · 관심사 태그 · 댓글 · 토크에서 대화방 열기
@@ -121,7 +126,9 @@
                       data/backup/ 에 SQLite 백업을 남긴 뒤 삭제합니다(실제 회원 데이터·admin-code.txt 보존).
   · 관리자          : 신고 처리(무혐의·메시지 숨김·방 강제 종료·이용 정지) · 채팅방 · 회원(이용 정지·해제·영구 삭제) ·
                       라운지 공지 · 금칙어 · Google OAuth 키(콘솔 바로가기 링크) · 감사 로그
-                      회원 삭제(DELETE /api/admin/users/:id)는 되돌릴 수 없고 관리자 계정·자기 자신은 거절합니다.
+                      회원 삭제(DELETE /api/admin/users/:id)는 되돌릴 수 없고 자기 자신은 거절합니다.
+                      다른 관리자가 남아 있으면(관리자 2명 이상) 관리자 계정도 삭제할 수 있고, 마지막 관리자 계정은
+                      400 cannot_delete_last_admin 으로 거절합니다(lib/admin-guard.js).
                       세션·구독·참여·차단·초대·메시지·토크·댓글을 삭제하고, 만든 방은 '탈퇴한 회원'으로 익명화(대화 보존),
                       신고·포인트 원장·결제 기록은 삭제 표식(deleted:…)으로 익명화해 보존합니다.
   · 답장 푸시 알림  : Web Push(VAPID 자동 생성) — 앱을 닫아 둔 기기에도 답장 알림

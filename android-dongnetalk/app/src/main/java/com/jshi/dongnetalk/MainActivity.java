@@ -47,6 +47,7 @@ import android.window.OnBackInvokedDispatcher;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * 동네톡 — 홈서버 https://dtalk.apexscalping.com/ 을 그대로 담는 안드로이드 WebView 래퍼.
@@ -58,7 +59,10 @@ import java.util.Locale;
  *   navigator.share / navigator.canShare 를 채워 넣는다. 동네톡의 '공유하기'·'방 공유하기'를 누르면
  *   안드로이드 기본 공유 창(ACTION_SEND)이 열린다. (dtalk-server/public/ 웹 코드는 건드리지 않는다)
  * - 문자(SMS)·전화·메일·카톡·intent: 링크는 WebView 안이 아니라 안드로이드 기본 앱으로 연다.
- * - 외부 http(s) 도메인 링크는 기본 브라우저로 연다. (Google 로그인 accounts.google.com 만 WebView 안에서 진행)
+ * - 외부 http(s) 도메인 링크는 기본 브라우저로 연다.
+ * - Google 로그인(v1.0.2): WebView 안 Google 계정 화면은 Google 이 차단(400 disallowed_useragent)하므로,
+ *   /api/auth/google 를 외부 브라우저로 열고(?client=android) 로그인 뒤 dongnetalk://auth?code=... 딥링크로
+ *   돌아와 /api/auth/app-exchange 로 1회용 교환 코드를 세션 쿠키로 바꾼다. (WebView·브라우저 쿠키 저장소 분리 대응)
  * - 하드웨어 뒤로가기: 웹의 시트/방 닫기(__dtalkHandleBack) → WebView 뒤로가기 → 한 번 더 누르면 종료.
  * - 백그라운드 알림(v1.0.1): 로그인 세션 쿠키(dt_sid)를 NotificationService 에 넘겨
  *   100% 자체 홈서버 WebSocket(wss://dtalk.apexscalping.com/ws)으로 새 메시지를 받아
@@ -70,7 +74,13 @@ public class MainActivity extends Activity {
     private static final String TAG = "DongneTalk";
     private static final String HOME_HOST = "dtalk.apexscalping.com";
     private static final String HOME_URL = "https://" + HOME_HOST + "/";
-    private static final String APP_VERSION = "1.0.1";
+    private static final String APP_VERSION = "1.0.2";
+    /** 외부 브라우저 로그인 후 돌아오는 딥링크: dongnetalk://auth?code=... */
+    private static final String AUTH_SCHEME = "dongnetalk";
+    private static final String AUTH_HOST = "auth";
+    private static final Pattern APP_EXCHANGE_CODE_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{20,128}$");
+    /** 1회용 교환 코드를 /api/auth/app-exchange 로 불러오는 중인지 (성공 후 뒤로가기 기록을 지우기 위해) */
+    private boolean pendingExchange;
 
     private static final int REQUEST_LOCATION_PERMISSION = 4201;
     private static final int REQUEST_NOTIFICATION_PERMISSION = 4202;
@@ -202,6 +212,11 @@ public class MainActivity extends Activity {
                     super.onPageFinished(view, url);
                     hideErrorOverlay();
                     view.evaluateJavascript(BRIDGE_JS, null);
+                    // 로그인 교환 주소가 뒤로가기 기록에 남으면 1회용 코드를 다시 열게 되므로 성공 후 정리한다
+                    if (pendingExchange && url != null && url.indexOf("/api/auth/app-exchange") == -1) {
+                        pendingExchange = false;
+                        try { view.clearHistory(); } catch (Throwable ignored) {}
+                    }
                     // 로그인 후 dt_sid 쿠키가 생기면 백그라운드 알림 서비스 시작·토큰 갱신
                     syncSessionAndService();
                     updateVisibleRoomFromWeb();
@@ -270,6 +285,7 @@ public class MainActivity extends Activity {
         setIntent(intent);
         String deepLink = deepLinkFromIntent(intent);
         if (deepLink != null && webView != null) {
+            hideErrorOverlay();
             webView.loadUrl(deepLink);
         }
     }
@@ -285,20 +301,10 @@ public class MainActivity extends Activity {
         return HOME_HOST.equals(h) || ("www." + HOME_HOST).equals(h);
     }
 
-    /** 로그인 흐름 중 Google 계정 화면은 WebView 안에서 이어 가야 세션 쿠키가 앱에 남는다. */
-    private static boolean isAuthHost(String host) {
-        String h = lower(host);
-        return "accounts.google.com".equals(h)
-                || "accounts.youtube.com".equals(h)
-                || "myaccount.google.com".equals(h)
-                || "consent.google.com".equals(h);
-    }
-
     /**
      * WebView 안에서 계속 열지(true = 가로채 외부로 보냄) 결정.
-     * - 동네톡 도메인(https) → WebView
-     * - Google 계정 인증 화면 → WebView (로그인 리다이렉트)
-     * - 그 밖의 http(s) → 기본 브라우저
+     * - 동네톡 도메인(https) → WebView (단 /api/auth/google 로그인 시작은 외부 브라우저로)
+     * - 그 밖의 http(s) → 기본 브라우저 (Google 계정 화면 포함 — WebView 안에서는 Google 이 로그인을 막는다)
      * - sms:·tel:·mailto:·kakaotalk:·intent: 등 → 해당 기본 앱
      */
     private boolean handleNavigation(Uri url) {
@@ -307,8 +313,15 @@ public class MainActivity extends Activity {
         String host = lower(url.getHost());
 
         if ("http".equals(scheme) || "https".equals(scheme)) {
-            if (isHomeHost(host)) return false;
-            if (isAuthHost(host)) return false;
+            if (isHomeHost(host)) {
+                if (isGoogleLoginStart(url.getPath())) {
+                    // Google OAuth 는 WebView 안에서 열면 Google 이 차단한다(400 disallowed_useragent).
+                    // 외부 브라우저로 ?client=android 를 붙여 열고, 로그인 뒤 dongnetalk://auth?code=... 로 돌아온다.
+                    openGoogleLoginInBrowser(url);
+                    return true;
+                }
+                return false;
+            }
             openExternal(url);
             return true;
         }
@@ -371,11 +384,51 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Google 로그인 시작 주소인지 — /api/auth/google (콜백 /api/auth/google/callback 은 제외) */
+    private static boolean isGoogleLoginStart(String path) {
+        if (path == null) return false;
+        String p = path;
+        if (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
+        return "/api/auth/google".equals(p);
+    }
+
+    /** Google 로그인을 외부 브라우저로 연다 — 콜백 뒤 dongnetalk://auth?code=... 딥링크로 앱에 돌아온다. */
+    private void openGoogleLoginInBrowser(Uri url) {
+        Uri target = url.getQueryParameter("client") == null
+                ? url.buildUpon().appendQueryParameter("client", "android").build()
+                : url;
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, target);
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Log.w(TAG, "Google 로그인을 열 브라우저가 없음", e);
+            toast("브라우저가 없어 Google 로그인을 열 수 없어요");
+        } catch (Exception e) {
+            Log.w(TAG, "Google 로그인 브라우저 열기 실패", e);
+            toast("브라우저를 열지 못했어요");
+        }
+    }
+
     private String deepLinkFromIntent(Intent intent) {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
         Uri data = intent.getData();
         if (data == null) return null;
         String scheme = lower(data.getScheme());
+        // 외부 브라우저 Google 로그인을 마치고 돌아오는 딥링크: dongnetalk://auth?code=... 또는 ?error=...
+        if (AUTH_SCHEME.equals(scheme) && AUTH_HOST.equals(lower(data.getHost()))) {
+            String code = data.getQueryParameter("code");
+            if (code != null && APP_EXCHANGE_CODE_PATTERN.matcher(code).matches()) {
+                pendingExchange = true;
+                return HOME_URL + "api/auth/app-exchange?code=" + Uri.encode(code);
+            }
+            String error = data.getQueryParameter("error");
+            if (error != null && !error.isEmpty()) {
+                return HOME_URL + "?auth_error=" + Uri.encode(error);
+            }
+            return null;
+        }
         if (!"http".equals(scheme) && !"https".equals(scheme)) return null;
         if (!isHomeHost(data.getHost())) return null;
         if ("http".equals(scheme)) {

@@ -28,7 +28,7 @@
             android:enableOnBackInvokedCallback="false"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density|fontScale"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.DongneTalk">
 
@@ -46,6 +46,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="dtalk.apexscalping.com" />
+            </intent-filter>
+
+            <!-- Google 로그인(외부 브라우저) 후 앱으로 돌아오는 딥링크: dongnetalk://auth?code=... · ?error=...
+                 서버 콜백이 dongnetalk://auth?... 로 이동하면 기존 동네톡 화면(singleTask)이 onNewIntent 로 받는다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="dongnetalk" android:host="auth" />
             </intent-filter>
         </activity>
 

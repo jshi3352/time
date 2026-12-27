@@ -18,6 +18,7 @@ const webpush = require('web-push');
 const SEEDS = require('./seeds.js');
 const KOREA_REGIONS = require('./lib/korea-regions.json');
 const POINTS = require('./lib/points-core.js');
+const ADMIN_GUARD = require('./lib/admin-guard.js');
 
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
@@ -382,7 +383,11 @@ CREATE TABLE IF NOT EXISTS muted_rooms (
   user_id TEXT NOT NULL, room_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(user_id, room_id)
 );
 CREATE TABLE IF NOT EXISTS oauth_states (
-  state TEXT PRIMARY KEY, code_verifier TEXT, next TEXT, created_at INTEGER NOT NULL
+  state TEXT PRIMARY KEY, code_verifier TEXT, next TEXT, created_at INTEGER NOT NULL, client TEXT NOT NULL DEFAULT 'web'
+);
+CREATE TABLE IF NOT EXISTS app_exchange_codes (
+  code_hash TEXT PRIMARY KEY, session_id TEXT NOT NULL, next TEXT, created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL, used_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS areas (
   key TEXT PRIMARY KEY, city TEXT NOT NULL DEFAULT '', district TEXT NOT NULL DEFAULT '', dong TEXT NOT NULL DEFAULT '',
@@ -474,6 +479,8 @@ async function initDb() {
   ensureColumn('reports', 'talk_comment_id', 'TEXT');
   // 전국 지역 검색 결과 캐시(좌표 포함 — 응답에는 절대 내보내지 않는다)
   ensureColumn('geo_cache', 'payload', 'TEXT');
+  // 안드로이드 앱 Google 로그인(외부 브라우저 → 앱 WebView 세션 넘김) 흐름 구분 컬럼
+  ensureColumn('oauth_states', 'client', "TEXT NOT NULL DEFAULT 'web'");
   // 포인트·과금 마이그레이션 (기존 users 행은 points 0 으로 채워진다 · 반복 실행해도 안전)
   ensureColumn('users', 'points', 'INTEGER DEFAULT 0');
   ensureColumn('users', 'active_room_id', 'TEXT');
@@ -1980,6 +1987,126 @@ function baseUrl(req) {
   const proto = isSecureReq(req) ? 'https' : 'http';
   return proto + '://' + (req.headers.host || ('localhost:' + PORT));
 }
+/* ── 안드로이드 앱 Google 로그인 세션 넘김 — 1회용 교환 코드 ──────────────
+   Android WebView 와 외부 브라우저(Chrome 등)는 쿠키 저장소가 서로 다르다.
+   · 웹/PC: 예전과 똑같이 콜백에서 브라우저에 dt_sid 세션 쿠키를 심고 next 로 이동한다.
+   · 안드로이드 앱: /api/auth/google?client=android 로 시작한 흐름만 콜백에서 브라우저에
+     세션 쿠키를 심지 않고, 90초·1회용 교환 코드를 만들어 dongnetalk://auth?code=... 딥링크
+     랜딩 페이지로 보낸다. 앱 WebView 가 그 코드로 /api/auth/app-exchange?code=... 를 열면
+     그때 WebView 쿠키 저장소에 같은 dt_sid 세션 쿠키가 심긴다. */
+const APP_EXCHANGE_TTL_MS = 90 * 1000;
+const APP_EXCHANGE_CODE_RE = /^[A-Za-z0-9_-]{20,128}$/;
+function hashAppExchangeCode(code) { return crypto.createHash('sha256').update(String(code)).digest('hex'); }
+function createAppExchangeCode(sessionId, next) {
+  const code = crypto.randomBytes(32).toString('base64url');
+  const t = now();
+  // 오래된(만료·사용된 지 하루 지난) 교환 코드는 기회주의적으로 청소한다
+  run('DELETE FROM app_exchange_codes WHERE used_at IS NOT NULL AND used_at < ?', [t - 24 * 3600 * 1000]);
+  run('DELETE FROM app_exchange_codes WHERE used_at IS NULL AND expires_at < ?', [t - 24 * 3600 * 1000]);
+  run('INSERT INTO app_exchange_codes(code_hash, session_id, next, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, ?, NULL)',
+    [hashAppExchangeCode(code), sessionId, (next && next[0] === '/' && next.indexOf('//') !== 0) ? next : '/', t, t + APP_EXCHANGE_TTL_MS]);
+  return code;
+}
+/** 존재·미만료·미사용을 확인하고 단일 UPDATE 로 원자적 1회 소비한다. 실패 시 null */
+function consumeAppExchangeCode(code) {
+  const raw = String(code || '');
+  if (!APP_EXCHANGE_CODE_RE.test(raw)) return null;
+  const h = hashAppExchangeCode(raw);
+  const t = now();
+  const row = q1('SELECT * FROM app_exchange_codes WHERE code_hash = ?', [h]);
+  if (!row || row.used_at) return null;
+  if (Number(row.expires_at) < t) return null;
+  const changed = runChanges('UPDATE app_exchange_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL AND expires_at >= ?', [t, h, t]);
+  if (!changed) return null;
+  return row;
+}
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+/** 외부 브라우저에서 로그인을 마친 뒤 앱(동네톡)으로 돌아가는 딥링크 랜딩 페이지 */
+function sendAndroidAuthLanding(res, opts) {
+  const o = opts || {};
+  const isErr = !!o.error;
+  const deepLink = isErr
+    ? 'dongnetalk://auth?error=' + encodeURIComponent(String(o.error))
+    : 'dongnetalk://auth?code=' + encodeURIComponent(String(o.code || ''));
+  const title = isErr ? '동네톡 로그인을 마치지 못했어요' : '로그인이 완료됐어요!';
+  const sub = isErr
+    ? '앱으로 돌아가 다시 로그인해 주세요. (' + escHtml(o.error) + ')'
+    : '동네톡 앱으로 돌아가는 중이에요. 잠시만 기다려 주세요.';
+  const html = '<!doctype html><html lang="ko"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<meta name="referrer" content="no-referrer">'
+    + '<title>동네톡 로그인</title><style>'
+    + 'html,body{margin:0;height:100%;background:#f4f2ff;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}'
+    + '.wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}'
+    + '.card{width:100%;max-width:360px;background:#fff;border-radius:22px;padding:34px 24px 28px;text-align:center;box-shadow:0 12px 34px rgba(74,64,170,.16)}'
+    + '.logo{display:inline-block;font-size:13px;font-weight:800;letter-spacing:.04em;color:#5b4fe0;background:#eeeaff;border-radius:999px;padding:5px 12px}'
+    + 'h1{margin:16px 0 8px;font-size:21px;color:#1d1b3a;line-height:1.35}'
+    + 'p{margin:0 0 22px;font-size:14px;color:#66658a;line-height:1.6}'
+    + 'a.btn{display:block;text-decoration:none;background:#5b4fe0;color:#fff;font-size:16px;font-weight:800;border-radius:14px;padding:15px 12px}'
+    + '.hint{margin:16px 0 0;font-size:12px;color:#8b89a8}'
+    + '</style></head><body><div class="wrap"><div class="card">'
+    + '<span class="logo">동네톡</span><h1>' + escHtml(title) + '</h1><p>' + sub + '</p>'
+    + '<a class="btn" id="dtalk-go" href="' + escHtml(deepLink) + '">동네톡 앱으로 돌아가기</a>'
+    + '<p class="hint">앱이 자동으로 열리지 않으면 위 버튼을 눌러 주세요.</p>'
+    + '</div></div><script>(function(){var u=' + JSON.stringify(deepLink).replace(/</g, '\\u003c') + ';'
+    + 'function go(){try{window.location.href=u;}catch(e){}}'
+    + 'setTimeout(go,80);'
+    + 'var b=document.getElementById("dtalk-go");if(b)b.addEventListener("click",function(ev){ev.preventDefault();go();});'
+    + '})();</script></body></html>';
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer'
+  });
+  res.end(html);
+}
+function sendAppExchangeError(res) {
+  const html = '<!doctype html><html lang="ko"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<meta name="referrer" content="no-referrer">'
+    + '<title>동네톡 로그인</title><style>'
+    + 'html,body{margin:0;height:100%;background:#f4f2ff;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}'
+    + '.wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}'
+    + '.card{width:100%;max-width:360px;background:#fff;border-radius:22px;padding:34px 24px 28px;text-align:center;box-shadow:0 12px 34px rgba(74,64,170,.16)}'
+    + 'h1{margin:0 0 10px;font-size:20px;color:#1d1b3a}'
+    + 'p{margin:0 0 22px;font-size:14px;color:#66658a;line-height:1.6}'
+    + 'a.btn{display:block;text-decoration:none;background:#5b4fe0;color:#fff;font-size:16px;font-weight:800;border-radius:14px;padding:15px 12px}'
+    + '</style></head><body><div class="wrap"><div class="card">'
+    + '<h1>로그인 정보가 만료됐어요</h1>'
+    + '<p>로그인에 쓰는 시간이 지났거나 이미 사용된 링크예요. 동네톡으로 돌아가 Google 로그인을 다시 시도해 주세요.</p>'
+    + '<a class="btn" href="/">동네톡으로 돌아가기</a>'
+    + '</div></div></body></html>';
+  res.writeHead(400, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer'
+  });
+  res.end(html);
+}
+/* GET /api/auth/app-exchange?code=... — 안드로이드 앱 WebView 가 1회용 교환 코드로 세션 쿠키를 받는다 */
+function appExchange(req, res, url) {
+  const code = String(url.searchParams.get('code') || '');
+  const row = consumeAppExchangeCode(code);
+  if (!row) return sendAppExchangeError(res);
+  const s = sessionRow(row.session_id);
+  const user = s ? q1('SELECT * FROM users WHERE id = ?', [s.user_id]) : null;
+  if (!s || !user) {
+    if (s) run('DELETE FROM sessions WHERE id = ?', [row.session_id]);
+    return sendAppExchangeError(res);
+  }
+  if (user.status === 'suspended') {
+    run('DELETE FROM sessions WHERE id = ?', [row.session_id]);
+    return sendAppExchangeError(res);
+  }
+  const next = (row.next && row.next[0] === '/' && row.next.indexOf('//') !== 0) ? row.next : '/';
+  setSessionCookie(req, res, row.session_id);
+  setCookie(req, res, 'dt_oauth_state=', 0);
+  return redirect(res, next);
+}
 function startGoogleOAuth(req, res, url) {
   if (!googleLoginReady()) return json(res, 503, { error: 'google_login_disabled' });
   const c = getAuthConfig();
@@ -1989,7 +2116,9 @@ function startGoogleOAuth(req, res, url) {
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
   let next = String(url.searchParams.get('next') || '/');
   if (next[0] !== '/' || next.indexOf('//') === 0) next = '/';
-  run('INSERT INTO oauth_states(state, code_verifier, next, created_at) VALUES (?, ?, ?, ?)', [state, verifier, next, now()]);
+  // ?client=android 로 들어온 흐름만 앱 세션 넘김(교환 코드)을 쓴다. 없으면 예전과 같은 웹 흐름.
+  const client = String(url.searchParams.get('client') || '').toLowerCase() === 'android' ? 'android' : 'web';
+  run('INSERT INTO oauth_states(state, code_verifier, next, created_at, client) VALUES (?, ?, ?, ?, ?)', [state, verifier, next, now(), client]);
   setCookie(req, res, 'dt_oauth_state=' + state, 600);
   const authUrl = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
     client_id: c.google_client_id,
@@ -2005,7 +2134,13 @@ function startGoogleOAuth(req, res, url) {
 }
 async function googleCallback(req, res, url) {
   const c = getAuthConfig();
-  const errRedirect = (code) => redirect(res, '/?auth_error=' + encodeURIComponent(code));
+  // 안드로이드 앱 흐름(client=android)이면 실패해도 브라우저 대신 앱 딥링크 안내 페이지로 보낸다.
+  const stateForClient = url.searchParams.get('state');
+  const preRow = stateForClient ? q1('SELECT client FROM oauth_states WHERE state = ?', [stateForClient]) : null;
+  const preAndroid = !!(preRow && String(preRow.client || '').toLowerCase() === 'android');
+  const errRedirect = (code) => (preAndroid
+    ? sendAndroidAuthLanding(res, { error: code })
+    : redirect(res, '/?auth_error=' + encodeURIComponent(code)));
   try {
     if (!googleLoginReady()) return errRedirect('google_disabled');
     const code = url.searchParams.get('code');
@@ -2063,10 +2198,16 @@ async function googleCallback(req, res, url) {
     user = syncRole(q1('SELECT * FROM users WHERE id = ?', [user.id]));
     if (user.status === 'suspended') return errRedirect('suspended');
     const sid = createSession(user.id);
+    const next = (row.next && row.next[0] === '/' && row.next.indexOf('//') !== 0) ? row.next : '/';
+    const isAndroidFlow = String(row.client || '').toLowerCase() === 'android';
+    setCookie(req, res, 'dt_oauth_state=', 0);
+    if (isAndroidFlow) {
+      // 안드로이드 앱: 외부 브라우저에는 세션 쿠키를 남기지 않고 1회용 교환 코드를 딥링크로 앱에 넘긴다.
+      const exCode = createAppExchangeCode(sid, next);
+      return sendAndroidAuthLanding(res, { code: exCode });
+    }
     deleteSession(userFromReq(req) ? userFromReq(req)._sid : null);
     setSessionCookie(req, res, sid);
-    setCookie(req, res, 'dt_oauth_state=', 0);
-    const next = row.next && row.next[0] === '/' ? row.next : '/';
     return redirect(res, next);
   } catch (e) {
     console.error('[oauth] callback error', e.message);
@@ -2715,6 +2856,7 @@ async function handleApi(req, res, url) {
   }
   if (method === 'GET' && p === '/api/auth/google') return startGoogleOAuth(req, res, url);
   if (method === 'GET' && p === '/api/auth/google/callback') return googleCallback(req, res, url);
+  if (method === 'GET' && p === '/api/auth/app-exchange') return appExchange(req, res, url);
   if (method === 'POST' && p === '/api/auth/local') return localSignup(req, res);
   if (method === 'POST' && p === '/api/auth/toss/anon') return tossAnonLoginRoute(req, res);
   if (method === 'POST' && p === '/api/auth/logout') {
@@ -2785,6 +2927,20 @@ async function handleApi(req, res, url) {
     const b = await readJson(req);
     if (!checkAdminCode(b.code)) return json(res, 401, { error: 'invalid_code' });
     let u = userFromReq(req);
+    // 단일 관리자 잠금 — 이미 Google 관리자 계정(role='admin' AND google_sub IS NOT NULL)이 있으면
+    // 운영자 계정을 새로 만들지 않고 그 Google 관리자 계정으로 로그인한다.
+    // (신규 설치처럼 관리자 계정이 하나도 없을 때만 아래 기존 부트스트랩이 운영자 계정을 만든다.)
+    const googleAdmin = q1("SELECT * FROM users WHERE role = 'admin' AND google_sub IS NOT NULL AND status = 'active' ORDER BY created_at ASC LIMIT 1");
+    if (googleAdmin) {
+      const same = !!(u && u.id === googleAdmin.id);
+      if (u && !same && u._sid) deleteSession(u._sid);   // 다른 계정(비관리자·남아 있는 운영자)의 세션은 정리
+      if (!googleAdmin.onboarded_at) run('UPDATE users SET onboarded_at = COALESCE(onboarded_at, ?) WHERE id = ?', [now(), googleAdmin.id]);
+      const gsid = (same && u._sid) ? u._sid : createSession(googleAdmin.id);
+      setSessionCookie(req, res, gsid);
+      addAudit(googleAdmin.id, 'admin_bootstrapped', 'user', googleAdmin.id, { nick: googleAdmin.nickname, googleAdmin: true });
+      const gfresh = q1('SELECT * FROM users WHERE id = ?', [googleAdmin.id]);
+      return json(res, 200, { ok: true, user: publicUser(gfresh), googleAdmin: true });
+    }
     if (u) {
       if (!u.onboarded_at) run('UPDATE users SET onboarded_at = ? WHERE id = ?', [now(), u.id]);
       run("UPDATE users SET role = 'admin' WHERE id = ?", [u.id]);
@@ -2938,13 +3094,19 @@ async function handleApi(req, res, url) {
       if (!u) return json(res, 404, { error: 'not_found' });
       return json(res, 200, { ok: true, user: publicUser(u) });
     }
-    /* 회원 삭제 — 되돌릴 수 없음. 관리자 계정과 자기 자신은 삭제할 수 없다 */
+    /* 회원 삭제 — 되돌릴 수 없음.
+       자기 자신은 삭제할 수 없고, 관리자 계정은 다른 관리자가 남아 있을 때만 삭제할 수 있다
+       (마지막 관리자 계정은 400 cannot_delete_last_admin 으로 거절 — lib/admin-guard.js). */
     if ((m = p.match(/^\/api\/admin\/users\/([^/]+)$/)) && method === 'DELETE') {
       const uid = decodeURIComponent(m[1]);
-      if (uid === admin.id) return json(res, 400, { error: 'cannot_delete_self', message: '현재 로그인한 관리자 계정은 삭제할 수 없어요' });
       const target = q1('SELECT * FROM users WHERE id = ?', [uid]);
       if (!target) return json(res, 404, { error: 'not_found', message: '회원을 찾을 수 없어요' });
-      if (target.role === 'admin') return json(res, 403, { error: 'cannot_delete_admin', message: '관리자 계정은 삭제할 수 없어요' });
+      let remainingAdmins = 0;
+      if (target.role === 'admin') {
+        remainingAdmins = Number((q1("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND id != ?", [uid]) || {}).n) || 0;
+      }
+      const guard = ADMIN_GUARD.adminDeleteGuard({ callerId: admin.id, targetId: uid, targetRole: target.role, remainingAdmins });
+      if (guard) return json(res, guard.status, { error: guard.error, message: guard.message });
       const out = deleteUserAdmin(admin, target);
       if (out && out.error) return json(res, 500, { error: out.error, message: out.message });
       return json(res, 200, out);
@@ -3948,7 +4110,7 @@ function serveStatic(req, res, pathname, searchParams) {
 /* ── Android APK 직접 다운로드 (GET·HEAD /download/dongnetalk.apk) ───── */
 const APK_DOWNLOAD_PATH = '/download/dongnetalk.apk';
 const APK_DOWNLOAD_FILE = path.join(PUBLIC_DIR, 'downloads', 'dongnetalk.apk');
-const APK_DOWNLOAD_NAME = 'dongnetalk-v1.0.1.apk';
+const APK_DOWNLOAD_NAME = 'dongnetalk-v1.0.2.apk';
 function serveApkDownload(req, res) {
   fs.stat(APK_DOWNLOAD_FILE, (err, st) => {
     if (err || !st.isFile()) {

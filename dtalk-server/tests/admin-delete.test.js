@@ -3,7 +3,9 @@
    실행: node tests/admin-delete.test.js   (저장소 루트 dtalk-server 에서, 또는 어디서든)
    · 임시 DATA_DIR + 임시 PORT 로 실제 server.js 를 띄워 HTTP·WebSocket 으로 검증한다
    · 회원 삭제 후 세션·푸시구독·방 참여·차단·초대·메시지·토크·댓글·신고·포인트 원장·감사로그·DB 파일을 확인
-   · 관리자 계정/자기 자신/없는 회원 삭제 거절, 비관리자 401·403, WebSocket 즉시 종료(4401)
+   · 자기 자신·없는 회원 삭제 거절, 비관리자 401·403, 여분 관리자 계정 삭제 허용, 마지막 관리자 가드
+   · 단일 관리자 잠금: Google 관리자가 있으면 admin-code 로그인이 운영자 계정을 새로 만들지 않고 그 계정으로 로그인
+   · WebSocket 즉시 종료(4401)
    ═══════════════════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -126,6 +128,7 @@ async function waitEvent(st, pred, ms) {
 }
 
 async function main() {
+  const srvJsSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dtalk-admin-delete-test-'));
   const dataDir = path.join(tmpDir, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -273,7 +276,7 @@ async function main() {
     ok(wsKeep.st.hello && wsKeep.st.hello.user.id === keepId, '남는 회원 WebSocket hello 수신');
 
     /* ── 삭제 거절 가드 ─────────────────────────────────────────── */
-    section('삭제 가드 (권한 · 자기 자신 · 관리자 계정 · 없는 회원)');
+    section('삭제 가드 (권한 · 자기 자신 · 여분 관리자 계정 · 마지막 관리자 · 없는 회원)');
     r = await anon.req('DELETE', '/api/admin/users/' + encodeURIComponent(targetId));
     eq(r.status, 401, '비로그인 DELETE → 401');
     r = await keep.req('DELETE', '/api/admin/users/' + encodeURIComponent(targetId));
@@ -285,17 +288,40 @@ async function main() {
     eq(r.data.error, 'cannot_delete_self', '자기 자신 삭제 에러 코드 cannot_delete_self');
     ok(typeof r.data.message === 'string' && /관리자 계정은 삭제할 수 없어요/.test(r.data.message), '자기 자신 삭제 거절 한국어 메시지', r.data.message);
 
+    // 다른 관리자 계정 삭제 — 관리자가 2명(admin + admin2)일 때는 삭제할 수 있다 (여분 관리자 정리)
     r = await admin.req('DELETE', '/api/admin/users/' + encodeURIComponent(admin2.user.id));
-    eq(r.status, 403, '다른 관리자 계정 DELETE → 403');
-    eq(r.data.error, 'cannot_delete_admin', '관리자 계정 삭제 에러 코드 cannot_delete_admin');
-    ok(typeof r.data.message === 'string' && /관리자 계정은 삭제할 수 없어요/.test(r.data.message), '관리자 계정 삭제 거절 한국어 메시지', r.data.message);
+    eq(r.status, 200, '다른 관리자 계정 DELETE → 200 (관리자가 2명일 때)');
+    eq(r.data.ok, true, '다른 관리자 삭제 ok:true');
+    eq(r.data.deleted && r.data.deleted.id, admin2.user.id, '다른 관리자 삭제: deleted.id === admin2');
+    eq(r.data.deleted && r.data.deleted.nick, '다른관리자', '다른 관리자 삭제: deleted.nick');
+    eq(r.data.counts && r.data.counts.users, 1, '다른 관리자 삭제: counts.users 1');
+    r = await admin2.req('GET', '/api/admin/state');
+    eq(r.status, 401, '삭제된 다른 관리자 세션으로 관리자 API → 401');
+    r = await admin2.req('GET', '/api/auth/me');
+    eq(r.data.authenticated, false, '삭제된 다른 관리자 토큰 /api/auth/me → authenticated:false');
+
+    // 마지막 관리자 보호 규칙 (lib/admin-guard.js 순수 함수 — 남는 관리자 0명이면 cannot_delete_last_admin)
+    const AG = require('../lib/admin-guard.js');
+    let gd = AG.adminDeleteGuard({ callerId: 'u_caller', targetId: 'u_target', targetRole: 'admin', remainingAdmins: 0 });
+    eq(gd && gd.status, 400, '마지막 관리자(남는 관리자 0명) 삭제 가드 → 400');
+    eq(gd && gd.error, 'cannot_delete_last_admin', '마지막 관리자 삭제 에러 코드 cannot_delete_last_admin');
+    eq(gd && gd.message, '최소 1명의 관리자 계정은 남아 있어야 해요', '마지막 관리자 삭제 한국어 메시지');
+    eq(AG.adminDeleteGuard({ callerId: 'u_caller', targetId: 'u_target', targetRole: 'admin', remainingAdmins: 1 }), null, '남는 관리자가 1명 있으면 다른 관리자 삭제 허용');
+    eq(AG.adminDeleteGuard({ callerId: 'u_caller', targetId: 'u_target', targetRole: 'user', remainingAdmins: 0 }), null, '일반 회원은 남는 관리자와 무관하게 삭제 허용');
+    gd = AG.adminDeleteGuard({ callerId: 'u_caller', targetId: 'u_caller', targetRole: 'admin', remainingAdmins: 5 });
+    eq(gd && gd.error, 'cannot_delete_self', '자기 자신 삭제 가드 → cannot_delete_self');
+    gd = AG.adminDeleteGuard({ callerId: 'u_caller', targetId: 'u_target', targetRole: 'admin', remainingAdmins: 'NaN' });
+    eq(gd && gd.error, 'cannot_delete_last_admin', '남는 관리자 수를 못 읽으면 마지막 관리자로 보수적 거절');
+    ok(srvJsSrc.includes('ADMIN_GUARD.adminDeleteGuard') && srvJsSrc.includes("role = 'admin' AND id != ?"), 'server.js DELETE 라우트가 lib/admin-guard.js 가드와 남는 관리자 수 SQL 사용');
+    const guardSrc = fs.readFileSync(path.join(ROOT, 'lib', 'admin-guard.js'), 'utf8');
+    ok(guardSrc.includes('cannot_delete_last_admin') && guardSrc.includes('최소 1명의 관리자 계정은 남아 있어야 해요'), 'lib/admin-guard.js 에 마지막 관리자 가드 규칙');
 
     r = await admin.req('DELETE', '/api/admin/users/' + encodeURIComponent('u_no_such_user'));
     eq(r.status, 404, '없는 회원 DELETE → 404');
     eq(r.data.error, 'not_found', '없는 회원 에러 코드 not_found');
 
     r = await admin.req('GET', '/api/admin/state');
-    eq(r.data.state.serverMembers.length, 4, '거절된 요청 뒤 회원 수 그대로 4명');
+    eq(r.data.state.serverMembers.length, 3, '여분 관리자 정리 뒤 회원 수 3명 (관리자 1 + 삭제대상 + 남는회원)');
 
     /* ── 실제 삭제 ─────────────────────────────────────────────── */
     section('회원 삭제 실행 (DELETE /api/admin/users/:id)');
@@ -352,11 +378,11 @@ async function main() {
     eq(r.status, 200, '삭제 후 GET /api/admin/state 200');
     const state = r.data.state;
     ok(!state.serverMembers.some((m) => m.userId === targetId), '관리자 회원 목록에서 삭제 회원 제거');
-    eq(state.serverMembers.length, 3, '관리자 회원 목록 3명 (관리자 2 + 남는 회원 1)');
+    eq(state.serverMembers.length, 2, '관리자 회원 목록 2명 (관리자 1 + 남는 회원 1)');
     ok(state.serverActivity.length > 0 && /회원 삭제 · 삭제대상 \(delete-me@example\.com\)/.test(state.serverActivity[0].text), '대시보드 활동 피드 최신 항목이 회원 삭제', state.serverActivity[0]);
     r = await admin.req('GET', '/api/admin/dashboard');
     eq(r.status, 200, '삭제 후 GET /api/admin/dashboard 200');
-    eq(r.data.users, 3, '대시보드 users 3');
+    eq(r.data.users, 2, '대시보드 users 2');
     eq(r.data.pointsTotal, 0, '대시보드 pointsTotal 0 (삭제 회원 잔액 제거)');
     r = await admin.req('GET', '/api/admin/users?q=' + encodeURIComponent('삭제대상'));
     eq(r.status, 200, '삭제 후 회원 검색 200');
@@ -442,16 +468,20 @@ async function main() {
     section('정적 파일 버전 확인');
     let html = '';
     { const rr = await fetch(base + '/admin'); html = await rr.text(); eq(rr.status, 200, 'GET /admin 200'); }
-    ok(html.includes('admin.js?v=20261227-2'), '/admin → admin.js?v=20261227-2');
+    ok(html.includes('admin.js?v=20261227-3'), '/admin → admin.js?v=20261227-3');
     ok(html.includes('admin.css?v=20261227-2'), '/admin → admin.css?v=20261227-2');
+    ok(html.includes('마지막 관리자 계정은 삭제할 수 없어요'), '/admin 회원 관리 안내에 마지막 관리자 보호 문구');
     ok(html.includes('회원 삭제는 되돌릴 수 없으며'), '/admin 회원 관리 안내 문구에 삭제 주의');
     let sw = '';
     { const rr = await fetch(base + '/sw.js'); sw = await rr.text(); eq(rr.status, 200, 'GET /sw.js 200'); }
-    ok(sw.includes("dongnetalk-v24"), '/sw.js 캐시 dongnetalk-v24');
+    ok(sw.includes("dongnetalk-v25"), '/sw.js 캐시 dongnetalk-v25');
     let ajs = '';
     { const rr = await fetch(base + '/admin.js'); ajs = await rr.text(); }
     ok(ajs.includes("data-member-act=\\\"delete\\\"") || ajs.includes('data-member-act="delete"'), 'admin.js 에 삭제 버튼 렌더링 포함');
     ok(ajs.includes('삭제한 회원은 복구할 수 없어요. 정말 삭제할까요?'), 'admin.js 에 삭제 확인 문구 포함');
+    ok(ajs.includes('마지막 관리자 계정은 삭제할 수 없어요'), 'admin.js 에 마지막 관리자 비활성 버튼 문구 포함');
+    ok(ajs.includes('관리자 계정입니다. 다른 관리자가 남아 있어 삭제할 수 있어요.'), 'admin.js 에 관리자 계정 삭제 확인 경고 문구 포함');
+    ok(ajs.includes('adminCount <= 1'), 'admin.js 가 관리자 수(adminCount)로 삭제 버튼 활성/비활성 결정');
 
     /* ── DB 파일 직접 검증 ──────────────────────────────────────── */
     section('서버 종료 후 DB 파일 검증');
@@ -495,7 +525,7 @@ async function main() {
     eq(det.nick, '삭제대상', 'DB audit_logs detail.nick 스냅샷');
     eq(det.email, 'delete-me@example.com', 'DB audit_logs detail.email 스냅샷');
     eq(al.admin_id, admin.user.id, 'DB audit_logs admin_id 기록');
-    eq(cnt('SELECT COUNT(*) AS n FROM users'), 3, 'DB users 3명');
+    eq(cnt('SELECT COUNT(*) AS n FROM users'), 2, 'DB users 2명');
     // 삭제 대상 id 가 남아 있는 테이블이 없는지(감사·톰스톤 제외) 전수 확인
     const leftover = [];
     ['sessions:user_id', 'push_subscriptions:user_id', 'room_members:user_id', 'muted_rooms:user_id', 'blocks:user_id', 'blocks:blocked_user_id',
@@ -527,6 +557,106 @@ async function main() {
     eq(r.data.counts.reportsAgainst, 0, '빈 회원 counts.reportsAgainst 0');
     r = await admin.req('DELETE', '/api/admin/users/' + encodeURIComponent(emptyId));
     eq(r.status, 404, '이미 삭제한 회원 다시 삭제 → 404');
+
+    /* ── 단일 관리자 잠금: admin-code 로그인은 Google 관리자가 있으면 그 계정으로 ── */
+    section('단일 관리자 잠금 — admin-code 로그인이 Google 관리자 계정을 재사용');
+    {
+      const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'dtalk-admin-lock-test-'));
+      const dataDir2 = path.join(tmp2, 'data');
+      fs.mkdirSync(dataDir2, { recursive: true });
+      const dbFile2 = path.join(dataDir2, 'dongnetalk.sqlite');
+      const port2 = await freePort();
+      const env2 = { PORT: String(port2), DATA_DIR: dataDir2, NODE_ENV: 'production' };
+      let srv2 = await startServer(env2);
+      const getCookies2 = (rr) => (typeof rr.headers.getSetCookie === 'function' ? rr.headers.getSetCookie() : [rr.headers.get('set-cookie')]).filter(Boolean);
+      try {
+        const code2 = fs.readFileSync(path.join(dataDir2, 'admin-code.txt'), 'utf8').trim();
+        // 1) 관리자가 하나도 없을 때(신규 설치) — 기존처럼 운영자 계정을 만들고 로그인
+        let rr = await fetch(srv2.base + '/api/admin/bootstrap', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code2 }) });
+        let jj = await rr.json();
+        eq(rr.status, 200, '신규 설치: admin-code 부트스트랩 200');
+        eq(jj.user && jj.user.nickname, '운영자', '신규 설치: 운영자 계정 생성');
+        eq(jj.user && jj.user.role, 'admin', '신규 설치: 운영자 role admin');
+        eq(jj.googleAdmin, undefined, '신규 설치: Google 관리자 재사용 아님');
+        ok(getCookies2(rr).some((x) => x.indexOf('dt_sid=') === 0), '신규 설치: dt_sid 세션 쿠키 발급');
+        const operatorId = jj.user && jj.user.id;
+
+        // 2) Google 관리자 계정이 생긴 뒤 — 운영자 계정을 새로 만들지 않고 그 Google 관리자로 로그인
+        await stopServer(srv2);
+        const t2 = Date.now();
+        let od2 = await openDb(dbFile2);
+        od2.run("INSERT INTO users(id, google_sub, email, nickname, avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+          ['u_googleadmin', 'sub-googleadmin-1', 'owner@gmail.com', '아무거나TV', null, '[]', 'cheonan-seobuk', t2, 'admin', 'active', t2, t2]);
+        od2.save(); od2.db.close();
+        srv2 = await startServer(env2);
+
+        rr = await fetch(srv2.base + '/api/admin/bootstrap', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code2 }) });
+        jj = await rr.json();
+        eq(rr.status, 200, 'Google 관리자 존재: admin-code 부트스트랩 200');
+        eq(jj.googleAdmin, true, 'Google 관리자 존재: googleAdmin:true 로 응답');
+        eq(jj.user && jj.user.id, 'u_googleadmin', 'Google 관리자 존재: 기존 Google 관리자 계정으로 로그인');
+        eq(jj.user && jj.user.email, 'owner@gmail.com', 'Google 관리자 존재: 소유자 Google 계정');
+        eq(jj.user && jj.user.role, 'admin', 'Google 관리자 존재: role admin');
+        const c2 = getCookies2(rr).find((x) => x.indexOf('dt_sid=') === 0) || '';
+        ok(c2.indexOf('dt_sid=') === 0, 'Google 관리자 존재: 그 계정의 dt_sid 세션 쿠키 발급');
+        const sid2 = c2 ? decodeURIComponent(/^dt_sid=([^;]+)/.exec(c2)[1]) : '';
+        const st2 = await fetch(srv2.base + '/api/admin/state', { headers: { Cookie: 'dt_sid=' + sid2 } });
+        eq(st2.status, 200, 'Google 관리자 존재: 발급 세션으로 /api/admin/state 200');
+        const stj = await st2.json();
+        ok(!stj.state.serverMembers.some((m) => m.nick === '운영자' && m.userId !== operatorId), 'Google 관리자 존재: 운영자 계정을 새로 만들지 않음');
+        eq(stj.state.serverMembers.length, 2, 'Google 관리자 존재: 회원은 기존 운영자 1 + Google 관리자 1 그대로');
+        await sleep(300);
+        let od3 = await openDb(dbFile2);
+        eq(Number((od3.one("SELECT COUNT(*) AS n FROM users WHERE nickname = '운영자'") || {}).n), 1, 'Google 관리자 존재: 운영자 계정 추가 생성 없음');
+        od3.db.close();
+
+        // 3) 일반 회원이 admin-code 를 넣어도 관리자로 승격되지 않고 Google 관리자 계정으로 전환된다
+        const normal = client(srv2.base);
+        const nreg = await normal.req('POST', '/api/auth/local', { nickname: '일반회원', areaKey: 'cheonan-seobuk' });
+        eq(nreg.status, 200, '일반 회원 가입');
+        normal.token = nreg.data.token; normal.user = nreg.data.user;
+        const nr = await fetch(srv2.base + '/api/admin/bootstrap', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + normal.token }, body: JSON.stringify({ code: code2 }) });
+        const nj = await nr.json();
+        eq(nr.status, 200, '일반 회원이 admin-code 입력: 200');
+        eq(nj.user && nj.user.id, 'u_googleadmin', '일반 회원이 admin-code 입력: Google 관리자 계정으로 로그인');
+        await sleep(300);
+        let od4 = await openDb(dbFile2);
+        eq((od4.one('SELECT role FROM users WHERE id = ?', [normal.user.id]) || {}).role, 'user', '일반 회원은 관리자로 승격되지 않음(role user 유지)');
+        eq(Number((od4.one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'") || {}).n), 2, '관리자는 운영자 + Google 관리자 2명 그대로(늘지 않음)');
+        od4.db.close();
+
+        // 4) 여분 관리자(운영자)를 Google 관리자 세션으로 삭제 → 관리자 1명만 남는다
+        const delOp = await fetch(srv2.base + '/api/admin/users/' + encodeURIComponent(operatorId), { method: 'DELETE', headers: { Cookie: 'dt_sid=' + sid2 } });
+        const delOpJ = await delOp.json();
+        eq(delOp.status, 200, 'Google 관리자가 여분 운영자 계정 DELETE → 200');
+        eq(delOpJ.deleted && delOpJ.deleted.id, operatorId, '여분 운영자 삭제: deleted.id === 운영자');
+        await sleep(300);
+        let od5 = await openDb(dbFile2);
+        eq(Number((od5.one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'") || {}).n), 1, '운영자 삭제 후 관리자 1명(Google 관리자)만 남음');
+        eq((od5.one("SELECT google_sub FROM users WHERE id = 'u_googleadmin'") || {}).google_sub, 'sub-googleadmin-1', '남은 관리자는 Google 관리자 계정');
+        od5.db.close();
+
+        // 5) 운영자 삭제 뒤에도 admin-code 입력은 Google 관리자 로그인으로 이어지고 운영자를 다시 만들지 않는다
+        rr = await fetch(srv2.base + '/api/admin/bootstrap', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code2 }) });
+        jj = await rr.json();
+        eq(rr.status, 200, '운영자 삭제 후 admin-code 입력: 200');
+        eq(jj.user && jj.user.id, 'u_googleadmin', '운영자 삭제 후에도 Google 관리자 계정으로 로그인');
+        await sleep(300);
+        let od6 = await openDb(dbFile2);
+        eq(Number((od6.one("SELECT COUNT(*) AS n FROM users WHERE nickname = '운영자'") || {}).n), 0, '운영자를 다시 만들지 않음');
+        eq(Number((od6.one('SELECT COUNT(*) AS n FROM users') || {}).n), 2, '회원은 Google 관리자 + 일반회원 2명 그대로');
+        od6.db.close();
+
+        // 6) 마지막 관리자인 Google 관리자 본인 삭제는 self 가드로 막힌다
+        const selfDel = await fetch(srv2.base + '/api/admin/users/u_googleadmin', { method: 'DELETE', headers: { Cookie: 'dt_sid=' + sid2 } });
+        const selfJ = await selfDel.json();
+        eq(selfDel.status, 400, '마지막 관리자 본인 DELETE → 400');
+        eq(selfJ.error, 'cannot_delete_self', '본인 삭제 에러 코드 cannot_delete_self');
+      } finally {
+        await stopServer(srv2);
+        try { fs.rmSync(tmp2, { recursive: true, force: true }); } catch (e) {}
+      }
+    }
   } finally {
     await stopServer(srv);
   }

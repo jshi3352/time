@@ -4,12 +4,30 @@
 공수달력(`android-gongsudiary`)·월급통(`android-wolgeuptong`)·파일뷰(`android-docviewer`)와 같은 Gradle 설정을 따릅니다.
 
 - 앱 이름: **동네톡** (`res/values/strings.xml` → `app_name`)
-- 패키지: `com.jshi.dongnetalk` · `versionCode 2` · `versionName "1.0.1"`
+- 패키지: `com.jshi.dongnetalk` · `versionCode 3` · `versionName "1.0.2"`
 - minSdk 24 / targetSdk 36 / compileSdk 36 (build-tools 36.0.0)
 - 권한: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
   `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `RECEIVE_BOOT_COMPLETED`
 - 시작 URL: `https://dtalk.apexscalping.com/` — 웹은 원격이라 서버 배포만으로 앱 재설치 없이 업데이트됩니다.
+- v1.0.2: Google 로그인 외부 브라우저 흐름(`dongnetalk://auth` 딥링크 + 1회용 교환 코드). v1.0.1 기능(백그라운드 알림 WebSocket 서비스·BootReceiver·공유·GPS·파일 선택) 그대로 유지
 - `usesCleartextTraffic="false"` (HTTPS 전용)
+
+## Google 로그인 v1.0.2 — 외부 브라우저 + 1회용 교환 코드 (WebView 400 disallowed_useragent 해결)
+
+Android WebView 안에서 Google 계정 화면을 열면 Google 이 `400 disallowed_useragent` 로 막기 때문에,
+WebView·외부 브라우저의 쿠키 저장소가 서로 다른 점을 1회용 교환 코드로 잇습니다.
+
+1. WebView 에서 `https://dtalk.apexscalping.com/api/auth/google` 로 이동하려 하면(`shouldOverrideUrlLoading`)
+   `?client=android` 를 붙여 **외부 브라우저**(`ACTION_VIEW`, `FLAG_ACTIVITY_NEW_TASK`)로 엽니다.
+2. 서버 콜백은 이 흐름(`oauth_states.client = 'android'`)이면 브라우저에 세션 쿠키를 심지 않고
+   **90초 · 1회용 교환 코드**를 만들어 `dongnetalk://auth?code=...` 랜딩 페이지로 보냅니다.
+3. 앱은 `dongnetalk://auth` 인텐트 필터(`launchMode="singleTask"`, `onNewIntent`)로 돌아와
+   코드 형식(`^[A-Za-z0-9_-]{20,128}$`)을 검사한 뒤 WebView 에서
+   `https://dtalk.apexscalping.com/api/auth/app-exchange?code=...` 를 엽니다.
+4. 서버는 그 코드를 원자적으로 한 번만 소비하고 WebView 에 `dt_sid` 세션 쿠키(HttpOnly·Secure·SameSite=Lax)를 심어 `/` 로 보냅니다.
+   쓴 교환 주소는 WebView 뒤로가기 기록에서 지웁니다(`clearHistory`).
+- 실패(`dongnetalk://auth?error=...`)나 만료·재사용 코드는 앱으로 돌아가거나 400 안내 페이지를 보여 줍니다.
+- 웹/PC 의 Google 로그인(`client` 없음)은 예전과 똑같이 동작합니다.
 
 ## 백그라운드 알림 (v1.0.1 — 100% 자체 홈서버, Firebase/FCM 없음)
 
@@ -46,9 +64,8 @@
   - 같은 주입 스크립트가 `sms:`·`tel:`·`mailto:`·`kakaotalk:`·`intent:` 링크 클릭을 가로채 `AndroidBridge.openExternal(url)` 로 넘기고,
     `navigator.clipboard.writeText` 를 `AndroidBridge.copyText` 로 연결합니다.
 - **외부 링크**: `shouldOverrideUrlLoading` 에서
-  - `dtalk.apexscalping.com` → WebView 안에서 계속
-  - `accounts.google.com` 등 Google 계정 인증 화면 → WebView 안에서 계속(로그인 리다이렉트로 세션 쿠키가 앱에 남게)
-  - 그 밖의 `http(s)` → 기본 브라우저
+  - `dtalk.apexscalping.com` → WebView 안에서 계속 (단 `/api/auth/google` 로그인 시작만 외부 브라우저로)
+  - 그 밖의 `http(s)` (Google 계정 화면 포함) → 기본 브라우저
   - `sms:` → `ACTION_SENDTO smsto:` (문자 앱), `tel:` → `ACTION_DIAL`, `mailto:` → `ACTION_SENDTO`,
     `intent:` → `Intent.parseUri`(+`browser_fallback_url`), `kakaotalk:` 등 → 해당 기본 앱
 - **뒤로가기**: `window.__dtalkHandleBack()`(웹의 시트·채팅방 닫기) → `webView.canGoBack()` 이면 `goBack()` →
@@ -70,7 +87,7 @@ cd /workspace/time-repo/android-dongnetalk
 /workspace/.work/gradle-8.13/bin/gradle assembleRelease --no-daemon
 ```
 
-- 산출물: `app/build/outputs/apk/release/app-release.apk` → `downloads/dongnetalk_v1.0.1.apk` 로 복사
+- 산출물: `app/build/outputs/apk/release/app-release.apk` → `downloads/dongnetalk_v1.0.2.apk` 로 복사
   (프로젝트 폴더의 `dongnetalk_android_test.apk` 는 같은 파일의 사본, gitignore 대상)
 - 업로드 키: `downloads/dongnetalk-upload.jks` (`alias upload`, 전용 새 키) · 비밀번호는 `downloads/dongnetalk-keystore.properties`
   (저장소에 커밋하지 않음, 600 권한). **분실하면 같은 패키지로 업데이트할 수 없으니 백업 필수**
