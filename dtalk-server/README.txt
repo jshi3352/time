@@ -139,6 +139,18 @@
                       400 cannot_delete_last_admin 으로 거절합니다(lib/admin-guard.js).
                       세션·구독·참여·차단·초대·메시지·토크·댓글을 삭제하고, 만든 방은 '탈퇴한 회원'으로 익명화(대화 보존),
                       신고·포인트 원장·결제 기록은 삭제 표식(deleted:…)으로 익명화해 보존합니다.
+  · 채팅방 사진·파일  : 말풍선 왼쪽 📎 첨부 버튼 → 사진 보내기 / 파일 보내기 (최대 사진 10MB · 파일 15MB)
+                      · 사진(jpg·jpeg·png·webp·gif)은 채팅방에 썸네일로 보이고 누르면 크게 보기(라이트박스 · 저장/닫기)
+                      · 문서(pdf·txt·csv·zip·hwp·hwpx·doc·docx·xls·xlsx·ppt·pptx)는 파일 카드(이름·용량·다운로드)
+                      · 그 외 확장자(exe·bat·sh·js·html·svg·apk 등)는 400 unsupported_file_type 으로 거절, 용량 초과 413 file_too_large
+                      · 저장: data/uploads/<roomId>/<uuid>.<ext> (deploy-zip 의 data 보존 대상) · 방 삭제 시 폴더 통째로 정리
+                      · POST /api/rooms/:id/upload (로그인 + 참여자, JSON { fileName, data(base64), body? }) → msg_type image|file · WebSocket 브로드캐스트
+                      · GET /api/uploads/:roomId/:fileName (로그인 + 참여자) — 사진 inline(private, max-age=86400) · 문서 attachment · X-Content-Type-Options: nosniff
+                      · 경로 탈출 차단: 서버가 만든 uuid.ext 파일명만 허용 · 방 목록/내 채팅 미리보기는 '사진을 보냈어요' · '📎 파일명'
+  · 이모티콘(스티커) : 말풍선 입력창 옆 😊 버튼 → 인사 · 웃음 · 공감 · 생활 4개 분류(최근 사용 포함) 트레이
+                      · 이모티콘을 누르면 msg_type='emoticon' 메시지로 바로 전송(크게 60px + 짧은 문구 라벨)
+                      · 서버 허용 목록 lib/emoticons.js 의 id 만 신뢰하고, 직접 emoji·label 은 단일 이모지(≤16자)·짧은 문구(≤20자)만 허용
+                      · POST /api/rooms/:id/messages { type:'emoticon', emoticonId:'hello' } · 잘못된 요청은 400 invalid_emoticon · 미리보기 '😊 안녕하세요!'
   · 답장 푸시 알림  : Web Push(VAPID 자동 생성) — 앱을 닫아 둔 기기에도 답장 알림
                       방별 알림 끄기 지원 (내 정보 → 답장·댓글 알림)
 

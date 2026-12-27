@@ -474,7 +474,7 @@ async function main() {
     ok(html.includes('회원 삭제는 되돌릴 수 없으며'), '/admin 회원 관리 안내 문구에 삭제 주의');
     let sw = '';
     { const rr = await fetch(base + '/sw.js'); sw = await rr.text(); eq(rr.status, 200, 'GET /sw.js 200'); }
-    ok(sw.includes("dongnetalk-v27"), '/sw.js 캐시 dongnetalk-v27');
+    ok(sw.includes("dongnetalk-v28"), '/sw.js 캐시 dongnetalk-v28');
     let ajs = '';
     { const rr = await fetch(base + '/admin.js'); ajs = await rr.text(); }
     ok(ajs.includes("data-member-act=\\\"delete\\\"") || ajs.includes('data-member-act="delete"'), 'admin.js 에 삭제 버튼 렌더링 포함');

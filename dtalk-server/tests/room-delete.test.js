@@ -262,7 +262,7 @@ async function main() {
     ok(html.includes('admin.js?v=20261228-1'), '/admin → admin.js?v=20261228-1');
     let sw = '';
     { const rr = await fetch(base + '/sw.js'); sw = await rr.text(); eq(rr.status, 200, 'GET /sw.js 200'); }
-    ok(sw.includes("dongnetalk-v27"), '/sw.js 캐시 dongnetalk-v27');
+    ok(sw.includes("dongnetalk-v28"), '/sw.js 캐시 dongnetalk-v28');
     let ajs = '';
     { const rr = await fetch(base + '/admin.js'); ajs = await rr.text(); eq(rr.status, 200, 'GET /admin.js 200'); }
     ok(ajs.includes('data-room-act="delete"'), 'admin.js 에 방 삭제 버튼(data-room-act="delete")');

@@ -153,7 +153,59 @@
     '번개모임': ['좋아요! 시간 정해서 공지해 주세요', '저도 갈게요 🙋', '이번엔 못 가지만 다음엔 꼭요']
   };
 
-  var EMOJIS = ['😀','😊','😂','👍','🙏','🔥','☕️','🍜','🌙','🐶','😅','🎉'];
+  /* ── 이모티콘(스티커) 목록 — 서버 lib/emoticons.js 와 같은 id ────────────
+     탭을 누르면 msg_type='emoticon' 메시지로 바로 보내진다 (크게 표시 + 짧은 문구). */
+  var EMOTICON_CATS = [
+    { key: '인사', items: [
+      { id: 'hello', emoji: '😊', label: '안녕하세요!' },
+      { id: 'hi', emoji: '👋', label: '반가워요!' },
+      { id: 'morning', emoji: '🌅', label: '좋은 아침!' },
+      { id: 'bye', emoji: '👋', label: '잘 가요!' },
+      { id: 'welcome', emoji: '🙌', label: '어서 오세요!' },
+      { id: 'night', emoji: '🌙', label: '좋은 밤 되세요' },
+      { id: 'bow', emoji: '🙇', label: '감사합니다' },
+      { id: 'hug', emoji: '🤗', label: '환영해요' }
+    ] },
+    { key: '웃음', items: [
+      { id: 'lol', emoji: '😂', label: 'ㅋㅋㅋ' },
+      { id: 'funny', emoji: '🤣', label: '배꼽 빠지겠어요' },
+      { id: 'smile', emoji: '😄', label: '기분 좋아요' },
+      { id: 'wink', emoji: '😉', label: '알겠죠?' },
+      { id: 'smirk', emoji: '😏', label: '그쵸?' },
+      { id: 'rofl', emoji: '🤪', label: 'ㅋㅋㅋㅋ' },
+      { id: 'grin', emoji: '😁', label: '히히' },
+      { id: 'sweat', emoji: '😅', label: '아하하' }
+    ] },
+    { key: '공감', items: [
+      { id: 'thanks', emoji: '🙏', label: '고마워요!' },
+      { id: 'love', emoji: '❤️', label: '최고예요!' },
+      { id: 'clap', emoji: '👏', label: '짝짝짝' },
+      { id: 'moved', emoji: '🥹', label: '감동이에요' },
+      { id: 'sad', emoji: '😢', label: '힘내요' },
+      { id: 'cheer', emoji: '💪', label: '화이팅!' },
+      { id: 'fire', emoji: '🔥', label: '멋져요!' },
+      { id: 'thumbs', emoji: '👍', label: '좋아요!' }
+    ] },
+    { key: '생활', items: [
+      { id: 'coffee', emoji: '☕', label: '한잔해요' },
+      { id: 'food', emoji: '🍜', label: '맛집 가요' },
+      { id: 'walk', emoji: '🚶', label: '산책할까요?' },
+      { id: 'rain', emoji: '☔', label: '비 오네요' },
+      { id: 'sunny', emoji: '☀️', label: '날씨 좋아요' },
+      { id: 'dog', emoji: '🐶', label: '강아지 귀여워' },
+      { id: 'beer', emoji: '🍺', label: '한잔!' },
+      { id: 'party', emoji: '🎉', label: '모여요!' }
+    ] }
+  ];
+  var EMOTICON_BY_ID = {};
+  EMOTICON_CATS.forEach(function (c) { c.items.forEach(function (it) { EMOTICON_BY_ID[it.id] = it; }); });
+  var EMOTICON_RECENT_KEY = 'dongnetalk.emoticons.recent.v1';
+
+  /* ── 채팅방 첨부 허용 형식·용량 (서버 server.js 와 같은 규칙) ── */
+  var ATT_IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+  var ATT_FILE_EXTS = ['pdf', 'txt', 'csv', 'zip', 'hwp', 'hwpx', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'];
+  var ATT_IMAGE_MAX = 10 * 1024 * 1024;
+  var ATT_FILE_MAX = 15 * 1024 * 1024;
 
   /* ── 상태 ─────────────────────────────────────────────── */
   var state = load();
@@ -164,7 +216,10 @@
   var currentRoom = null;
   var currentTalk = null;
   var editingMsg = null;
-  var pendingImage = null;
+  var pendingAttachment = null;     // { file, kind: 'image' | 'file', previewUrl }
+  var uploadingAttachment = false;  // 업로드 전송 중 잠금
+  var emoticonCat = '인사';         // 이모티콘 트레이에서 고른 분류
+  var attBlobUrls = {};             // 교차 출처(토스 미니앱) 첨부 blob URL 캐시
   var confirmCb = null;
   var roomPushed = false;
   var replyTimers = [];
@@ -395,6 +450,277 @@
   function rnd(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); }
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function initial(nick) { return (String(nick || '?').trim().charAt(0) || '?').toUpperCase(); }
+
+  /* ── 채팅방 첨부(사진·파일) · 이모티콘 도우미 ──────────────────────── */
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+  function extOfName(name) {
+    var s = String(name || '');
+    var i = s.lastIndexOf('.');
+    return i === -1 ? '' : s.slice(i + 1).toLowerCase();
+  }
+  /** 메시지 한 줄 미리보기 — 사진·파일·이모티콘도 빈칸 대신 알아보기 쉽게 */
+  function messagePreview(m) {
+    if (!m) return '';
+    var t = m.msgType || (m.img ? 'image' : 'text');
+    if (t === 'emoticon') {
+      if (m.emoticon && m.emoticon.emoji) return String(m.emoticon.emoji) + (m.emoticon.label ? ' ' + m.emoticon.label : '');
+      return m.text || '';
+    }
+    if (t === 'file') return '📎 ' + ((m.attachment && m.attachment.name) || '파일');
+    if (t === 'image') return (m.text && String(m.text).trim()) ? m.text : '사진을 보냈어요';
+    return m.text || '';
+  }
+  function attachmentHref(url) { return API_BASE ? apiUrl(url) : url; }
+  function fetchAttachmentBlob(url) {
+    var opts = { method: 'GET', credentials: API_BASE ? 'omit' : 'same-origin', headers: {} };
+    if (SESSION_TOKEN) opts.headers['Authorization'] = 'Bearer ' + SESSION_TOKEN;
+    return fetch(attachmentHref(url), opts).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    });
+  }
+  /** 교차 출처(토스 미니앱)에서는 <img> 가 Authorization 헤더를 못 보내므로 blob 으로 받아 채운다 */
+  function hydrateAttachments(root) {
+    if (API_BASE === '') return;
+    $$('img[data-att-url]', root).forEach(function (img) {
+      var url = img.getAttribute('data-att-url');
+      if (!url) return;
+      if (attBlobUrls[url]) { img.src = attBlobUrls[url]; return; }
+      fetchAttachmentBlob(url).then(function (b) {
+        var ou = URL.createObjectURL(b);
+        attBlobUrls[url] = ou;
+        img.src = ou;
+      }).catch(function () {
+        var bp = img.closest ? img.closest('.bubble-photo') : null;
+        if (bp) bp.classList.add('is-failed');
+      });
+    });
+  }
+  function downloadAttachmentBlob(url, name) {
+    fetchAttachmentBlob(url).then(function (b) {
+      var ou = URL.createObjectURL(b);
+      var a = document.createElement('a');
+      a.href = ou; a.download = name || 'file';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { try { a.remove(); URL.revokeObjectURL(ou); } catch (e) {} }, 1500);
+    }).catch(function () { toast('파일을 내려받지 못했어요 · 잠시 후 다시 시도해 주세요'); });
+  }
+  function openLightbox(url, name) {
+    if (!url) return;
+    var box = $('#lightbox');
+    if (!box) return;
+    var img = $('#lightbox-img');
+    var save = $('#lightbox-save');
+    var label = name || '사진';
+    $('#lightbox-name').textContent = label;
+    save.setAttribute('download', label);
+    save.setAttribute('data-att-url', url);
+    if (API_BASE && !attBlobUrls[url]) {
+      img.removeAttribute('src');
+      fetchAttachmentBlob(url).then(function (b) {
+        var ou = URL.createObjectURL(b); attBlobUrls[url] = ou;
+        img.src = ou; save.setAttribute('href', ou);
+      }).catch(function () { toast('사진을 불러오지 못했어요'); closeLightbox(); });
+    } else {
+      var src = attBlobUrls[url] || url;
+      img.src = src;
+      save.setAttribute('href', src);
+    }
+    box.hidden = false;
+    document.body.style.overflow = 'hidden';
+    syncToastLayer();
+  }
+  function closeLightbox() {
+    var box = $('#lightbox');
+    if (!box || box.hidden) return;
+    box.hidden = true;
+    var img = $('#lightbox-img');
+    if (img) img.removeAttribute('src');
+    if (!document.querySelector('.sheet-wrap:not([hidden])') && !document.querySelector('.room-panel.is-open')) document.body.style.overflow = '';
+    syncToastLayer();
+  }
+  /* ── 이모티콘 트레이 ── */
+  function recentEmoticons() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(EMOTICON_RECENT_KEY) || '[]');
+      if (!Array.isArray(raw)) return [];
+      return raw.filter(function (id) { return !!EMOTICON_BY_ID[id]; }).slice(0, 8);
+    } catch (e) { return []; }
+  }
+  function pushRecentEmoticon(id) {
+    try {
+      var list = recentEmoticons().filter(function (x) { return x !== id; });
+      list.unshift(id);
+      localStorage.setItem(EMOTICON_RECENT_KEY, JSON.stringify(list.slice(0, 8)));
+    } catch (e) {}
+  }
+  function emoticonTrayCats() {
+    var cats = [];
+    var rec = recentEmoticons();
+    if (rec.length) cats.push({ key: '최근', items: rec.map(function (id) { return EMOTICON_BY_ID[id]; }) });
+    return cats.concat(EMOTICON_CATS);
+  }
+  function renderEmoticonTray() {
+    var tabs = $('#emoticon-tabs'), grid = $('#emoticon-grid');
+    if (!tabs || !grid) return;
+    var cats = emoticonTrayCats();
+    var cur = null;
+    for (var i = 0; i < cats.length; i++) if (cats[i].key === emoticonCat) cur = cats[i];
+    if (!cur) { cur = cats[0]; emoticonCat = cur.key; }
+    tabs.innerHTML = cats.map(function (c) {
+      var on = c.key === emoticonCat;
+      return '<button type="button" class="emoticon-tab' + (on ? ' is-on' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-ecat="' + esc(c.key) + '">' + esc(c.key) + '</button>';
+    }).join('');
+    grid.innerHTML = cur.items.map(function (it) {
+      return '<button type="button" class="emoticon-item" data-emoticon-id="' + esc(it.id) + '" aria-label="' + esc(it.emoji + ' ' + it.label) + '">' +
+        '<span class="ei-emoji" aria-hidden="true">' + esc(it.emoji) + '</span>' +
+        '<span class="ei-label">' + esc(it.label) + '</span>' +
+      '</button>';
+    }).join('');
+    $$('#emoticon-tabs .emoticon-tab').forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        // 탭을 다시 그리면 클릭한 노드가 DOM에서 빠지므로, 바깥 클릭(트레이 닫기) 처리로 전파되지 않게 막는다
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        emoticonCat = b.getAttribute('data-ecat');
+        renderEmoticonTray();
+      });
+    });
+    $$('#emoticon-grid .emoticon-item').forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        sendEmoticon(b.getAttribute('data-emoticon-id'));
+      });
+    });
+  }
+  function openEmoticonTray() {
+    var tray = $('#emoticon-tray');
+    if (!tray || !tray.hidden) return;
+    renderEmoticonTray();
+    tray.hidden = false;
+    var btn = $('#btn-emoji');
+    if (btn) { btn.classList.add('is-on'); btn.setAttribute('aria-expanded', 'true'); }
+    setTimeout(scrollBottom, 60);
+  }
+  function closeEmoticonTray() {
+    var tray = $('#emoticon-tray');
+    if (!tray || tray.hidden) return;
+    tray.hidden = true;
+    var btn = $('#btn-emoji');
+    if (btn) { btn.classList.remove('is-on'); btn.setAttribute('aria-expanded', 'false'); }
+  }
+  function toggleEmoticonTray() {
+    if ($('#emoticon-tray').hidden) openEmoticonTray(); else closeEmoticonTray();
+  }
+  function sendEmoticon(id) {
+    if (needsSignup('이모티콘을 보내려면 가입해 주세요')) return;
+    if (!currentRoom) return;
+    if (uploadingAttachment) { toast('첨부 파일을 보내는 중이에요 · 잠시만 기다려 주세요'); return; }
+    var room = currentRoom;
+    closeEmoticonTray();
+    if (SERVER.on) {
+      api('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/messages', { type: 'emoticon', emoticonId: id }).then(function (d) {
+        if (d && d.message) { mergeIncomingMessage(room.id, d.message); renderRoomMessages(); renderJoined(); }
+        pushRecentEmoticon(id);
+        maybeShowPushPrompt();
+      }).catch(function (e) {
+        if (e && e.status === 403) toast('방에 입장한 뒤 이모티콘을 보낼 수 있어요');
+        else if (e && e.status === 401) needsSignup('이모티콘을 보내려면 가입해 주세요');
+        else toast('이모티콘을 보내지 못했어요 · 잠시 후 다시 시도해 주세요');
+      });
+      return;
+    }
+    var it = EMOTICON_BY_ID[id];
+    if (!it) return;
+    myMessage(room, it.emoji + ' ' + it.label);
+    renderRoomMessages();
+  }
+  /* ── 첨부 선택 · 업로드 ── */
+  function readFileBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var s = String(reader.result || '');
+        var i = s.indexOf(',');
+        resolve(i >= 0 ? s.slice(i + 1) : s);
+      };
+      reader.onerror = function () { reject(new Error('read_failed')); };
+      reader.readAsDataURL(file);
+    });
+  }
+  function resetAttachmentUi() {
+    if (pendingAttachment && pendingAttachment.previewUrl) { try { URL.revokeObjectURL(pendingAttachment.previewUrl); } catch (e) {} }
+    pendingAttachment = null;
+    var p = $('#attach-preview'); if (p) p.hidden = true;
+    var comp = $('#composer'); if (comp) comp.classList.remove('is-uploading');
+    var spin = $('#attach-spinner'); if (spin) spin.hidden = true;
+    var x = $('#attach-x'); if (x) x.hidden = false;
+    var img = $('#attach-img'); if (img) { img.hidden = true; img.removeAttribute('src'); }
+    var fic = $('#attach-file-ic'); if (fic) fic.hidden = true;
+    var sendBtn = $('#btn-send'); if (sendBtn) sendBtn.disabled = false;
+  }
+  function setPendingAttachment(file, kind) {
+    if (!file) return;
+    var name = String(file.name || '');
+    var ext = extOfName(name);
+    var isImage = kind === 'image';
+    if (isImage && ATT_IMAGE_EXTS.indexOf(ext) === -1) { toast('사진은 JPG · PNG · WEBP · GIF만 보낼 수 있어요'); return; }
+    if (!isImage && ATT_FILE_EXTS.indexOf(ext) === -1) { toast('지원하지 않는 파일 형식이에요 · PDF · 한글(HWP) · 오피스 · ZIP · TXT · CSV만 보낼 수 있어요'); return; }
+    var max = isImage ? ATT_IMAGE_MAX : ATT_FILE_MAX;
+    if (file.size > max) { toast(isImage ? '사진은 10MB까지 보낼 수 있어요' : '파일은 15MB까지 보낼 수 있어요'); return; }
+    if (!file.size) { toast('빈 파일은 보낼 수 없어요'); return; }
+    resetAttachmentUi();
+    var previewUrl = isImage ? URL.createObjectURL(file) : '';
+    pendingAttachment = { file: file, kind: kind, previewUrl: previewUrl };
+    var p = $('#attach-preview'); p.hidden = false;
+    var img = $('#attach-img'), fic = $('#attach-file-ic');
+    if (isImage) { img.src = previewUrl; img.hidden = false; fic.hidden = true; }
+    else { img.hidden = true; img.removeAttribute('src'); fic.hidden = false; }
+    $('#attach-name').textContent = name || (isImage ? '사진' : '파일');
+    $('#attach-size').textContent = fmtBytes(file.size);
+    $('#attach-spinner').hidden = true;
+    $('#attach-x').hidden = false;
+  }
+  function sendAttachment(room, att, caption) {
+    if (uploadingAttachment) return;
+    uploadingAttachment = true;
+    var comp = $('#composer');
+    if (comp) comp.classList.add('is-uploading');
+    var spin = $('#attach-spinner'); if (spin) spin.hidden = false;
+    var x = $('#attach-x'); if (x) x.hidden = true;
+    var sendBtn = $('#btn-send'); if (sendBtn) sendBtn.disabled = true;
+    readFileBase64(att.file).then(function (b64) {
+      return api('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/upload', {
+        fileName: att.file.name, mime: att.file.type || '', data: b64, body: caption || ''
+      });
+    }).then(function (d) {
+      uploadingAttachment = false;
+      var inp = $('#msg-input');
+      if (inp && inp.value.trim() === String(caption || '').trim()) inp.value = '';
+      resetAttachmentUi();
+      if (d && d.message) { mergeIncomingMessage(room.id, d.message); renderRoomMessages(); renderJoined(); }
+      maybeShowPushPrompt();
+    }).catch(function (e) {
+      uploadingAttachment = false;
+      if (comp) comp.classList.remove('is-uploading');
+      var sp = $('#attach-spinner'); if (sp) sp.hidden = true;
+      var xx = $('#attach-x'); if (xx) xx.hidden = false;
+      var sb = $('#btn-send'); if (sb) sb.disabled = false;
+      var code = e && e.data && e.data.error;
+      var msg = e && e.data && e.data.message;
+      if (e && e.status === 413) toast(msg || '파일이 너무 커요 · 사진은 10MB, 파일은 15MB까지 보낼 수 있어요');
+      else if (code === 'unsupported_file_type' || code === 'invalid_file_data' || code === 'empty_file') toast(msg || '지원하지 않는 파일 형식이에요');
+      else if (code === 'banned_word') toast('사용할 수 없는 표현이 들어 있어 보낼 수 없어요');
+      else if (code === 'scam_suspected') { showRoomSafetyAlert((e.data && e.data.label) || '사기 의심'); toast('사기·외부 유도 표현이 감지돼 보낼 수 없어요'); }
+      else if (e && e.status === 403) toast('방에 입장한 뒤 파일을 보낼 수 있어요');
+      else if (e && e.status === 401) needsSignup('사진·파일을 보내려면 가입해 주세요');
+      else toast('파일을 보내지 못했어요 · 잠시 후 다시 시도해 주세요');
+    });
+  }
 
   /* ── 아바타 (사진 · 기본 아바타) ─────────────────────── */
   /* 닉네임을 해시해 정해지는 색 — 데모 방장도 빈 아바타 없이 보이게 */
@@ -1002,7 +1328,7 @@
     list.innerHTML = shown.map(function (r) {
       var msgs = visibleMessages(r);
       var last = msgs[msgs.length - 1];
-      var preview = last ? (last.img && !last.text ? '사진을 보냈어요' : last.text) : (r.intro || '아직 대화가 없어요');
+      var preview = last ? (messagePreview(last) || '새 메시지') : (r.intro || '아직 대화가 없어요');
       var ago = last ? relTime(last.ts) : '방금 전';
       var full = isRoomFull(r);
       var metaCls = 'meta' + (full ? ' is-full' : (r.maxMembers ? ' is-cap' : ''));
@@ -1439,7 +1765,7 @@
           avatarTag(host.nick, host.photo, 'avatar', true) +
           '<span class="joined-main">' +
             '<span class="joined-title-row"><span class="joined-title">' + esc(r.title) + '</span>' + genderPill(host.age, host.gender) + '</span>' +
-            '<span class="joined-sub">' + esc((last ? last.text : (r.intro || '대화를 시작해 보세요')).slice(0, 40)) + ' · ' + esc(relTime(last ? last.ts : (state.joined[r.id] || Date.now()))) + '</span>' +
+            '<span class="joined-sub">' + esc((last ? (messagePreview(last) || r.intro || '대화를 시작해 보세요') : (r.intro || '대화를 시작해 보세요')).slice(0, 40)) + ' · ' + esc(relTime(last ? last.ts : (state.joined[r.id] || Date.now()))) + '</span>' +
           '</span>' +
           (un ? '<span class="unread-count joined-unread" data-unread-room="' + esc(r.id) + '" aria-label="읽지 않은 메시지 ' + un + '개">' + (un > 99 ? '99+' : un) + '</span>' : '') +
           '<span class="joined-go" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>' +
@@ -2156,6 +2482,7 @@
     }
     currentRoom = room;
     hideRoomSafetyAlert();
+    closeEmoticonTray();
     if (!SERVER.on) { state.joined[room.id] = Date.now(); save(); }
     // 방에 들어가면 그 방의 안 읽은 메시지를 모두 읽음 처리한다
     markRoomRead(room.id, (room.lastMessage && room.lastMessage.ts) || 0);
@@ -2203,6 +2530,9 @@
     if (!fromPop && roomPushed) { history.back(); return; }
     if (SERVER.on && currentRoom) wsSend({ type: 'unsubscribe', roomId: currentRoom.id });
     clearReplyTimers();
+    closeEmoticonTray();
+    closeLightbox();
+    resetAttachmentUi();
     if (currentRoom) markRoomRead(currentRoom.id);
     var panel = $('#room-panel');
     panel.classList.remove('is-open');
@@ -2307,10 +2637,38 @@
       var who = mine ? state.profile.nick : m.nick;
       var isHost = !mine && !!host && !!host.uid && host.uid === m.uid;
       var photo = mine ? state.profile.photo : (isHost ? host.photo : null);
-      var body = m.img
-        ? '<span class="bubble-photo"><img src="' + esc(m.img) + '" alt="첨부 사진"></span>'
-        : '<div class="bubble">' + esc(m.text) + '</div>';
-      var textBubble = m.img && m.text ? '<div class="bubble bubble-follow">' + esc(m.text) + '</div>' : '';
+      var mtype = m.msgType || (m.img ? 'image' : 'text');
+      var body = '';
+      var textBubble = '';
+      if (mtype === 'emoticon' && m.emoticon && m.emoticon.emoji) {
+        body = '<div class="msg-emoticon">' +
+          '<span class="emoticon-emoji" aria-hidden="true">' + esc(m.emoticon.emoji) + '</span>' +
+          (m.emoticon.label ? '<span class="emoticon-label">' + esc(m.emoticon.label) + '</span>' : '') +
+          '</div>';
+      } else if (mtype === 'image' && (m.attachment || m.img)) {
+        var imgUrl = m.attachment ? m.attachment.url : m.img;
+        var imgName = m.attachment ? (m.attachment.name || '사진') : '사진';
+        var imgSrc = (m.attachment && API_BASE) ? 'data-att-url="' + esc(imgUrl) + '"' : 'src="' + esc(imgUrl) + '"';
+        // 게스트는 첨부 사진에 접근(401)할 수 없으므로 요청 자체를 보내지 않고 잠금 카드를 보여 준다
+        var imgLocked = isGuest() && !!m.attachment;
+        body = '<button type="button" class="bubble-photo' + (imgLocked ? ' is-failed is-locked' : '') + '" data-lightbox-url="' + esc(imgUrl) + '" data-lightbox-name="' + esc(imgName) + '" aria-label="사진 크게 보기">' +
+          (imgLocked ? '' : '<img ' + imgSrc + ' alt="' + esc(imgName) + '" loading="lazy">') +
+          '</button>';
+        textBubble = m.text ? '<div class="bubble bubble-follow">' + esc(m.text) + '</div>' : '';
+      } else if (mtype === 'file' && m.attachment) {
+        var att = m.attachment;
+        body = '<div class="bubble-file">' +
+          '<span class="file-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3.5h6.6L18 7.9V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.4 3.8V8h4.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>' +
+          '<span class="file-main">' +
+            '<span class="file-name">' + esc(att.name || '파일') + '</span>' +
+            '<span class="file-size">' + esc(fmtBytes(att.size)) + '</span>' +
+          '</span>' +
+          '<a class="file-dl" href="' + esc(attachmentHref(att.url)) + '" download="' + esc(att.name || 'file') + '" data-att-url="' + esc(att.url) + '" data-att-name="' + esc(att.name || 'file') + '">다운로드</a>' +
+        '</div>';
+        textBubble = m.text ? '<div class="bubble bubble-follow">' + esc(m.text) + '</div>' : '';
+      } else {
+        body = '<div class="bubble">' + esc(m.text) + '</div>';
+      }
       return '' +
         '<div class="msg' + (mine ? ' mine' : '') + '" data-mid="' + esc(m.id) + '" data-uid="' + esc(m.uid) + '">' +
           avatarTag(who, photo, 'avatar' + (isHost ? ' avatar-host' : ''), isHost) +
@@ -2331,6 +2689,15 @@
       html += '<div class="day-sep">첫 대화를 남겨 보세요</div>';
     }
     box.innerHTML = html;
+
+    // 사진 로딩 실패(권한·통신 오류) → 깔끔한 안내 카드 · 교차 출처는 blob 으로 채움
+    $$('.bubble-photo img', box).forEach(function (im) {
+      im.addEventListener('error', function () {
+        var bp = im.closest ? im.closest('.bubble-photo') : null;
+        if (bp) bp.classList.add('is-failed');
+      });
+    });
+    hydrateAttachments(box);
 
     // 메시지 관리
     $$('.msg-more', box).forEach(function (b) {
@@ -2612,7 +2979,7 @@
     if (!currentRoom) return;
     reportTarget = {
       type: 'message', messageId: m.id || null, roomId: currentRoom.id,
-      uid: m.uid, nick: m.nick, text: String(m.text || (m.img ? '사진' : '')),
+      uid: m.uid, nick: m.nick, text: String(messagePreview(m) || ''),
       contextMsgs: reportContext(currentRoom, m), label: m.nick + '님의 메시지를 신고합니다'
     };
     showReportSheet(reportTarget.label);
@@ -2677,7 +3044,7 @@
         id: x.id,
         uid: x.uid,
         nick: isMineMsg(x) ? state.profile.nick : x.nick,
-        text: String(x.text || (x.img ? '사진' : '')).slice(0, 200),
+        text: String(messagePreview(x) || '').slice(0, 200),
         ts: x.ts,
         mine: isMineMsg(x),
         target: x.id === m.id
@@ -4805,6 +5172,10 @@
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') {
+        var lbEl = $('#lightbox');
+        if (lbEl && !lbEl.hidden) { closeLightbox(); return; }
+        var etEl = $('#emoticon-tray');
+        if (etEl && !etEl.hidden) { closeEmoticonTray(); return; }
         if (isFabOpen()) { setFabOpen(false); return; }
         if (!closeTopSheet() && currentRoom) closeRoom();
       }
@@ -4844,9 +5215,11 @@
       e.preventDefault();
       if (needsSignup('대화에 참여하려면 가입해 주세요')) return;
       if (!currentRoom) return;
+      if (uploadingAttachment) return;
       var input = $('#msg-input');
       var text = input.value.trim();
-      if (!text && !pendingImage) return;
+      var att = pendingAttachment;
+      if (!text && !att) return;
       if (text && bannedWordIn(text)) { toast('사용할 수 없는 표현이 들어 있어 보낼 수 없어요'); return; }
       if (text) {
         var scamHit = detectScam(text);
@@ -4858,13 +5231,15 @@
       }
       hideRoomSafetyAlert();
       var room = currentRoom;
-      var attach = pendingImage;
+      closeEmoticonTray();
+      if (att) {
+        // 사진·파일은 /api/rooms/:id/upload 로 올리고, 입력창 글은 설명(캡션)으로 함께 보낸다
+        sendAttachment(room, att, text);
+        return;
+      }
       input.value = '';
-      pendingImage = null;
-      $('#attach-preview').hidden = true;
-      $('#emoji-row').hidden = true;
       if (SERVER.on) {
-        api('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/messages', { text: text, img: attach }).then(function (d) {
+        api('POST', '/api/rooms/' + encodeURIComponent(room.id) + '/messages', { text: text }).then(function (d) {
           if (d && d.message) { mergeIncomingMessage(room.id, d.message); renderRoomMessages(); renderJoined(); }
           maybeShowPushPrompt();
         }).catch(function (e) {
@@ -4875,7 +5250,7 @@
         });
         return;
       }
-      myMessage(room, text, attach);
+      myMessage(room, text, null);
       renderRoomMessages();
       scheduleDemoReply(room);
       scheduleLateReply(room);
@@ -4886,67 +5261,90 @@
     var msgInputEl = $('#msg-input');
     if (msgInputEl) {
       msgInputEl.addEventListener('focus', function () {
+        closeEmoticonTray();
         if (!isGuest()) return;
         var tip = '대화에 참여하려면 가입해 주세요';
         msgInputEl.blur();
         needsSignup(tip);
       });
     }
+
+    // 첨부(📎) → 사진 보내기 · 파일 보내기 시트
     $('#btn-photo').addEventListener('click', function () {
-      if (needsSignup('사진을 보내려면 가입해 주세요')) return;
-      $('#file-input').click();
+      if (needsSignup('사진·파일을 보내려면 가입해 주세요')) return;
+      closeEmoticonTray();
+      openSheet('sheet-attach');
     });
-    $('#file-input').addEventListener('change', function (e) {
+    $('#attach-opt-image').addEventListener('click', function () {
+      closeSheet('sheet-attach');
+      var fi = $('#file-input-image'); fi.value = ''; fi.click();
+    });
+    $('#attach-opt-file').addEventListener('click', function () {
+      closeSheet('sheet-attach');
+      var fi = $('#file-input-file'); fi.value = ''; fi.click();
+    });
+    $('#file-input-image').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
-      if (!f) return;
-      if (!/^image\//.test(f.type)) { toast('사진 파일만 첨부할 수 있어요'); return; }
-      var reader = new FileReader();
-      reader.onload = function () {
-        var img = new Image();
-        img.onload = function () {
-          var max = 640;
-          var w = img.width, h = img.height;
-          if (w > max || h > max) {
-            var r = Math.min(max / w, max / h);
-            w = Math.round(w * r); h = Math.round(h * r);
-          }
-          var c = document.createElement('canvas');
-          c.width = w; c.height = h;
-          c.getContext('2d').drawImage(img, 0, 0, w, h);
-          try {
-            pendingImage = c.toDataURL('image/jpeg', 0.72);
-          } catch (err) {
-            pendingImage = reader.result;
-          }
-          $('#attach-img').src = pendingImage;
-          $('#attach-preview').hidden = false;
-        };
-        img.onerror = function () { toast('사진을 읽지 못했어요'); };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(f);
-      e.target.value = '';
+      e.target.value = '';   // 같은 파일을 다시 골라도 change 이벤트가 나게
+      if (f) setPendingAttachment(f, 'image');
     });
-    $('#attach-x').addEventListener('click', function () {
-      pendingImage = null;
-      $('#attach-preview').hidden = true;
+    $('#file-input-file').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) setPendingAttachment(f, 'file');
+    });
+    $('#attach-x').addEventListener('click', function () { resetAttachmentUi(); });
+
+    // 이모티콘(😊) → 4개 분류(인사·웃음·공감·생활 + 최근 사용) 트레이 · 탭을 누르면 바로 전송
+    $('#btn-emoji').addEventListener('click', function () {
+      if (needsSignup('이모티콘을 보내려면 가입해 주세요')) return;
+      toggleEmoticonTray();
+    });
+    var emoticonCloseBtn = $('#emoticon-close');
+    if (emoticonCloseBtn) emoticonCloseBtn.addEventListener('click', closeEmoticonTray);
+    document.addEventListener('click', function (e) {
+      var tray = $('#emoticon-tray');
+      if (!tray || tray.hidden) return;
+      var t = e.target;
+      if (t && t.closest && (t.closest('#emoticon-tray') || t.closest('#btn-emoji'))) return;
+      closeEmoticonTray();
     });
 
-    $('#btn-emoji').addEventListener('click', function () {
-      if (needsSignup('대화에 참여하려면 가입해 주세요')) return;
-      var row = $('#emoji-row');
-      if (row.hidden) {
-        row.innerHTML = EMOJIS.map(function (e) { return '<button type="button" data-emoji="' + e + '">' + e + '</button>'; }).join('');
-        row.hidden = false;
-        $$('#emoji-row button').forEach(function (b) {
-          b.addEventListener('click', function () {
-            var i = $('#msg-input');
-            i.value += b.getAttribute('data-emoji');
-            i.focus();
-          });
-        });
-      } else {
-        row.hidden = true;
+    // 라이트박스(사진 크게 보기) 닫기 · 저장
+    var lbCloseBtn = $('#lightbox-close');
+    if (lbCloseBtn) lbCloseBtn.addEventListener('click', closeLightbox);
+    var lbStageEl = $('#lightbox-stage');
+    if (lbStageEl) lbStageEl.addEventListener('click', function (e) { if (e.target === lbStageEl) closeLightbox(); });
+    var lbSaveEl = $('#lightbox-save');
+    if (lbSaveEl) lbSaveEl.addEventListener('click', function (e) {
+      if (API_BASE === '') return;   // 같은 출처: <a download> 기본 동작(쿠키 세션)
+      e.preventDefault();
+      var url = lbSaveEl.getAttribute('data-att-url') || '';
+      var name = $('#lightbox-name').textContent || 'photo';
+      if (attBlobUrls[url]) {
+        var a = document.createElement('a'); a.href = attBlobUrls[url]; a.download = name;
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { try { a.remove(); } catch (er) {} }, 800);
+      } else downloadAttachmentBlob(url, name);
+    });
+
+    // 메시지 목록 위임 클릭 — 사진 탭 → 라이트박스 · 파일 다운로드(교차 출처는 blob)
+    var msgsBox = $('#msgs');
+    if (msgsBox) msgsBox.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var dl = t.closest('.file-dl');
+      if (dl) {
+        if (isGuest()) { e.preventDefault(); needsSignup('파일을 받으려면 가입해 주세요'); return; }
+        if (API_BASE === '') return;
+        e.preventDefault();
+        downloadAttachmentBlob(dl.getAttribute('data-att-url'), dl.getAttribute('data-att-name') || 'file');
+        return;
+      }
+      var ph = t.closest('.bubble-photo');
+      if (ph) {
+        if (isGuest()) { needsSignup('사진을 보려면 가입해 주세요'); return; }
+        openLightbox(ph.getAttribute('data-lightbox-url'), ph.getAttribute('data-lightbox-name') || '사진');
       }
     });
 
@@ -5469,7 +5867,7 @@
         renderHome();
         renderJoined();
         if (!mine && room && state.joined[d.roomId] && !isRoomMuted(d.roomId) && pushWanted()) {
-          var s = { roomId: room.id, roomTitle: room.title, nick: m.nick, text: m.text || (m.img ? '사진을 보냈어요' : '') };
+          var s = { roomId: room.id, roomTitle: room.title, nick: m.nick, text: messagePreview(m) };
           showInAppNotif(s);
           showSystemNotification(s);
         }
@@ -5492,7 +5890,7 @@
           // 앱 안 상단 배너 + (백그라운드일 때만) 기기 알림
           var ras = {
             roomId: ra.id, roomTitle: ra.title, nick: ram.nick,
-            text: ram.text || (ram.img ? '사진을 보냈어요' : '')
+            text: messagePreview(ram)
           };
           showInAppNotif(ras);
           try {

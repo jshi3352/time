@@ -19,11 +19,29 @@ const SEEDS = require('./seeds.js');
 const KOREA_REGIONS = require('./lib/korea-regions.json');
 const POINTS = require('./lib/points-core.js');
 const ADMIN_GUARD = require('./lib/admin-guard.js');
+const EMOTICONS = require('./lib/emoticons.js');
 
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'dongnetalk.sqlite');
+/* 채팅방 첨부(사진·파일) 저장소 — data/ 안에 두어 deploy-zip 의 data 보존 규칙을 그대로 따른다 */
+const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const PUBLIC_DIR = path.join(ROOT, 'public');
+/* 첨부 허용 형식·용량 (서버 단일 기준 · public/app.js 도 같은 목록으로 1차 검사) */
+const ATT_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+const ATT_DOC_EXTS = ['.pdf', '.txt', '.csv', '.zip', '.hwp', '.hwpx', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'];
+const ATT_IMAGE_MAX = 10 * 1024 * 1024;   // 사진 10 MB
+const ATT_FILE_MAX = 15 * 1024 * 1024;    // 문서·파일 15 MB
+/* base64 JSON 본문 한도 — 15MB 파일(약 20MB base64) + 여유 */
+const UPLOAD_JSON_LIMIT = Math.ceil(ATT_FILE_MAX * 4 / 3) + 1024 * 1024;
+const ATT_MIME = {
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
+  '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
+  '.zip': 'application/zip', '.hwp': 'application/x-hwp', '.hwpx': 'application/haansofthwpx',
+  '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+};
 const PORT = Number(process.env.PORT) || 3001;
 /* 데모(더미) 시드 — 운영 기본값은 꺼짐. 개발·테스트에서만 SEED_DEMO=1 로 켠다.
    NODE_ENV=production 이면 SEED_DEMO=1 이어도 시드하지 않는다(운영에서 더미 방·토크·회원 재생성 금지). */
@@ -337,7 +355,8 @@ CREATE TABLE IF NOT EXISTS room_members (
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, room_id TEXT NOT NULL, user_id TEXT NOT NULL, nick TEXT NOT NULL,
   body TEXT NOT NULL DEFAULT '', img TEXT, ts INTEGER NOT NULL, demo INTEGER NOT NULL DEFAULT 0,
-  hidden_at INTEGER, hidden_by TEXT, deleted_at INTEGER
+  hidden_at INTEGER, hidden_by TEXT, deleted_at INTEGER,
+  msg_type TEXT DEFAULT 'text', attachment_url TEXT, attachment_name TEXT, attachment_size INTEGER, attachment_mime TEXT
 );
 CREATE INDEX IF NOT EXISTS messages_room_ts_idx ON messages(room_id, ts);
 CREATE TABLE IF NOT EXISTS talks (
@@ -492,6 +511,12 @@ async function initDb() {
   ensureColumn('users', 'bio', 'TEXT');
   // 구글 로그인 사진 원본 — 프로필 사진을 지웠을 때 '구글 사진으로 되돌리기' 용
   ensureColumn('users', 'google_avatar_url', 'TEXT');
+  // 채팅방 사진·파일 첨부 + 이모티콘(스티커) 메시지 — 기존 행은 'text' 로 채워진다
+  ensureColumn('messages', 'msg_type', "TEXT DEFAULT 'text'");
+  ensureColumn('messages', 'attachment_url', 'TEXT');
+  ensureColumn('messages', 'attachment_name', 'TEXT');
+  ensureColumn('messages', 'attachment_size', 'INTEGER');
+  ensureColumn('messages', 'attachment_mime', 'TEXT');
   ensureColumn('point_settings', 'toss_mode', "TEXT NOT NULL DEFAULT 'sandbox'");
   ensureColumn('point_settings', 'toss_client_key', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('point_settings', 'toss_secret_key', "TEXT NOT NULL DEFAULT ''");
@@ -1547,6 +1572,25 @@ async function readJson(req, limit) {
   if (!raw) return {};
   try { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
 }
+/* 첨부 업로드용 원본 버퍼 읽기 — 한도를 넘으면 소켓을 바로 끊지 않고 413 을 돌려줄 수 있게
+   거부만 하고 나머지 본문은 호출한 쪽에서 req.resume() 으로 흘려 보낸다. */
+function readRawBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const cl = Number(req.headers['content-length'] || 0);
+    if (cl && cl > limit) { reject(Object.assign(new Error('too_large'), { status: 413 })); return; }
+    let size = 0;
+    let done = false;
+    const chunks = [];
+    req.on('data', (c) => {
+      if (done) return;
+      size += c.length;
+      if (size > limit) { done = true; chunks.length = 0; reject(Object.assign(new Error('too_large'), { status: 413 })); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => { if (!done) { done = true; resolve(Buffer.concat(chunks)); } });
+    req.on('error', (e) => { if (!done) { done = true; reject(e); } });
+  });
+}
 
 function requireAuth(req, res) {
   const u = userFromReq(req);
@@ -1707,15 +1751,130 @@ function countRoomMembers(roomId) {
 function isRoomMember(roomId, userId) {
   return !!q1('SELECT 1 AS x FROM room_members WHERE room_id = ? AND user_id = ?', [roomId, userId]);
 }
+/** 방 안에서 메시지 시각을 엄격히 증가시킨다 — 같은 밀리초에 연속 전송돼도
+   lastMessage(ORDER BY ts DESC, id DESC) 가 방금 보낸 메시지가 되게 한다. */
+function nextRoomMessageTs(roomId) {
+  const row = q1('SELECT MAX(ts) AS t FROM messages WHERE room_id = ?', [roomId]);
+  const last = Number(row && row.t) || 0;
+  const t = now();
+  return t > last ? t : last + 1;
+}
+
+/* ── 채팅방 첨부(사진·파일) · 이모티콘 도우미 ──────────────────────── */
+/** 표시 이름 정리 — 경로( / \ )·제어문자·줄바꾸기·HTML 위험 문자 제거, 최대 120자(확장자 유지) */
+function sanitizeAttachmentName(raw) {
+  let s = String(raw == null ? '' : raw);
+  s = s.replace(/[\u0000-\u001f\u007f]/g, ' ');
+  s = s.replace(/[\\/]+/g, ' ');
+  s = s.replace(/[<>:"|?*]/g, '');
+  s = s.replace(/\.{2,}/g, '.');
+  s = s.replace(/\s+/g, ' ').trim();
+  s = s.replace(/^\.+/, '').trim();
+  if (!s || s === '.' || s === '..') return '';
+  if (s.length > 120) {
+    const ext = path.extname(s).slice(0, 10);
+    s = s.slice(0, Math.max(1, 120 - ext.length)) + ext;
+  }
+  return s;
+}
+/** 이미지 파일 내용(매직 바이트) 확인 — 확장자만 바꿔 올린 파일을 거른다 */
+function isValidImageContent(ext, buf) {
+  if (!buf || buf.length < 12) return false;
+  if (ext === '.jpg' || ext === '.jpeg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (ext === '.png') return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 && buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a;
+  if (ext === '.gif') { const h = buf.slice(0, 6).toString('ascii'); return h === 'GIF87a' || h === 'GIF89a'; }
+  if (ext === '.webp') return buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP';
+  return false;
+}
+/** 다운로드용 Content-Disposition — ASCII 폴백 + RFC 5987 filename* (한글 파일명 유지) */
+function contentDispositionAttachment(name) {
+  const original = String(name || 'file');
+  const ascii = original.replace(/[\r\n"]/g, ' ').replace(/[^\x20-\x7e]/g, '_').trim() || 'file';
+  let encoded = '';
+  try { encoded = encodeURIComponent(original).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()); } catch (e) { encoded = 'file'; }
+  return 'attachment; filename="' + ascii + '"; filename*=UTF-8\'\'' + encoded;
+}
+/** 이모티콘 본문('😊 안녕하세요!') → { emoji, label } */
+function parseEmoticonBody(body) {
+  const s = String(body || '').trim();
+  if (!s) return { emoji: '', label: '' };
+  const sp = s.indexOf(' ');
+  if (sp === -1) return { emoji: s, label: '' };
+  return { emoji: s.slice(0, sp), label: s.slice(sp + 1).trim() };
+}
+/** 알림·목록·신고 스냅샷용 한 줄 미리보기 */
+function messagePreviewText(m) {
+  if (!m) return '';
+  const type = m.msg_type || (m.img ? 'image' : 'text');
+  if (type === 'image') return String(m.body || '').trim() ? String(m.body) : '사진을 보냈어요';
+  if (type === 'file') return '📎 ' + (m.attachment_name || '파일');
+  return m.body || '';
+}
+/** POST /api/rooms/:id/messages 의 msg_type='emoticon' 입력 검증
+   · 허용 목록(lib/emoticons.js) id → 서버가 정한 emoji·label 사용
+   · 직접 emoji + label → 단일 이모지(≤16 UTF-16)·짧은 문구(≤20자)만 허용하고 금칙어·사기 패턴 검사 */
+const EMOJI_ONLY_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f|\u20e3)+$/u;
+const EMOJI_HAS_PIC_RE = /\p{Extended_Pictographic}/u;
+function parseEmoticonInput(b, user) {
+  const bad = { ok: false, status: 400, body: { error: 'invalid_emoticon', message: '허용되지 않은 이모티콘이에요' } };
+  let idRaw = '';
+  if (typeof b.emoticonId === 'string') idRaw = b.emoticonId;
+  else if (typeof b.emoticon === 'string') idRaw = b.emoticon;
+  else if (b.emoticon && typeof b.emoticon === 'object' && typeof b.emoticon.id === 'string') idRaw = b.emoticon.id;
+  idRaw = idRaw.trim();
+  if (idRaw) {
+    if (idRaw.length > 40) return bad;
+    const hit = EMOTICONS.BY_ID[idRaw];
+    if (!hit) return bad;
+    return { ok: true, emoji: hit.emoji, label: hit.label, body: hit.emoji + (hit.label ? ' ' + hit.label : '') };
+  }
+  const rawEmoji = typeof b.emoji === 'string' ? b.emoji : (typeof b.text === 'string' ? b.text : '');
+  const emoji = rawEmoji.trim();
+  if (!emoji || emoji.length > 16) return bad;
+  if (/[\u0000-\u001f\u007f<>]/.test(emoji)) return bad;
+  if (!EMOJI_ONLY_RE.test(emoji) || !EMOJI_HAS_PIC_RE.test(emoji)) return bad;
+  let label = b.label != null ? String(b.label) : '';
+  label = label.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (label.length > 20 || /[<>]/.test(label)) return bad;
+  if (label) {
+    const chk = checkText(label, 'room_message', user);
+    if (chk) return { ok: false, status: chk.status, body: chk.body };
+  }
+  return { ok: true, emoji, label, body: emoji + (label ? ' ' + label : '') };
+}
+/** 방 삭제 시 data/uploads/<roomId>/ 를 통째로 지운다 (고아 파일 방지) */
+function removeRoomUploads(roomId) {
+  try {
+    const id = String(roomId || '');
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return false;
+    const base = path.resolve(UPLOADS_DIR);
+    const dir = path.resolve(base, id);
+    if (dir.indexOf(base + path.sep) !== 0) return false;
+    if (!fs.existsSync(dir)) return false;
+    fs.rmSync(dir, { recursive: true, force: true });
+    return true;
+  } catch (e) { console.warn('[upload] 방 첨부 삭제 실패', e.message); return false; }
+}
 function serializeMessage(m, viewer) {
   if (!m) return null;
   const hidden = !!m.hidden_at;
   const mine = !!(viewer && (m.user_id === viewer.id || m.user_id === 'me'));
   const author = publicProfileMeta(m.user_id);
+  let msgType = m.msg_type || 'text';
+  if (msgType === 'text' && m.img) msgType = 'image';   // 예전 data URL 사진 메시지 호환
+  let attachment = null;
+  if (!hidden && m.attachment_url && (msgType === 'image' || msgType === 'file')) {
+    attachment = {
+      url: m.attachment_url, name: m.attachment_name || '',
+      size: Number(m.attachment_size) || 0, mime: m.attachment_mime || ''
+    };
+  }
+  const emoticon = (!hidden && msgType === 'emoticon') ? parseEmoticonBody(m.body) : null;
   return {
     id: m.id, roomId: m.room_id,
     uid: mine ? 'me' : m.user_id, userId: m.user_id,
     nick: m.nick, text: hidden ? '' : (m.body || ''), img: hidden ? null : (m.img || null),
+    msgType, attachment, emoticon,
     age: author.age, gender: author.gender, bio: author.bio,
     ts: m.ts, demo: !!m.demo, hidden, mine
   };
@@ -2009,7 +2168,7 @@ function notifyRoomMessage(room, mRow, sender) {
     const blockedBy = new Set(q('SELECT user_id FROM blocks WHERE blocked_user_id = ?', [sender.id]).map((x) => x.user_id));
     const online = subscribedUsers(room.id);
     const t = now();
-    const body = (sender.nickname || '이웃') + ': ' + (mRow.body || (mRow.img ? '사진을 보냈어요' : ''));
+    const body = (sender.nickname || '이웃') + ': ' + (messagePreviewText(mRow) || '새 메시지');
     members.forEach((uid) => {
       if (blockedBy.has(uid) || muted.has(uid) || online.has(uid)) return;
       const ck = uid + ':' + room.id;
@@ -2509,7 +2668,7 @@ function buildReportSnapshot(roomId, messageId, reporter) {
   const end = Math.min(len, start + 5);
   return rows.slice(start, end).map((m) => ({
     id: m.id, uid: m.user_id === reporter.id ? 'me' : m.user_id, nick: m.nick,
-    text: String(m.body || (m.img ? '사진' : '')).slice(0, 200),
+    text: String(messagePreviewText(m) || '').slice(0, 200),
     ts: m.ts, mine: m.user_id === reporter.id, target: m.id === messageId
   }));
 }
@@ -2925,6 +3084,138 @@ function applyApiCors(req, res) {
   Object.keys(hdrs).forEach((k) => { try { res.setHeader(k, hdrs[k]); } catch (e) {} });
   return hdrs;
 }
+/* ── 채팅방 첨부 업로드 · 서빙 ───────────────────────────────────────
+   POST /api/rooms/:id/upload   (로그인 + 그 방 참여자)
+     body: { fileName, data(base64 또는 data URL), body? } — 외부 패키지 없이 1개 JSON
+     · 사진(jpg·jpeg·png·webp·gif) 최대 10MB · 문서(pdf·txt·csv·zip·hwp·hwpx·doc·docx·xls·xlsx·ppt·pptx) 최대 15MB
+     · 저장: data/uploads/<roomId>/<uuid>.<ext> · 메시지: msg_type 'image' | 'file'
+   GET/HEAD /api/uploads/:roomId/:fileName  (로그인 + 그 방 참여자)
+     · 사진은 inline(캐시 private, max-age=86400) · 문서는 attachment 다운로드
+     · 파일명은 서버가 만든 uuid.ext 만 허용하고 경로 탈출(..·/)을 차단한다 */
+function parseUploadPath(p) {
+  const m = /^\/api\/uploads\/([^/]+)\/([^/]+)$/.exec(p);
+  if (!m) return null;
+  let roomId, fileName;
+  try { roomId = decodeURIComponent(m[1]); fileName = decodeURIComponent(m[2]); } catch (e) { return null; }
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(roomId)) return null;
+  if (!/^[a-f0-9-]{8,64}\.[a-z0-9]{1,8}$/.test(fileName)) return null;
+  return { roomId, fileName };
+}
+function serveRoomUpload(req, res, p) {
+  const parsed = parseUploadPath(p);
+  if (!parsed) return json(res, 400, { error: 'invalid_path' });
+  const roomId = parsed.roomId, fileName = parsed.fileName;
+  const u = userFromReq(req);
+  if (!u) return json(res, 401, { error: 'login_required' });
+  if (u.status === 'suspended') return json(res, 403, { error: 'suspended' });
+  const room = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [roomId]);
+  if (!room) return json(res, 404, { error: 'not_found' });
+  if (!(room.owner_id === u.id || isRoomMember(roomId, u.id))) return json(res, 403, { error: 'not_joined' });
+  const ext = path.extname(fileName).toLowerCase();
+  const isImage = ATT_IMAGE_EXTS.indexOf(ext) !== -1;
+  const isDoc = ATT_DOC_EXTS.indexOf(ext) !== -1;
+  if (!isImage && !isDoc) return json(res, 404, { error: 'not_found' });
+  const base = path.resolve(UPLOADS_DIR);
+  const dir = path.resolve(base, roomId);
+  const filePath = path.resolve(dir, fileName);
+  if (dir.indexOf(base + path.sep) !== 0 || filePath.indexOf(dir + path.sep) !== 0) return json(res, 400, { error: 'invalid_path' });
+  fs.stat(filePath, (err, st) => {
+    if (err || !st.isFile()) return json(res, 404, { error: 'not_found' });
+    const headers = {
+      'Content-Type': ATT_MIME[ext] || 'application/octet-stream',
+      'Content-Length': String(st.size),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, max-age=86400',
+      'Referrer-Policy': 'same-origin'
+    };
+    if (isImage) {
+      headers['Content-Disposition'] = 'inline';
+    } else {
+      const msg = q1('SELECT attachment_name FROM messages WHERE attachment_url = ? AND deleted_at IS NULL ORDER BY ts DESC LIMIT 1', ['/api/uploads/' + roomId + '/' + fileName]);
+      headers['Content-Disposition'] = contentDispositionAttachment((msg && msg.attachment_name) || fileName);
+    }
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') { res.end(); return; }
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => { try { res.destroy(); } catch (e) {} });
+    stream.pipe(res);
+  });
+}
+async function roomUpload(req, res, roomIdIn, user) {
+  const roomId = String(roomIdIn || '');
+  const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [roomId]);
+  if (!row) return json(res, 404, { error: 'not_found' });
+  if (row.closed_at) return json(res, 409, { error: 'room_closed' });
+  if (!(row.owner_id === user.id || isRoomMember(row.id, user.id))) return json(res, 403, { error: 'not_joined', message: '방에 입장한 뒤 보낼 수 있어요' });
+  let raw;
+  try {
+    raw = await readRawBody(req, UPLOAD_JSON_LIMIT);
+  } catch (e) {
+    if (e && e.status === 413) {
+      try { req.resume(); } catch (er) {}
+      return json(res, 413, { error: 'file_too_large', message: '파일이 너무 커요 · 사진은 10MB, 파일은 15MB까지 보낼 수 있어요' });
+    }
+    return json(res, 400, { error: 'bad_request' });
+  }
+  let b = null;
+  try { b = JSON.parse(raw.toString('utf8')); } catch (e) { b = null; }
+  if (!b || typeof b !== 'object') return json(res, 400, { error: 'invalid_payload' });
+  const origName = sanitizeAttachmentName(b.fileName || b.filename || b.name || '');
+  const ext = path.extname(origName).toLowerCase();
+  const isImage = ATT_IMAGE_EXTS.indexOf(ext) !== -1;
+  const isDoc = ATT_DOC_EXTS.indexOf(ext) !== -1;
+  if (!origName || (!isImage && !isDoc)) {
+    return json(res, 400, { error: 'unsupported_file_type', message: '지원하지 않는 파일 형식이에요 · 사진(jpg·png·webp·gif)과 문서(pdf·한글·오피스·zip 등)만 보낼 수 있어요' });
+  }
+  let b64 = typeof b.data === 'string' ? b.data : (typeof b.dataUrl === 'string' ? b.dataUrl : '');
+  if (b64.indexOf('data:') === 0) { const ci = b64.indexOf(','); if (ci !== -1) b64 = b64.slice(ci + 1); }
+  b64 = b64.replace(/\s+/g, '');
+  if (!b64) return json(res, 400, { error: 'empty_file', message: '빈 파일은 보낼 수 없어요' });
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return json(res, 400, { error: 'invalid_file_data', message: '파일을 읽지 못했어요' });
+  const buf = Buffer.from(b64, 'base64');
+  if (!buf.length) return json(res, 400, { error: 'empty_file', message: '빈 파일은 보낼 수 없어요' });
+  const maxBytes = isImage ? ATT_IMAGE_MAX : ATT_FILE_MAX;
+  if (buf.length > maxBytes) {
+    return json(res, 413, { error: 'file_too_large', message: isImage ? '사진은 10MB까지 보낼 수 있어요' : '파일은 15MB까지 보낼 수 있어요', maxBytes });
+  }
+  if (isImage && !isValidImageContent(ext, buf)) {
+    return json(res, 400, { error: 'unsupported_file_type', message: '이미지 파일 내용이 올바르지 않아요 · jpg·png·webp·gif 사진만 보낼 수 있어요' });
+  }
+  let body = String(b.body != null ? b.body : (b.text != null ? b.text : '')).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, 300);
+  if (body) {
+    const chk = checkText(body, 'room_message', user);
+    if (chk) return json(res, chk.status, chk.body);
+  }
+  const uuid = crypto.randomUUID();
+  const storedName = uuid + ext;
+  const base = path.resolve(UPLOADS_DIR);
+  const dir = path.resolve(base, row.id);
+  if (dir.indexOf(base + path.sep) !== 0) return json(res, 400, { error: 'invalid_room' });
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, storedName), buf, { flag: 'wx' });
+  } catch (e) {
+    console.error('[upload] 저장 실패', e.message);
+    return json(res, 500, { error: 'save_failed', message: '파일을 저장하지 못했어요' });
+  }
+  const url = '/api/uploads/' + encodeURIComponent(row.id) + '/' + storedName;
+  const msgType = isImage ? 'image' : 'file';
+  const id = nid('m');
+  try {
+    run('INSERT INTO messages(id, room_id, user_id, nick, body, img, ts, demo, msg_type, attachment_url, attachment_name, attachment_size, attachment_mime) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, row.id, user.id, user.nickname, body, null, nextRoomMessageTs(row.id), 0, msgType, url, origName, buf.length, ATT_MIME[ext] || 'application/octet-stream']);
+  } catch (e) {
+    try { fs.unlinkSync(path.join(dir, storedName)); } catch (er) {}
+    return json(res, 500, { error: 'save_failed', message: '파일을 저장하지 못했어요' });
+  }
+  const mRow = q1('SELECT * FROM messages WHERE id = ?', [id]);
+  // 방 목록의 마지막 대화(lastTs)는 messages.ts 기준이므로 이 메시지가 곧 마지막 대화 시각이 된다
+  broadcastRoomMessage(row.id, mRow);
+  broadcastRoomActivity(row, mRow);
+  notifyRoomMessage(row, mRow, user);
+  return json(res, 201, { ok: true, message: serializeMessage(mRow, user) });
+}
+
 async function handleApi(req, res, url) {
   const method = req.method.toUpperCase();
   const p = url.pathname;
@@ -2940,6 +3231,12 @@ async function handleApi(req, res, url) {
   if (method !== 'GET' && method !== 'HEAD') {
     const origin = req.headers.origin;
     if (origin && !isAllowedApiOrigin(origin, req.headers.host || '')) { json(res, 403, { error: 'bad_origin' }); return; }
+  }
+
+  /* ── 채팅방 첨부 서버 — 로그인 + 그 방 참여자만 (공개 읽기 구역보다 먼저 처리) ── */
+  if (p.indexOf('/api/uploads/') === 0) {
+    if (method !== 'GET' && method !== 'HEAD') return json(res, 405, { error: 'method_not_allowed' });
+    return serveRoomUpload(req, res, p);
   }
 
   /* ── 공개 (비로그인 허용) ── */
@@ -3173,6 +3470,7 @@ async function handleApi(req, res, url) {
       const rm = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [rid]);
       if (!rm) return json(res, 404, { error: 'not_found' });
       run('UPDATE rooms SET deleted_at = ? WHERE id = ?', [now(), rid]);
+      removeRoomUploads(rid);   // data/uploads/<roomId>/ 첨부 파일도 통째로 정리
       addAudit(admin.id, 'room_deleted', 'room', rid, { title: rm.title });
       broadcastAll({ type: 'room_deleted', roomId: rid });
       return json(res, 200, { ok: true });
@@ -3815,12 +4113,29 @@ async function handleApi(req, res, url) {
     broadcastRoomUpdate(row);
     return json(res, 200, { ok: true, room: serializeRoom(row, user) });
   }
+  if ((m = p.match(/^\/api\/rooms\/([^/]+)\/upload$/)) && method === 'POST') {
+    return roomUpload(req, res, decodeURIComponent(m[1]), user);
+  }
   if ((m = p.match(/^\/api\/rooms\/([^/]+)\/messages$/)) && method === 'POST') {
     const row = q1('SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL', [decodeURIComponent(m[1])]);
     if (!row) return json(res, 404, { error: 'not_found' });
     if (row.closed_at) return json(res, 409, { error: 'room_closed' });
     if (!isRoomMember(row.id, user.id)) return json(res, 403, { error: 'not_joined' });
     const b = await readJson(req);
+    /* 이모티콘(스티커) 메시지 — msg_type='emoticon' · 허용 목록 id 또는 단일 이모지+짧은 문구만 */
+    const msgTypeIn = String(b.msg_type || b.msgType || b.type || '').toLowerCase();
+    if (msgTypeIn === 'emoticon') {
+      const em = parseEmoticonInput(b, user);
+      if (!em.ok) return json(res, em.status, em.body);
+      const id = nid('m');
+      run('INSERT INTO messages(id, room_id, user_id, nick, body, img, ts, demo, msg_type) VALUES (?,?,?,?,?,?,?,?,?)',
+        [id, row.id, user.id, user.nickname, em.body, null, nextRoomMessageTs(row.id), 0, 'emoticon']);
+      const mRow = q1('SELECT * FROM messages WHERE id = ?', [id]);
+      broadcastRoomMessage(row.id, mRow);
+      broadcastRoomActivity(row, mRow);
+      notifyRoomMessage(row, mRow, user);
+      return json(res, 201, { message: serializeMessage(mRow, user) });
+    }
     const text = String(b.text || '').trim().slice(0, 1000);
     let img = null;
     if (typeof b.img === 'string' && b.img.indexOf('data:image/') === 0 && b.img.length < 1200000) img = b.img;
@@ -3831,7 +4146,7 @@ async function handleApi(req, res, url) {
     }
     const id = nid('m');
     run('INSERT INTO messages(id, room_id, user_id, nick, body, img, ts, demo) VALUES (?,?,?,?,?,?,?,?)',
-      [id, row.id, user.id, user.nickname, text, img, now(), 0]);
+      [id, row.id, user.id, user.nickname, text, img, nextRoomMessageTs(row.id), 0]);
     const mRow = q1('SELECT * FROM messages WHERE id = ?', [id]);
     broadcastRoomMessage(row.id, mRow);
     broadcastRoomActivity(row, mRow);
@@ -3874,6 +4189,7 @@ async function handleApi(req, res, url) {
     if (!row) return json(res, 404, { error: 'not_found' });
     if (row.owner_id !== user.id) return json(res, 403, { error: 'forbidden' });
     run('UPDATE rooms SET deleted_at = ? WHERE id = ?', [now(), row.id]);
+    removeRoomUploads(row.id);   // 방 주인이 지워도 첨부 파일이 남지 않게
     addAudit(user.id, 'room_deleted', 'room', row.id, { title: row.title });
     broadcastAll({ type: 'room_deleted', roomId: row.id });
     return json(res, 200, { ok: true });
@@ -4029,7 +4345,7 @@ async function handleApi(req, res, url) {
       targetType = 'message'; targetId = msg.id; messageId = msg.id;
       roomId = rm.id; roomTitle = rm.title;
       targetUid = msg.user_id; targetNick = msg.nick || '이웃';
-      msgText = String(msg.body || (msg.img ? '사진' : '')).slice(0, 80);
+      msgText = String(messagePreviewText(msg) || '').slice(0, 80);
       ctx = buildReportSnapshot(rm.id, msg.id, user);
     } else if (commentId) {
       // 2) 동네 토크 댓글 신고
