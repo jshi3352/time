@@ -444,6 +444,37 @@ async function main() {
     const hostM2 = (r.data.rooms.find((x) => x.id === roomM.id) || {}).host;
     ok(hostM2 && !('email' in hostM2) && !('google_sub' in hostM2) && !('google_avatar_url' in hostM2) && !('toss_anon_key' in hostM2), '방 목록 host 에 비공개 필드 없음', hostM2);
 
+    /* ── 7-2. 시작 시 google_avatar_url 백필(컬럼 추가 전 구글 회원) ── */
+    section('7-2. 시작 시 google_avatar_url 백필 · 커스텀 사진은 건드리지 않음');
+    await sleep(260);
+    await stopServer(srv);
+    od = await openDb(dbFile);
+    const tsFar = Date.now() + 7 * 24 * 3600 * 1000;
+    const insUser = "INSERT INTO users(id, google_sub, email, nickname, avatar_url, google_avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)";
+    od.run(insUser, ['ug_backfill1', 'gsub-backfill-1', 'backfill1@example.com', '백필회원', GOOGLE_PHOTO, null, '[]', 'cheonan-seobuk', tsFar, 'user', 'active', tsFar, tsFar]);
+    od.run(insUser, ['ug_backfill2', 'gsub-backfill-2', 'backfill2@example.com', '커스텀회원', PHOTO_A, null, '[]', 'cheonan-seobuk', tsFar, 'user', 'active', tsFar, tsFar]);
+    od.run(insUser, ['ul_backfill3', null, null, '로컬회원', GOOGLE_PHOTO, null, '[]', 'cheonan-seobuk', tsFar, 'user', 'active', tsFar, tsFar]);
+    od.run('INSERT INTO sessions(id, user_id, created_at, expires_at) VALUES (?,?,?,?)', ['sid-backfill-1', 'ug_backfill1', tsFar, tsFar]);
+    od.save();
+    od.db.close();
+
+    srv = await startServer(env);
+    const backfillClient = client(base2); backfillClient.token = 'sid-backfill-1';
+    r = await backfillClient.req('GET', '/api/auth/me');
+    eq(r.status, 200, '백필 회원 세션으로 /api/auth/me 200');
+    eq(r.data.user.google_avatar_url, GOOGLE_PHOTO, '재시작 백필: avatar_url(https) → google_avatar_url 채움');
+    eq(r.data.user.photo, GOOGLE_PHOTO, '백필 후 photo 유지');
+
+    await sleep(320);
+    od = await openDb(dbFile);
+    const bf1 = od.one('SELECT google_avatar_url FROM users WHERE id = ?', ['ug_backfill1']);
+    const bf2 = od.one('SELECT google_avatar_url, avatar_url FROM users WHERE id = ?', ['ug_backfill2']);
+    const bf3 = od.one('SELECT google_avatar_url FROM users WHERE id = ?', ['ul_backfill3']);
+    eq(bf1 && bf1.google_avatar_url, GOOGLE_PHOTO, 'DB: 구글 회원 google_avatar_url 백필 완료');
+    ok(bf2 && bf2.google_avatar_url === null && bf2.avatar_url === PHOTO_A, 'DB: 커스텀 사진(data:) 회원은 백필하지 않음', bf2);
+    ok(bf3 && bf3.google_avatar_url === null, 'DB: 비구글 회원은 백필하지 않음', bf3);
+    od.db.close();
+
     /* ── 8. 관리자 state — 회원·방 카드 age/gender/bio ───────────── */
     section('8. 관리자 state 회원·방 카드 age/gender/bio');
     const admin2 = client(base2); admin2.token = admin.token; admin2.user = admin.user;
@@ -468,8 +499,8 @@ async function main() {
     section('9. 정적 자산 버전 · 프론트 로그인 가드 문구');
     let html = '';
     { const rr = await fetch(base2 + '/'); html = await rr.text(); eq(rr.status, 200, 'GET / 200'); }
-    ok(html.includes('app.js?v=20261228-2'), 'index → app.js?v=20261228-2');
-    ok(html.includes('styles.css?v=20261228-2'), 'index → styles.css?v=20261228-2');
+    ok(html.includes('app.js?v=20261228-3'), 'index → app.js?v=20261228-3');
+    ok(html.includes('styles.css?v=20261228-3'), 'index → styles.css?v=20261228-3');
     ok(html.includes('id="gender-filter"'), 'index 에 성별 필터 칩 포함');
     ok(html.includes('data-gender="M"') && html.includes('data-gender="F"'), 'index 에 남자방/여자방 칩 포함');
     ok(html.includes('id="profile-age-input"') && html.includes('id="profile-bio-input"') && html.includes('id="profile-gender"'), 'index 에 내 정보 나이·성별·소개 입력 포함');
@@ -484,10 +515,13 @@ async function main() {
     ok(ajs.includes('restoreGooglePhoto') && ajs.includes('clearPhoto'), 'app.js 에 아바타 초기화·구글 사진 복원 호출 포함');
     ok(ajs.includes('gender-filter') && ajs.includes('남자방'), 'app.js 에 성별 필터 처리 포함');
     ok(ajs.includes('inp.value = \'\''), 'app.js 아바타 선택 후 파일 입력값 초기화(재선택 가능)');
+    ok(ajs.includes('pickFreshFile') && ajs.includes("document.createElement('input')"), 'app.js 파일 선택(아바타·첨부)을 누를 때마다 새 input 으로 연다');
+    ok(/id="avatar-input"[^>]*class="file-pick-hidden"/.test(html) && !/id="avatar-input"[^>]*\shidden(\s|>)/.test(html), 'avatar-input 은 display:none(hidden) 대신 화면 밖 file-pick-hidden');
+    ok(html.indexOf('id="avatar-input"') !== -1 && html.indexOf('id="file-input-image"') !== -1, '아바타·첨부 파일 input 유지');
 
     let sw = '';
     { const rr = await fetch(base2 + '/sw.js'); sw = await rr.text(); eq(rr.status, 200, 'GET /sw.js 200'); }
-    ok(sw.includes("dongnetalk-v28"), 'sw.js 캐시 dongnetalk-v28');
+    ok(sw.includes("dongnetalk-v29"), 'sw.js 캐시 dongnetalk-v29');
 
     let ahtml = '';
     { const rr = await fetch(base2 + '/admin'); ahtml = await rr.text(); eq(rr.status, 200, 'GET /admin 200'); }

@@ -10,7 +10,7 @@
        90초·1회용 교환 코드를 dongnetalk://auth?code=... 랜딩 페이지로 내려 준다
      · /api/auth/app-exchange 는 그 코드를 원자적으로 1회 소비해 dt_sid 쿠키를 심고
        재사용·만료·잘못된 코드는 400 안내 페이지로 거절한다
-     · /download/dongnetalk.apk 는 v1.0.2 APK(정확한 크기·sha256·파일명)를 내려 준다
+     · /download/dongnetalk.apk 는 v1.0.3 APK(정확한 크기·sha256·파일명)를 내려 준다
    ═══════════════════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -428,8 +428,8 @@ async function main() {
     eq(ex5.status, 302, '재기동 후 새 교환 코드: 302');
     eq(cookieValue(ex5.setCookie, 'dt_sid') !== null, true, '재기동 후 새 교환 코드: 세션 쿠키 발급');
 
-    /* ── 6. APK 다운로드 라우트 v1.0.2 ────────────────────────────── */
-    section('6. /download/dongnetalk.apk — v1.0.2 APK');
+    /* ── 6. APK 다운로드 라우트 v1.0.3 ────────────────────────────── */
+    section('6. /download/dongnetalk.apk — v1.0.3 APK');
     const apkFile = path.join(ROOT, 'public', 'downloads', 'dongnetalk.apk');
     const apkBuf = fs.readFileSync(apkFile);
     const apkSha = crypto.createHash('sha256').update(apkBuf).digest('hex');
@@ -437,7 +437,7 @@ async function main() {
     const dlBuf = Buffer.from(await dl.arrayBuffer());
     eq(dl.status, 200, 'APK 다운로드: 200');
     eq(dl.headers.get('content-type'), 'application/vnd.android.package-archive', 'APK 다운로드: Content-Type');
-    eq((dl.headers.get('content-disposition') || ''), 'attachment; filename="dongnetalk-v1.0.2.apk"', 'APK 다운로드: 파일명 dongnetalk-v1.0.2.apk');
+    eq((dl.headers.get('content-disposition') || ''), 'attachment; filename="dongnetalk-v1.0.3.apk"', 'APK 다운로드: 파일명 dongnetalk-v1.0.3.apk');
     eq(Number(dl.headers.get('content-length')), apkBuf.length, 'APK 다운로드: Content-Length === 파일 크기');
     eq(dlBuf.length, apkBuf.length, 'APK 다운로드: 받은 바이트 수 === 파일 크기');
     eq(crypto.createHash('sha256').update(dlBuf).digest('hex'), apkSha, 'APK 다운로드: sha256 일치');

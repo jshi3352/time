@@ -73,14 +73,15 @@
 ■ 동작 요약
 
   · 회원가입/로그인 : Google OAuth 2.0(Authorization Code + PKCE) 또는 (미설정 시) 일반 가입
-                      안드로이드 앱(v1.0.2)은 /api/auth/google?client=android → 외부 브라우저 로그인 → dongnetalk://auth?code=...
+                      안드로이드 앱(v1.0.3)은 /api/auth/google?client=android → 외부 브라우저 로그인 → dongnetalk://auth?code=...
                       1회용 교환 코드(90초) → GET /api/auth/app-exchange?code=... 로 WebView 세션 쿠키를 받습니다.
-                      (웹/PC 로그인은 예전과 동일 · APK 다운로드 GET /download/dongnetalk.apk = v1.0.2)
+                      (웹/PC 로그인은 예전과 동일 · APK 다운로드 GET /download/dongnetalk.apk = v1.0.3)
                       세션은 HttpOnly 쿠키(30일) — 비밀번호를 저장하지 않습니다.
   · 실시간 채팅     : WebSocket /ws — 같은 방의 여러 기기·브라우저가 실시간으로 대화 공유
   · 회원 프로필      : 닉네임(2~12자) · 프로필 사진 · 나이(14~99) · 성별(남/여) · 한 줄 소개(80자·금칙어/사기 패턴 검사) · 관심사 태그
                       회원가입(온보딩)과 내 정보에서 등록·수정한다 (PUT /api/profile · POST /api/auth/local · 토스 anon)
                       사진 초기화(clearPhoto:true 또는 photo:null) → avatar_url NULL · 구글 로그인 사진이 있으면 restoreGooglePhoto:true 로 되돌리기
+                      서버 시작 시 google_avatar_url 이 빈 기존 구글 회원은 avatar_url(https) 로 백필 · 아바타/첨부 파일 선택은 누를 때마다 새 input(file-pick-hidden)으로 열어 재선택·취소 후에도 동작
                       방장 표시는 남성=파랑 · 여성=빨강 배지/아바타 링, 미설정은 기존 중립 색상
                       방 성별 필터(전체·남자방·여자방): GET /api/rooms · /api/bootstrap · /api/areas/:key/rooms?gender=M|F
                       방 만들기(POST /api/rooms · POST /api/talks/:id/room)는 로그인한 회원만 가능 (게스트 401 login_required)

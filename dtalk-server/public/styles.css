@@ -43,6 +43,8 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 input,textarea{font-family:inherit}
 h1,h2,h3,h4,p{margin:0}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* 파일 선택 input — display:none(hidden) 이면 안드로이드 WebView·모바일 브라우저가 두 번째부터 선택기를 안 열 수 있어 화면 밖에 1px 로 둔다 */
+.file-pick-hidden{position:fixed;left:-9999px;top:0;width:1px;height:1px;padding:0;margin:0;opacity:0;overflow:hidden;border:0;pointer-events:none}
 
 .app{position:relative;z-index:1;max-width:430px;margin:0 auto;padding:0 20px calc(96px + env(safe-area-inset-bottom));min-height:100vh}
 

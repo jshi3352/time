@@ -60,9 +60,11 @@ import java.util.regex.Pattern;
  *   안드로이드 기본 공유 창(ACTION_SEND)이 열린다. (dtalk-server/public/ 웹 코드는 건드리지 않는다)
  * - 문자(SMS)·전화·메일·카톡·intent: 링크는 WebView 안이 아니라 안드로이드 기본 앱으로 연다.
  * - 외부 http(s) 도메인 링크는 기본 브라우저로 연다.
- * - Google 로그인(v1.0.2): WebView 안 Google 계정 화면은 Google 이 차단(400 disallowed_useragent)하므로,
+ * - Google 로그인(v1.0.2~): WebView 안 Google 계정 화면은 Google 이 차단(400 disallowed_useragent)하므로,
  *   /api/auth/google 를 외부 브라우저로 열고(?client=android) 로그인 뒤 dongnetalk://auth?code=... 딥링크로
  *   돌아와 /api/auth/app-exchange 로 1회용 교환 코드를 세션 쿠키로 바꾼다. (WebView·브라우저 쿠키 저장소 분리 대응)
+ * - 파일 선택(v1.0.3): onShowFileChooser 콜백을 항상 정확히 1회 호출하고, accept(image/* · .pdf/.hwp…)에 맞는 선택기를 연다.
+ *   WebView 캐시는 LOAD_NO_CACHE — 서버만 배포해도 앱을 열면 최신 app.js/CSS 를 받는다.
  * - 하드웨어 뒤로가기: 웹의 시트/방 닫기(__dtalkHandleBack) → WebView 뒤로가기 → 한 번 더 누르면 종료.
  * - 백그라운드 알림(v1.0.1): 로그인 세션 쿠키(dt_sid)를 NotificationService 에 넘겨
  *   100% 자체 홈서버 WebSocket(wss://dtalk.apexscalping.com/ws)으로 새 메시지를 받아
@@ -74,7 +76,7 @@ public class MainActivity extends Activity {
     private static final String TAG = "DongneTalk";
     private static final String HOME_HOST = "dtalk.apexscalping.com";
     private static final String HOME_URL = "https://" + HOME_HOST + "/";
-    private static final String APP_VERSION = "1.0.2";
+    private static final String APP_VERSION = "1.0.3";
     /** 외부 브라우저 로그인 후 돌아오는 딥링크: dongnetalk://auth?code=... */
     private static final String AUTH_SCHEME = "dongnetalk";
     private static final String AUTH_HOST = "auth";
@@ -94,6 +96,10 @@ public class MainActivity extends Activity {
     private WebView webView;
     private View errorView;
     private ValueCallback<Uri[]> fileChooserCallback;
+    /** 파일 선택 Activity 를 띄우고 결과를 기다리는 중인지 */
+    private boolean filePickerAwaitingResult;
+    /** 기다리는 동안 우리 Activity 가 한 번이라도 onPause 되었는지(결과 없이 돌아온 경우 정리용) */
+    private boolean filePickerPausedWhileAwaiting;
 
     /** 위치 권한 요청 결과를 기다리는 WebView 지오로케이션 콜백들. */
     private final List<PendingGeo> pendingGeo = new ArrayList<>();
@@ -180,7 +186,9 @@ public class MainActivity extends Activity {
             settings.setBuiltInZoomControls(false);
             settings.setDisplayZoomControls(false);
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-            settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+            // 서버가 정적 파일을 no-store 로 내려주고 서비스워커도 코드는 네트워크에서만 읽으므로,
+            // WebView HTTP 캐시까지 항상 새로 받는다 — 서버만 배포해도 APK 에 옛 app.js 가 남지 않는다
+            settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
             settings.setMediaPlaybackRequiresUserGesture(false);
 
             // 앱 식별용 접미사. 다만 Google OAuth 는 WebView 의 'wv' UA 를 차단(403 disallowed_useragent)하므로
@@ -249,11 +257,17 @@ public class MainActivity extends Activity {
                 @Override
                 public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                  FileChooserParams params) {
-                    if (fileChooserCallback != null) {
-                        fileChooserCallback.onReceiveValue(null);
-                    }
+                    if (callback == null) return false;
+                    // 이전 요청의 콜백이 남아 있으면 반드시 null 로 끝내야 다음 파일 선택기 요청이 들어온다
+                    cancelPendingFileChooser();
                     fileChooserCallback = callback;
-                    return launchImagePicker();
+                    if (!launchFilePicker(params)) {
+                        // 열지 못했으면 null 로 취소한다(취소도 콜백을 반드시 한 번 호출해야 다음부터 열린다)
+                        cancelPendingFileChooser();
+                        return true;
+                    }
+                    filePickerAwaitingResult = true;
+                    return true;
                 }
             });
 
@@ -518,35 +532,149 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ────────────────────────────── 사진 선택 (프로필 사진) ──────────────────────────────
+    // ────────────────────────────── 사진·파일 선택 (아바타 · 채팅 첨부) ──────────────────────────────
 
-    private boolean launchImagePicker() {
+    /** 이전/실패한 파일 선택 요청을 null 로 끝낸다 — ValueCallback 은 정확히 한 번 호출해야 다음 요청이 열린다. */
+    private void cancelPendingFileChooser() {
+        ValueCallback<Uri[]> cb = fileChooserCallback;
+        fileChooserCallback = null;
+        filePickerAwaitingResult = false;
+        filePickerPausedWhileAwaiting = false;
+        if (cb != null) {
+            try {
+                cb.onReceiveValue(null);
+            } catch (Throwable t) {
+                Log.w(TAG, "파일 선택 콜백 정리 실패", t);
+            }
+        }
+    }
+
+    /** WebChromeClient 의 accept 정보(image/* · image/jpeg,png… · .pdf,.hwp…)를 Android 선택기 Intent 로 바꾼다 */
+    private Intent buildPickerIntent(WebChromeClient.FileChooserParams params) {
+        boolean multiple = false;
+        List<String> mimes = new ArrayList<>();
         try {
-            Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
-            pick.addCategory(Intent.CATEGORY_OPENABLE);
-            pick.setType("image/*");
-            startActivityForResult(Intent.createChooser(pick, "사진 선택"), REQUEST_PICK_FILE);
+            if (params != null) {
+                multiple = params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
+                String[] accept = params.getAcceptTypes();
+                if (accept != null) {
+                    for (String raw : accept) {
+                        if (raw == null) continue;
+                        for (String token : raw.split(",")) {
+                            String t = token.trim().toLowerCase(Locale.ROOT);
+                            if (t.isEmpty()) continue;
+                            String m = acceptTokenToMime(t);
+                            if (m != null && !mimes.contains(m)) mimes.add(m);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "accept 정보를 읽지 못했습니다", t);
+        }
+
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (multiple) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+
+        if (mimes.isEmpty()) {
+            pick.setType("*/*");
+        } else {
+            boolean allImages = true;
+            for (String m : mimes) {
+                if (!m.startsWith("image/")) { allImages = false; break; }
+            }
+            if (allImages) {
+                // 아바타·사진 첨부는 갤러리/포토피커가 잘 붙도록 image/* 하나로 연다
+                pick.setType("image/*");
+            } else if (mimes.size() == 1) {
+                pick.setType(mimes.get(0));
+            } else {
+                // .hwp/.hwpx 는 안드로이드가 MIME 을 잘 모르므로 octet-stream 도 함께 허용한다
+                List<String> out = new ArrayList<>(mimes);
+                if (out.contains("application/x-hwp") || out.contains("application/vnd.hancom.hwpx")) {
+                    if (!out.contains("application/octet-stream")) out.add("application/octet-stream");
+                }
+                pick.setType("*/*");
+                pick.putExtra(Intent.EXTRA_MIME_TYPES, out.toArray(new String[0]));
+            }
+        }
+        return pick;
+    }
+
+    private static String acceptTokenToMime(String t) {
+        if (t.startsWith(".")) {
+            switch (t) {
+                case ".pdf": return "application/pdf";
+                case ".txt": return "text/plain";
+                case ".csv": return "text/csv";
+                case ".zip": return "application/zip";
+                case ".hwp": return "application/x-hwp";
+                case ".hwpx": return "application/vnd.hancom.hwpx";
+                case ".doc": return "application/msword";
+                case ".docx": return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+                case ".xls": return "application/vnd.ms-excel";
+                case ".xlsx": return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+                case ".ppt": return "application/vnd.ms-powerpoint";
+                case ".pptx": return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+                default: return null;
+            }
+        }
+        if (t.contains("/")) return t;
+        return null;
+    }
+
+    private boolean launchFilePicker(WebChromeClient.FileChooserParams params) {
+        try {
+            Intent pick = buildPickerIntent(params);
+            String type = pick.getType();
+            String title = (type != null && type.startsWith("image/")) ? "사진 선택" : "파일 선택";
+            startActivityForResult(Intent.createChooser(pick, title), REQUEST_PICK_FILE);
             return true;
         } catch (Exception e) {
-            Log.e(TAG, "사진 선택기를 열 수 없음", e);
-            fileChooserCallback = null;
-            toast("사진을 열 수 없어요");
+            Log.e(TAG, "파일 선택기를 열 수 없음", e);
+            toast("사진·파일 선택기를 열 수 없어요");
             return false;
         }
+    }
+
+    private static Uri[] parsePickerResult(Intent data) {
+        if (data == null) return null;
+        // 여러 장 선택(clipData)을 먼저 보고, 없으면 단일 data URI 를 쓴다
+        ClipData clip = data.getClipData();
+        if (clip != null && clip.getItemCount() > 0) {
+            List<Uri> uris = new ArrayList<>();
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                Uri u = clip.getItemAt(i).getUri();
+                if (u != null) uris.add(u);
+            }
+            if (!uris.isEmpty()) return uris.toArray(new Uri[0]);
+        }
+        Uri single = data.getData();
+        return single != null ? new Uri[]{single} : null;
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQUEST_PICK_FILE) return;
-
+        ValueCallback<Uri[]> cb = fileChooserCallback;
+        fileChooserCallback = null;
+        filePickerAwaitingResult = false;
+        filePickerPausedWhileAwaiting = false;
+        if (cb == null) return;
         Uri[] result = null;
-        if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-            result = new Uri[]{data.getData()};
+        try {
+            if (resultCode == RESULT_OK && data != null) result = parsePickerResult(data);
+        } catch (Throwable t) {
+            Log.w(TAG, "선택 결과를 읽지 못했습니다", t);
+            result = null;
         }
-        if (fileChooserCallback != null) {
-            fileChooserCallback.onReceiveValue(result);
-            fileChooserCallback = null;
+        try {
+            cb.onReceiveValue(result);
+        } catch (Throwable t) {
+            Log.w(TAG, "파일 선택 콜백 전달 실패", t);
         }
     }
 
@@ -905,6 +1033,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         resumed = false;
+        if (filePickerAwaitingResult) filePickerPausedWhileAwaiting = true;
         uiHandler.removeCallbacks(roomPollRunnable);
         NotificationService.updateUiState(false, null);
         if (webView != null) webView.onPause();
@@ -918,6 +1047,11 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumed = true;
+        // 파일 선택기를 뒤로가기로 닫을 때 일부 기기에서 onActivityResult 없이 돌아오면 콜백이 남아
+        // 다음부터 파일 선택기가 안 열리므로 여기서 정리한다 (onActivityResult 가 먼저 오면 이미 null)
+        if (filePickerAwaitingResult && filePickerPausedWhileAwaiting && fileChooserCallback != null) {
+            cancelPendingFileChooser();
+        }
         if (webView != null) webView.onResume();
         NotificationService.updateUiState(true, null);
         syncSessionAndService();
@@ -929,6 +1063,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         resumed = false;
+        cancelPendingFileChooser();
         uiHandler.removeCallbacks(roomPollRunnable);
         NotificationService.updateUiState(false, null);
         unregisterBackCallback();

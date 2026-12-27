@@ -5,7 +5,7 @@
    · 업로드 권한(비로그인 401 · 비참여자 403), 사진 인라인 서빙(nosniff·캐시), 문서 attachment 헤더
    · 허용 확장자 거절(400), 용량 초과(413), 경로 탈출 차단(400/404), 방 삭제 시 data/uploads/<roomId>/ 정리
    · 이모티콘 msg_type='emoticon' 전송 · 허용 목록 검증 · 잘못된/비대 이모티콘 400 · WS 브로드캐스트 · 미리보기
-   · 정적 자산 버전(app.js?v=20261228-2 · styles.css?v=20261228-2 · sw dongnetalk-v28)과 프론트 코드
+   · 정적 자산 버전(app.js?v=20261228-3 · styles.css?v=20261228-3 · sw dongnetalk-v29)과 프론트 코드
    ═══════════════════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -595,9 +595,9 @@ async function main() {
     appjs = await (await fetch(base + '/app.js')).text();
     css = await (await fetch(base + '/styles.css')).text();
     sw = await (await fetch(base + '/sw.js')).text();
-    ok(html.includes('app.js?v=20261228-2'), 'index → app.js?v=20261228-2');
-    ok(html.includes('styles.css?v=20261228-2'), 'index → styles.css?v=20261228-2');
-    ok(sw.includes("dongnetalk-v28"), 'sw.js 캐시 dongnetalk-v28');
+    ok(html.includes('app.js?v=20261228-3'), 'index → app.js?v=20261228-3');
+    ok(html.includes('styles.css?v=20261228-3'), 'index → styles.css?v=20261228-3');
+    ok(sw.includes("dongnetalk-v29"), 'sw.js 캐시 dongnetalk-v29');
     ok(html.includes('id="btn-photo"'), 'index 에 첨부 버튼 #btn-photo');
     ok(html.includes('id="file-input-image"') && html.includes('accept="image/jpeg,image/png,image/webp,image/gif"'), '사진 선택 input accept = jpeg·png·webp·gif');
     ok(html.includes('id="file-input-file"') && html.includes('.pdf,.txt,.csv,.zip,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx'), '파일 선택 input accept = 허용 문서 목록');

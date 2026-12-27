@@ -511,6 +511,9 @@ async function initDb() {
   ensureColumn('users', 'bio', 'TEXT');
   // 구글 로그인 사진 원본 — 프로필 사진을 지웠을 때 '구글 사진으로 되돌리기' 용
   ensureColumn('users', 'google_avatar_url', 'TEXT');
+  // 이 컬럼이 생기기 전에 가입·로그인한 구글 회원은 avatar_url 에 구글 계정 사진 URL 이 들어 있으므로
+  // google_avatar_url 을 한 번 채워 준다(커스텀 사진 data:image/ 는 건드리지 않는다 · 매 시작마다 안전한 조건부 UPDATE)
+  run("UPDATE users SET google_avatar_url = avatar_url WHERE (google_avatar_url IS NULL OR google_avatar_url = '') AND google_sub IS NOT NULL AND avatar_url LIKE 'https://%'");
   // 채팅방 사진·파일 첨부 + 이모티콘(스티커) 메시지 — 기존 행은 'text' 로 채워진다
   ensureColumn('messages', 'msg_type', "TEXT DEFAULT 'text'");
   ensureColumn('messages', 'attachment_url', 'TEXT');
@@ -2415,13 +2418,15 @@ async function googleCallback(req, res, url) {
     const email = info.email ? String(info.email).toLowerCase() : null;
     if (!user && email) user = q1('SELECT * FROM users WHERE email = ? AND google_sub IS NULL', [email]);
     const t = now();
+    // 구글 계정 사진 URL 이 비어/null 이면 기존 google_avatar_url 을 덮어쓰지 않는다
+    const gpic = (typeof info.picture === 'string' && /^https?:\/\//.test(info.picture) && info.picture.length < 1000) ? info.picture : null;
     if (user) {
-      run('UPDATE users SET google_sub = ?, email = COALESCE(?, email), google_avatar_url = COALESCE(?, google_avatar_url), last_login_at = ? WHERE id = ?', [info.sub, email, info.picture || null, t, user.id]);
+      run('UPDATE users SET google_sub = ?, email = COALESCE(?, email), google_avatar_url = COALESCE(?, google_avatar_url), last_login_at = ? WHERE id = ?', [info.sub, email, gpic, t, user.id]);
     } else {
       const id = nid('u');
       const nick = String(info.name || (email ? email.split('@')[0] : '구글이웃')).trim().slice(0, 12) || '구글이웃';
       run('INSERT INTO users(id, google_sub, email, nickname, avatar_url, google_avatar_url, interest_tags, area_key, onboarded_at, role, status, created_at, last_login_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [id, info.sub, email, nick, info.picture || null, info.picture || null, '[]', 'cheonan-seobuk', null, 'user', 'active', t, t]);
+        [id, info.sub, email, nick, gpic, gpic, '[]', 'cheonan-seobuk', null, 'user', 'active', t, t]);
       user = q1('SELECT * FROM users WHERE id = ?', [id]);
       awardSignupRewardIfAny(id);   // 과금 ON 이고 signup_reward_points > 0 일 때만 1회 지급
     }
@@ -4559,7 +4564,7 @@ function serveStatic(req, res, pathname, searchParams) {
 /* ── Android APK 직접 다운로드 (GET·HEAD /download/dongnetalk.apk) ───── */
 const APK_DOWNLOAD_PATH = '/download/dongnetalk.apk';
 const APK_DOWNLOAD_FILE = path.join(PUBLIC_DIR, 'downloads', 'dongnetalk.apk');
-const APK_DOWNLOAD_NAME = 'dongnetalk-v1.0.2.apk';
+const APK_DOWNLOAD_NAME = 'dongnetalk-v1.0.3.apk';
 function serveApkDownload(req, res) {
   fs.stat(APK_DOWNLOAD_FILE, (err, st) => {
     if (err || !st.isFile()) {

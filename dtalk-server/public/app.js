@@ -4641,20 +4641,49 @@
   var pendingGender = null;
   var pendingBio = '';
   var avatarTarget = 'profile';  // 'welcome' | 'profile'
+  var avatarSaveSeq = 0;         // 사진 변경 요청 순서 — 늦게 도착한 이전 응답이 최신 사진을 덮지 않게
 
-  function openAvatarPicker(target) {
-    avatarTarget = target;
-    var inp = $('#avatar-input');
-    if (!inp) return;
-    // 이미 사진을 고른 뒤에도 같은·다른 사진을 다시 고를 수 있도록 값을 비우고 연다
-    try { inp.value = ''; } catch (e) {}
+  /** 파일 선택 input — display:none(hidden) 이거나 같은 input 을 재사용하면 안드로이드 WebView(APK)·모바일
+      브라우저에서 두 번째부터 파일 선택기가 안 열리는 사례가 있어, 누를 때마다 화면 밖 새 input 을 만들어 연다. */
+  function pickFreshFile(id, accept, onFile) {
+    var old = document.getElementById(id);
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.id = id;
+    if (accept) inp.accept = accept;
+    inp.className = 'file-pick-hidden';
+    inp.setAttribute('tabindex', '-1');
+    inp.setAttribute('aria-hidden', 'true');
+    var cleanup = function () {
+      setTimeout(function () {
+        try { if (inp.parentNode) inp.parentNode.removeChild(inp); } catch (e) {}
+      }, 1200);
+    };
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      try { inp.value = ''; } catch (e) {}
+      if (f) onFile(f);
+      cleanup();
+    });
+    inp.addEventListener('cancel', cleanup);
+    document.body.appendChild(inp);
     try { inp.click(); } catch (e) {}
   }
 
+  function openAvatarPicker(target) {
+    avatarTarget = target;
+    pickFreshFile('avatar-input', 'image/*', function (f) { handleAvatarFile(f, target); });
+  }
+
   /** 고른 사진을 정사각형으로 가운데 크롭하고 160×160 JPEG 로 줄여 DataURL 로 */
-  function handleAvatarFile(file) {
+  function handleAvatarFile(file, target) {
     if (!file) return;
-    if (!/^image\//.test(file.type || '')) { toast('사진 파일만 등록할 수 있어요'); return; }
+    var t = (target === 'welcome' || target === 'profile') ? target : avatarTarget;
+    // 일부 안드로이드 파일 제공자는 이미지 MIME 을 비우거나 octet-stream 으로 넘겨서
+    // 확실히 이미지가 아닌 형식만 거르고 실제 판별은 아래 Image 디코딩(img.onerror)에 맡긴다
+    var ft = String(file.type || '').toLowerCase();
+    if (ft && ft.indexOf('image/') !== 0 && ft !== 'application/octet-stream') { toast('사진 파일만 등록할 수 있어요'); return; }
     if (file.size > 12 * 1024 * 1024) { toast('사진이 너무 커요 · 12MB 이하 사진을 골라 주세요'); return; }
     var reader = new FileReader();
     reader.onload = function () {
@@ -4671,7 +4700,7 @@
         var url = null;
         try { url = c.toDataURL('image/jpeg', 0.82); } catch (err) { url = null; }
         if (!url) { toast('사진을 처리하지 못했어요 · 다른 사진으로 해 보세요'); return; }
-        applyPickedAvatar(url);
+        applyPickedAvatar(url, t);
       };
       img.onerror = function () { toast('사진을 읽지 못했어요'); };
       img.src = reader.result;
@@ -4680,8 +4709,9 @@
     reader.readAsDataURL(file);
   }
 
-  function applyPickedAvatar(url) {
-    if (avatarTarget === 'welcome') {
+  function applyPickedAvatar(url, target) {
+    var t = (target === 'welcome' || target === 'profile') ? target : avatarTarget;
+    if (t === 'welcome') {
       pendingAvatar = url;
       paintWelcomeAvatar();
       toast('사진을 골랐어요 · 시작하기를 누르면 저장돼요');
@@ -4689,10 +4719,19 @@
     }
     var prev = state.profile.photo;
     state.profile.photo = url;
-    if (!save()) { state.profile.photo = prev; return; }
-    if (SERVER.on) api('PUT', '/api/profile', { photo: url }).catch(function () {});
+    var seq = ++avatarSaveSeq;
+    if (!save() && !SERVER.on) { state.profile.photo = prev; return; }
     refreshProfileViews();
-    toast('프로필 사진을 등록했어요');
+    toast(prev ? '프로필 사진을 변경했어요' : '프로필 사진을 등록했어요');
+    if (SERVER.on) {
+      api('PUT', '/api/profile', { photo: url }).then(function (d) {
+        if (seq !== avatarSaveSeq) return;
+        if (d && d.user) { applyServerUser(d.user); save(); refreshProfileViews(); }
+      }).catch(function () {
+        if (seq !== avatarSaveSeq) return;
+        toast('프로필 사진을 서버에 저장하지 못했어요 · 잠시 후 다시 시도해 주세요');
+      });
+    }
   }
 
   function clearProfilePhoto() {
@@ -4703,14 +4742,23 @@
       yes: '기본 아바타'
     }).then(function (ok) {
       if (!ok) return;
+      var prev = state.profile.photo;
       state.profile.photo = null;
+      var seq = ++avatarSaveSeq;
       save();
+      refreshProfileViews();
       if (SERVER.on) {
         api('PUT', '/api/profile', { clearPhoto: true }).then(function (d) {
+          if (seq !== avatarSaveSeq) return;
           if (d && d.user) { applyServerUser(d.user); save(); refreshProfileViews(); }
-        }).catch(function () {});
+        }).catch(function () {
+          if (seq !== avatarSaveSeq) return;
+          state.profile.photo = prev;
+          save();
+          refreshProfileViews();
+          toast('기본 아바타로 초기화하지 못했어요 · 잠시 후 다시 시도해 주세요');
+        });
       }
-      refreshProfileViews();
       toast('기본 아바타로 초기화했어요');
     });
   }
@@ -4720,14 +4768,17 @@
     if (!state.profile.googleAvatar) { toast('되돌릴 구글 계정 사진이 없어요'); return; }
     var prev = state.profile.photo;
     state.profile.photo = state.profile.googleAvatar;
+    var seq = ++avatarSaveSeq;
     save();
     refreshProfileViews();
     if (!SERVER.on) { toast('구글 계정 사진으로 되돌렸어요'); return; }
     api('PUT', '/api/profile', { restoreGooglePhoto: true }).then(function (d) {
+      if (seq !== avatarSaveSeq) return;
       if (d && d.user) { applyServerUser(d.user); save(); }
       refreshProfileViews();
       toast('구글 계정 사진으로 되돌렸어요');
     }).catch(function (e) {
+      if (seq !== avatarSaveSeq) return;
       state.profile.photo = prev;
       save();
       refreshProfileViews();
@@ -5275,23 +5326,16 @@
       closeEmoticonTray();
       openSheet('sheet-attach');
     });
+    // 파일 선택 input — 누를 때마다 새 input 을 화면 밖에 만들어 연다(안드로이드 WebView 재선택 문제 회피)
+    var ATTACH_IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
+    var ATTACH_FILE_ACCEPT = '.pdf,.txt,.csv,.zip,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx';
     $('#attach-opt-image').addEventListener('click', function () {
       closeSheet('sheet-attach');
-      var fi = $('#file-input-image'); fi.value = ''; fi.click();
+      pickFreshFile('file-input-image', ATTACH_IMAGE_ACCEPT, function (f) { setPendingAttachment(f, 'image'); });
     });
     $('#attach-opt-file').addEventListener('click', function () {
       closeSheet('sheet-attach');
-      var fi = $('#file-input-file'); fi.value = ''; fi.click();
-    });
-    $('#file-input-image').addEventListener('change', function (e) {
-      var f = e.target.files && e.target.files[0];
-      e.target.value = '';   // 같은 파일을 다시 골라도 change 이벤트가 나게
-      if (f) setPendingAttachment(f, 'image');
-    });
-    $('#file-input-file').addEventListener('change', function (e) {
-      var f = e.target.files && e.target.files[0];
-      e.target.value = '';
-      if (f) setPendingAttachment(f, 'file');
+      pickFreshFile('file-input-file', ATTACH_FILE_ACCEPT, function (f) { setPendingAttachment(f, 'file'); });
     });
     $('#attach-x').addEventListener('click', function () { resetAttachmentUi(); });
 
@@ -5432,18 +5476,12 @@
       });
     });
 
-    // 프로필 사진
+    // 프로필 사진 — 파일 선택 input 은 openAvatarPicker/pickFreshFile 이 누를 때마다 새로 만든다
     $('#profile-avatar-btn').addEventListener('click', function () { openAvatarPicker('profile'); });
     $('#btn-avatar-pick').addEventListener('click', function () { openAvatarPicker('profile'); });
     $('#btn-avatar-clear').addEventListener('click', clearProfilePhoto);
     var gPhotoBtn = $('#btn-avatar-google');
     if (gPhotoBtn) gPhotoBtn.addEventListener('click', restoreGooglePhoto);
-    $('#avatar-input').addEventListener('click', function (e) { try { e.target.value = ''; } catch (err) {} });
-    $('#avatar-input').addEventListener('change', function (e) {
-      var f = e.target.files && e.target.files[0];
-      e.target.value = '';
-      handleAvatarFile(f);
-    });
 
     // Google 로그인 (데모)
     $('#welcome-google-btn').addEventListener('click', function () { openGoogleSheet('welcome'); });

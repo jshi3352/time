@@ -4,11 +4,12 @@
 공수달력(`android-gongsudiary`)·월급통(`android-wolgeuptong`)·파일뷰(`android-docviewer`)와 같은 Gradle 설정을 따릅니다.
 
 - 앱 이름: **동네톡** (`res/values/strings.xml` → `app_name`)
-- 패키지: `com.jshi.dongnetalk` · `versionCode 3` · `versionName "1.0.2"`
+- 패키지: `com.jshi.dongnetalk` · `versionCode 4` · `versionName "1.0.3"`
 - minSdk 24 / targetSdk 36 / compileSdk 36 (build-tools 36.0.0)
 - 권한: `INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
   `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `RECEIVE_BOOT_COMPLETED`
 - 시작 URL: `https://dtalk.apexscalping.com/` — 웹은 원격이라 서버 배포만으로 앱 재설치 없이 업데이트됩니다.
+- v1.0.3: 아바타 재선택·첨부 파일 선택 수정 — `onShowFileChooser` 가 매번 `ValueCallback` 을 정확히 1회 호출(취소·실패·결과누락 포함), `params.getAcceptTypes()` 로 사진(`image/*`)·문서(.pdf/.hwp/.hwpx…) 선택기를 구분, 결과 `clipData` 처리, WebView 캐시 `LOAD_NO_CACHE`(서버 배포 즉시 반영)
 - v1.0.2: Google 로그인 외부 브라우저 흐름(`dongnetalk://auth` 딥링크 + 1회용 교환 코드). v1.0.1 기능(백그라운드 알림 WebSocket 서비스·BootReceiver·공유·GPS·파일 선택) 그대로 유지
 - `usesCleartextTraffic="false"` (HTTPS 전용)
 
@@ -87,7 +88,7 @@ cd /workspace/time-repo/android-dongnetalk
 /workspace/.work/gradle-8.13/bin/gradle assembleRelease --no-daemon
 ```
 
-- 산출물: `app/build/outputs/apk/release/app-release.apk` → `downloads/dongnetalk_v1.0.2.apk` 로 복사
+- 산출물: `app/build/outputs/apk/release/app-release.apk` → `downloads/dongnetalk_v1.0.3.apk` 로 복사
   (프로젝트 폴더의 `dongnetalk_android_test.apk` 는 같은 파일의 사본, gitignore 대상)
 - 업로드 키: `downloads/dongnetalk-upload.jks` (`alias upload`, 전용 새 키) · 비밀번호는 `downloads/dongnetalk-keystore.properties`
   (저장소에 커밋하지 않음, 600 권한). **분실하면 같은 패키지로 업데이트할 수 없으니 백업 필수**
