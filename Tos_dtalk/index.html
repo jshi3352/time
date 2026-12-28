@@ -19,6 +19,9 @@
 <body>
 <div class="app" id="app">
 
+  <!-- ═══════════════ 상단 공지 배너 (관리자 페이지 "공지 배너"에서 켜면 app.js 가 그림 · 기본 OFF) ═══════════════ -->
+  <div class="site-notice-slot" id="site-notice-slot"></div>
+
   <!-- ═══════════════ 인앱 답장 알림 배너 (앱 상단) ═══════════════ -->
   <div class="inapp-notif" id="inapp-notif" hidden role="alert" aria-live="assertive" data-room="">
     <button class="inapp-main" id="inapp-main" type="button">
@@ -49,9 +52,15 @@
           <em>우리 동네가 지금, 여기</em>
         </span>
       </div>
-      <button class="me" id="btn-me" type="button" aria-label="내 정보 열기">
-        <span id="me-initial">성</span>
-      </button>
+      <div class="topbar-right">
+        <button class="points-badge" id="points-badge" type="button" hidden aria-label="포인트 잔액 보기 · 포인트 내역 열기">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.6" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10 6.4v7.2M8.2 8.3c0-.9.8-1.5 1.8-1.5s1.8.6 1.8 1.4c0 1-.9 1.3-1.8 1.5-.9.2-1.8.5-1.8 1.5 0 .8.8 1.4 1.8 1.4s1.8-.6 1.8-1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>
+          <b id="points-badge-num">0</b><span>P</span>
+        </button>
+        <button class="me" id="btn-me" type="button" aria-label="내 정보 열기">
+          <span id="me-initial">성</span>
+        </button>
+      </div>
     </header>
 
     <!-- 관리자 페이지에서 설정한 운영 공지 (없으면 숨김) -->
@@ -123,15 +132,38 @@
         <button type="button" class="seg-btn" data-radius="1000">1km 이내</button>
         <button type="button" class="seg-btn" data-radius="3000">3km 이내</button>
       </div>
-      <div class="chips" id="cat-chips" role="group" aria-label="카테고리 선택">
-        <button type="button" class="chip is-on" data-cat="전체">전체</button>
-        <button type="button" class="chip" data-cat="동네수다">동네수다</button>
-        <button type="button" class="chip" data-cat="맛집/카페">맛집/카페</button>
-        <button type="button" class="chip" data-cat="운동/산책">운동/산책</button>
-        <button type="button" class="chip" data-cat="정보/나눔">정보/나눔</button>
-        <button type="button" class="chip" data-cat="번개모임">번개모임</button>
+      <div class="chips gender-chips" id="gender-filter" role="group" aria-label="방 성별 필터">
+        <button type="button" class="chip is-on" data-gender="">전체</button>
+        <button type="button" class="chip chip-m" data-gender="M">남자방</button>
+        <button type="button" class="chip chip-f" data-gender="F">여자방</button>
       </div>
-      <div class="chips wrap" id="tag-chips" role="group" aria-label="관심사 태그 선택"></div>
+      <div class="filter-selects" id="filter-selects" role="group" aria-label="카테고리·관심사 필터">
+        <label class="filter-select" id="cat-select-wrap" for="cat-select">
+          <span class="filter-select-k">카테고리</span>
+          <select class="filter-select-native" id="cat-select" aria-label="카테고리 선택">
+            <option value="전체">전체</option>
+            <option value="동네수다">동네수다</option>
+            <option value="맛집/카페">맛집/카페</option>
+            <option value="운동/산책">운동/산책</option>
+            <option value="정보/나눔">정보/나눔</option>
+            <option value="번개모임">번개모임</option>
+          </select>
+          <svg class="filter-select-chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 7.8 10 12.2l4.5-4.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </label>
+        <label class="filter-select" id="tag-select-wrap" for="tag-select">
+          <span class="filter-select-k">관심사</span>
+          <select class="filter-select-native" id="tag-select" aria-label="관심사 태그 선택">
+            <option value="전체">전체</option>
+            <option value="산책">#산책</option>
+            <option value="맛집">#맛집</option>
+            <option value="운동">#운동</option>
+            <option value="동네소식">#동네소식</option>
+            <option value="취미">#취미</option>
+            <option value="반려동물">#반려동물</option>
+          </select>
+          <svg class="filter-select-chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 7.8 10 12.2l4.5-4.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </label>
+      </div>
     </section>
 
     <section class="rooms" id="room-section" aria-label="가까운 오픈채팅">
@@ -181,6 +213,13 @@
       <h1>내 채팅</h1>
       <p>참여한 방이에요. 대화는 이 기기에 저장돼요.</p>
     </header>
+    <section class="received-invites" id="received-invites" hidden aria-label="받은 초대">
+      <div class="ri-head">
+        <h2>받은 초대 <span class="count" id="received-invite-count">0</span></h2>
+        <p>동네 이웃이 보낸 방 초대예요 · 한 번 눌러 바로 입장해요</p>
+      </div>
+      <div class="ri-list" id="received-invite-list"></div>
+    </section>
     <div class="joined-list" id="joined-list"></div>
     <div class="empty" id="joined-empty" hidden>
       <p class="empty-title">아직 참여한 방이 없어요</p>
@@ -205,25 +244,53 @@
           </span>
         </button>
         <div class="profile-id">
-          <p class="profile-nick" id="profile-nick">동네주민</p>
+          <p class="profile-nick-row"><span class="profile-nick" id="profile-nick">동네주민</span><span id="profile-gender-pill"></span></p>
           <p class="profile-sub" id="profile-area">천안시 서북구 성정동</p>
+          <p class="profile-bio-view" id="profile-bio-view" hidden></p>
           <p class="profile-tags-view" id="profile-tags-view" hidden></p>
           <div class="avatar-actions">
             <button class="btn-line sm" id="btn-avatar-pick" type="button">사진 등록</button>
-            <button class="btn-line sm" id="btn-avatar-clear" type="button" hidden>기본 아바타</button>
+            <button class="btn-line sm" id="btn-avatar-clear" type="button" hidden>기본 아바타로 초기화</button>
+            <button class="btn-line sm" id="btn-avatar-google" type="button" hidden>구글 사진으로 되돌리기</button>
           </div>
         </div>
       </div>
       <label class="field-label" for="nick-input">닉네임</label>
-      <div class="field-row">
-        <input class="input" id="nick-input" type="text" maxlength="12" placeholder="닉네임을 입력하세요" autocomplete="off">
-        <button class="btn-solid sm" id="btn-save-nick" type="button">저장</button>
+      <input class="input" id="nick-input" type="text" maxlength="12" placeholder="닉네임을 입력하세요 (2~12자)" autocomplete="off">
+      <div class="profile-fields">
+        <div class="field-col">
+          <label class="field-label" for="profile-age-input">나이 <span class="opt">선택</span></label>
+          <input class="input" id="profile-age-input" type="number" min="14" max="99" step="1" inputmode="numeric" placeholder="선택 (예: 29)">
+        </div>
+        <div class="field-col">
+          <p class="field-label">성별 <span class="opt">선택</span></p>
+          <div class="seg seg-gender" id="profile-gender" role="group" aria-label="성별 선택">
+            <button type="button" class="seg-btn is-on" data-gender="">선택 안 함</button>
+            <button type="button" class="seg-btn" data-gender="M">남성</button>
+            <button type="button" class="seg-btn" data-gender="F">여성</button>
+          </div>
+        </div>
       </div>
+      <label class="field-label" for="profile-bio-input">한 줄 소개 <span class="opt">선택 · 최대 80자</span></label>
+      <textarea class="input textarea-bio" id="profile-bio-input" maxlength="80" rows="2" placeholder="동네 이웃에게 나를 한 줄로 소개해 보세요"></textarea>
+      <div class="bio-foot"><span class="hint">나이·성별은 방장 표시와 방 성별 필터에 쓰여요</span><span class="bio-count" id="profile-bio-count">0/80</span></div>
+      <button class="btn-solid block" id="btn-save-nick" type="button">프로필 저장</button>
       <p class="hint">동네 이름은 닉네임에 표시되지 않아요 · 실명 대신 별명을 권해요</p>
       <p class="hint">프로필 사진은 160×160으로 줄여 홈서버에 저장돼요 · 내가 만든 방의 방장 사진으로도 쓰여요</p>
       <p class="field-label">관심사 태그 <span class="opt">최대 3개</span></p>
       <div class="chips wrap" id="profile-tags" role="group" aria-label="내 관심사 태그"></div>
       <p class="hint">고른 관심사는 내 정보와 방·토크 카드에 표시되고, 같은 관심사로 모아 볼 수 있어요</p>
+    </section>
+
+    <section class="card points-card" id="profile-points-card" hidden aria-label="내 포인트">
+      <div class="card-head">
+        <h2>내 포인트</h2>
+        <p>방에 새로 입장할 때 쓰는 포인트예요 · 같은 방에 머무는 동안은 무료예요</p>
+      </div>
+      <div class="points-card-row">
+        <p class="points-card-bal"><b id="profile-points-balance">0</b><span>P</span></p>
+        <button class="btn-line sm" id="profile-points-open" type="button">출석체크 · 내역 · 충전</button>
+      </div>
     </section>
 
     <section class="card google-card" id="profile-google-card">
@@ -232,14 +299,14 @@
         <p id="profile-google-desc">관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속할 수 있어요.</p>
       </div>
       <div class="google-state" id="profile-google-state" hidden>
-        <span class="google-g" aria-hidden="true">G</span>
+        <span class="google-g" aria-hidden="true"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
         <span class="google-state-copy">
           <b>Google 계정 연결됨 · 데모</b>
           <small id="profile-google-email"></small>
         </span>
       </div>
       <button type="button" class="btn-google block" id="profile-google-btn" hidden>
-        <span class="google-g" aria-hidden="true">G</span>
+        <span class="google-g" aria-hidden="true"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
         <span>Google 계정으로 계속하기</span>
       </button>
       <p class="google-off-note" id="profile-google-off">관리자 페이지에서 구글 로그인 키를 설정하면 이 버튼이 활성화돼요.</p>
@@ -326,6 +393,9 @@
         <p class="room-sub" id="room-sub">성정동 · 500m 이내 · 3/8명</p>
         <span class="room-muted" id="room-muted" hidden>알림 꺼짐</span>
       </div>
+      <button class="icon-btn room-invite-btn" id="room-invite" type="button" aria-label="방 초대하기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8.4" r="3.2" stroke="currentColor" stroke-width="1.7"/><path d="M4.4 19c.8-3 3.2-4.6 5.6-4.6 1.2 0 2.3.3 3.2.9M17.4 9.2v6M14.4 12.2h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <button class="icon-btn" id="room-menu" type="button" aria-label="방 메뉴">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="18.5" r="1.6" fill="currentColor"/></svg>
       </button>
@@ -349,6 +419,7 @@
         <span class="host-line">
           <span class="host-name" id="room-host-name">방장</span>
           <span class="host-badge">방장</span>
+          <span class="gpill" id="room-host-gender" hidden></span>
         </span>
         <span class="host-sub" id="room-host-sub">이 방을 만든 이웃</span>
       </span>
@@ -362,28 +433,63 @@
 
     <div class="safety-alert" id="room-safety-alert" role="alert" hidden></div>
 
+    <!-- 알림 켜기 원탭 안내 배너 (방 입장·메시지 전송 직후 노출) -->
+    <div class="push-prompt" id="push-prompt" hidden role="note" aria-label="새 메시지 알림 안내">
+      <span class="push-prompt-ic" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M6.5 10.2a5.5 5.5 0 0 1 11 0c0 4 1.6 5.3 1.6 5.3H4.9s1.6-1.3 1.6-5.3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/><path d="M10.2 18.2a2 2 0 0 0 3.6 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+      </span>
+      <span class="push-prompt-copy">
+        <b id="push-prompt-text">새 메시지 알림 받기</b>
+        <small id="push-prompt-sub">방에 새 메시지가 오면 바로 알려드려요</small>
+      </span>
+      <button class="push-prompt-on" id="push-prompt-on" type="button">켜기</button>
+      <button class="push-prompt-close" id="push-prompt-close" type="button" aria-label="알림 안내 닫기">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>
+      </button>
+    </div>
+
     <form class="composer" id="composer" autocomplete="off">
+      <!-- 이모티콘(스티커) 트레이 — 😊 버튼으로 열고 닫는다 (탭을 누르면 바로 전송) -->
+      <div class="emoticon-tray" id="emoticon-tray" hidden role="dialog" aria-label="이모티콘 보내기">
+        <div class="emoticon-tray-head">
+          <div class="emoticon-tabs" id="emoticon-tabs" role="tablist" aria-label="이모티콘 분류"></div>
+          <button type="button" class="emoticon-close" id="emoticon-close" aria-label="이모티콘 닫기">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="emoticon-grid" id="emoticon-grid"></div>
+      </div>
       <div class="attach-preview" id="attach-preview" hidden>
-        <img id="attach-img" alt="첨부한 사진 미리보기">
-        <button type="button" class="attach-x" id="attach-x" aria-label="사진 첨부 취소">
+        <span class="attach-thumb">
+          <img id="attach-img" alt="첨부한 사진 미리보기" hidden>
+          <span class="attach-file-ic" id="attach-file-ic" hidden aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M7 3.5h6.6L18 7.9V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.4 3.8V8h4.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </span>
+        </span>
+        <span class="attach-meta">
+          <b id="attach-name"></b>
+          <small id="attach-size"></small>
+        </span>
+        <span class="attach-spinner" id="attach-spinner" hidden aria-hidden="true"></span>
+        <button type="button" class="attach-x" id="attach-x" aria-label="첨부 취소">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
       </div>
       <div class="composer-row">
-        <button type="button" class="icon-btn" id="btn-photo" aria-label="사진 첨부">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <button type="button" class="icon-btn" id="btn-photo" aria-label="사진·파일 첨부">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
-        <input type="file" id="file-input" accept="image/*" hidden>
+        <input type="file" id="file-input-image" accept="image/jpeg,image/png,image/webp,image/gif" class="file-pick-hidden" tabindex="-1" aria-hidden="true">
+        <input type="file" id="file-input-file" accept=".pdf,.txt,.csv,.zip,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx" class="file-pick-hidden" tabindex="-1" aria-hidden="true">
         <label class="sr-only" for="msg-input">메시지 입력</label>
         <input class="msg-input" id="msg-input" type="text" placeholder="동네 이웃에게 인사해 보세요" maxlength="300">
-        <button type="button" class="icon-btn" id="btn-emoji" aria-label="이모티콘">
+        <button type="button" class="icon-btn" id="btn-emoji" aria-label="이모티콘" aria-haspopup="true" aria-expanded="false" aria-controls="emoticon-tray">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.6" stroke="currentColor" stroke-width="1.6"/><circle cx="9.4" cy="10.3" r="1" fill="currentColor"/><circle cx="14.6" cy="10.3" r="1" fill="currentColor"/><path d="M8.8 14.2c.9 1.1 1.9 1.6 3.2 1.6s2.3-.5 3.2-1.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         </button>
         <button type="submit" class="send" id="btn-send" aria-label="보내기">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M7 11l5-5 5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </div>
-      <div class="emoji-row" id="emoji-row" hidden></div>
     </form>
   </section>
 
@@ -426,6 +532,8 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 6.6A1.6 1.6 0 0 1 6.2 5h11.6a1.6 1.6 0 0 1 1.6 1.6v7.6a1.6 1.6 0 0 1-1.6 1.6H10l-4.2 3.2a.6.6 0 0 1-1-.5v-2.7H6.2a1.6 1.6 0 0 1-1.6-1.6V6.6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
       <span>내 채팅</span>
       <i class="dot" id="chat-dot" hidden aria-hidden="true"></i>
+      <i class="badge invite-badge" id="invite-badge" hidden aria-hidden="true">0</i>
+      <i class="badge unread-badge" id="unread-badge" hidden aria-hidden="true">0</i>
     </button>
     <button type="button" class="tab" data-tab="profile">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.6" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 19.4c.9-3 3.5-4.6 7-4.6s6.1 1.6 7 4.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -440,12 +548,12 @@
       <span class="grab" aria-hidden="true"></span>
       <div class="sheet-head">
         <h2 id="welcome-title">동네톡 시작하기</h2>
-        <p>동네톡은 로그인 없이도 자유롭게 둘러볼 수 있어요 · 대화에 참여하려면 닉네임과 프로필 사진을 등록해 주세요. 사진은 160×160으로 줄여 홈서버에만 저장돼요.</p>
+        <p>동네톡은 로그인 없이도 자유롭게 둘러볼 수 있어요 · 대화에 참여하려면 닉네임과 프로필(사진·나이·성별·소개)을 등록해 주세요. 사진은 160×160으로 줄여 홈서버에만 저장돼요.</p>
       </div>
       <p class="hint is-warn" id="welcome-reason" role="status" hidden></p>
       <div class="google-signup" id="welcome-google-box">
         <button type="button" class="btn-google block" id="welcome-google-btn" hidden>
-          <span class="google-g" aria-hidden="true">G</span>
+          <span class="google-g" aria-hidden="true"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
           <span>Google 계정으로 계속하기</span>
         </button>
         <p class="google-off-note" id="welcome-google-off">관리자 페이지에서 구글 로그인 키를 설정하면 Google 계정으로 계속하기 버튼이 활성화돼요.</p>
@@ -467,12 +575,30 @@
           <p class="signup-desc">내가 만든 방에는 이 사진이 방장 사진으로 보여요</p>
           <div class="avatar-actions">
             <button class="btn-line sm" id="welcome-photo-pick" type="button">사진 등록</button>
-            <button class="btn-line sm" id="welcome-photo-clear" type="button" hidden>기본 아바타</button>
+            <button class="btn-line sm" id="welcome-photo-clear" type="button" hidden>기본 아바타로 초기화</button>
+            <button class="btn-line sm" id="welcome-photo-google" type="button" hidden>구글 사진으로 되돌리기</button>
           </div>
         </div>
       </div>
       <label class="field-label" for="welcome-nick">닉네임</label>
-      <input class="input" id="welcome-nick" type="text" maxlength="12" placeholder="예) 성정동주민" autocomplete="off">
+      <input class="input" id="welcome-nick" type="text" maxlength="12" placeholder="예) 성정동주민 (2~12자)" autocomplete="off">
+      <div class="profile-fields">
+        <div class="field-col">
+          <label class="field-label" for="welcome-age">나이 <span class="opt">선택</span></label>
+          <input class="input" id="welcome-age" type="number" min="14" max="99" step="1" inputmode="numeric" placeholder="선택 (예: 29)">
+        </div>
+        <div class="field-col">
+          <p class="field-label">성별 <span class="opt">선택</span></p>
+          <div class="seg seg-gender" id="welcome-gender" role="group" aria-label="성별 선택">
+            <button type="button" class="seg-btn is-on" data-gender="">선택 안 함</button>
+            <button type="button" class="seg-btn" data-gender="M">남성</button>
+            <button type="button" class="seg-btn" data-gender="F">여성</button>
+          </div>
+        </div>
+      </div>
+      <label class="field-label" for="welcome-bio">한 줄 소개 <span class="opt">선택 · 최대 80자</span></label>
+      <textarea class="input textarea-bio" id="welcome-bio" maxlength="80" rows="2" placeholder="동네 이웃에게 나를 한 줄로 소개해 보세요"></textarea>
+      <div class="bio-foot"><span class="hint">나이·성별은 방장 표시와 방 성별 필터에 쓰여요</span><span class="bio-count" id="welcome-bio-count">0/80</span></div>
       <p class="field-label">관심사 태그 <span class="opt">선택 · 최대 3개</span></p>
       <div class="chips wrap" id="welcome-tags" role="group" aria-label="관심사 태그 선택"></div>
       <button class="btn-solid block" id="btn-welcome-done" type="button">동네톡 시작하기</button>
@@ -497,7 +623,7 @@
         <div><b>3</b><span>닉네임·프로필 사진으로 이어서 사용</span></div>
       </div>
       <div class="google-demo-account">
-        <span class="google-g" aria-hidden="true">G</span>
+        <span class="google-g" aria-hidden="true"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
         <span class="google-demo-copy">
           <b>데모 Google 계정</b>
           <small>demo.user@example.com</small>
@@ -755,6 +881,132 @@
     </div>
   </div>
 
+  <!-- ═══════════════ 시트: 방 초대하기 (공유 · 링크 복사 · 현장용 QR · 동네톡 이웃 초대) ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-room-invite" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet sheet-invite" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="invite-title">방 초대하기</h2>
+        <p id="invite-sub">방 공유·초대 링크·현장용 QR로 이웃을 바로 불러요</p>
+      </div>
+
+      <div class="invite-room" id="invite-room">
+        <span class="avatar invite-room-avatar" id="invite-room-avatar" aria-hidden="true">방</span>
+        <span class="invite-room-main">
+          <b id="invite-room-title">방 이름</b>
+          <span id="invite-room-meta">동네 · 참여 인원</span>
+        </span>
+      </div>
+
+      <div class="invite-external" id="invite-external">
+        <div class="invite-btn-row">
+          <button class="btn-solid invite-share-btn" type="button" id="btn-invite-share">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V4M6.6 7.2 10 3.8l3.4 3.4M4.6 10.4v4a1.2 1.2 0 0 0 1.2 1.2h8.4a1.2 1.2 0 0 0 1.2-1.2v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+            방 공유하기
+          </button>
+          <button class="btn-line invite-copy-btn" type="button" id="btn-invite-copy">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.2 11.8a3.2 3.2 0 0 1 0-4.5l1.7-1.7a3.2 3.2 0 0 1 4.5 4.5l-.8.8M11.8 8.2a3.2 3.2 0 0 1 0 4.5l-1.7 1.7a3.2 3.2 0 0 1-4.5-4.5l.8-.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>
+            초대 링크 복사
+          </button>
+        </div>
+        <a class="btn-line invite-sms-btn" id="invite-sms" href="#">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.2 5.4h11.6A1.4 1.4 0 0 1 17.2 6.8v5.8a1.4 1.4 0 0 1-1.4 1.4H9.4l-3.6 2.4V14H4.2a1.4 1.4 0 0 1-1.4-1.4V6.8a1.4 1.4 0 0 1 1.4-1.4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M6.4 9.7h7.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          문자(SMS)로 보내기
+        </a>
+        <div class="invite-qr-card">
+          <canvas id="invite-qr" width="248" height="248" role="img" aria-label="방 초대 QR 코드"></canvas>
+          <div class="invite-qr-copy">
+            <b>현장용 QR 코드</b>
+            <p>동료가 폰 카메라로<br>찍으면 이 방이 바로 열려요</p>
+            <code class="invite-url" id="invite-url"></code>
+          </div>
+        </div>
+      </div>
+
+      <div class="invite-neighbors" id="invite-neighbors">
+        <div class="invite-neighbors-head">
+          <h3>동네톡 이웃 초대</h3>
+          <span class="invite-neighbors-note">같은 생활권 · 최근 대화한 이웃</span>
+        </div>
+        <p class="invite-guest-note" id="invite-guest-note" hidden>가입 후 동네 이웃을 초대할 수 있어요</p>
+        <div class="invite-search-row" id="invite-search-row">
+          <input class="input" id="invite-user-search" type="search" maxlength="20" placeholder="닉네임으로 이웃 찾기" autocomplete="off" aria-label="초대할 이웃 닉네임 검색">
+        </div>
+        <div class="invite-user-list" id="invite-user-list"></div>
+        <p class="invite-user-empty" id="invite-user-empty" hidden>초대할 수 있는 이웃이 없어요</p>
+      </div>
+
+      <button class="btn-line block" type="button" data-close>닫기</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════ 시트: 내 포인트 (과금 ON 일 때만 표시) ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-points" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet sheet-points" role="dialog" aria-modal="true" aria-labelledby="points-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="points-title">내 포인트</h2>
+        <p id="points-sub">방 입장권으로 쓰는 포인트예요</p>
+      </div>
+
+      <div class="points-hero">
+        <p class="points-hero-label">보유 포인트</p>
+        <p class="points-hero-num"><b id="points-balance">0</b><span>P</span></p>
+        <p class="points-hero-note" id="points-policy-note"></p>
+      </div>
+
+      <div class="points-checkin" id="points-checkin-box" hidden>
+        <div class="points-checkin-copy">
+          <b>출석체크</b>
+          <small id="points-checkin-desc">하루 한 번 · 자정(KST) 기준 · 매일 보상</small>
+        </div>
+        <button type="button" class="btn-solid sm" id="points-checkin-btn">출석체크</button>
+      </div>
+
+      <div class="points-charge" id="points-charge-box" hidden>
+        <div class="points-sec-head">
+          <h3>포인트 충전</h3>
+          <span id="points-charge-rate">1원 = 1P</span>
+        </div>
+        <div class="chips wrap" id="points-charge-chips" role="group" aria-label="충전 금액 선택">
+          <button type="button" class="chip" data-pay-amount="1000">1,000원</button>
+          <button type="button" class="chip" data-pay-amount="3000">3,000원</button>
+          <button type="button" class="chip" data-pay-amount="5000">5,000원</button>
+          <button type="button" class="chip" data-pay-amount="10000">10,000원</button>
+        </div>
+        <div class="field-row">
+          <input class="input" id="points-charge-amount" type="number" inputmode="numeric" min="100" step="100" placeholder="충전 금액(원)" aria-label="충전 금액(원)">
+          <button type="button" class="btn-solid sm" id="points-charge-btn">충전하기</button>
+        </div>
+        <p class="hint" id="points-charge-hint">결제한 금액만큼 포인트가 바로 입금돼요</p>
+      </div>
+
+      <div class="points-ledger-box">
+        <div class="points-sec-head"><h3>최근 포인트 내역</h3></div>
+        <div class="points-ledger" id="points-ledger-list"></div>
+      </div>
+
+      <button class="btn-line block" type="button" data-close>닫기</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════ 시트: 방 정보 (방장 프로필 · 소개 · 태그) ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-roominfo" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="roominfo-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="roominfo-title">방 정보</h2>
+        <p id="roominfo-sub"></p>
+      </div>
+      <div class="roominfo-host" id="roominfo-host"></div>
+      <div class="roominfo-meta" id="roominfo-meta"></div>
+      <button class="btn-line block" type="button" data-close>닫기</button>
+    </div>
+  </div>
+
   <!-- ═══════════════ 시트: 방 메뉴 ═══════════════ -->
   <div class="sheet-wrap" id="sheet-roommenu" hidden>
     <div class="sheet-backdrop" data-close></div>
@@ -769,7 +1021,42 @@
     </div>
   </div>
 
-  <input type="file" id="avatar-input" accept="image/*" hidden>
+  <!-- ═══════════════ 시트: 사진·파일 보내기 ═══════════════ -->
+  <div class="sheet-wrap" id="sheet-attach" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet sheet-attach" role="dialog" aria-modal="true" aria-labelledby="attach-sheet-title">
+      <span class="grab" aria-hidden="true"></span>
+      <div class="sheet-head">
+        <h2 id="attach-sheet-title">무엇을 보낼까요?</h2>
+        <p>사진은 10MB, 파일은 15MB까지 보낼 수 있어요</p>
+      </div>
+      <div class="attach-options">
+        <button type="button" class="attach-opt" id="attach-opt-image">
+          <span class="attach-opt-ic is-image" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3" stroke="currentColor" stroke-width="1.6"/><circle cx="8.6" cy="9.6" r="1.5" fill="currentColor"/><path d="M4.5 16.6 9.4 12l3.6 3.4 2.4-2.1 4.1 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="attach-opt-main"><b>사진 보내기</b><small>JPG · PNG · WEBP · GIF</small></span>
+        </button>
+        <button type="button" class="attach-opt" id="attach-opt-file">
+          <span class="attach-opt-ic is-file" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3.5h6.6L18 7.9V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M13.4 3.8V8h4.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+          <span class="attach-opt-main"><b>파일 보내기</b><small>PDF · 한글(HWP) · 오피스 · ZIP · TXT · CSV</small></span>
+        </button>
+      </div>
+      <button class="btn-line block" type="button" data-close>닫기</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════ 사진 크게 보기 (라이트박스) ═══════════════ -->
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="사진 크게 보기">
+    <div class="lightbox-bar">
+      <span class="lightbox-name" id="lightbox-name"></span>
+      <a class="lightbox-save" id="lightbox-save" href="#" download>저장</a>
+      <button class="lightbox-close" id="lightbox-close" type="button">닫기</button>
+    </div>
+    <div class="lightbox-stage" id="lightbox-stage">
+      <img id="lightbox-img" alt="사진 크게 보기">
+    </div>
+  </div>
+
+  <input type="file" id="avatar-input" accept="image/*" class="file-pick-hidden" tabindex="-1" aria-hidden="true">
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
@@ -777,6 +1064,7 @@
   /* 토스 미니앱(앱인토스) 빌드 전용 — 서버 모드·토스 UI 로 바로 시작한다(자체 상단 헤더·뒤로가기 숨김 포함). */
   window.__DTALK_TOSS_MINIAPP__ = true;
 </script>
+<script type="module" src="../dtalk-server/public/qr.js"></script>
 <script type="module" src="../dtalk-server/public/app.js"></script>
 
 <!-- 토스 사용자 식별키(anonKey) · 뒤로가기(내비게이션 바) 브리지 — 앱인토스 SDK 로드 시에만 동작 -->

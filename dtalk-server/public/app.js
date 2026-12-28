@@ -2465,7 +2465,7 @@
     $('#btn-avatar-pick').textContent = state.profile.photo ? '사진 변경' : '사진 등록';
     $('#btn-avatar-clear').hidden = !state.profile.photo;
     var googleBtn = $('#btn-avatar-google');
-    if (googleBtn) googleBtn.hidden = !state.profile.googleAvatar;
+    if (googleBtn) googleBtn.hidden = IS_TOSS_MINIAPP || !state.profile.googleAvatar;
     $('#profile-area').textContent = areaLabel(a) + ' ' + a.dong;
     renderProfileTags();
     if (document.activeElement !== $('#nick-input')) $('#nick-input').value = state.profile.nick;
@@ -5008,7 +5008,7 @@
     $('#welcome-photo-pick').textContent = pendingAvatar ? '사진 변경' : '사진 등록';
     $('#welcome-photo-clear').hidden = !pendingAvatar;
     var gBtn = $('#welcome-photo-google');
-    if (gBtn) gBtn.hidden = !state.profile.googleAvatar;
+    if (gBtn) gBtn.hidden = IS_TOSS_MINIAPP || !state.profile.googleAvatar;
   }
 
   /** 시작하기 시트의 닉네임·나이·성별·소개 읽기 (잘못된 값이면 토스트 후 null) */
