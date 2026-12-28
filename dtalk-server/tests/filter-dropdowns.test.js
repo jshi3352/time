@@ -5,7 +5,7 @@
    · 한 줄에 나란히 놓인 드롭다운 2개(#cat-select · #tag-select)와 옵션(전체 + CATS / TAGS)이 있는지
    · 성별 칩(#gender-filter) · 반경(#radius-seg) · 정렬(#sort-chips)은 그대로 유지되는지
    · app.js 의 필터 상태 동기화(syncFilterChips) · 변경 리스너 · 홈 모드 전환이 드롭다운을 쓰는지
-   · styles.css 의 50/50 그리드 · 활성(.is-on) 강조 · 버전(sw dongnetalk-v31 · ?v=20261228-5)
+   · styles.css 의 50/50 그리드 · 활성(.is-on) 강조 · 버전(sw dongnetalk-v32 · ?v=20261228-6)
    ═══════════════════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -117,10 +117,10 @@ ok(/\.chip\.tag-chip\{/.test(css), '프로필·방·토크 태그 칩(.chip.tag-
 
 /* ── 4. 버전 ──────────────────────────────────────────────── */
 section('4. 버전·캐시');
-ok(sw.includes("const CACHE = 'dongnetalk-v31'"), 'sw.js 캐시 dongnetalk-v31');
-ok(html.includes('styles.css?v=20261228-5') && html.includes('app.js?v=20261228-5'), 'index.html 자산 ?v=20261228-5');
+ok(sw.includes("const CACHE = 'dongnetalk-v32'"), 'sw.js 캐시 dongnetalk-v32');
+ok(html.includes('styles.css?v=20261228-6') && html.includes('app.js?v=20261228-6'), 'index.html 자산 ?v=20261228-6');
 const admin = read('admin.html');
-ok(admin.includes('styles.css?v=20261228-5') && admin.includes('admin.css?v=20261228-5') && admin.includes('admin.js?v=20261228-5'), 'admin.html 자산 ?v=20261228-5 (공유 styles.css 변경 반영)');
+ok(admin.includes('styles.css?v=20261228-6') && admin.includes('admin.css?v=20261228-6') && admin.includes('admin.js?v=20261228-6'), 'admin.html 자산 ?v=20261228-6 (공유 styles.css 변경 반영)');
 
 console.log('\n────────────────────────────────────────');
 console.log('통과 ' + pass + ' · 실패 ' + fail);

@@ -300,6 +300,7 @@
       profile: { nick: '동네주민', photo: null, googleAvatar: null, age: null, gender: null, bio: '', onboarded: false, google: null, tags: [], pushEnabled: false, pushAt: null },
       areaKey: 'cheonan-seobuk',
       areaMode: 'manual',
+      areaChosen: false, // 사용자가 지역 시트·검색에서 동네를 직접 고르면 true — 첫 방문 자동 GPS 를 끈다
       rooms: [],        // 사용자가 만든 방
       msgs: {},         // 방별 메시지 (내가 보낸 것 + 시뮬레이션 응답)
       blocked: [],      // [{uid,nick,at}]
@@ -400,9 +401,13 @@
       var parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return defaults();
       var base = defaults();
+      var hadAreaChosenField = parsed.areaChosen !== undefined && parsed.areaChosen !== null;
       Object.keys(base).forEach(function (k) {
         if (parsed[k] === undefined || parsed[k] === null) parsed[k] = base[k];
       });
+      // 예전 버전(areaChosen 없음)에서 수동으로 고른 동네(기본 천안 서북구가 아닌 manual)는 선택으로 간주한다
+      parsed.areaChosen = hadAreaChosenField ? (parsed.areaChosen === true)
+        : (parsed.areaMode === 'manual' && typeof parsed.areaKey === 'string' && parsed.areaKey !== '' && parsed.areaKey !== 'cheonan-seobuk');
       if (!parsed.profile || typeof parsed.profile !== 'object') parsed.profile = base.profile;
       if (!parsed.profile.nick) parsed.profile.nick = base.profile.nick;
       if (typeof parsed.profile.photo !== 'string' || (!parsed.profile.photo || (parsed.profile.photo.indexOf('data:image/') !== 0 && parsed.profile.photo.indexOf('https://') !== 0))) parsed.profile.photo = null;
@@ -2585,6 +2590,12 @@
     renderJoined();
     maybeSeedGuest(room);
     syncGuestUi();
+    // 로그인은 됐지만 가입(프로필)을 아직 마치지 않은 회원이 방에 들어오면 시작하기 시트를 띄워 마무리하게 한다
+    if (SERVER.on && SERVER.user && state.profile.onboarded !== true) {
+      setTimeout(function () {
+        if (currentRoom && currentRoom.id === room.id) openWelcome('가입을 마무리하면 이 방에서 바로 대화할 수 있어요');
+      }, 260);
+    }
     if (SERVER.on) serverEnterRoom(room);
     syncToastLayer();
     syncFab();
@@ -4435,8 +4446,10 @@
     if (!d || !d.area) { toast('지역을 찾지 못했어요'); return; }
     var hit = ensureArea(d.area);
     if (!hit) { toast('지역을 찾지 못했어요'); return; }
+    gpsSeq++;                       // 진행 중인 자동 GPS 응답이 방금 고른 지역을 덮지 않게 한다
     state.areaKey = hit.key;
     state.areaMode = 'manual';
+    state.areaChosen = true;        // 사용자가 검색·주소록에서 직접 고른 지역
     save();
     closeSheet('sheet-area');
     renderAreaList();
@@ -4636,8 +4649,10 @@
   function selectArea(key) {
     if (key === '__gps') { useGps(); return; }
     var a = areaByKey(key);
+    gpsSeq++;                       // 진행 중인 자동 GPS 응답이 방금 고른 동네를 덮지 않게 한다
     state.areaKey = a.key;
     state.areaMode = 'manual';
+    state.areaChosen = true;        // 사용자가 직접 고른 동네 — 다음 방문에 자동 GPS 로 덮지 않는다
     save();
     closeSheet('sheet-area');
     renderHome();
@@ -4647,30 +4662,49 @@
     toast(label + josaRo(label) + ' 이동했어요');
   }
 
-  function useGps() {
+  var gpsSeq = 0;   // 지역 선택·GPS 요청 순서 — 늦게 도착한 이전 GPS 응답이 최신 선택을 덮지 않게
+
+  /** 현재 위치(GPS)로 동네 찾기.
+      opts.silent === true — 첫 방문 자동 위치 찾기: 안내·오류 토스트 없이 조용히 시도하고,
+      실패해도 기본 동네를 그대로 둔다(권한 거부·미지원·시간 초과에도 화면을 막지 않음). */
+  function useGps(opts) {
+    var silent = !!(opts && opts.silent === true);
     if (!navigator.geolocation) {
-      toast('이 브라우저에서는 위치를 쓸 수 없어요. 지역 목록에서 골라 주세요.');
+      if (!silent) toast('이 브라우저에서는 위치를 쓸 수 없어요. 지역 목록에서 골라 주세요.');
       return;
     }
-    toast('현재 위치를 확인하고 있어요…');
+    var mySeq = ++gpsSeq;
+    if (!silent) toast('현재 위치를 확인하고 있어요…');
     navigator.geolocation.getCurrentPosition(function (pos) {
+      if (mySeq !== gpsSeq) return;   // 그사이 사용자가 다른 동네를 골랐으면 무시
       var lat = pos.coords.latitude, lng = pos.coords.longitude;
       gpsLoc = { lat: lat, lng: lng, at: Date.now() };   // 메모리에만 임시 보관 (저장·노출 안 함)
       if (SERVER.on) {
         // 좌표는 서버 내부의 동네 매칭·거리 계산에만 쓰고 저장하지 않으며, 응답에는 동네 이름·거리 구간만 담긴다
         api('POST', '/api/location/resolve', { lat: lat, lng: lng }).then(function (r) {
+          if (mySeq !== gpsSeq) return;
           var hit = ensureArea(r.area || { key: r.areaKey, city: r.city, district: r.district, dong: r.dong });
-          if (!hit) { closeSheet('sheet-area'); toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.'); return; }
+          if (!hit) {
+            if (!silent) { closeSheet('sheet-area'); toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.'); }
+            return;
+          }
+          var prevKey = state.areaKey;
           state.areaKey = hit.key;
           state.areaMode = 'gps';
+          state.areaChosen = false;    // GPS 모드는 다음 방문에도 현재 위치로 다시 찾는다
           save();
-          closeSheet('sheet-area');
+          if (!silent) closeSheet('sheet-area');
           renderAreaList();
           renderHome();
           renderProfile();
           serverAreaChanged(hit.key);
-          toast('GPS로 ' + hit.dong + '을(를) 찾았어요 · ' + (r.distanceBand || ''));
+          if (silent) {
+            if (hit.key !== prevKey) toast('현재 위치로 ' + hit.dong + ' 동네를 찾았어요');
+          } else {
+            toast('GPS로 ' + hit.dong + '을(를) 찾았어요 · ' + (r.distanceBand || ''));
+          }
         }).catch(function (e) {
+          if (mySeq !== gpsSeq || silent) return;
           closeSheet('sheet-area');
           var d = e && e.data ? e.data : {};
           if (d.error === 'geocode_unavailable') toast(d.message || '현재 위치의 동네를 확인하지 못했어요 · 잠시 후 다시 시도해 주세요');
@@ -4685,20 +4719,24 @@
         if (d < bestD) { bestD = d; best = a; }
       });
       if (best && bestD <= 25000) {
+        var prevOffKey = state.areaKey;
         state.areaKey = best.key;
         state.areaMode = 'gps';
+        state.areaChosen = false;
         save();
-        closeSheet('sheet-area');
+        if (!silent) closeSheet('sheet-area');
         renderAreaList();
         renderHome();
         renderProfile();
         if (SERVER.on) serverAreaChanged(best.key);
-        toast('GPS로 ' + best.dong + '을(를) 찾았어요');
-      } else {
+        if (!silent) toast('GPS로 ' + best.dong + '을(를) 찾았어요');
+        else if (best.key !== prevOffKey) toast('현재 위치로 ' + best.dong + ' 동네를 찾았어요');
+      } else if (!silent) {
         closeSheet('sheet-area');
         toast('현재 위치 근처 동네를 찾지 못했어요. 지역 목록에서 골라 주세요.');
       }
     }, function (err) {
+      if (mySeq !== gpsSeq || silent) return;   // 자동(조용한) 시도 실패는 조용히 기본 동네를 유지한다
       var code = err && err.code;
       var msg;
       if (code === 1) msg = '위치 권한이 꺼져 있어요 · 브라우저 설정에서 위치를 허용하거나 지역 목록에서 골라 주세요.';
@@ -4706,12 +4744,28 @@
       else if (code === 3) msg = '위치 확인 시간이 초과됐어요 · 다시 시도하거나 지역 목록에서 골라 주세요.';
       else msg = '위치를 확인하지 못했어요 · 지역 목록에서 골라 주세요.';
       toast(msg);
-    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+    }, { enableHighAccuracy: false, timeout: silent ? 8000 : 10000, maximumAge: 60000 });
+  }
+
+  /** 첫 방문 자동 위치 찾기 — 수동으로 고른 동네가 없고 ?area=·?room= 링크로 들어오지 않았을 때만 */
+  function shouldAutoGps() {
+    if (state.areaChosen === true) return false;
+    var entry = readEntryParams();
+    if (entry.areaKey || entry.roomId) return false;
+    return true;
+  }
+  var autoGpsTried = false;
+  function autoGpsOnStart() {
+    if (autoGpsTried) return;
+    if (!shouldAutoGps()) return;
+    autoGpsTried = true;
+    useGps({ silent: true });
   }
 
   /* ── 프로필 사진 (등록·변경·초기화) ─────────────── */
   var AVATAR_SIZE = 160;
   var pendingAvatar = null;      // 시작하기(회원가입)에서 고른 사진 — 저장 전
+  var pendingAvatarTouched = false; // 시작하기에서 사진을 새로 고르거나 지웠는지 — 안 건드리면 기존(구글) 사진 유지
   var pendingAge = null;
   var pendingGender = null;
   var pendingBio = '';
@@ -4788,6 +4842,7 @@
     var t = (target === 'welcome' || target === 'profile') ? target : avatarTarget;
     if (t === 'welcome') {
       pendingAvatar = url;
+      pendingAvatarTouched = true;
       paintWelcomeAvatar();
       toast('사진을 골랐어요 · 시작하기를 누르면 저장돼요');
       return;
@@ -4919,6 +4974,7 @@
   /* ── 시작하기 (회원가입) 시트 ─────────────────────── */
   function openWelcome(reason) {
     pendingAvatar = state.profile.photo || null;
+    pendingAvatarTouched = false;
     pendingAge = state.profile.age || null;
     pendingGender = normGender(state.profile.gender);
     pendingBio = state.profile.bio || '';
@@ -5036,14 +5092,21 @@
     var prof = readWelcomeProfile();
     if (!prof) return;
     state.profile.nick = prof.nick;
-    state.profile.photo = pendingAvatar;
+    // 사진을 새로 고르지도, 지우지도 않았다면 서버에 저장된 기존 사진(구글 계정 사진 포함)을 그대로 둔다
+    if (pendingAvatarTouched) state.profile.photo = pendingAvatar;
     state.profile.age = prof.age;
     state.profile.gender = prof.gender;
     state.profile.bio = prof.bio;
     state.profile.tags = pendingTags.slice();
     if (IS_TOSS_MINIAPP) { finishWelcomeToss(); return; }
     if (SERVER.on) {
-      var payload = { nickname: state.profile.nick, photo: state.profile.photo, age: state.profile.age, gender: state.profile.gender, bio: state.profile.bio, tags: state.profile.tags, areaKey: state.areaKey, onboarded: true };
+      var payload = { nickname: state.profile.nick, age: state.profile.age, gender: state.profile.gender, bio: state.profile.bio, tags: state.profile.tags, areaKey: state.areaKey, onboarded: true };
+      if (pendingAvatarTouched) {
+        // 사진을 명시적으로 바꾼 경우에만 photo 를 보낸다 — 구글 사진(https URL)은 서버가 data:image/ 만 받으므로 restoreGooglePhoto 로 처리
+        if (pendingAvatar == null) payload.photo = null;
+        else if (typeof pendingAvatar === 'string' && pendingAvatar.indexOf('data:image/') === 0) payload.photo = pendingAvatar;
+        else if (state.profile.googleAvatar && pendingAvatar === state.profile.googleAvatar) payload.restoreGooglePhoto = true;
+      }
       var done = function (d) {
         if (d && d.token) saveSessionToken(d.token);
         if (d && d.user) applyServerUser(d.user);
@@ -5369,6 +5432,7 @@
         }).catch(function (e) {
           if (e.data && e.data.error === 'scam_suspected') { showRoomSafetyAlert(e.data.label || '사기 의심'); toast('사기·외부 유도 표현이 감지돼 보낼 수 없어요'); }
           else if (e.data && e.data.error === 'banned_word') toast('사용할 수 없는 표현이 들어 있어 보낼 수 없어요');
+          else if (e.data && e.data.error === 'profile_required') { state.profile.onboarded = false; save(); syncGuestUi(); openWelcome('가입을 마무리해 주세요'); }
           else if (e.status === 403) toast('방에 입장한 뒤 메시지를 보낼 수 있어요');
           else toast('메시지를 보내지 못했어요 · 잠시 후 다시 시도해 주세요');
         });
@@ -5567,12 +5631,14 @@
     $('#welcome-photo-pick').addEventListener('click', function () { openAvatarPicker('welcome'); });
     $('#welcome-photo-clear').addEventListener('click', function () {
       pendingAvatar = null;
+      pendingAvatarTouched = true;
       paintWelcomeAvatar();
     });
     var wGoogleBtn = $('#welcome-photo-google');
     if (wGoogleBtn) wGoogleBtn.addEventListener('click', function () {
       if (!state.profile.googleAvatar) { toast('되돌릴 구글 계정 사진이 없어요'); return; }
       pendingAvatar = state.profile.googleAvatar;
+      pendingAvatarTouched = true;
       paintWelcomeAvatar();
       toast('구글 계정 사진을 골랐어요 · 시작하기를 누르면 저장돼요');
     });
@@ -5814,7 +5880,10 @@
         if (currentRoom && currentRoom.id === rid) closeRoom(true);
         return 'denied';
       }
-      if (e && e.data && e.data.error === 'room_full') toast('정원이 찼어요 · 다른 방을 둘러보세요');
+      if (e && e.data && e.data.error === 'profile_required') {
+        state.profile.onboarded = false; save(); syncGuestUi(); openWelcome('가입을 마무리해 주세요');
+      }
+      else if (e && e.data && e.data.error === 'room_full') toast('정원이 찼어요 · 다른 방을 둘러보세요');
       else if (e && e.data && e.data.error === 'room_closed') toast('종료된 방이에요');
       else if (e && e.status === 401) toast('로그인 후 이용할 수 있어요');
       return null;
@@ -5902,10 +5971,17 @@
         renderHome();
         renderJoined();
         renderProfile();
+        // 로그인은 됐지만 아직 가입(프로필)을 마치지 않은 회원 — 시작하기 시트를 열어 바로 마무리하게 한다
+        if (SERVER.user && state.profile.onboarded !== true) {
+          setTimeout(function () {
+            var w = document.getElementById('sheet-welcome');
+            if (w && w.hidden) openWelcome('가입을 마무리해 주세요');
+          }, 320);
+        }
         if (SERVER.user) wsConnect();
         if (SERVER.user) { loadPoints(); handlePointsPaymentReturn(); }
         setTimeout(applyDeepLink, 120);
-      }).catch(function () {});
+      }).catch(function () {}).then(function () { autoGpsOnStart(); });
     });
   }
 
@@ -5937,7 +6013,15 @@
     ws.onclose = function (e) {
       SERVER.wsReady = false;
       SERVER.ws = null;
-      if (e && (e.code === 4401 || e.code === 4403 || e.code === 4409)) return;
+      if (e && e.code === 4409) {
+        // 서버가 아직 가입(온보딩) 미완료로 판단 — 표시 상태를 맞추고 시작하기 시트를 열어 마무리하게 한다
+        state.profile.onboarded = false;
+        save();
+        syncGuestUi();
+        openWelcome('가입을 마무리해 주세요');
+        return;
+      }
+      if (e && (e.code === 4401 || e.code === 4403)) return;
       SERVER.wsRetry = Math.min((SERVER.wsRetry || 0) + 1, 6);
       setTimeout(wsConnect, 1500 * SERVER.wsRetry);
     };
@@ -6241,6 +6325,7 @@
       // 첫 접속에도 가입 시트를 강제로 띄우지 않고 바로 홈(방 목록·동네 토크)을 보여준다
       // 알림을 눌러 들어온 경우(?room= / ?talk=) — 가입 완료 상태면 바로 그 방·토크를 연다
       setTimeout(applyDeepLink, 80);
+      setTimeout(autoGpsOnStart, 120);
     }
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', function (e) {
@@ -6338,6 +6423,8 @@
     lastRead: function () { return Object.assign({}, state.lastRead || {}); },
     pushEnabled: function () { return !!(state.profile && state.profile.pushEnabled === true); },
     wsReady: function () { return !!(SERVER.ws && SERVER.ws.readyState === 1); },
+    areaInfo: function () { return { key: state.areaKey, mode: state.areaMode, chosen: state.areaChosen === true }; },
+    autoGps: autoGpsOnStart,
     siteNotice: function () { return normalizeSiteNotice(state.siteNotice); },
     refreshSiteNotice: function () { return api('GET', '/api/notice').then(function (d) { state.siteNotice = normalizeSiteNotice(d); renderSiteNotice(); return state.siteNotice; }); }
   };

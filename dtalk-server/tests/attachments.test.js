@@ -5,7 +5,7 @@
    · 업로드 권한(비로그인 401 · 비참여자 403), 사진 인라인 서빙(nosniff·캐시), 문서 attachment 헤더
    · 허용 확장자 거절(400), 용량 초과(413), 경로 탈출 차단(400/404), 방 삭제 시 data/uploads/<roomId>/ 정리
    · 이모티콘 msg_type='emoticon' 전송 · 허용 목록 검증 · 잘못된/비대 이모티콘 400 · WS 브로드캐스트 · 미리보기
-   · 정적 자산 버전(app.js?v=20261228-5 · styles.css?v=20261228-5 · sw dongnetalk-v31)과 프론트 코드
+   · 정적 자산 버전(app.js?v=20261228-6 · styles.css?v=20261228-6 · sw dongnetalk-v32)과 프론트 코드
    ═══════════════════════════════════════════════════════════════════════ */
 'use strict';
 
@@ -595,9 +595,9 @@ async function main() {
     appjs = await (await fetch(base + '/app.js')).text();
     css = await (await fetch(base + '/styles.css')).text();
     sw = await (await fetch(base + '/sw.js')).text();
-    ok(html.includes('app.js?v=20261228-5'), 'index → app.js?v=20261228-5');
-    ok(html.includes('styles.css?v=20261228-5'), 'index → styles.css?v=20261228-5');
-    ok(sw.includes("dongnetalk-v31"), 'sw.js 캐시 dongnetalk-v31');
+    ok(html.includes('app.js?v=20261228-6'), 'index → app.js?v=20261228-6');
+    ok(html.includes('styles.css?v=20261228-6'), 'index → styles.css?v=20261228-6');
+    ok(sw.includes("dongnetalk-v32"), 'sw.js 캐시 dongnetalk-v32');
     ok(html.includes('id="btn-photo"'), 'index 에 첨부 버튼 #btn-photo');
     ok(html.includes('id="file-input-image"') && html.includes('accept="image/jpeg,image/png,image/webp,image/gif"'), '사진 선택 input accept = jpeg·png·webp·gif');
     ok(html.includes('id="file-input-file"') && html.includes('.pdf,.txt,.csv,.zip,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx'), '파일 선택 input accept = 허용 문서 목록');
@@ -616,7 +616,7 @@ async function main() {
     ok(css.includes('.emoticon-tray') && css.includes('.emoticon-emoji') && css.includes('.bubble-file') && css.includes('.lightbox'), 'styles.css 이모티콘·파일 카드·라이트박스 스타일');
     ok(!html.includes('emoji-row') && !appjs.includes('#emoji-row'), '옛 emoji-row 코드 제거');
     const htmlAdmin = await (await fetch(base + '/admin')).text();
-    ok(htmlAdmin.includes('admin.js?v=20261228-5'), '/admin → admin.js?v=20261228-5 유지');
+    ok(htmlAdmin.includes('admin.js?v=20261228-6'), '/admin → admin.js?v=20261228-6 유지');
 
     /* ── 14. 재시작 후 마이그레이션 멱등성 · 데이터 유지 ──────── */
     section('14. 재시작 후 마이그레이션 멱등성 · 업로드·이모티콘 유지');

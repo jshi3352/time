@@ -1651,10 +1651,19 @@ function readRawBody(req, limit) {
   });
 }
 
-function requireAuth(req, res) {
+/* 로그인 세션 + 정지 아님만 확인한다 (가입·온보딩 미완료 회원 포함).
+   가입을 마치기 전에도 호출해야 하는 API(PUT /api/profile)에서만 쓴다 —
+   requireAuth 는 !onboarded_at 이면 409 profile_required 로 막으므로, 온보딩 저장 경로가
+   requireAuth 뒤에 있으면 신규 Google 회원이 영원히 가입을 마치지 못하는 교착이 생긴다. */
+function requireLogin(req, res) {
   const u = userFromReq(req);
   if (!u) { json(res, 401, { error: 'login_required' }); return null; }
   if (u.status === 'suspended') { json(res, 403, { error: 'suspended' }); return null; }
+  return u;
+}
+function requireAuth(req, res) {
+  const u = requireLogin(req, res);
+  if (!u) return null;
   if (!u.onboarded_at) { json(res, 409, { error: 'profile_required' }); return null; }
   return u;
 }
@@ -3296,6 +3305,57 @@ async function roomUpload(req, res, roomIdIn, user) {
   return json(res, 201, { ok: true, message: serializeMessage(mRow, user) });
 }
 
+/* ── PUT /api/profile — 내 프로필 저장 · 가입(온보딩) 완료 ─────────────────
+   requireLogin(로그인 + 정지 아님)만 확인한다 — onboarded_at 이 NULL 인 신규 Google 회원도
+   이 API 로 닉네임·프로필을 저장하며 onboarded_at 을 채울 수 있어야 한다. */
+async function updateProfileRoute(req, res, user) {
+  const b = await readJson(req, 2 * 1024 * 1024);
+  const sets = [], vals = [];
+  if (typeof b.nickname === 'string' && b.nickname.trim()) {
+    const rawNick = b.nickname.trim();
+    if (rawNick.length < 2) return json(res, 400, { error: 'invalid_nickname', message: '닉네임은 2~12자로 입력해 주세요' });
+    const nextNick = rawNick.slice(0, 12);
+    const nickChk = checkText(nextNick, 'profile', user);
+    if (nickChk) return json(res, nickChk.status, nickChk.body);
+    sets.push('nickname = ?'); vals.push(nextNick);
+  }
+  // 나이(14~99 정수, null/빈값이면 지움) · 성별(M/F, 빈값이면 지움) · 소개(80자·금칙어/사기 패턴 검사)
+  const ageP = parseProfileAge(b.age);
+  if (ageP.error) return json(res, ageP.error.status, ageP.error.body);
+  if (ageP.provided) { sets.push('age = ?'); vals.push(ageP.value); }
+  const genderP = parseProfileGender(b.gender);
+  if (genderP.error) return json(res, genderP.error.status, genderP.error.body);
+  if (genderP.provided) { sets.push('gender = ?'); vals.push(genderP.value); }
+  const bioP = parseProfileBio(b.bio, user);
+  if (bioP.error) return json(res, bioP.error.status, bioP.error.body);
+  if (bioP.provided) { sets.push('bio = ?'); vals.push(bioP.value); }
+  if (b.clearPhoto === true) {
+    // 기본 아바타로 초기화 — avatar_url 을 NULL 로 지우고 아래에서 내 방 host_photo 도 함께 비운다
+    sets.push('avatar_url = ?'); vals.push(null);
+  } else if (b.restoreGooglePhoto === true) {
+    // 구글 계정 사진으로 되돌리기 — googleCallback 이 저장해 둔 google_avatar_url 이 있을 때만
+    const gu = q1('SELECT google_avatar_url FROM users WHERE id = ?', [user.id]);
+    if (!gu || !gu.google_avatar_url) return json(res, 400, { error: 'google_photo_unavailable', message: '되돌릴 구글 계정 사진이 없어요' });
+    sets.push('avatar_url = ?'); vals.push(gu.google_avatar_url);
+  } else {
+    const photoInput = (b.photo !== undefined) ? b.photo : b.avatar_url;
+    if (photoInput === null) { sets.push('avatar_url = ?'); vals.push(null); }
+    else if (typeof photoInput === 'string') {
+      if (photoInput.indexOf('data:image/') !== 0 || photoInput.length >= 500000) return json(res, 400, { error: 'invalid_photo' });
+      sets.push('avatar_url = ?'); vals.push(photoInput);
+    }
+  }
+  if (Array.isArray(b.tags)) { sets.push('interest_tags = ?'); vals.push(JSON.stringify(cleanTags(b.tags))); }
+  if (typeof b.areaKey === 'string' && validArea(b.areaKey)) { sets.push('area_key = ?'); vals.push(b.areaKey); }
+  if (b.onboarded === true && !user.onboarded_at) { sets.push('onboarded_at = ?'); vals.push(now()); }
+  if (sets.length) run('UPDATE users SET ' + sets.join(', ') + ' WHERE id = ?', vals.concat([user.id]));
+  const fresh = q1('SELECT * FROM users WHERE id = ?', [user.id]);
+  run('UPDATE rooms SET host_nick = ?, host_photo = ? WHERE owner_id = ?', [fresh.nickname, fresh.avatar_url || null, fresh.id]);
+  // 내가 만든 방의 방장 정보(나이·성별·소개)를 보고 있는 다른 이웃 화면에도 바로 반영
+  q('SELECT * FROM rooms WHERE owner_id = ? AND deleted_at IS NULL', [fresh.id]).forEach((rm) => broadcastRoomUpdate(rm));
+  return json(res, 200, { ok: true, user: publicUser(fresh) });
+}
+
 async function handleApi(req, res, url) {
   const method = req.method.toUpperCase();
   const p = url.pathname;
@@ -3889,6 +3949,14 @@ async function handleApi(req, res, url) {
     }
   }
 
+  /* ── 가입(온보딩) 저장 — 로그인만 했고 onboarded_at 이 아직 NULL 인 회원도 호출 가능 ──
+     requireAuth 보다 먼저 처리해야 신규 Google 회원이 409 profile_required 에 갇히지 않는다. */
+  if (method === 'PUT' && p === '/api/profile') {
+    const loginUser = requireLogin(req, res);
+    if (!loginUser) return;
+    return updateProfileRoute(req, res, loginUser);
+  }
+
   /* ── 회원 API (requireAuth: 로그인 + 가입 완료 + 정지 아님) ── */
   const user = requireAuth(req, res);
   if (!user) return;
@@ -4007,54 +4075,6 @@ async function handleApi(req, res, url) {
     notifyPointsUpdated(pay.user_id, { points: g.points, delta: g.delta, type: 'charge' });
     pay = q1('SELECT * FROM point_payments WHERE order_id = ?', [orderId]);
     return json(res, 200, { ok: true, alreadyConfirmed: false, orderId, amount: Number(pay.amount), credited, points: g.points, payment: publicPaymentView(pay) });
-  }
-
-  if (method === 'PUT' && p === '/api/profile') {
-    const b = await readJson(req, 2 * 1024 * 1024);
-    const sets = [], vals = [];
-    if (typeof b.nickname === 'string' && b.nickname.trim()) {
-      const rawNick = b.nickname.trim();
-      if (rawNick.length < 2) return json(res, 400, { error: 'invalid_nickname', message: '닉네임은 2~12자로 입력해 주세요' });
-      const nextNick = rawNick.slice(0, 12);
-      const nickChk = checkText(nextNick, 'profile', user);
-      if (nickChk) return json(res, nickChk.status, nickChk.body);
-      sets.push('nickname = ?'); vals.push(nextNick);
-    }
-    // 나이(14~99 정수, null/빈값이면 지움) · 성별(M/F, 빈값이면 지움) · 소개(80자·금칙어/사기 패턴 검사)
-    const ageP = parseProfileAge(b.age);
-    if (ageP.error) return json(res, ageP.error.status, ageP.error.body);
-    if (ageP.provided) { sets.push('age = ?'); vals.push(ageP.value); }
-    const genderP = parseProfileGender(b.gender);
-    if (genderP.error) return json(res, genderP.error.status, genderP.error.body);
-    if (genderP.provided) { sets.push('gender = ?'); vals.push(genderP.value); }
-    const bioP = parseProfileBio(b.bio, user);
-    if (bioP.error) return json(res, bioP.error.status, bioP.error.body);
-    if (bioP.provided) { sets.push('bio = ?'); vals.push(bioP.value); }
-    if (b.clearPhoto === true) {
-      // 기본 아바타로 초기화 — avatar_url 을 NULL 로 지우고 아래에서 내 방 host_photo 도 함께 비운다
-      sets.push('avatar_url = ?'); vals.push(null);
-    } else if (b.restoreGooglePhoto === true) {
-      // 구글 계정 사진으로 되돌리기 — googleCallback 이 저장해 둔 google_avatar_url 이 있을 때만
-      const gu = q1('SELECT google_avatar_url FROM users WHERE id = ?', [user.id]);
-      if (!gu || !gu.google_avatar_url) return json(res, 400, { error: 'google_photo_unavailable', message: '되돌릴 구글 계정 사진이 없어요' });
-      sets.push('avatar_url = ?'); vals.push(gu.google_avatar_url);
-    } else {
-      const photoInput = (b.photo !== undefined) ? b.photo : b.avatar_url;
-      if (photoInput === null) { sets.push('avatar_url = ?'); vals.push(null); }
-      else if (typeof photoInput === 'string') {
-        if (photoInput.indexOf('data:image/') !== 0 || photoInput.length >= 500000) return json(res, 400, { error: 'invalid_photo' });
-        sets.push('avatar_url = ?'); vals.push(photoInput);
-      }
-    }
-    if (Array.isArray(b.tags)) { sets.push('interest_tags = ?'); vals.push(JSON.stringify(cleanTags(b.tags))); }
-    if (typeof b.areaKey === 'string' && validArea(b.areaKey)) { sets.push('area_key = ?'); vals.push(b.areaKey); }
-    if (b.onboarded === true && !user.onboarded_at) { sets.push('onboarded_at = ?'); vals.push(now()); }
-    if (sets.length) run('UPDATE users SET ' + sets.join(', ') + ' WHERE id = ?', vals.concat([user.id]));
-    const fresh = q1('SELECT * FROM users WHERE id = ?', [user.id]);
-    run('UPDATE rooms SET host_nick = ?, host_photo = ? WHERE owner_id = ?', [fresh.nickname, fresh.avatar_url || null, fresh.id]);
-    // 내가 만든 방의 방장 정보(나이·성별·소개)를 보고 있는 다른 이웃 화면에도 바로 반영
-    q('SELECT * FROM rooms WHERE owner_id = ? AND deleted_at IS NULL', [fresh.id]).forEach((rm) => broadcastRoomUpdate(rm));
-    return json(res, 200, { ok: true, user: publicUser(fresh) });
   }
 
   /* ── 토크 피드 ── */
