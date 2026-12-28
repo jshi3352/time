@@ -117,8 +117,8 @@ async function main() {
   ok(appJs.includes("d.type === 'site_notice_updated'"), 'app.js WebSocket site_notice_updated 처리');
   ok(appJs.includes("dongnetalk.siteNotice.dismissed"), 'app.js 닫기 기억 키(localStorage)');
   ok(css.includes('.site-notice{') && css.includes('data-tone="info"') && css.includes('data-tone="alert"'), 'styles.css 에 warn 기본 + info · alert 톤 스타일');
-  ok(html.includes('styles.css?v=20261228-4') && html.includes('app.js?v=20261228-4'), 'index.html 정적 자산 ?v=20261228-4');
-  ok(sw.includes("const CACHE = 'dongnetalk-v30'"), 'sw.js 캐시 dongnetalk-v30');
+  ok(html.includes('styles.css?v=20261228-5') && html.includes('app.js?v=20261228-5'), 'index.html 정적 자산 ?v=20261228-5');
+  ok(sw.includes("const CACHE = 'dongnetalk-v31'"), 'sw.js 캐시 dongnetalk-v31');
   ok(adminHtml.includes('data-tab="notice"') && adminHtml.includes('id="panel-notice"'), 'admin.html 에 공지 배너 탭·패널');
   ok(adminHtml.includes('id="sn-enabled"') && adminHtml.includes('id="sn-title"') && adminHtml.includes('id="sn-body"') && adminHtml.includes('id="sn-tone"') && adminHtml.includes('id="sn-dismissible"') && adminHtml.includes('id="sn-save"') && adminHtml.includes('id="sn-preview"'), 'admin.html 공지 배너 폼 요소 전부 존재');
   ok(adminJs.includes('/api/admin/notice') && adminJs.includes('function saveNoticeBanner()') && adminJs.includes('function updateNoticePreview()'), 'admin.js 공지 배너 저장·미리보기 구현');

@@ -759,8 +759,31 @@ h1,h2,h3,h4,p{margin:0}
 .sort-chip.is-on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(14,17,25,.06),0 4px 10px -6px rgba(14,17,25,.18)}
 .seg-radius{grid-template-columns:repeat(4,1fr)}
 .seg-radius .seg-btn{font-size:11.5px;letter-spacing:-.025em;padding:0 2px;white-space:nowrap}
-#cat-chips{margin-top:10px}
-#tag-chips{margin-top:8px}
+/* 카테고리 · 관심사 드롭다운 필터 (한 줄에 2개, 50/50) */
+.filter-selects{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.filter-selects.is-single{grid-template-columns:1fr}
+.filter-select{
+  position:relative;display:flex;align-items:center;gap:5px;min-width:0;height:42px;
+  padding:0 30px 0 12px;border:1px solid var(--line-2);border-radius:13px;background:#fff;
+  box-shadow:0 1px 2px rgba(14,17,25,.04);cursor:pointer;
+  transition:border-color .16s,background .16s,box-shadow .16s var(--ease),transform .16s var(--ease);
+}
+.filter-select:active{transform:scale(.985)}
+.filter-select:focus-within{border-color:#C3C9F8;box-shadow:0 0 0 3px rgba(76,91,240,.12)}
+.filter-select-k{flex:0 0 auto;font-size:11px;font-weight:800;color:var(--muted);letter-spacing:-.01em;white-space:nowrap}
+.filter-select-native{
+  flex:1 1 auto;min-width:0;width:100%;height:100%;border:0;padding:0;margin:0;background:transparent;
+  -webkit-appearance:none;appearance:none;-moz-appearance:none;
+  font-family:inherit;font-size:13px;font-weight:800;color:var(--ink);letter-spacing:-.02em;cursor:pointer;
+  text-overflow:ellipsis;
+}
+.filter-select-native:focus{outline:none}
+.filter-select-native option{background:#fff;color:var(--ink);font-weight:700}
+.filter-select-chev{position:absolute;right:9px;top:50%;width:15px;height:15px;margin-top:-7.5px;color:var(--muted);pointer-events:none;transition:color .16s,transform .16s var(--ease)}
+.filter-select.is-on{background:var(--brand-tint);border-color:#C7CDFA;box-shadow:0 1px 2px rgba(76,91,240,.08),0 6px 14px -10px rgba(76,91,240,.35)}
+.filter-select.is-on .filter-select-k{color:var(--brand-ink)}
+.filter-select.is-on .filter-select-native{color:var(--brand-ink)}
+.filter-select.is-on .filter-select-chev{color:var(--brand-ink)}
 .chip.tag-chip{padding:0 11px}
 .chip.tag-chip.is-on{background:var(--brand-ink);border-color:var(--brand-ink);color:#fff}
 .itag{
@@ -855,6 +878,9 @@ h1,h2,h3,h4,p{margin:0}
 #sheet-talk-detail .sheet > .btn-line.block{margin-top:12px}
 @media (max-width:359px){
   .seg-radius .seg-btn{font-size:10.5px}
+  .filter-select{padding:0 24px 0 9px;gap:3px}
+  .filter-select-k{font-size:10px}
+  .filter-select-native{font-size:12px}
 }
 
 .room-muted{

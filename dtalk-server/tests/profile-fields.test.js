@@ -499,8 +499,8 @@ async function main() {
     section('9. 정적 자산 버전 · 프론트 로그인 가드 문구');
     let html = '';
     { const rr = await fetch(base2 + '/'); html = await rr.text(); eq(rr.status, 200, 'GET / 200'); }
-    ok(html.includes('app.js?v=20261228-4'), 'index → app.js?v=20261228-4');
-    ok(html.includes('styles.css?v=20261228-4'), 'index → styles.css?v=20261228-4');
+    ok(html.includes('app.js?v=20261228-5'), 'index → app.js?v=20261228-5');
+    ok(html.includes('styles.css?v=20261228-5'), 'index → styles.css?v=20261228-5');
     ok(html.includes('id="gender-filter"'), 'index 에 성별 필터 칩 포함');
     ok(html.includes('data-gender="M"') && html.includes('data-gender="F"'), 'index 에 남자방/여자방 칩 포함');
     ok(html.includes('id="profile-age-input"') && html.includes('id="profile-bio-input"') && html.includes('id="profile-gender"'), 'index 에 내 정보 나이·성별·소개 입력 포함');
@@ -521,12 +521,12 @@ async function main() {
 
     let sw = '';
     { const rr = await fetch(base2 + '/sw.js'); sw = await rr.text(); eq(rr.status, 200, 'GET /sw.js 200'); }
-    ok(sw.includes("dongnetalk-v30"), 'sw.js 캐시 dongnetalk-v30');
+    ok(sw.includes("dongnetalk-v31"), 'sw.js 캐시 dongnetalk-v31');
 
     let ahtml = '';
     { const rr = await fetch(base2 + '/admin'); ahtml = await rr.text(); eq(rr.status, 200, 'GET /admin 200'); }
-    ok(ahtml.includes('admin.js?v=20261228-4'), '/admin → admin.js?v=20261228-4');
-    ok(ahtml.includes('admin.css?v=20261228-4'), '/admin → admin.css?v=20261228-4');
+    ok(ahtml.includes('admin.js?v=20261228-5'), '/admin → admin.js?v=20261228-5');
+    ok(ahtml.includes('admin.css?v=20261228-5'), '/admin → admin.css?v=20261228-5');
     let adminJs = '';
     { const rr = await fetch(base2 + '/admin.js'); adminJs = await rr.text(); }
     ok(adminJs.includes('gender-m') && adminJs.includes('gender-f'), 'admin.js 에 성별 배지 클래스 포함');

@@ -1297,11 +1297,13 @@
     var roomSec = $('#room-section');
     var talkSec = $('#talk-section');
     var lounge = $('#lounge-card');
-    var cats = $('#cat-chips');
+    var cats = $('#cat-select-wrap');
     if (roomSec) roomSec.hidden = talksMode;
     if (talkSec) talkSec.hidden = !talksMode;
     if (lounge) lounge.hidden = talksMode || !loungeVisibleFor(curArea());
     if (cats) cats.hidden = talksMode;
+    var fSel = $('#filter-selects');
+    if (fSel) fSel.classList.toggle('is-single', talksMode);
     var gf = $('#gender-filter');
     if (gf) gf.hidden = talksMode;
     $$('#home-mode .seg-btn').forEach(function (b) {
@@ -1313,14 +1315,32 @@
     else renderRoomList(allRooms(state.areaKey));
   }
 
-  /** 홈 필터(반경·정렬·카테고리·관심사 태그) 버튼 상태를 한 번에 맞춤 */
+  /** 카테고리·관심사 드롭다운 옵션을 CATS·TAGS 목록과 맞춤 (기본: 전체) */
+  function ensureSelectOptions(sel, values, labeler) {
+    if (!sel) return;
+    var cur = [];
+    for (var i = 0; i < sel.options.length; i++) cur.push(sel.options[i].value);
+    var same = cur.length === values.length;
+    if (same) { for (var j = 0; j < values.length; j++) if (cur[j] !== values[j]) { same = false; break; } }
+    if (same) return;
+    sel.innerHTML = values.map(function (v) {
+      return '<option value="' + esc(v) + '">' + esc(labeler(v)) + '</option>';
+    }).join('');
+  }
+
+  /** 홈 필터(반경·정렬·카테고리·관심사 태그) 버튼·드롭다운 상태를 한 번에 맞춤 */
   function syncFilterChips() {
     $$('#radius-seg .seg-btn').forEach(function (b) {
       b.classList.toggle('is-on', b.getAttribute('data-radius') === String(filters.radius));
     });
-    $$('#cat-chips .chip').forEach(function (c) {
-      c.classList.toggle('is-on', c.getAttribute('data-cat') === filters.cat);
-    });
+    var catSel = $('#cat-select');
+    if (catSel) {
+      ensureSelectOptions(catSel, ['전체'].concat(CATS), function (c) { return c; });
+      if (filters.cat !== '전체' && CATS.indexOf(filters.cat) === -1) filters.cat = '전체';
+      if (catSel.value !== filters.cat) catSel.value = filters.cat;
+      var catWrap = $('#cat-select-wrap');
+      if (catWrap) catWrap.classList.toggle('is-on', filters.cat !== '전체');
+    }
     $$('#gender-filter .chip').forEach(function (c) {
       var onG = (c.getAttribute('data-gender') || '') === (filters.gender || '');
       c.classList.toggle('is-on', onG);
@@ -1331,13 +1351,13 @@
       c.classList.toggle('is-on', on);
       c.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    var tc = $('#tag-chips');
-    if (tc) {
-      tc.innerHTML = ['전체'].concat(TAGS).map(function (t) {
-        var on = filters.tag === t;
-        return '<button type="button" class="chip tag-chip' + (on ? ' is-on' : '') + '" data-tag="' + esc(t) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-          (t === '전체' ? '관심사 전체' : '#' + esc(t)) + '</button>';
-      }).join('');
+    var tagSel = $('#tag-select');
+    if (tagSel) {
+      ensureSelectOptions(tagSel, ['전체'].concat(TAGS), function (t) { return t === '전체' ? '전체' : '#' + t; });
+      if (filters.tag !== '전체' && TAGS.indexOf(filters.tag) === -1) filters.tag = '전체';
+      if (tagSel.value !== filters.tag) tagSel.value = filters.tag;
+      var tagWrap = $('#tag-select-wrap');
+      if (tagWrap) tagWrap.classList.toggle('is-on', filters.tag !== '전체');
     }
   }
   function refreshFilteredLists() {
@@ -5112,12 +5132,11 @@
         if (SERVER.on) serverLoadArea(state.areaKey).then(function () { renderHome(); }).catch(function () {});
       });
     });
-    $$('#cat-chips .chip').forEach(function (c) {
-      c.addEventListener('click', function () {
-        filters.cat = c.getAttribute('data-cat');
-        syncFilterChips();
-        refreshFilteredLists();
-      });
+    var catSelect = $('#cat-select');
+    if (catSelect) catSelect.addEventListener('change', function () {
+      filters.cat = catSelect.value || '전체';
+      syncFilterChips();
+      refreshFilteredLists();
     });
     $$('#sort-chips .sort-chip').forEach(function (c) {
       c.addEventListener('click', function () {
@@ -5126,10 +5145,9 @@
         refreshFilteredLists();
       });
     });
-    $('#tag-chips').addEventListener('click', function (e) {
-      var b = e.target.closest ? e.target.closest('[data-tag]') : null;
-      if (!b) return;
-      filters.tag = b.getAttribute('data-tag');
+    var tagSelect = $('#tag-select');
+    if (tagSelect) tagSelect.addEventListener('change', function () {
+      filters.tag = tagSelect.value || '전체';
       syncFilterChips();
       refreshFilteredLists();
     });
