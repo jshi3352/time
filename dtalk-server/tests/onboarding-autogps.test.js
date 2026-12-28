@@ -179,6 +179,7 @@ function staticChecks() {
   const admin = fs.readFileSync(path.join(PUBLIC, 'admin.html'), 'utf8');
   const ajs = fs.readFileSync(path.join(PUBLIC, 'app.js'), 'utf8');
   const sw = fs.readFileSync(path.join(PUBLIC, 'sw.js'), 'utf8');
+  const css = fs.readFileSync(path.join(PUBLIC, 'styles.css'), 'utf8');
 
   section('A1. 첫 방문 자동 GPS — app.js');
   ok(ajs.includes('areaChosen: false'), 'defaults() 에 areaChosen: false 기본값');
@@ -217,6 +218,22 @@ function staticChecks() {
   ok(sw.includes("const CACHE = 'dongnetalk-v32'"), 'sw.js 캐시 dongnetalk-v32');
   ok(html.includes('app.js?v=20261228-6') && html.includes('styles.css?v=20261228-6'), 'index.html 자산 ?v=20261228-6');
   ok(admin.includes('admin.js?v=20261228-6') && admin.includes('admin.css?v=20261228-6') && admin.includes('styles.css?v=20261228-6'), 'admin.html 자산 ?v=20261228-6');
+
+  section('A4. Google 가입 버튼 색상 구분 — Google 블루 + 4색 G');
+  ok(/\.btn-google\{[^}]*background:#1A73E8/.test(css), 'styles.css .btn-google 배경 = Google 블루 #1A73E8');
+  ok(/\.btn-google\{[^}]*color:#fff/.test(css), '.btn-google 글자색 = 흰색');
+  ok(css.includes('border:1px solid #1A73E8;background:#1A73E8'), '.btn-google 테두리도 Google 블루(고대비)');
+  ok(css.includes('.btn-google:hover{background:#1765CC;border-color:#1765CC}'), '.btn-google:hover 진한 Google 블루');
+  ok(css.includes('.btn-google:active{transform:scale(.98);background:#165BBD;border-color:#165BBD}'), '.btn-google:active 눌림 색');
+  ok(/\.google-g\{[^}]*background:#fff/.test(css), '.google-g 흰 원 배지');
+  ok(css.includes('.google-g svg{width:14px;height:14px;display:block}'), '.google-g 안 4색 G SVG 크기');
+  ok(!/\.btn-google\{[^}]*background:#fff/.test(css), '.btn-google 예전 흰 배경 제거(보조 버튼과 구분)');
+  ok(css.includes('background:var(--brand);color:#fff;') && css.includes('var(--brand)'), '기본 버튼(.btn-solid)은 기존 보라색 유지');
+  ok(html.includes('fill="#EA4335"') && html.includes('fill="#4285F4"') && html.includes('fill="#FBBC05"') && html.includes('fill="#34A853"'), 'index.html 4색 Google G 경로(빨강·파랑·노랑·초록)');
+  const gCount = (html.match(/class="google-g" aria-hidden="true"><svg/g) || []).length;
+  ok(gCount === 4, 'index.html google-g 4곳 모두 4색 G SVG(시작하기·내 정보 연결상태·내 정보 버튼·Google 시트)', gCount);
+  ok(/<button[^>]*id="welcome-google-btn"[\s\S]*?<span class="google-g"[^>]*><svg/.test(html), '시작하기 시트 #welcome-google-btn 안에 4색 G SVG');
+  ok(/<button[^>]*id="profile-google-btn"[\s\S]*?<span class="google-g"[^>]*><svg/.test(html), '내 정보 #profile-google-btn 안에 4색 G SVG');
 }
 
 /* ── B. 서버 검증 ─────────────────────────────────────────── */
