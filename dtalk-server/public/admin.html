@@ -11,7 +11,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
 <link rel="stylesheet" href="styles.css?v=20261228-6">
-<link rel="stylesheet" href="admin.css?v=20261228-6">
+<link rel="stylesheet" href="admin.css?v=20261230-1">
 </head>
 <body class="ad-body">
 <div class="ad-shell" id="ad-shell">
@@ -32,6 +32,10 @@
       <button type="button" class="ad-nav-btn is-on" data-tab="dashboard" aria-current="page">
         <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="3.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/><rect x="11.2" y="3.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/><rect x="3.2" y="11.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/><rect x="11.2" y="11.2" width="5.6" height="5.6" rx="1.6" stroke-width="1.5"/></svg>
         <span>대시보드</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="mes">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.4h14M3 10h14M3 14.6h14" stroke-width="1.5" stroke-linecap="round"/><circle cx="7" cy="5.4" r="1.9" fill="#fff" stroke-width="1.5"/><circle cx="13" cy="10" r="1.9" fill="#fff" stroke-width="1.5"/><circle cx="6" cy="14.6" r="1.9" fill="#fff" stroke-width="1.5"/></svg>
+        <span>🎛️ 통합 관리</span>
       </button>
       <button type="button" class="ad-nav-btn" data-tab="notice">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 8.1h2.2l5.1-3.3v10.4l-5.1-3.3H3.2a1 1 0 0 1-1-1V9.1a1 1 0 0 1 1-1Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M13.4 7.3a3.8 3.8 0 0 1 0 5.4M15.4 5.3a6.6 6.6 0 0 1 0 9.4" stroke-width="1.5" stroke-linecap="round"/></svg>
@@ -110,6 +114,72 @@
             <p>지금 동네톡에 적용 중인 공지와 금칙어예요.</p>
           </div>
           <div class="ad-summary" id="dash-safety"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ── 🎛️ 통합 관리 (AppMES) ── -->
+    <section class="ad-panel" id="panel-mes" data-panel="mes" hidden aria-label="통합 관리 (AppMES)">
+      <div class="ad-mes-hero">
+        <div class="ad-mes-hero-main">
+          <span class="ad-mes-hero-ic" aria-hidden="true">🎛️</span>
+          <div>
+            <h2>AppMES · 내 앱 · 홈서버 통합 관리</h2>
+            <p>동네톡·공수달력·파일뷰·월급통 등 모든 앱과 홈서버 서비스 상태를 한 화면에서 확인하고, 버전·심사 상태·사용자 수를 직접 관리해요.</p>
+          </div>
+        </div>
+        <span class="ad-mes-hero-note">모든 수치는 실제 서버·DB·GitHub 응답 기준</span>
+      </div>
+
+      <div class="ad-form-error" id="mes-error" role="alert" hidden></div>
+
+      <!-- KPI 요약 -->
+      <div class="ad-mes-kpis" id="mes-kpis" aria-live="polite"></div>
+
+      <!-- 홈서버 서비스 실시간 상태 -->
+      <section class="ad-card ad-mes-services-card">
+        <div class="ad-card-head ad-mes-card-head">
+          <div>
+            <h2>홈서버 서비스 실시간 상태 <span class="ad-badge" id="mes-svc-badge">–</span></h2>
+            <p>허용 목록에 등록된 홈서버 엔드포인트만 서버가 직접 HTTP 점검해요 · 요청당 4초 제한 · 페이지를 열거나 재점검을 누를 때마다 새로 확인해요.</p>
+          </div>
+          <button type="button" class="ad-btn solid sm" id="mes-refresh">실시간 재점검</button>
+        </div>
+        <div class="ad-mes-svc-grid" id="mes-services"><p class="ad-mes-loading">불러오는 중…</p></div>
+      </section>
+
+      <!-- 내 앱 통합 현황 -->
+      <section class="ad-card ad-mes-apps-card">
+        <div class="ad-card-head ad-mes-card-head">
+          <div>
+            <h2>내 앱 통합 현황 <span class="ad-count-badge" id="mes-apps-count">0</span></h2>
+            <p>버전·심사 상태·사용자 수·바로가기를 직접 수정할 수 있어요. 사용자 수는 집계 기준일을 함께 적어 두면 숫자가 실제 근거를 갖게 돼요.</p>
+          </div>
+          <button type="button" class="ad-btn solid sm" id="mes-add">+ 앱 추가</button>
+        </div>
+        <div class="ad-mes-app-grid" id="mes-apps"><p class="ad-mes-loading">불러오는 중…</p></div>
+      </section>
+
+      <div class="ad-grid-2 ad-mes-bottom">
+        <!-- GitHub 최근 커밋 -->
+        <section class="ad-card">
+          <div class="ad-card-head ad-mes-card-head">
+            <div>
+              <h2>GitHub 최근 커밋 <span class="ad-chip">jshi3352/time</span></h2>
+              <p>main 브랜치 최근 5건을 GitHub API 에서 불러와요 · 요청 한도에 걸리면 아래에 안내를 보여 줘요.</p>
+            </div>
+            <a class="ad-inline-link" href="https://github.com/jshi3352/time/commits/main" target="_blank" rel="noopener noreferrer">전체 보기 ↗</a>
+          </div>
+          <div class="ad-mes-github" id="mes-github"><p class="ad-mes-loading">불러오는 중…</p></div>
+        </section>
+
+        <!-- 운영 채널 바로가기 -->
+        <section class="ad-card">
+          <div class="ad-card-head">
+            <h2>운영 채널 바로가기</h2>
+            <p>수익화·홍보에 쓰는 검증된 운영 채널 링크예요.</p>
+          </div>
+          <div class="ad-mes-channels" id="mes-channels"><p class="ad-mes-loading">불러오는 중…</p></div>
         </section>
       </div>
     </section>
@@ -607,6 +677,74 @@
   </main>
 </div>
 
+<!-- 🎛️ 통합 관리 앱 추가·수정 모달 -->
+<div class="ad-modal" id="mes-app-modal" hidden>
+  <div class="ad-modal-backdrop" data-mes-modal-close></div>
+  <div class="ad-modal-card ad-mes-modal-card" role="dialog" aria-modal="true" aria-labelledby="mes-modal-title">
+    <div class="ad-mes-modal-head">
+      <h2 id="mes-modal-title">앱 추가</h2>
+      <button type="button" class="ad-mes-modal-x" id="mes-modal-close" aria-label="닫기">×</button>
+    </div>
+    <p class="ad-mes-modal-desc">여기서 저장한 값은 홈서버 SQLite(<code>mes_apps</code>)에 기록되고 대시보드 카드에 바로 반영돼요.</p>
+    <div class="ad-mes-form-grid">
+      <div class="ad-field">
+        <label class="ad-label" for="mes-f-name">앱 이름 <b>*</b></label>
+        <input class="ad-input" id="mes-f-name" type="text" maxlength="60" placeholder="예) 공수달력" autocomplete="off">
+      </div>
+      <div class="ad-field">
+        <label class="ad-label" for="mes-f-category">분류</label>
+        <select class="ad-input" id="mes-f-category">
+          <option value="home_app">홈서버 앱</option>
+          <option value="toss_miniapp">토스 미니앱</option>
+          <option value="android">Android 앱</option>
+          <option value="other">기타</option>
+        </select>
+      </div>
+      <div class="ad-field">
+        <label class="ad-label" for="mes-f-version">버전</label>
+        <input class="ad-input" id="mes-f-version" type="text" maxlength="60" placeholder="예) 토스 v1.4.0 / APK v1.3.7" autocomplete="off">
+      </div>
+      <div class="ad-field">
+        <label class="ad-label" for="mes-f-platform">플랫폼</label>
+        <input class="ad-input" id="mes-f-platform" type="text" maxlength="80" placeholder="예) 토스 · 홈서버 · Android" autocomplete="off">
+      </div>
+      <div class="ad-field ad-mes-span2">
+        <label class="ad-label" for="mes-f-review">심사·출시 상태</label>
+        <input class="ad-input" id="mes-f-review" type="text" maxlength="100" placeholder="예) v1.4.0 출시됨 / 20261228-3 검토 중" autocomplete="off">
+      </div>
+      <div class="ad-field">
+        <label class="ad-label" for="mes-f-users">사용자 수 <span class="ad-count">(비우면 미집계)</span></label>
+        <input class="ad-input" id="mes-f-users" type="number" min="0" step="1" inputmode="numeric" placeholder="예) 45">
+      </div>
+      <div class="ad-field">
+        <label class="ad-label" for="mes-f-users-note">사용자 수 집계 기준</label>
+        <input class="ad-input" id="mes-f-users-note" type="text" maxlength="120" placeholder="예) 2026-12-29 토스 콘솔 집계" autocomplete="off">
+      </div>
+      <div class="ad-field ad-mes-span2">
+        <label class="ad-label" for="mes-f-service-url">서비스 URL</label>
+        <input class="ad-input" id="mes-f-service-url" type="url" maxlength="300" placeholder="https://..." autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="ad-field ad-mes-span2">
+        <label class="ad-label" for="mes-f-repo-url">저장소·배포 URL</label>
+        <input class="ad-input" id="mes-f-repo-url" type="url" maxlength="300" placeholder="https://github.com/jshi3352/time/releases" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="ad-field ad-mes-span2">
+        <label class="ad-label" for="mes-f-note">메모</label>
+        <textarea class="ad-textarea ad-mes-note" id="mes-f-note" rows="3" maxlength="500" placeholder="운영 메모 (다음 작업, 주의사항 등)"></textarea>
+      </div>
+      <div class="ad-field">
+        <label class="ad-label" for="mes-f-sort">정렬 순서 <span class="ad-count">(작을수록 위 · 비우면 자동)</span></label>
+        <input class="ad-input" id="mes-f-sort" type="number" min="0" step="1" inputmode="numeric" placeholder="예) 7">
+      </div>
+    </div>
+    <div class="ad-form-error" id="mes-form-error" role="alert" hidden></div>
+    <div class="ad-btn-row end ad-mes-modal-actions">
+      <button type="button" class="ad-btn line sm" id="mes-modal-cancel">취소</button>
+      <button type="button" class="ad-btn solid" id="mes-modal-save">저장</button>
+    </div>
+  </div>
+</div>
+
 <!-- 확인 모달 -->
 <div class="ad-modal" id="ad-confirm" hidden>
   <div class="ad-modal-backdrop" data-modal-close></div>
@@ -621,6 +759,6 @@
 </div>
 
 <div class="ad-toast" id="ad-toast" role="status" aria-live="polite"></div>
-<script src="admin.js?v=20261228-6"></script>
+<script src="admin.js?v=20261230-1"></script>
 </body>
 </html>

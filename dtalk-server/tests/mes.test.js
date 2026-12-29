@@ -1,0 +1,404 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   🎛️ 통합 관리(AppMES · /api/admin/mes/*) 자동 검증 (외부 의존성 없음)
+   실행: node tests/mes.test.js   (저장소 루트 dtalk-server 에서, 또는 어디서든)
+   · 정적 검사 — admin.html/admin.js/admin.css · server.js · lib/mes.js
+   · 임시 DATA_DIR + 임시 PORT 로 실제 server.js 를 띄워 HTTP 로 검증
+     - 비로그인 401 · 일반 회원 403 · 관리자 200 (overview · POST · PUT · DELETE)
+     - mes_apps 초기 시드(6개) 값 일치 · 빈 테이블일 때만 시드
+     - 허용 목록 서비스 6개만 점검(SSRF: 쿼리·앱 URL 로 점검 대상이 바뀌지 않음)
+     - 입력 검증(이름·분류·사용자 수·URL 스킴·길이·정렬)
+     - CRUD 수명주기 · 감사 로그 · 재기동 후 영속성
+   ═══════════════════════════════════════════════════════════════════════ */
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const { spawn } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const PUBLIC = path.join(ROOT, 'public');
+let pass = 0, fail = 0;
+const failures = [];
+function ok(cond, label, extra) {
+  if (cond) { pass++; return true; }
+  fail++;
+  failures.push(label + (extra !== undefined ? ' — ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : ''));
+  console.log('  ✗ ' + label + (extra !== undefined ? '  ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : ''));
+  return false;
+}
+function eq(actual, expected, label) {
+  return ok(actual === expected, label, 'actual=' + JSON.stringify(actual) + ' expected=' + JSON.stringify(expected));
+}
+function section(t) { console.log('\n■ ' + t); }
+async function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = http.createServer();
+    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
+    s.on('error', reject);
+  });
+}
+
+async function startServer(env) {
+  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+    cwd: ROOT, env: Object.assign({}, process.env, env), stdio: ['ignore', 'pipe', 'pipe']
+  });
+  let out = '';
+  child.stdout.on('data', (c) => { out += c.toString(); });
+  child.stderr.on('data', (c) => { out += c.toString(); });
+  const base = 'http://127.0.0.1:' + env.PORT;
+  for (let i = 0; i < 150; i++) {
+    if (child.exitCode !== null) throw new Error('server exited early code=' + child.exitCode + ': ' + out);
+    try {
+      const r = await fetch(base + '/api/health', { signal: AbortSignal.timeout(1500) });
+      if (r.ok) return { child, base, log: () => out };
+    } catch (e) {}
+    await sleep(100);
+  }
+  try { child.kill(); } catch (e) {}
+  throw new Error('server did not start: ' + out);
+}
+function stopServer(srv) {
+  return new Promise((resolve) => {
+    if (!srv || !srv.child || srv.child.exitCode !== null) return resolve();
+    srv.child.once('exit', () => resolve());
+    try { srv.child.kill('SIGTERM'); } catch (e) { resolve(); }
+    setTimeout(() => { try { srv.child.kill('SIGKILL'); } catch (e) {} resolve(); }, 3000);
+  });
+}
+
+function client(base) {
+  const c = { token: '', user: null };
+  c.req = async function (method, url, body) {
+    const headers = {};
+    if (c.token) headers.Authorization = 'Bearer ' + c.token;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const r = await fetch(base + url, {
+      method, headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(25000)
+    });
+    const text = await r.text();
+    let data = {}; try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { _raw: text }; }
+    return { status: r.status, data };
+  };
+  return c;
+}
+
+const EXPECTED_SEED = [
+  { id: 'dongnetalk', name: '동네톡', category: 'home_app', version: 'v32 / APK v1.0.3', platform: '홈서버 · 토스 · Android', reviewStatus: '20261228-3 검토 중', usersCount: null, usersNote: '', serviceUrl: 'https://dtalk.apexscalping.com' },
+  { id: 'gongsu-diary', name: '공수달력', category: 'toss_miniapp', version: '토스 v1.4.0 / APK v1.3.7', platform: '토스 · 홈서버 · Android', reviewStatus: 'v1.4.0 출시됨', usersCount: 45, usersNote: '2026-12-29 토스 콘솔 집계', serviceUrl: 'https://gongsu.apexscalping.com' },
+  { id: 'fileview', name: '파일뷰', category: 'toss_miniapp', version: '토스 v1.1.1 / APK v1.1.1', platform: '토스 · 홈서버 · Android', reviewStatus: 'v1.1.1 출시됨', usersCount: 8, usersNote: '2026-12-25 토스 콘솔 집계', serviceUrl: 'https://filevew.apexscalping.com' },
+  { id: 'wolgeuptong', name: '월급통', category: 'toss_miniapp', version: '토스 v1.0.5 / APK v1.0.5', platform: '토스 · 피클스토어 · Android', reviewStatus: 'v1.0.5 출시됨', usersCount: 7, usersNote: '2026-12-23 집계', serviceUrl: '' },
+  { id: 'car-tablet', name: '차량용 태블릿', category: 'android', version: 'v0.15', platform: 'Android APK', reviewStatus: 'GitHub Release 배포', usersCount: null, usersNote: '', serviceUrl: 'https://github.com/jshi3352/time/releases' },
+  { id: 'pwa-store', name: 'PWA 스토어', category: 'home_app', version: '준비 중', platform: '홈서버 3003 예정', reviewStatus: '백엔드 미설치', usersCount: null, usersNote: '', serviceUrl: 'https://pwastore.apexscalping.com' }
+];
+const EXPECTED_SERVICES = [
+  { id: 'dtalk', port: 3001, url: 'https://dtalk.apexscalping.com/api/health' },
+  { id: 'fileview', port: 3002, url: 'https://filevew.apexscalping.com/' },
+  { id: 'gongsu', port: 3005, url: 'https://gongsu.apexscalping.com/' },
+  { id: 'deploy-agent', port: 3004, url: 'https://deploy.apexscalping.com/health', fallback: 'https://deploy.apexscalping.com/' },
+  { id: 'browser-agent', port: 3006, url: 'https://browser.apexscalping.com/health', fallback: 'https://browser.apexscalping.com/' },
+  { id: 'pwastore', port: 3003, url: 'https://pwastore.apexscalping.com/' }
+];
+const EXPECTED_CHANNELS = [
+  'https://blog.naver.com/jshi5',
+  'https://www.youtube.com/@4Kanything',
+  'https://www.instagram.com/jang_seong_hwan4640/',
+  'https://partners.coupang.com/',
+  'https://apps-in-toss.toss.im/'
+];
+
+function allowedEndpoint(url) {
+  for (const s of EXPECTED_SERVICES) {
+    if (url === s.url || (s.fallback && url === s.fallback)) return true;
+  }
+  return false;
+}
+
+async function main() {
+  /* ── 1) 정적 검사 ─────────────────────────────────────────────── */
+  section('정적 검사 — 프론트엔드 · 서버 · 허용 목록');
+  const adminHtml = fs.readFileSync(path.join(PUBLIC, 'admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(PUBLIC, 'admin.js'), 'utf8');
+  const adminCss = fs.readFileSync(path.join(PUBLIC, 'admin.css'), 'utf8');
+  const serverJs = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  const mesLib = fs.readFileSync(path.join(ROOT, 'lib', 'mes.js'), 'utf8');
+
+  ok(adminHtml.includes('data-tab="mes"'), 'admin.html 사이드바 통합 관리 탭 data-tab="mes"');
+  ok(adminHtml.includes('🎛️ 통합 관리'), 'admin.html 탭 라벨 🎛️ 통합 관리');
+  ok(adminHtml.includes('id="panel-mes"') && adminHtml.includes('data-panel="mes"'), 'admin.html 패널 #panel-mes');
+  ok(adminHtml.includes('id="mes-app-modal"') && adminHtml.includes('id="mes-f-name"'), 'admin.html 앱 추가·수정 모달');
+  ok(adminHtml.includes('admin.js?v=20261230-1') && adminHtml.includes('admin.css?v=20261230-1'), 'admin.html 자산 버전 ?v=20261230-1');
+  ok(adminJs.includes("'/api/admin/mes/overview'") && adminJs.includes("'/api/admin/mes/apps/'"), 'admin.js MES API 호출');
+  ok(adminJs.includes('function renderMes') && adminJs.includes('function mesOpenModal') && adminJs.includes('function mesSaveApp') && adminJs.includes('function mesDeleteApp'), 'admin.js MES 렌더·모달·저장·삭제 구현');
+  ok(adminJs.includes('function mesSafeUrl') && adminJs.includes('esc(a.name)') && adminJs.includes('esc(a.note)') && adminJs.includes('esc(s.endpoint)'), 'admin.js 동적 문자열 esc() · URL 스킴 검사');
+  ok(adminCss.includes('.ad-mes-kpis') && adminCss.includes('.ad-mes-svc-grid') && adminCss.includes('.ad-mes-app-grid') && adminCss.includes('@media (max-width:640px)'), 'admin.css AppMES 스타일 · 모바일 640px 대응');
+  ok(serverJs.includes('CREATE TABLE IF NOT EXISTS mes_apps'), 'server.js mes_apps 테이블');
+  ok(serverJs.includes("require('./lib/mes.js')"), 'server.js lib/mes.js 로드');
+  ok(mesLib.includes("MES_HEALTH_TIMEOUT_MS = 4000"), '서비스 점검 4초 제한');
+  ok(!/searchParams[^\n]*\n?[^\n]*probeOnce/.test(serverJs) && serverJs.includes('MES.checkAllServices()'), '허용 목록 점검만 사용(요청 URL 미사용)');
+
+  const MES = require(path.join(ROOT, 'lib', 'mes.js'));
+  eq(MES.MES_SEED_APPS.length, 6, '시드 앱 6개');
+  eq(MES.MES_SERVICES.length, 6, '허용 목록 서비스 6개');
+  eq(MES.MES_CHANNELS.length, 5, '운영 채널 5개');
+  ok(MES.MES_SERVICES.every((s) => /^https:\/\//.test(s.url) && allowedEndpoint(s.url)), '허용 목록 서비스 URL 전부 https 고정');
+  ok(MES.MES_SERVICES.every((s) => !s.fallbackUrl || allowedEndpoint(s.fallbackUrl)), '폴백 URL 도 허용 목록 안');
+  ok(MES.MES_CHANNELS.every((c) => EXPECTED_CHANNELS.indexOf(c.url) !== -1), '운영 채널 URL 5개 일치');
+
+  /* ── 2) 테스트 서버 준비 ──────────────────────────────────────── */
+  section('테스트 서버 기동');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dtalk-mes-test-'));
+  const dataDir = path.join(tmpDir, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const port = await freePort();
+  const env = { PORT: String(port), DATA_DIR: dataDir, NODE_ENV: 'production' };
+  let srv = await startServer(env);
+  const base = srv.base;
+  console.log('테스트 서버: ' + base + ' · DATA_DIR=' + dataDir);
+
+  let admin, member, anon;
+  let createdId = '', minimalId = '';
+
+  try {
+    admin = client(base); member = client(base); anon = client(base);
+    const code = fs.readFileSync(path.join(dataDir, 'admin-code.txt'), 'utf8').trim();
+
+    section('권한 — 비로그인 401 · 일반 회원 403');
+    eq((await anon.req('GET', '/api/admin/mes/overview')).status, 401, '비로그인 GET overview → 401');
+    eq((await anon.req('POST', '/api/admin/mes/apps', { name: 'x' })).status, 401, '비로그인 POST apps → 401');
+    eq((await anon.req('PUT', '/api/admin/mes/apps/dongnetalk', { version: 'hack' })).status, 401, '비로그인 PUT app → 401');
+    eq((await anon.req('DELETE', '/api/admin/mes/apps/dongnetalk')).status, 401, '비로그인 DELETE app → 401');
+
+    let r = await member.req('POST', '/api/auth/local', { nickname: '통합관리회원', areaKey: 'cheonan-seobuk' });
+    eq(r.status, 200, '일반 회원 로컬 가입');
+    member.token = r.data.token; member.user = r.data.user;
+    eq((await member.req('GET', '/api/admin/mes/overview')).status, 403, '일반 회원 GET overview → 403');
+    eq((await member.req('POST', '/api/admin/mes/apps', { name: 'x' })).status, 403, '일반 회원 POST apps → 403');
+    eq((await member.req('PUT', '/api/admin/mes/apps/dongnetalk', { version: 'hack' })).status, 403, '일반 회원 PUT app → 403');
+    eq((await member.req('DELETE', '/api/admin/mes/apps/dongnetalk')).status, 403, '일반 회원 DELETE app → 403');
+
+    r = await admin.req('POST', '/api/auth/local', { nickname: '통합관리자', areaKey: 'cheonan-seobuk' });
+    eq(r.status, 200, '관리자 로컬 가입');
+    admin.token = r.data.token; admin.user = r.data.user;
+    r = await admin.req('POST', '/api/admin/bootstrap', { code });
+    eq(r.status, 200, '관리자 코드로 승격');
+    eq(r.data.user && r.data.user.role, 'admin', '관리자 role 확인');
+
+    section('관리자 overview — 시드 6개 · 서비스 6개 · GitHub · 채널 5개');
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    eq(r.status, 200, '관리자 GET overview 200');
+    const overview = r.data;
+    ok(Array.isArray(overview.apps), 'apps 배열');
+    eq(overview.apps.length, 6, '시드 앱 6개');
+    EXPECTED_SEED.forEach((exp, i) => {
+      const a = overview.apps[i] || {};
+      eq(a.id, exp.id, '시드[' + i + '] id=' + exp.id);
+      eq(a.name, exp.name, '시드[' + i + '] 이름=' + exp.name);
+      eq(a.category, exp.category, '시드[' + i + '] 분류=' + exp.category);
+      eq(a.version, exp.version, '시드[' + i + '] 버전=' + exp.version);
+      eq(a.platform, exp.platform, '시드[' + i + '] 플랫폼=' + exp.platform);
+      eq(a.reviewStatus, exp.reviewStatus, '시드[' + i + '] 심사상태=' + exp.reviewStatus);
+      eq(a.usersCount, exp.usersCount, '시드[' + i + '] 사용자수=' + JSON.stringify(exp.usersCount));
+      eq(a.usersNote, exp.usersNote, '시드[' + i + '] 집계기준=' + exp.usersNote);
+      eq(a.serviceUrl, exp.serviceUrl, '시드[' + i + '] 서비스URL=' + exp.serviceUrl);
+      eq(a.repoUrl, '', '시드[' + i + '] repoUrl 빈 값');
+      eq(a.note, '', '시드[' + i + '] note 빈 값');
+      ok(typeof a.sortOrder === 'number' && a.sortOrder === i + 1, '시드[' + i + '] sortOrder=' + (i + 1));
+      ok(Number(a.updatedAt) > 0, '시드[' + i + '] updatedAt 기록');
+    });
+    const tossUsers = overview.apps.filter((a) => a.category === 'toss_miniapp' && a.usersCount !== null).reduce((s, a) => s + a.usersCount, 0);
+    eq(tossUsers, 60, '토스 사용자 합계(실제 집계) 45+8+7=60');
+
+    ok(Array.isArray(overview.services), 'services 배열');
+    eq(overview.services.length, 6, '허용 목록 서비스 6개만 반환');
+    EXPECTED_SERVICES.forEach((exp, i) => {
+      const s = overview.services[i] || {};
+      eq(s.id, exp.id, '서비스[' + i + '] id=' + exp.id);
+      eq(s.port, exp.port, '서비스[' + i + '] port=' + exp.port);
+      ok(allowedEndpoint(s.endpoint), '서비스[' + i + '] endpoint 허용 목록 안 (' + s.endpoint + ')');
+      ok(['ok', 'error', 'down'].indexOf(s.state) !== -1, '서비스[' + i + '] state 허용값 (' + s.state + ')');
+      eq(typeof s.ok, 'boolean', '서비스[' + i + '] ok boolean');
+      ok(Number.isInteger(s.latencyMs) && s.latencyMs >= 0, '서비스[' + i + '] latencyMs 정수 ms');
+      ok(/^https:\/\//.test(s.link || ''), '서비스[' + i + '] 바로가기 https');
+      if (s.state === 'ok') ok(s.status >= 200 && s.status < 400, '서비스[' + i + '] 정상 상태 HTTP ' + s.status);
+      else if (s.state === 'error') ok(s.status >= 400, '서비스[' + i + '] 장애 상태 HTTP ' + s.status);
+      else eq(s.status, null, '서비스[' + i + '] 응답없음 status null');
+    });
+    const dTalkSvc = overview.services.filter((s) => s.id === 'dtalk')[0] || {};
+    eq(dTalkSvc.endpoint, 'https://dtalk.apexscalping.com/api/health', 'dtalk 은 /api/health 점검');
+    const pwSvc = overview.services.filter((s) => s.id === 'pwastore')[0] || {};
+    ok(String(pwSvc.hint || '').includes('백엔드 미설치'), 'pwastore 준비 중 안내 문구');
+    console.log('  · 실시간 서비스 상태: ' + overview.services.map((s) => s.id + '=' + s.state + (s.status ? '(' + s.status + ',' + s.latencyMs + 'ms)' : '(' + s.error + ')')).join(' , '));
+
+    ok(overview.github && overview.github.repo === 'jshi3352/time', 'github repo=jshi3352/time');
+    ok(Array.isArray(overview.github.commits), 'github.commits 배열');
+    if (overview.github.ok) {
+      ok(overview.github.commits.length > 0 && overview.github.commits.length <= 5, 'github 최근 커밋 1~5건');
+      const c0 = overview.github.commits[0];
+      if (c0) {
+        ok(/^[0-9a-f]{40}$/.test(c0.sha) && c0.shortSha === c0.sha.slice(0, 7), 'github 커밋 shortSha 7자');
+        ok(typeof c0.message === 'string' && c0.message.length > 0, 'github 커밋 메시지');
+        ok(/^https:\/\/github\.com\//.test(c0.url), 'github 커밋 링크 https');
+      }
+    } else {
+      ok(['rate_limited', 'http_error', 'timeout', 'unavailable', 'bad_response'].indexOf(overview.github.error) !== -1, 'github 실패 시 graceful error 코드 (' + overview.github.error + ')');
+    }
+    ok(Array.isArray(overview.channels) && overview.channels.length === 5, '운영 채널 5개');
+    ok(overview.channels.every((c, i) => c.url === EXPECTED_CHANNELS[i]), '운영 채널 URL 일치');
+    ok(Number(overview.checkedAt) > 0 && Math.abs(Date.now() - overview.checkedAt) < 30000, 'checkedAt 최근 시각');
+
+    section('SSRF 방지 — 쿼리·앱 URL 로 점검 대상이 바뀌지 않음');
+    r = await admin.req('GET', '/api/admin/mes/overview?url=http://127.0.0.1:1/&target=http://169.254.169.254/latest/meta-data/&refresh=1');
+    eq(r.status, 200, '쿼리 붙은 overview 200');
+    eq(r.data.services.length, 6, '쿼리와 무관하게 서비스 6개');
+    ok(r.data.services.every((s) => allowedEndpoint(s.endpoint)), '쿼리와 무관하게 endpoint 허용 목록 안');
+    ok(!r.data.services.some((s) => /127\.0\.0\.1|169\.254/.test(s.endpoint)), '요청·메타데이터 주소로 점검하지 않음');
+
+    section('POST 입력 검증');
+    let bad = await admin.req('POST', '/api/admin/mes/apps', {});
+    eq(bad.status, 400, '빈 body POST → 400'); eq(bad.data.field, 'name', '빈 이름 field=name');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: '   ' });
+    eq(bad.status, 400, '공백 이름 POST → 400');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: '가'.repeat(61) });
+    eq(bad.status, 400, '이름 61자 POST → 400'); eq(bad.data.field, 'name', '긴 이름 field=name');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', category: 'evil' });
+    eq(bad.status, 400, '허용 외 분류 → 400'); eq(bad.data.field, 'category', '분류 field=category');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', version: 'v'.repeat(61) });
+    eq(bad.status, 400, '버전 61자 → 400'); eq(bad.data.field, 'version', '버전 field=version');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', service_url: 'javascript:alert(1)' });
+    eq(bad.status, 400, 'javascript: URL → 400'); eq(bad.data.field, 'service_url', 'service_url field');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', repo_url: 'data:text/html,hi' });
+    eq(bad.status, 400, 'data: URL → 400'); eq(bad.data.field, 'repo_url', 'repo_url field');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', service_url: 'http://a b.com' });
+    eq(bad.status, 400, '공백 포함 URL → 400');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', service_url: 'ftp://example.com' });
+    eq(bad.status, 400, 'ftp URL → 400');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', users_count: -1 });
+    eq(bad.status, 400, '음수 users_count → 400'); eq(bad.data.field, 'users_count', 'users_count field');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', users_count: 1.5 });
+    eq(bad.status, 400, '소수 users_count → 400');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', users_count: 'abc' });
+    eq(bad.status, 400, '문자 users_count → 400');
+    bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', sort_order: -1 });
+    eq(bad.status, 400, '음수 sort_order → 400'); eq(bad.data.field, 'sort_order', 'sort_order field');
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    eq(r.data.apps.length, 6, '잘못된 POST 후에도 앱 6개 유지');
+
+    section('POST 생성 · PUT 수정 · DELETE 삭제');
+    r = await admin.req('POST', '/api/admin/mes/apps', {
+      name: '  테스트 앱  ', category: 'other', version: ' v0.1 ', platform: '웹', review_status: '검토 중',
+      users_count: 12, users_note: '2026-12-30 테스트', service_url: 'http://169.254.169.254/latest/meta-data/',
+      repo_url: 'https://github.com/jshi3352/time', note: '메모 <b>x</b>', sort_order: 9
+    });
+    eq(r.status, 201, 'POST 앱 생성 → 201');
+    const created = r.data.app || {};
+    createdId = created.id || '';
+    ok(/^app_[0-9a-f]{12}$/.test(createdId), '생성 id 형식 app_<hex12> (' + createdId + ')');
+    eq(created.name, '테스트 앱', '이름 trim 저장');
+    eq(created.category, 'other', '분류 저장');
+    eq(created.version, 'v0.1', '버전 trim 저장');
+    eq(created.usersCount, 12, 'usersCount 12 저장');
+    eq(created.usersNote, '2026-12-30 테스트', 'usersNote 저장');
+    eq(created.serviceUrl, 'http://169.254.169.254/latest/meta-data/', 'serviceUrl 메타데이터로만 저장');
+    eq(created.repoUrl, 'https://github.com/jshi3352/time', 'repoUrl 저장');
+    eq(created.note, '메모 <b>x</b>', 'note 원문 저장(이스케이프는 프론트 책임)');
+    eq(created.sortOrder, 9, 'sortOrder 9 저장');
+    ok(Number(created.updatedAt) > 0, 'updatedAt 기록');
+
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    eq(r.data.apps.length, 7, '생성 후 overview 앱 7개');
+    ok(r.data.apps.some((a) => a.id === createdId), '생성 앱 목록에 포함');
+    eq(r.data.services.length, 6, '앱 추가와 무관하게 점검 서비스 6개');
+    ok(r.data.services.every((s) => allowedEndpoint(s.endpoint)), '앱 service_url 은 점검 대상이 되지 않음(SSRF)');
+
+    r = await admin.req('POST', '/api/admin/mes/apps', { name: '최소 앱' });
+    eq(r.status, 201, '최소 body POST → 201');
+    const minimal = r.data.app || {};
+    minimalId = minimal.id || '';
+    eq(minimal.category, 'home_app', '기본 분류 home_app');
+    eq(minimal.version, '', '기본 버전 빈 값');
+    eq(minimal.usersCount, null, '기본 usersCount null');
+    eq(minimal.serviceUrl, '', '기본 serviceUrl 빈 값');
+    eq(minimal.sortOrder, 10, 'sortOrder 자동 10 (최대 9 + 1)');
+
+    section('PUT — 부분 수정 · 검증 · 404');
+    r = await admin.req('PUT', '/api/admin/mes/apps/' + createdId, { version: 'v0.2', review_status: '출시됨', users_count: null, note: '수정 메모' });
+    eq(r.status, 200, 'PUT 수정 → 200');
+    eq(r.data.app && r.data.app.version, 'v0.2', 'version 수정');
+    eq(r.data.app && r.data.app.reviewStatus, '출시됨', 'reviewStatus 수정');
+    eq(r.data.app && r.data.app.usersCount, null, 'usersCount null 로 비움');
+    eq(r.data.app && r.data.app.note, '수정 메모', 'note 수정');
+    eq(r.data.app && r.data.app.name, '테스트 앱', '보내지 않은 name 유지');
+    eq(r.data.app && r.data.app.platform, '웹', '보내지 않은 platform 유지');
+
+    r = await admin.req('PUT', '/api/admin/mes/apps/wolgeuptong', { users_count: 50, users_note: '2026-12-30 집계' });
+    eq(r.status, 200, 'PUT 시드 앱 수정 → 200');
+    eq(r.data.app.usersCount, 50, '월급통 usersCount 50');
+    eq(r.data.app.name, '월급통', '월급통 이름 유지');
+
+    bad = await admin.req('PUT', '/api/admin/mes/apps/wolgeuptong', { service_url: 'javascript:alert(1)' });
+    eq(bad.status, 400, 'PUT 잘못된 URL → 400');
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    const wolt = r.data.apps.filter((a) => a.id === 'wolgeuptong')[0] || {};
+    eq(wolt.serviceUrl, '', '검증 실패 시 기존 값 유지');
+
+    bad = await admin.req('PUT', '/api/admin/mes/apps/wolgeuptong', {});
+    eq(bad.status, 400, '빈 body PUT → 400'); eq(bad.data.error, 'no_fields', '빈 PUT error=no_fields');
+    bad = await admin.req('PUT', '/api/admin/mes/apps/no-such-id', { version: 'x' });
+    eq(bad.status, 404, '없는 id PUT → 404');
+
+    r = await admin.req('PUT', '/api/admin/mes/apps/' + minimalId, { id: 'hacked', name: '최소 앱 수정' });
+    eq(r.status, 200, 'id 변경 시도 PUT 200(무시)');
+    eq(r.data.app.id, minimalId, 'id 는 바뀌지 않음');
+    eq(r.data.app.name, '최소 앱 수정', '허용 필드 name 은 수정됨');
+
+    section('DELETE · 감사 로그 · 재기동 영속성');
+    r = await admin.req('DELETE', '/api/admin/mes/apps/' + createdId);
+    eq(r.status, 200, 'DELETE → 200');
+    eq(r.data.ok, true, 'DELETE ok=true');
+    eq(r.data.deleted, createdId, 'DELETE deleted=id');
+    eq((await admin.req('DELETE', '/api/admin/mes/apps/' + createdId)).status, 404, '이미 삭제된 id DELETE → 404');
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    eq(r.data.apps.length, 7, '삭제 후 앱 7개(시드 6 + 최소 앱)');
+    ok(!r.data.apps.some((a) => a.id === createdId), '삭제된 앱 목록에서 제거');
+
+    r = await admin.req('GET', '/api/admin/audit-logs?limit=50');
+    eq(r.status, 200, '감사 로그 조회 200');
+    const acts = (r.data.logs || []).map((l) => l.action);
+    ok(acts.indexOf('mes_app_created') !== -1, '감사 로그 mes_app_created 기록');
+    ok(acts.indexOf('mes_app_updated') !== -1, '감사 로그 mes_app_updated 기록');
+    ok(acts.indexOf('mes_app_deleted') !== -1, '감사 로그 mes_app_deleted 기록');
+
+    section('재기동 — 수정·추가·삭제 유지 · 시드 중복 없음');
+    await stopServer(srv);
+    srv = await startServer(env);
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    eq(r.status, 200, '재기동 후 overview 200 (기존 세션 유지)');
+    eq(r.data.apps.length, 7, '재기동 후 앱 7개 (시드 재삽입 없음)');
+    eq(r.data.apps.filter((a) => a.name === '동네톡').length, 1, '시드 동네톡 중복 없음');
+    ok(r.data.apps.some((a) => a.id === minimalId && a.name === '최소 앱 수정'), '재기동 후 추가 앱 유지');
+    ok(!r.data.apps.some((a) => a.id === createdId), '재기동 후 삭제 앱 부활 없음');
+    const wol2 = r.data.apps.filter((a) => a.id === 'wolgeuptong')[0] || {};
+    eq(wol2.usersCount, 50, '재기동 후 수정 사용자 수 50 유지');
+  } finally {
+    await stopServer(srv);
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+  }
+
+  console.log('\n══════════════════════════════════════════');
+  console.log('통과 ' + pass + ' · 실패 ' + fail);
+  if (fail) {
+    console.log('\n실패 목록:');
+    failures.forEach((f) => console.log(' - ' + f));
+    process.exit(1);
+  }
+  console.log('모든 통합 관리(AppMES) 검증 통과 ✅');
+  process.exit(0);
+}
+
+main().catch((e) => { console.error('\n테스트 실행 오류:', e); process.exit(1); });

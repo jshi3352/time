@@ -141,6 +141,12 @@
                       400 cannot_delete_last_admin 으로 거절합니다(lib/admin-guard.js).
                       세션·구독·참여·차단·초대·메시지·토크·댓글을 삭제하고, 만든 방은 '탈퇴한 회원'으로 익명화(대화 보존),
                       신고·포인트 원장·결제 기록은 삭제 표식(deleted:…)으로 익명화해 보존합니다.
+  · 🎛️ 통합 관리(AppMES): 관리자 페이지 “🎛️ 통합 관리” 탭 — mes_apps(SQLite) + lib/mes.js
+                      · GET /api/admin/mes/overview → apps(운영 메타데이터) · services(허용 목록 홈서버 6곳 실시간 HTTP 점검, 4초 제한) ·
+                        github(jshi3352/time 최근 커밋 5건 · 실패 시 안내 문구) · channels(운영 채널 5곳 고정 목록)
+                      · POST /api/admin/mes/apps · PUT · DELETE /api/admin/mes/apps/:id — 모두 requireAdmin(비로그인 401 · 비관리자 403)
+                      · mes_apps 는 테이블이 비어 있을 때만 2026-12-30 기준 실제 확인값 6개를 시드하고, 수정·추가·삭제는 재기동해도 유지
+                      · 서비스 점검 URL 은 lib/mes.js 의 하드코딩 허용 목록만 사용(요청 쿼리·앱 service_url 은 점검 대상이 아님 — SSRF 방지)
   · 채팅방 사진·파일  : 말풍선 왼쪽 📎 첨부 버튼 → 사진 보내기 / 파일 보내기 (최대 사진 10MB · 파일 15MB)
                       · 사진(jpg·jpeg·png·webp·gif)은 채팅방에 썸네일로 보이고 누르면 크게 보기(라이트박스 · 저장/닫기)
                       · 문서(pdf·txt·csv·zip·hwp·hwpx·doc·docx·xls·xlsx·ppt·pptx)는 파일 카드(이름·용량·다운로드)

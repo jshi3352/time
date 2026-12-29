@@ -20,6 +20,7 @@ const KOREA_REGIONS = require('./lib/korea-regions.json');
 const POINTS = require('./lib/points-core.js');
 const ADMIN_GUARD = require('./lib/admin-guard.js');
 const EMOTICONS = require('./lib/emoticons.js');
+const MES = require('./lib/mes.js');
 
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
@@ -468,6 +469,21 @@ CREATE TABLE IF NOT EXISTS point_payments (
   updated_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS point_payments_user_idx ON point_payments(user_id, created_at);
+CREATE TABLE IF NOT EXISTS mes_apps (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'home_app',
+  version TEXT NOT NULL DEFAULT '',
+  platform TEXT NOT NULL DEFAULT '',
+  review_status TEXT NOT NULL DEFAULT '',
+  users_count INTEGER,
+  users_note TEXT NOT NULL DEFAULT '',
+  service_url TEXT NOT NULL DEFAULT '',
+  repo_url TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
 `;
 
 function ensureColumn(table, col, ddl) {
@@ -534,7 +550,24 @@ async function initDb() {
   ensureColumn('point_settings', 'signup_reward_points', 'INTEGER NOT NULL DEFAULT 0');
   ensurePointSettingsRow();
   run("UPDATE reports SET target_type = CASE WHEN message_id IS NOT NULL THEN 'message' WHEN talk_comment_id IS NOT NULL THEN 'talk_comment' WHEN talk_id IS NOT NULL THEN 'talk' ELSE 'room' END WHERE target_type IS NULL OR target_type = ''");
+  seedMesAppsIfEmpty();
   persistNow();
+}
+
+/* ── 🎛️ 통합 관리(AppMES) — mes_apps 시드·조회 ─────────────────────────
+   테이블이 비어 있을 때만 2026-12-30 기준 실제 확인값으로 시드한다.
+   관리자가 수정·삭제한 뒤 재기동해도 다시 채워 넣지 않는다. */
+function seedMesAppsIfEmpty() {
+  const cnt = q1('SELECT COUNT(*) AS n FROM mes_apps');
+  if (cnt && Number(cnt.n) > 0) return;
+  const t = now();
+  MES.MES_SEED_APPS.forEach((a, i) => {
+    run('INSERT INTO mes_apps(id, name, category, version, platform, review_status, users_count, users_note, service_url, repo_url, note, sort_order, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [a.id, a.name, a.category, a.version, a.platform, a.review_status, a.users_count, a.users_note, a.service_url, a.repo_url, a.note, i + 1, t]);
+  });
+}
+function mesAppsList() {
+  return q('SELECT * FROM mes_apps ORDER BY sort_order ASC, updated_at ASC, name ASC').map(MES.rowToApp);
 }
 
 /* ── areas 시드 · 좌표 이관 ─────────────────────────────────────── */
@@ -1714,6 +1747,9 @@ function auditText(a) {
     case 'user_deleted': return '회원 삭제 · ' + (d.nick || '') + (d.email ? ' (' + d.email + ')' : '');
     case 'notice_updated': return d.text ? '공지 변경 · ' + d.text : '공지 삭제';
     case 'site_notice_updated': return '상단 공지 배너 · ' + (d.summary || '');
+    case 'mes_app_created': return '통합 관리 · 앱 추가 · ' + (d.name || '');
+    case 'mes_app_updated': return '통합 관리 · 앱 수정 · ' + (d.name || '') + (Array.isArray(d.fields) && d.fields.length ? ' (' + d.fields.join(', ') + ')' : '');
+    case 'mes_app_deleted': return '통합 관리 · 앱 삭제 · ' + (d.name || '');
     case 'banned_words_added': return '금칙어 ' + (d.added || 0) + '개 추가 · ' + ((d.words || []).join(', '));
     case 'banned_word_removed': return '금칙어 삭제 · ' + (d.word || '');
     case 'auth_config_updated': return 'Google 로그인 설정 저장 · ' + (d.summary || '');
@@ -3868,6 +3904,72 @@ async function handleApi(req, res, url) {
       }));
       return json(res, 200, { logs });
     }
+
+    /* ── 관리자: 🎛️ 통합 관리 (AppMES) ──
+       · overview: mes_apps + 허용 목록 홈서버 서비스 실시간 점검 + GitHub 최근 커밋 + 운영 채널
+       · apps: 추가(POST) · 수정(PUT) · 삭제(DELETE)
+       서비스 점검 URL 은 lib/mes.js 의 하드코딩 허용 목록만 사용한다(요청 값으로 URL 을 바꿀 수 없음). */
+    if (method === 'GET' && p === '/api/admin/mes/overview') {
+      const force = url.searchParams.get('refresh') === '1';
+      const [services, github] = await Promise.all([
+        MES.checkAllServices(),
+        MES.fetchGithubCommits({ timeoutMs: MES.MES_GITHUB_TIMEOUT_MS, force })
+      ]);
+      return json(res, 200, {
+        apps: mesAppsList(),
+        services,
+        github,
+        channels: MES.MES_CHANNELS,
+        checkedAt: now()
+      });
+    }
+    if (method === 'POST' && p === '/api/admin/mes/apps') {
+      const b = await readJson(req);
+      const v = MES.validateAppInput(b, { partial: false });
+      if (v.errors.length) return json(res, 400, { error: 'invalid_field', field: v.errors[0].field, message: v.errors[0].message, errors: v.errors });
+      const t = now();
+      const id = 'app_' + crypto.randomBytes(6).toString('hex');
+      let sortOrder = v.patch.sort_order;
+      if (sortOrder === undefined) {
+        const mx = q1('SELECT COALESCE(MAX(sort_order), 0) AS mx FROM mes_apps');
+        sortOrder = (Number(mx && mx.mx) || 0) + 1;
+      }
+      run('INSERT INTO mes_apps(id, name, category, version, platform, review_status, users_count, users_note, service_url, repo_url, note, sort_order, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [id, v.patch.name, v.patch.category, v.patch.version || '', v.patch.platform || '', v.patch.review_status || '',
+         v.patch.users_count === undefined ? null : v.patch.users_count, v.patch.users_note || '',
+         v.patch.service_url || '', v.patch.repo_url || '', v.patch.note || '', sortOrder, t]);
+      addAudit(admin.id, 'mes_app_created', 'mes_app', id, { name: v.patch.name });
+      return json(res, 201, { ok: true, app: MES.rowToApp(q1('SELECT * FROM mes_apps WHERE id = ?', [id])) });
+    }
+    if ((m = p.match(/^\/api\/admin\/mes\/apps\/([^/]+)$/)) && method === 'PUT') {
+      const id = decodeURIComponent(m[1]);
+      const existing = q1('SELECT * FROM mes_apps WHERE id = ?', [id]);
+      if (!existing) return json(res, 404, { error: 'not_found' });
+      const b = await readJson(req);
+      const v = MES.validateAppInput(b, { partial: true });
+      if (v.errors.length) return json(res, 400, { error: 'invalid_field', field: v.errors[0].field, message: v.errors[0].message, errors: v.errors });
+      const cols = ['name', 'category', 'version', 'platform', 'review_status', 'users_count', 'users_note', 'service_url', 'repo_url', 'note', 'sort_order'];
+      const sets = []; const vals = [];
+      cols.forEach((f) => {
+        if (Object.prototype.hasOwnProperty.call(v.patch, f)) { sets.push(f + ' = ?'); vals.push(v.patch[f]); }
+      });
+      if (!sets.length) return json(res, 400, { error: 'no_fields', message: '수정할 항목이 없어요' });
+      sets.push('updated_at = ?'); vals.push(now());
+      vals.push(id);
+      run('UPDATE mes_apps SET ' + sets.join(', ') + ' WHERE id = ?', vals);
+      const fresh = q1('SELECT * FROM mes_apps WHERE id = ?', [id]);
+      addAudit(admin.id, 'mes_app_updated', 'mes_app', id, { name: fresh.name, fields: Object.keys(v.patch) });
+      return json(res, 200, { ok: true, app: MES.rowToApp(fresh) });
+    }
+    if ((m = p.match(/^\/api\/admin\/mes\/apps\/([^/]+)$/)) && method === 'DELETE') {
+      const id = decodeURIComponent(m[1]);
+      const existing = q1('SELECT * FROM mes_apps WHERE id = ?', [id]);
+      if (!existing) return json(res, 404, { error: 'not_found' });
+      run('DELETE FROM mes_apps WHERE id = ?', [id]);
+      addAudit(admin.id, 'mes_app_deleted', 'mes_app', id, { name: existing.name });
+      return json(res, 200, { ok: true, deleted: id });
+    }
+
     return json(res, 404, { error: 'not_found' });
   }
 

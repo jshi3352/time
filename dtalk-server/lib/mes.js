@@ -1,0 +1,332 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   🎛️ 통합 관리 (AppMES) — 서버 도우미
+   · mes_apps 초기 시드(2026-12-30 기준 실제 확인값만)
+   · 입력 검증(이름·분류·사용자 수·URL 스킴·길이)
+   · 홈서버 서비스 실시간 상태 점검 — 반드시 아래 하드코딩 허용 목록만 요청한다(SSRF 방지)
+   · GitHub 최근 커밋(jshi3352/time) 조회 · 실패해도 앱 전체가 죽지 않게 예외를 삼킨다
+   ═══════════════════════════════════════════════════════════════════════ */
+'use strict';
+
+/* 분류 — DB·UI 공통 허용값 */
+const MES_CATEGORIES = ['home_app', 'toss_miniapp', 'android', 'other'];
+const MES_CATEGORY_LABELS = {
+  home_app: '홈서버 앱',
+  toss_miniapp: '토스 미니앱',
+  android: 'Android 앱',
+  other: '기타'
+};
+
+/* 입력 길이 제한 */
+const MES_LIMITS = {
+  name: 60,
+  version: 60,
+  platform: 80,
+  review_status: 100,
+  users_note: 120,
+  url: 300,
+  note: 500
+};
+
+/* 초기 시드 — 2026-12-30 기준 실제 확인된 운영 현황.
+   mes_apps 테이블이 비어 있을 때만 한 번 넣는다(관리자가 수정·삭제한 값은 건드리지 않는다). */
+const MES_SEED_APPS = [
+  {
+    id: 'dongnetalk', name: '동네톡', category: 'home_app',
+    version: 'v32 / APK v1.0.3', platform: '홈서버 · 토스 · Android',
+    review_status: '20261228-3 검토 중', users_count: null, users_note: '',
+    service_url: 'https://dtalk.apexscalping.com', repo_url: '', note: ''
+  },
+  {
+    id: 'gongsu-diary', name: '공수달력', category: 'toss_miniapp',
+    version: '토스 v1.4.0 / APK v1.3.7', platform: '토스 · 홈서버 · Android',
+    review_status: 'v1.4.0 출시됨', users_count: 45, users_note: '2026-12-29 토스 콘솔 집계',
+    service_url: 'https://gongsu.apexscalping.com', repo_url: '', note: ''
+  },
+  {
+    id: 'fileview', name: '파일뷰', category: 'toss_miniapp',
+    version: '토스 v1.1.1 / APK v1.1.1', platform: '토스 · 홈서버 · Android',
+    review_status: 'v1.1.1 출시됨', users_count: 8, users_note: '2026-12-25 토스 콘솔 집계',
+    service_url: 'https://filevew.apexscalping.com', repo_url: '', note: ''
+  },
+  {
+    id: 'wolgeuptong', name: '월급통', category: 'toss_miniapp',
+    version: '토스 v1.0.5 / APK v1.0.5', platform: '토스 · 피클스토어 · Android',
+    review_status: 'v1.0.5 출시됨', users_count: 7, users_note: '2026-12-23 집계',
+    service_url: '', repo_url: '', note: ''
+  },
+  {
+    id: 'car-tablet', name: '차량용 태블릿', category: 'android',
+    version: 'v0.15', platform: 'Android APK',
+    review_status: 'GitHub Release 배포', users_count: null, users_note: '',
+    service_url: 'https://github.com/jshi3352/time/releases', repo_url: '', note: ''
+  },
+  {
+    id: 'pwa-store', name: 'PWA 스토어', category: 'home_app',
+    version: '준비 중', platform: '홈서버 3003 예정',
+    review_status: '백엔드 미설치', users_count: null, users_note: '',
+    service_url: 'https://pwastore.apexscalping.com', repo_url: '', note: ''
+  }
+];
+
+/* 홈서버 서비스 실시간 상태 점검 허용 목록.
+   사용자가 보낸 URL·쿼리 파라미터·mes_apps.service_url 은 절대 점검 대상이 되지 않는다. */
+const MES_SERVICES = [
+  { id: 'dtalk', name: '동네톡', port: 3001, url: 'https://dtalk.apexscalping.com/api/health', link: 'https://dtalk.apexscalping.com/' },
+  { id: 'fileview', name: '파일뷰', port: 3002, url: 'https://filevew.apexscalping.com/', link: 'https://filevew.apexscalping.com/' },
+  { id: 'gongsu', name: '공수달력', port: 3005, url: 'https://gongsu.apexscalping.com/', link: 'https://gongsu.apexscalping.com/' },
+  { id: 'deploy-agent', name: 'deploy-agent', port: 3004, url: 'https://deploy.apexscalping.com/health', fallbackUrl: 'https://deploy.apexscalping.com/', link: 'https://deploy.apexscalping.com/' },
+  { id: 'browser-agent', name: 'browser-agent', port: 3006, url: 'https://browser.apexscalping.com/health', fallbackUrl: 'https://browser.apexscalping.com/', link: 'https://browser.apexscalping.com/' },
+  { id: 'pwastore', name: 'PWA 스토어', port: 3003, url: 'https://pwastore.apexscalping.com/', link: 'https://pwastore.apexscalping.com/', hint: '준비 중 · 백엔드 미설치 (연결 확인 페이지만 응답)' }
+];
+
+/* 운영 채널 — 검증된 고정 목록 */
+const MES_CHANNELS = [
+  { id: 'naver-blog', name: '네이버 블로그', handle: '스마트 쇼핑 다이어리 (jshi5)', url: 'https://blog.naver.com/jshi5' },
+  { id: 'youtube', name: '유튜브 아무거나TV', handle: '@4Kanything', url: 'https://www.youtube.com/@4Kanything' },
+  { id: 'instagram', name: '인스타그램', handle: '@jang_seong_hwan4640', url: 'https://www.instagram.com/jang_seong_hwan4640/' },
+  { id: 'coupang-partners', name: '쿠팡 파트너스', handle: '제휴 링크·수익 관리', url: 'https://partners.coupang.com/' },
+  { id: 'apps-in-toss', name: '앱인토스 콘솔', handle: '토스 미니앱 심사·출시', url: 'https://apps-in-toss.toss.im/' }
+];
+
+const MES_GITHUB_REPO = 'jshi3352/time';
+const MES_GITHUB_COMMITS_URL = 'https://api.github.com/repos/' + MES_GITHUB_REPO + '/commits?per_page=5';
+const MES_HEALTH_TIMEOUT_MS = 4000;
+const MES_GITHUB_TIMEOUT_MS = 3500;
+const MES_GITHUB_CACHE_MS = 60 * 1000;
+
+/* ── DB 행 → API 응답 (camelCase) ─────────────────────────────────── */
+function rowToApp(row) {
+  if (!row) return null;
+  const hasCount = row.users_count !== null && row.users_count !== undefined && row.users_count !== '';
+  return {
+    id: row.id,
+    name: row.name || '',
+    category: row.category || 'home_app',
+    version: row.version || '',
+    platform: row.platform || '',
+    reviewStatus: row.review_status || '',
+    usersCount: hasCount ? Number(row.users_count) : null,
+    usersNote: row.users_note || '',
+    serviceUrl: row.service_url || '',
+    repoUrl: row.repo_url || '',
+    note: row.note || '',
+    sortOrder: Number(row.sort_order) || 0,
+    updatedAt: Number(row.updated_at) || 0
+  };
+}
+
+/* ── 입력 검증 ─────────────────────────────────────────────────────
+   opts.partial=false → 생성(필수값 검사 · 기본값 채움)
+   opts.partial=true  → 수정(보낸 필드만 검사 · patch 에 담음)
+   반환: { errors: [{field,message}], patch: {snake_case DB 컬럼: 값} } */
+function validateAppInput(b, opts) {
+  const partial = !!(opts && opts.partial);
+  const body = (b && typeof b === 'object' && !Array.isArray(b)) ? b : {};
+  const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
+  const errors = [];
+  const patch = {};
+  const push = (field, message) => { if (errors.length < 20) errors.push({ field, message }); };
+
+  /* 문자열 필드 — 평문 trim · 길이 제한 */
+  const strFields = [
+    ['version', MES_LIMITS.version, '버전'],
+    ['platform', MES_LIMITS.platform, '플랫폼'],
+    ['review_status', MES_LIMITS.review_status, '심사·출시 상태'],
+    ['users_note', MES_LIMITS.users_note, '사용자 수 집계 기준'],
+    ['note', MES_LIMITS.note, '메모']
+  ];
+
+  /* name — 생성 시 필수 */
+  if (!partial || has('name')) {
+    const name = String(body.name == null ? '' : body.name).trim();
+    if (!name) push('name', '앱 이름을 입력해 주세요');
+    else if (name.length > MES_LIMITS.name) push('name', '앱 이름은 ' + MES_LIMITS.name + '자까지 입력할 수 있어요');
+    else patch.name = name;
+  }
+
+  /* category — 허용된 분류만 */
+  if (!partial || has('category')) {
+    const rawCat = body.category == null ? '' : String(body.category).trim();
+    const cat = rawCat || (partial ? '' : 'home_app');
+    if (!cat) push('category', '분류를 선택해 주세요');
+    else if (MES_CATEGORIES.indexOf(cat) === -1) push('category', '분류는 ' + MES_CATEGORIES.join(' / ') + ' 중 하나여야 해요');
+    else patch.category = cat;
+  }
+
+  strFields.forEach(([field, limit, label]) => {
+    if (!partial && !has(field)) { patch[field] = ''; return; }
+    if (!has(field)) return;
+    const s = String(body[field] == null ? '' : body[field]).trim();
+    if (s.length > limit) { push(field, label + '은(는) ' + limit + '자까지 입력할 수 있어요'); return; }
+    patch[field] = s;
+  });
+
+  /* users_count — null(미집계) 또는 0 이상 정수 */
+  if (!partial || has('users_count')) {
+    const raw = body.users_count;
+    if (raw === null || raw === undefined || raw === '') {
+      patch.users_count = null;
+    } else {
+      const txt = String(raw).trim();
+      const numericShape = typeof raw === 'number' || /^\d+$/.test(txt);
+      const n = typeof raw === 'number' ? raw : Number(txt);
+      if (!numericShape || !isFinite(n) || Math.floor(n) !== n || n < 0 || n > 1000000000) {
+        push('users_count', '사용자 수는 0 이상의 정수로 입력해 주세요');
+      } else {
+        patch.users_count = n;
+      }
+    }
+  }
+
+  /* URL — http/https 만 허용(표시용 링크 · 점검 대상 아님) */
+  ['service_url', 'repo_url'].forEach((field) => {
+    if (!partial && !has(field)) { patch[field] = ''; return; }
+    if (!has(field)) return;
+    const label = field === 'service_url' ? '서비스 URL' : '저장소·배포 URL';
+    const raw = body[field];
+    if (raw !== null && raw !== undefined && typeof raw !== 'string') {
+      push(field, label + '은(는) 문자열 주소여야 해요');
+      return;
+    }
+    const s = String(raw == null ? '' : raw).trim();
+    if (!s) { patch[field] = ''; return; }
+    if (s.length > MES_LIMITS.url) { push(field, label + '은(는) ' + MES_LIMITS.url + '자까지 입력할 수 있어요'); return; }
+    if (!/^https?:\/\/[^\s"'<>]+$/i.test(s)) { push(field, label + '은(는) http:// 또는 https:// 로 시작하는 주소만 입력할 수 있어요'); return; }
+    patch[field] = s;
+  });
+
+  /* sort_order — 정수(비우면 생성 시 자동 · 수정 시 기존 유지) */
+  if (has('sort_order')) {
+    const raw = body.sort_order;
+    if (raw !== null && raw !== undefined && raw !== '') {
+      const txt = String(raw).trim();
+      const numericShape = typeof raw === 'number' || /^-?\d+$/.test(txt);
+      const n = typeof raw === 'number' ? raw : Number(txt);
+      if (!numericShape || !isFinite(n) || Math.floor(n) !== n || n < 0 || n > 999999) {
+        push('sort_order', '정렬 순서는 0 이상의 정수로 입력해 주세요');
+      } else {
+        patch.sort_order = n;
+      }
+    }
+  }
+
+  return { errors, patch };
+}
+
+/* ── 홈서버 서비스 실시간 상태 점검 ──────────────────────────────── */
+function isTimeoutErr(e) {
+  return !!(e && (e.name === 'TimeoutError' || e.name === 'AbortError'));
+}
+
+async function probeOnce(url, timeoutMs) {
+  const started = Date.now();
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      redirect: 'follow',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'User-Agent': 'dongnetalk-mes/1.0', 'Accept': '*/*' }
+    });
+    try { if (res.body && res.body.cancel) await res.body.cancel(); } catch (e) {}
+    const latencyMs = Math.max(0, Date.now() - started);
+    const ok = res.status >= 200 && res.status < 400;
+    return { ok, status: res.status, latencyMs, error: ok ? null : ('http_' + res.status) };
+  } catch (e) {
+    return { ok: false, status: null, latencyMs: Math.max(0, Date.now() - started), error: isTimeoutErr(e) ? 'timeout' : 'network' };
+  }
+}
+
+async function checkService(svc, timeoutMs) {
+  let r = await probeOnce(svc.url, timeoutMs);
+  let endpoint = svc.url;
+  if (!r.ok && svc.fallbackUrl) {
+    const r2 = await probeOnce(svc.fallbackUrl, timeoutMs);
+    if (r2.ok || r2.status !== null) { r = r2; endpoint = svc.fallbackUrl; }
+  }
+  const state = r.ok ? 'ok' : (r.status === null ? 'down' : 'error');
+  return {
+    id: svc.id, name: svc.name, port: svc.port,
+    endpoint, link: svc.link || svc.url,
+    hint: svc.hint || '',
+    state, ok: r.ok, status: r.status, latencyMs: r.latencyMs, error: r.error || null
+  };
+}
+
+async function checkAllServices(timeoutMs) {
+  const ms = Number(timeoutMs) > 0 ? Number(timeoutMs) : MES_HEALTH_TIMEOUT_MS;
+  return Promise.all(MES_SERVICES.map((svc) => checkService(svc, ms)));
+}
+
+/* ── GitHub 최근 커밋 ────────────────────────────────────────────── */
+let ghCache = null;   // { at, value } — 짧은 캐시로 API 요청 한도 보호
+
+async function fetchGithubCommits(opts) {
+  const timeoutMs = (opts && Number(opts.timeoutMs) > 0) ? Number(opts.timeoutMs) : MES_GITHUB_TIMEOUT_MS;
+  const force = !!(opts && opts.force);
+  const base = {
+    repo: MES_GITHUB_REPO,
+    repoUrl: 'https://github.com/' + MES_GITHUB_REPO,
+    ok: false,
+    origin: 'https://api.github.com',
+    status: null,
+    error: null,
+    cached: false,
+    commits: []
+  };
+  if (!force && ghCache && (Date.now() - ghCache.at) < MES_GITHUB_CACHE_MS) {
+    return Object.assign({}, ghCache.value, { cached: true });
+  }
+  try {
+    const res = await fetch(MES_GITHUB_COMMITS_URL, {
+      headers: { 'User-Agent': 'dongnetalk-mes/1.0', 'Accept': 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!res.ok) {
+      base.status = res.status;
+      base.error = (res.status === 403 || res.status === 429) ? 'rate_limited' : 'http_error';
+      return base;
+    }
+    const data = await res.json();
+    if (!Array.isArray(data)) { base.error = 'bad_response'; return base; }
+    base.ok = true;
+    base.commits = data.slice(0, 5).map((c) => {
+      const sha = String(c && c.sha || '');
+      const commit = (c && c.commit) || {};
+      const author = (commit.author && commit.author.name) || (c && c.author && c.author.login) || '';
+      const date = (commit.author && commit.author.date) || (commit.committer && commit.committer.date) || null;
+      return {
+        sha,
+        shortSha: sha.slice(0, 7),
+        message: String(commit.message || '').split('\n')[0].slice(0, 200),
+        date,
+        author: String(author).slice(0, 80),
+        url: (c && typeof c.html_url === 'string' && /^https:\/\/github\.com\//.test(c.html_url))
+          ? c.html_url
+          : ('https://github.com/' + MES_GITHUB_REPO + '/commit/' + sha)
+      };
+    });
+    ghCache = { at: Date.now(), value: base };
+    return base;
+  } catch (e) {
+    base.error = isTimeoutErr(e) ? 'timeout' : 'unavailable';
+    return base;
+  }
+}
+
+module.exports = {
+  MES_CATEGORIES,
+  MES_CATEGORY_LABELS,
+  MES_LIMITS,
+  MES_SEED_APPS,
+  MES_SERVICES,
+  MES_CHANNELS,
+  MES_GITHUB_REPO,
+  MES_GITHUB_COMMITS_URL,
+  MES_HEALTH_TIMEOUT_MS,
+  MES_GITHUB_TIMEOUT_MS,
+  rowToApp,
+  validateAppInput,
+  checkService,
+  checkAllServices,
+  fetchGithubCommits
+};

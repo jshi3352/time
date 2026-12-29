@@ -82,6 +82,7 @@
 
   var TAB_META = {
     dashboard: { kicker: '대시보드', title: '운영 현황' },
+    mes: { kicker: '통합 관리 · AppMES', title: '내 앱 · 홈서버 통합 현황' },
     reports: { kicker: '신고 관리', title: '접수된 신고 처리' },
     rooms: { kicker: '채팅방 관리', title: '채팅방 목록' },
     members: { kicker: '회원 관리', title: '회원 목록' },
@@ -362,6 +363,7 @@
   function renderCurrent() {
     renderNavCounts();
     if (tab === 'dashboard') renderDashboard();
+    else if (tab === 'mes') renderMes();
     else if (tab === 'reports') renderReports();
     else if (tab === 'rooms') renderRooms();
     else if (tab === 'members') renderMembers();
@@ -1835,6 +1837,401 @@
   }
 
   /* ═══════════════════════════════════════════════════════
+     9) 🎛️ 통합 관리 (AppMES · 서버 /api/admin/mes/*)
+     ═══════════════════════════════════════════════════════ */
+  var MES_UI = { loaded: false, loading: false, data: null, error: '', editingId: null, toastOnDone: false };
+  var MES_CAT_LABELS = { home_app: '홈서버 앱', toss_miniapp: '토스 미니앱', android: 'Android 앱', other: '기타' };
+
+  function mesSafeUrl(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
+  }
+  function mesNum(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return '0';
+    try { return v.toLocaleString('ko-KR'); } catch (e) { return String(v); }
+  }
+  function mesReviewTone(s) {
+    var t = String(s || '');
+    if (/반려|중단|실패|중지|오류/.test(t)) return 'danger';
+    if (/출시|배포|운영|완료/.test(t)) return 'resolved';
+    if (/검토|심사|준비|예정|미설치|대기/.test(t)) return 'pending';
+    return '';
+  }
+  function mesStateInfo(state) {
+    if (state === 'ok') return { label: '정상', tone: 'resolved', cls: 'is-ok' };
+    if (state === 'error') return { label: '장애', tone: 'danger', cls: 'is-error' };
+    return { label: '응답없음', tone: '', cls: 'is-down' };
+  }
+  function mesErrLabel(err) {
+    if (err === 'timeout') return '시간 초과';
+    if (err === 'network') return '연결 실패';
+    return '';
+  }
+  function mesPad2(n) { return n < 10 ? '0' + n : String(n); }
+  function mesClock(ts) {
+    var d = new Date(Number(ts) || Date.now());
+    return mesPad2(d.getHours()) + ':' + mesPad2(d.getMinutes()) + ':' + mesPad2(d.getSeconds());
+  }
+  function mesDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.getFullYear() + '.' + mesPad2(d.getMonth() + 1) + '.' + mesPad2(d.getDate());
+  }
+  function mesLoadingHtml(text) {
+    return '<p class="ad-mes-loading">' + esc(text || '불러오는 중…') + '</p>';
+  }
+
+  function mesRenderKpis() {
+    var el = $('#mes-kpis'); if (!el) return;
+    var d = MES_UI.data;
+    if (!d) {
+      el.innerHTML = '<div class="ad-stat"><p class="ad-stat-label">정상 가동 서비스</p><p class="ad-stat-num">–</p><p class="ad-stat-sub">불러오는 중…</p></div>' +
+        '<div class="ad-stat"><p class="ad-stat-label">등록 앱</p><p class="ad-stat-num">–</p><p class="ad-stat-sub">불러오는 중…</p></div>' +
+        '<div class="ad-stat"><p class="ad-stat-label">최근 집계 토스 사용자 합계</p><p class="ad-stat-num">–</p><p class="ad-stat-sub">불러오는 중…</p></div>';
+      return;
+    }
+    var services = d.services || [];
+    var up = services.filter(function (s) { return s.state === 'ok'; }).length;
+    var apps = d.apps || [];
+    var toss = apps.filter(function (a) { return a.category === 'toss_miniapp' && a.usersCount !== null && a.usersCount !== undefined; });
+    var total = toss.reduce(function (sum, a) { return sum + (Number(a.usersCount) || 0); }, 0);
+    var notes = toss.map(function (a) {
+      return a.name + ' ' + mesNum(a.usersCount) + (a.usersNote ? ' (' + a.usersNote + ')' : '');
+    }).join(' · ');
+    el.innerHTML = '' +
+      '<div class="ad-stat tone-green">' +
+        '<span class="ad-stat-ic" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor"><path d="M4 10.4 8.2 14.4 16 6.2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<p class="ad-stat-label">정상 가동 서비스</p>' +
+        '<p class="ad-stat-num" id="mes-kpi-up">' + up + ' <small>/ ' + services.length + '</small></p>' +
+        '<p class="ad-stat-sub">실시간 HTTP 점검 · ' + esc(mesClock(d.checkedAt)) + ' 기준</p>' +
+      '</div>' +
+      '<div class="ad-stat">' +
+        '<span class="ad-stat-ic" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor"><rect x="3.4" y="3.4" width="5.4" height="5.4" rx="1.4" stroke-width="1.5"/><rect x="11.2" y="3.4" width="5.4" height="5.4" rx="1.4" stroke-width="1.5"/><rect x="3.4" y="11.2" width="5.4" height="5.4" rx="1.4" stroke-width="1.5"/><rect x="11.2" y="11.2" width="5.4" height="5.4" rx="1.4" stroke-width="1.5"/></svg></span>' +
+        '<p class="ad-stat-label">등록 앱</p>' +
+        '<p class="ad-stat-num" id="mes-kpi-apps">' + apps.length + '<small>개</small></p>' +
+        '<p class="ad-stat-sub">홈서버 · 토스 · Android 앱 통합 기록</p>' +
+      '</div>' +
+      '<div class="ad-stat tone-amber">' +
+        '<span class="ad-stat-ic" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor"><circle cx="8" cy="7.6" r="2.7" stroke-width="1.5"/><path d="M3.4 15.8c.6-2.3 2.3-3.6 4.6-3.6s4 1.3 4.6 3.6M13.2 5.4a2.4 2.4 0 0 1 0 4.4M15 12.6c1.3.5 2.1 1.6 2.4 3.2" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
+        '<p class="ad-stat-label">최근 집계 토스 사용자 합계</p>' +
+        '<p class="ad-stat-num" id="mes-kpi-users">' + (toss.length ? mesNum(total) + '<small>명</small>' : '–') + '</p>' +
+        '<p class="ad-stat-sub" id="mes-kpi-users-note">' + (toss.length ? esc(notes) + ' · 앱마다 집계 기준일이 달라요' : '아직 집계된 토스 사용자 수가 없어요') + '</p>' +
+      '</div>';
+  }
+
+  function mesRenderServices() {
+    var el = $('#mes-services'); if (!el) return;
+    var d = MES_UI.data;
+    if (!d) { el.innerHTML = mesLoadingHtml('홈서버 서비스 상태를 점검하는 중…'); return; }
+    var services = d.services || [];
+    var up = services.filter(function (s) { return s.state === 'ok'; }).length;
+    var badge = $('#mes-svc-badge');
+    if (badge) {
+      badge.textContent = up + ' / ' + services.length + ' 정상';
+      badge.className = 'ad-badge ' + (services.length && up === services.length ? 'resolved' : (up === 0 ? 'danger' : 'pending'));
+    }
+    el.innerHTML = services.map(function (s) {
+      var info = mesStateInfo(s.state);
+      var link = mesSafeUrl(s.link);
+      var meta = (s.status ? 'HTTP ' + esc(s.status) : 'HTTP 응답 없음') + ' · ' + esc(s.latencyMs) + 'ms';
+      var errText = (!s.status && s.error) ? mesErrLabel(s.error) : '';
+      return '' +
+        '<article class="ad-mes-svc ' + info.cls + '" data-service="' + esc(s.id) + '" data-state="' + esc(s.state) + '">' +
+          '<div class="ad-mes-svc-top">' +
+            '<div class="ad-mes-svc-name"><b>' + esc(s.name) + '</b><span class="ad-chip">:' + esc(s.port) + '</span></div>' +
+            '<span class="ad-badge ' + info.tone + '">' + info.label + '</span>' +
+          '</div>' +
+          '<p class="ad-mes-svc-meta">' + meta + (errText ? ' · ' + esc(errText) : '') + '</p>' +
+          '<p class="ad-mes-svc-url" title="' + esc(s.endpoint) + '">' + esc(s.endpoint) + '</p>' +
+          (s.hint ? '<p class="ad-mes-svc-hint">' + esc(s.hint) + '</p>' : '') +
+          (link ? '<a class="ad-mes-link" href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">바로가기 ↗</a>' : '') +
+        '</article>';
+    }).join('');
+  }
+
+  function mesSortApps(list) {
+    return list.slice().sort(function (a, b) {
+      var diff = (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0);
+      if (diff) return diff;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+    });
+  }
+
+  function mesRenderApps() {
+    var el = $('#mes-apps'); if (!el) return;
+    var d = MES_UI.data;
+    var countEl = $('#mes-apps-count');
+    if (!d) {
+      if (countEl) countEl.textContent = '–';
+      el.innerHTML = mesLoadingHtml('앱 목록을 불러오는 중…');
+      return;
+    }
+    var apps = mesSortApps(d.apps || []);
+    if (countEl) countEl.textContent = String(apps.length);
+    if (!apps.length) {
+      el.innerHTML = '<p class="ad-empty" style="grid-column:1/-1">등록된 앱이 없어요. <b>+ 앱 추가</b>로 첫 앱을 등록해 보세요.</p>';
+      return;
+    }
+    el.innerHTML = apps.map(function (a) {
+      var svc = mesSafeUrl(a.serviceUrl);
+      var repo = mesSafeUrl(a.repoUrl);
+      var catLabel = MES_CAT_LABELS[a.category] || a.category || '기타';
+      var rt = mesReviewTone(a.reviewStatus);
+      var usersHtml = (a.usersCount === null || a.usersCount === undefined)
+        ? '<span class="ad-mes-muted">미집계</span>'
+        : '<b>' + mesNum(a.usersCount) + '명</b>' + (a.usersNote ? ' <small>' + esc(a.usersNote) + '</small>' : '');
+      return '' +
+        '<article class="ad-mes-app" data-app-id="' + esc(a.id) + '">' +
+          '<div class="ad-mes-app-head">' +
+            '<div class="ad-mes-app-title"><span class="ad-mes-cat cat-' + esc(a.category) + '">' + esc(catLabel) + '</span><h3>' + esc(a.name) + '</h3></div>' +
+            '<span class="ad-badge ' + rt + '">' + esc(a.reviewStatus || '상태 미입력') + '</span>' +
+          '</div>' +
+          '<dl class="ad-mes-app-meta">' +
+            '<div><dt>버전</dt><dd>' + esc(a.version || '-') + '</dd></div>' +
+            '<div><dt>플랫폼</dt><dd>' + esc(a.platform || '-') + '</dd></div>' +
+            '<div class="ad-mes-app-users"><dt>사용자</dt><dd>' + usersHtml + '</dd></div>' +
+          '</dl>' +
+          (a.note ? '<p class="ad-mes-app-note">' + esc(a.note) + '</p>' : '') +
+          '<div class="ad-mes-app-foot">' +
+            '<div class="ad-mes-app-links">' +
+              (svc ? '<a href="' + esc(svc) + '" target="_blank" rel="noopener noreferrer">서비스 열기 ↗</a>' : '') +
+              (repo ? '<a href="' + esc(repo) + '" target="_blank" rel="noopener noreferrer">저장소·배포 ↗</a>' : '') +
+              (!svc && !repo ? '<span class="ad-mes-muted">등록된 링크 없음</span>' : '') +
+            '</div>' +
+            '<div class="ad-btn-row">' +
+              '<button type="button" class="ad-btn line sm" data-mes-act="edit" data-id="' + esc(a.id) + '">수정</button>' +
+              '<button type="button" class="ad-btn danger sm" data-mes-act="delete" data-id="' + esc(a.id) + '">삭제</button>' +
+            '</div>' +
+          '</div>' +
+          '<p class="ad-mes-app-updated">마지막 수정 · ' + esc(fullTime(a.updatedAt)) + '</p>' +
+        '</article>';
+    }).join('');
+  }
+
+  function mesRenderGithub() {
+    var el = $('#mes-github'); if (!el) return;
+    if (!MES_UI.data) { el.innerHTML = mesLoadingHtml('GitHub 커밋을 불러오는 중…'); return; }
+    var g = MES_UI.data.github || {};
+    if (g.ok) {
+      if (!g.commits || !g.commits.length) { el.innerHTML = '<p class="ad-empty">최근 커밋이 없어요.</p>'; return; }
+      el.innerHTML = '<ul class="ad-mes-commits">' + g.commits.map(function (c) {
+        var url = mesSafeUrl(c.url);
+        var meta = [c.author, mesDate(c.date)].filter(Boolean).join(' · ');
+        return '' +
+          '<li class="ad-mes-commit">' +
+            '<span class="ad-mes-sha" title="' + esc(c.sha || '') + '">' + esc(c.shortSha || '') + '</span>' +
+            '<div class="ad-mes-commit-main">' +
+              (url
+                ? '<a class="ad-mes-commit-msg" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.message || '') + '</a>'
+                : '<span class="ad-mes-commit-msg">' + esc(c.message || '') + '</span>') +
+              '<span class="ad-mes-commit-meta">' + esc(meta) + '</span>' +
+            '</div>' +
+          '</li>';
+      }).join('') + '</ul>' +
+      '<p class="ad-mes-foot-note">' + (g.cached ? '최근 60초 캐시 결과 · ' : '') + 'GitHub API 기준 최근 5건</p>';
+      return;
+    }
+    var reason = g.error === 'rate_limited'
+      ? 'GitHub API 요청 한도(rate limit)에 걸렸어요.'
+      : (g.error === 'timeout' ? 'GitHub API 응답이 제한 시간 안에 오지 않았어요.' : 'GitHub API 에 지금 연결할 수 없어요.');
+    el.innerHTML = '<div class="ad-mes-fallback">' +
+      '<p><b>' + esc(reason) + '</b> 잠시 후 <b>실시간 재점검</b>을 눌러 다시 시도하거나 GitHub 에서 직접 확인해 주세요.</p>' +
+      '<a class="ad-console-link" href="https://github.com/jshi3352/time/commits/main" target="_blank" rel="noopener noreferrer">GitHub 커밋 기록 열기 ↗</a>' +
+      '</div>';
+  }
+
+  function mesRenderChannels() {
+    var el = $('#mes-channels'); if (!el) return;
+    if (!MES_UI.data) { el.innerHTML = mesLoadingHtml('운영 채널을 불러오는 중…'); return; }
+    var list = MES_UI.data.channels || [];
+    if (!list.length) { el.innerHTML = '<p class="ad-empty">등록된 운영 채널이 없어요.</p>'; return; }
+    el.innerHTML = '<ul class="ad-mes-channel-list">' + list.map(function (c) {
+      var url = mesSafeUrl(c.url);
+      if (!url) return '';
+      return '' +
+        '<li><a class="ad-mes-channel" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' +
+          '<span class="ad-mes-channel-main"><b>' + esc(c.name) + '</b><small>' + esc(c.handle || url) + '</small></span>' +
+          '<span class="ad-mes-channel-go" aria-hidden="true">↗</span>' +
+        '</a></li>';
+    }).join('') + '</ul>';
+  }
+
+  function renderMes(skipAutoLoad) {
+    var panel = $('#panel-mes'); if (!panel) return;
+    var errBox = $('#mes-error');
+    if (errBox) { errBox.textContent = MES_UI.error || ''; errBox.hidden = !MES_UI.error; }
+    var refBtn = $('#mes-refresh');
+    if (refBtn) {
+      refBtn.disabled = !!MES_UI.loading;
+      refBtn.textContent = MES_UI.loading ? '점검 중…' : '실시간 재점검';
+    }
+    mesRenderKpis();
+    mesRenderServices();
+    mesRenderApps();
+    mesRenderGithub();
+    mesRenderChannels();
+    if (!MES_UI.data && !skipAutoLoad && !MES_UI.loading && !MES_UI.error) mesLoad(false);
+  }
+
+  function mesLoad(force) {
+    if (MES_UI.loading) return;
+    MES_UI.loading = true;
+    MES_UI.error = '';
+    MES_UI.toastOnDone = !!force;
+    if (tab === 'mes') renderMes(true);
+    api('GET', '/api/admin/mes/overview' + (force ? '?refresh=1' : '')).then(function (d) {
+      MES_UI.data = d || {};
+      MES_UI.loaded = true;
+      MES_UI.error = '';
+    }).catch(function (e) {
+      MES_UI.error = (e && e.data && e.data.message) || '통합 관리 정보를 불러오지 못했어요 · 잠시 후 다시 시도해 주세요';
+    }).then(function () {
+      MES_UI.loading = false;
+      if (tab === 'mes') renderMes(true);
+      if (MES_UI.toastOnDone) {
+        MES_UI.toastOnDone = false;
+        if (MES_UI.error) toast('실시간 재점검에 실패했어요');
+        else {
+          var svcs = (MES_UI.data && MES_UI.data.services) || [];
+          var up = svcs.filter(function (s) { return s.state === 'ok'; }).length;
+          toast('실시간 재점검을 마쳤어요 · 정상 ' + up + ' / ' + svcs.length);
+        }
+      }
+    });
+  }
+
+  function mesSetField(sel, val) { var el = $(sel); if (el) el.value = val == null ? '' : String(val); }
+  function mesFormError(msg) {
+    var box = $('#mes-form-error'); if (!box) return;
+    box.textContent = msg || '';
+    box.hidden = !msg;
+  }
+  function mesOpenModal(app) {
+    MES_UI.editingId = app ? app.id : null;
+    $('#mes-modal-title').textContent = app ? '앱 정보 수정' : '앱 추가';
+    mesSetField('#mes-f-name', app ? app.name : '');
+    mesSetField('#mes-f-category', app ? (app.category || 'home_app') : 'home_app');
+    mesSetField('#mes-f-version', app ? app.version : '');
+    mesSetField('#mes-f-platform', app ? app.platform : '');
+    mesSetField('#mes-f-review', app ? app.reviewStatus : '');
+    mesSetField('#mes-f-users', app && app.usersCount !== null && app.usersCount !== undefined ? app.usersCount : '');
+    mesSetField('#mes-f-users-note', app ? app.usersNote : '');
+    mesSetField('#mes-f-service-url', app ? app.serviceUrl : '');
+    mesSetField('#mes-f-repo-url', app ? app.repoUrl : '');
+    mesSetField('#mes-f-note', app ? app.note : '');
+    mesSetField('#mes-f-sort', app ? app.sortOrder : '');
+    mesFormError('');
+    $('#mes-app-modal').hidden = false;
+    setTimeout(function () { var f = $('#mes-f-name'); if (f) f.focus(); }, 30);
+  }
+  function mesCloseModal() {
+    var m = $('#mes-app-modal'); if (m) m.hidden = true;
+    MES_UI.editingId = null;
+  }
+  function mesFormValues() {
+    var usersRaw = ($('#mes-f-users').value || '').trim();
+    var sortRaw = ($('#mes-f-sort').value || '').trim();
+    var out = {
+      name: ($('#mes-f-name').value || '').trim(),
+      category: $('#mes-f-category').value,
+      version: ($('#mes-f-version').value || '').trim(),
+      platform: ($('#mes-f-platform').value || '').trim(),
+      review_status: ($('#mes-f-review').value || '').trim(),
+      users_count: usersRaw === '' ? null : Number(usersRaw),
+      users_note: ($('#mes-f-users-note').value || '').trim(),
+      service_url: ($('#mes-f-service-url').value || '').trim(),
+      repo_url: ($('#mes-f-repo-url').value || '').trim(),
+      note: ($('#mes-f-note').value || '').trim()
+    };
+    if (sortRaw !== '') out.sort_order = Number(sortRaw);
+    return out;
+  }
+  function mesSaveApp() {
+    mesFormError('');
+    var f = mesFormValues();
+    if (!f.name) {
+      mesFormError('앱 이름을 입력해 주세요.');
+      var nf = $('#mes-f-name'); if (nf) nf.focus();
+      return;
+    }
+    var isEdit = !!MES_UI.editingId;
+    var btn = $('#mes-modal-save'); if (btn) btn.disabled = true;
+    var req = isEdit
+      ? api('PUT', '/api/admin/mes/apps/' + encodeURIComponent(MES_UI.editingId), f)
+      : api('POST', '/api/admin/mes/apps', f);
+    req.then(function (d) {
+      if (d && d.app && MES_UI.data) {
+        var list = (MES_UI.data.apps || []).slice();
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) if (list[i].id === d.app.id) { idx = i; break; }
+        if (idx >= 0) list[idx] = d.app; else list.push(d.app);
+        MES_UI.data.apps = list;
+      }
+      mesCloseModal();
+      if (tab === 'mes') renderMes(true);
+      toast(isEdit ? '앱 정보를 수정했어요' : '앱을 추가했어요');
+    }).catch(function (e) {
+      mesFormError((e && e.data && e.data.message) || '저장하지 못했어요 · 입력값을 확인해 주세요');
+    }).then(function () { if (btn) btn.disabled = false; });
+  }
+  function mesDeleteApp(id) {
+    var apps = (MES_UI.data && MES_UI.data.apps) || [];
+    var app = null;
+    for (var i = 0; i < apps.length; i++) if (apps[i].id === id) { app = apps[i]; break; }
+    askConfirm({
+      title: '앱 기록 삭제',
+      desc: '"' + (app ? app.name : '앱') + '" 기록을 통합 관리 목록에서 삭제할까요?\n저장된 앱 메타데이터만 지우고 실제 앱·서버는 그대로예요.',
+      yes: '삭제'
+    }).then(function (yes) {
+      if (!yes) return;
+      api('DELETE', '/api/admin/mes/apps/' + encodeURIComponent(id)).then(function () {
+        if (MES_UI.data) MES_UI.data.apps = (MES_UI.data.apps || []).filter(function (x) { return x.id !== id; });
+        if (tab === 'mes') renderMes(true);
+        toast('앱 기록을 삭제했어요');
+      }).catch(function (e) {
+        toast((e && e.data && e.data.message) || '삭제하지 못했어요');
+      });
+    });
+  }
+  function bindMes() {
+    var ref = $('#mes-refresh');
+    if (ref) ref.addEventListener('click', function () { mesLoad(true); });
+    var add = $('#mes-add');
+    if (add) add.addEventListener('click', function () { mesOpenModal(null); });
+    var list = $('#mes-apps');
+    if (list) list.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-mes-act]') : null;
+      if (!btn || btn.disabled) return;
+      var act = btn.getAttribute('data-mes-act');
+      var id = btn.getAttribute('data-id');
+      if (act === 'edit') {
+        var apps = (MES_UI.data && MES_UI.data.apps) || [];
+        var app = null;
+        for (var i = 0; i < apps.length; i++) if (apps[i].id === id) { app = apps[i]; break; }
+        if (app) mesOpenModal(app);
+      } else if (act === 'delete') {
+        mesDeleteApp(id);
+      }
+    });
+    var save = $('#mes-modal-save'); if (save) save.addEventListener('click', mesSaveApp);
+    var cancel = $('#mes-modal-cancel'); if (cancel) cancel.addEventListener('click', mesCloseModal);
+    var closeX = $('#mes-modal-close'); if (closeX) closeX.addEventListener('click', mesCloseModal);
+    var modal = $('#mes-app-modal');
+    if (modal) modal.addEventListener('click', function (e) {
+      if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-mes-modal-close')) mesCloseModal();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modal && !modal.hidden) mesCloseModal();
+    });
+    ['#mes-f-name', '#mes-f-users', '#mes-f-service-url', '#mes-f-repo-url'].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.addEventListener('input', function () { mesFormError(''); });
+    });
+  }
+
+  /* ═══════════════════════════════════════════════════════
      이벤트 바인딩
      ═══════════════════════════════════════════════════════ */
   function bind() {
@@ -1843,6 +2240,7 @@
     });
 
     $('#ad-refresh').addEventListener('click', function () {
+      if (tab === 'mes') { if (!MES_UI.loading) mesLoad(true); return; }
       if (SERVER.on) {
         loadServerState().then(function () { toast('최신 데이터로 새로고침했어요'); }).catch(function () { toast('새로고침하지 못했어요'); });
         return;
@@ -1949,6 +2347,9 @@
 
     // 포인트 · 결제 설정
     bindPoints();
+
+    // 🎛️ 통합 관리 (AppMES)
+    bindMes();
 
     // 확인 모달
     $('#ad-confirm-yes').addEventListener('click', function () { closeConfirm(true); });
