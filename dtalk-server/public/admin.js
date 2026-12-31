@@ -83,6 +83,7 @@
   var TAB_META = {
     dashboard: { kicker: '대시보드', title: '운영 현황' },
     mes: { kicker: '통합 관리 · AppMES', title: '내 앱 · 홈서버 통합 현황' },
+    browser: { kicker: '브라우저 모니터', title: '홈서버 Chrome 실시간 모니터' },
     reports: { kicker: '신고 관리', title: '접수된 신고 처리' },
     rooms: { kicker: '채팅방 관리', title: '채팅방 목록' },
     members: { kicker: '회원 관리', title: '회원 목록' },
@@ -338,6 +339,7 @@
   function setTab(name) {
     if (!TAB_META[name]) name = 'dashboard';
     tab = name;
+    if (name !== 'browser') bmStopAuto();
     $$('#ad-nav .ad-nav-btn').forEach(function (b) {
       var on = b.getAttribute('data-tab') === name;
       b.classList.toggle('is-on', on);
@@ -364,6 +366,7 @@
     renderNavCounts();
     if (tab === 'dashboard') renderDashboard();
     else if (tab === 'mes') renderMes();
+    else if (tab === 'browser') renderBrowser();
     else if (tab === 'reports') renderReports();
     else if (tab === 'rooms') renderRooms();
     else if (tab === 'members') renderMembers();
@@ -2341,6 +2344,380 @@
   }
 
   /* ═══════════════════════════════════════════════════════
+     🌐 브라우저 모니터 (홈서버 browser-agent 3006 프록시)
+     · 상태: /api/admin/browser/status · 로그인: /check-logins
+     · 캡처: /screenshot · 탭 닫기: /tabs/close · 활동: /activity
+     · 토큰·비밀값은 서버가 다루고 브라우저에는 내려오지 않는다
+     ═══════════════════════════════════════════════════════ */
+  var BM_SERVICES = [
+    { id: 'youtube', label: '유튜브' },
+    { id: 'instagram', label: '인스타' },
+    { id: 'coupang', label: '쿠팡' },
+    { id: 'toss', label: '토스' },
+    { id: 'naver', label: '네이버' }
+  ];
+  var BM_UI = {
+    statusLoaded: false, statusLoading: false, status: null, downMsg: '', statusError: '',
+    logins: null, loginLoading: false,
+    selectedTabId: '', shotLoading: false, shotDataUrl: '', shotMeta: '', shotError: '',
+    tabs: [], activity: [], activityLoaded: false, activityLoading: false,
+    auto: false, autoTimer: null
+  };
+  function bmLoginInfo(status) {
+    if (status === 'signed_in') return { label: '로그인됨', tone: 'resolved', cls: 'is-in' };
+    if (status === 'signed_out') return { label: '로그아웃', tone: 'danger', cls: 'is-out' };
+    if (status === 'error') return { label: '오류', tone: 'danger', cls: 'is-err' };
+    if (status === 'unknown') return { label: '확인 불가', tone: 'pending', cls: 'is-unk' };
+    return { label: '확인 전', tone: '', cls: 'is-idle' };
+  }
+  function bmErrText(e, fallback) {
+    var d = (e && e.data) || {};
+    if (d.message) return String(d.message);
+    if (d.error === 'browser_agent_unreachable') return '홈서버 browser-agent가 꺼져 있어요';
+    if (d.error === 'browser_agent_not_configured') return '홈서버 browser-agent 토큰이 설정되지 않았어요';
+    if (d.error === 'browser_agent_auth_failed') return '홈서버 browser-agent 토큰이 올바르지 않아요';
+    if (d.error === 'cdp_not_connected') return '홈서버 Chrome에 연결되어 있지 않아요';
+    if (d.error === 'tab_not_found') return '선택한 탭을 Chrome에서 찾지 못했어요';
+    if (d.error === 'screenshot_failed') return 'Chrome이 화면을 캡처하지 못했어요';
+    return fallback || '브라우저 모니터 정보를 불러오지 못했어요';
+  }
+  function bmHostPath(u) {
+    var s = String(u || '');
+    if (!s) return '';
+    try {
+      var x = new URL(s);
+      var p = x.pathname + x.search;
+      if (p.length > 64) p = p.slice(0, 64) + '…';
+      return x.host + p;
+    } catch (e) { return s.length > 80 ? s.slice(0, 80) + '…' : s; }
+  }
+  function bmRenderSummary() {
+    var el = $('#bm-summary'); if (!el) return;
+    var st = BM_UI.status;
+    var down = $('#bm-down');
+    if (down) {
+      down.hidden = !BM_UI.downMsg;
+      down.textContent = BM_UI.downMsg || '';
+    }
+    var checkedAt = $('#bm-checked-at');
+    if (checkedAt) checkedAt.textContent = st && st.checkedAt ? '마지막 확인 ' + mesClock(st.checkedAt) : '';
+    var errBox = $('#bm-error');
+    if (errBox) { errBox.textContent = BM_UI.statusError || ''; errBox.hidden = !BM_UI.statusError; }
+    var refBtn = $('#bm-refresh');
+    if (refBtn) { refBtn.disabled = !!BM_UI.statusLoading; refBtn.textContent = BM_UI.statusLoading ? '확인 중…' : '상태 새로고침'; }
+    var chkBtn = $('#bm-check-logins');
+    if (chkBtn) { chkBtn.disabled = !!BM_UI.loginLoading; chkBtn.textContent = BM_UI.loginLoading ? '확인 중…' : '로그인 재확인'; }
+
+    var connected = !!(st && st.ok && st.cdpConnected);
+    var chromeTxt = connected ? '연결됨' : (BM_UI.statusLoading ? '확인 중…' : '끊김');
+    var chromeSub = st && st.ok
+      ? ('browser-agent ' + (st.agent && st.agent.version ? 'v' + st.agent.version : '') + (st.chromeBrowser ? ' · ' + st.chromeBrowser : '')).trim()
+      : (BM_UI.downMsg || '홈서버 browser-agent 상태를 확인해 주세요');
+    if (st && st.ok && !st.chromeFound) chromeSub = 'Chrome 실행 파일을 찾지 못했어요';
+    else if (st && st.ok && !st.cdpConnected) chromeSub = 'Chrome 디버그 포트(9222)에 연결되어 있지 않아요';
+
+    var tabCount = st && st.ok ? Number(st.tabCount) || 0 : '–';
+    var tabSub = st && st.ok ? '실제 Chrome 창에 열린 탭' : '탭 정보를 불러오지 못했어요';
+
+    var lg = BM_UI.logins;
+    var loginNum = '–';
+    var loginSub = '로그인 재확인을 눌러 확인해요';
+    if (lg && lg.summary) {
+      loginNum = lg.summary.signed_in + '/' + lg.summary.total;
+      loginSub = '로그인 유지 · ' + (lg.at ? mesClock(lg.at) + ' 확인' : '');
+    }
+    el.innerHTML = '' +
+      '<div class="ad-stat ' + (connected ? 'tone-green' : (st ? 'tone-red' : '')) + '">' +
+        '<p class="ad-stat-label">Chrome 연결 상태</p>' +
+        '<p class="ad-stat-num">' + esc(chromeTxt) + '</p>' +
+        '<p class="ad-stat-sub">' + esc(chromeSub) + '</p>' +
+      '</div>' +
+      '<div class="ad-stat">' +
+        '<p class="ad-stat-label">열린 탭 수</p>' +
+        '<p class="ad-stat-num">' + esc(String(tabCount)) + '</p>' +
+        '<p class="ad-stat-sub">' + esc(tabSub) + '</p>' +
+      '</div>' +
+      '<div class="ad-stat ' + (lg && lg.summary && lg.summary.total > 0 && lg.summary.signed_in === lg.summary.total ? 'tone-green' : (lg ? 'tone-amber' : '')) + '">' +
+        '<p class="ad-stat-label">로그인 확인 요약</p>' +
+        '<p class="ad-stat-num">' + esc(String(loginNum)) + '<small>' + (lg && lg.summary ? ' 정상' : '') + '</small></p>' +
+        '<p class="ad-stat-sub">' + esc(loginSub) + '</p>' +
+      '</div>';
+  }
+  function bmRenderLogins() {
+    var el = $('#bm-logins'); if (!el) return;
+    var lg = BM_UI.logins;
+    var badge = $('#bm-login-badge');
+    var atEl = $('#bm-login-at');
+    var map = {};
+    if (lg && lg.results) lg.results.forEach(function (r) { map[r.service] = r; });
+    if (badge) {
+      if (lg && lg.summary) {
+        badge.textContent = lg.summary.signed_in + '/' + lg.summary.total + ' 정상';
+        badge.className = 'ad-badge ' + (lg.summary.signed_in === lg.summary.total && lg.summary.total > 0 ? 'resolved' : 'pending');
+      } else {
+        badge.textContent = '확인 전';
+        badge.className = 'ad-badge';
+      }
+    }
+    if (atEl) atEl.textContent = lg && lg.at ? '마지막 확인 ' + mesClock(lg.at) : '';
+    el.innerHTML = BM_SERVICES.map(function (s) {
+      var r = map[s.id];
+      var info = bmLoginInfo(r ? r.status : '');
+      return '<div class="ad-bm-login ' + info.cls + '">' +
+        '<span class="ad-bm-login-name">' + esc(s.label) + '</span>' +
+        '<span class="ad-badge ' + info.tone + '">' + esc(info.label) + '</span>' +
+      '</div>';
+    }).join('');
+  }
+  function bmRenderTabs() {
+    var el = $('#bm-tabs'); if (!el) return;
+    var cnt = $('#bm-tab-count');
+    if (cnt) cnt.textContent = String(BM_UI.tabs.length);
+    if (BM_UI.statusLoading && !BM_UI.statusLoaded) { el.innerHTML = mesLoadingHtml('탭 목록을 불러오는 중…'); return; }
+    if (!BM_UI.status || !BM_UI.status.ok) {
+      el.innerHTML = '<p class="ad-empty">' + esc(BM_UI.downMsg || '탭 목록을 불러오지 못했어요') + '</p>';
+      return;
+    }
+    if (!BM_UI.tabs.length) {
+      el.innerHTML = '<p class="ad-empty">열려 있는 http/https 탭이 없어요.</p>';
+      return;
+    }
+    el.innerHTML = BM_UI.tabs.map(function (t) {
+      var on = t.id === BM_UI.selectedTabId;
+      return '<div class="ad-bm-tab' + (on ? ' is-on' : '') + '" data-tab-id="' + esc(t.id) + '">' +
+        '<div class="ad-bm-tab-main">' +
+          '<p class="ad-bm-tab-title">' + esc(t.title || '(제목 없음)') + '</p>' +
+          '<p class="ad-bm-tab-url">' + esc(bmHostPath(t.url)) + '</p>' +
+        '</div>' +
+        '<div class="ad-bm-tab-actions">' +
+          '<button type="button" class="ad-btn solid sm" data-bm-act="view" data-id="' + esc(t.id) + '">화면 보기</button>' +
+          '<button type="button" class="ad-btn danger sm" data-bm-act="close" data-id="' + esc(t.id) + '">닫기</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+  function bmRenderPreview() {
+    var img = $('#bm-shot-img'), empty = $('#bm-shot-empty'), meta = $('#bm-preview-meta');
+    var cap = $('#bm-capture'), sub = $('#bm-preview-sub');
+    var sel = null;
+    for (var i = 0; i < BM_UI.tabs.length; i++) if (BM_UI.tabs[i].id === BM_UI.selectedTabId) { sel = BM_UI.tabs[i]; break; }
+    if (cap) { cap.disabled = !BM_UI.selectedTabId || BM_UI.shotLoading; cap.textContent = BM_UI.shotLoading ? '캡처 중…' : '캡처 새로고침'; }
+    if (sub) {
+      sub.textContent = sel
+        ? '선택한 탭: ' + (sel.title || '(제목 없음)') + ' — 실제 Chrome 화면을 캡처해요.'
+        : '탭을 선택하고 화면 보기를 누르면 실제 Chrome 화면을 캡처해요.';
+    }
+    if (img && empty) {
+      if (BM_UI.shotDataUrl) {
+        img.src = BM_UI.shotDataUrl;
+        img.hidden = false;
+        empty.hidden = true;
+      } else {
+        img.removeAttribute('src');
+        img.hidden = true;
+        empty.hidden = false;
+        empty.textContent = BM_UI.shotLoading ? '화면을 캡처하는 중…'
+          : (BM_UI.shotError ? BM_UI.shotError
+            : (sel ? '화면 보기를 눌러 캡처를 시작해요.' : '선택한 탭이 없어요.'));
+      }
+    }
+    if (meta) meta.textContent = BM_UI.shotMeta || '';
+  }
+  function bmRenderActivity() {
+    var el = $('#bm-activity'); if (!el) return;
+    var cnt = $('#bm-activity-count');
+    if (cnt) cnt.textContent = String(BM_UI.activity.length);
+    var btn = $('#bm-activity-refresh');
+    if (btn) { btn.disabled = !!BM_UI.activityLoading; btn.textContent = BM_UI.activityLoading ? '불러오는 중…' : '기록 새로고침'; }
+    if (!BM_UI.activity.length) {
+      el.innerHTML = '<li class="ad-bm-act-empty">최근 활동이 없어요. 로그인 재확인이나 탭 닫기를 하면 여기에 기록돼요.</li>';
+      return;
+    }
+    el.innerHTML = BM_UI.activity.map(function (a) {
+      return '<li class="ad-bm-act' + (a.ok === false ? ' is-fail' : '') + '">' +
+        '<span class="ad-bm-act-time">' + esc(mesClock(a.at)) + '</span>' +
+        '<span class="ad-bm-act-label">' + esc(a.label || a.action || '') + '</span>' +
+        '<span class="ad-bm-act-target">' + esc(a.target || '') + '</span>' +
+        '<span class="ad-bm-act-detail">' + esc(a.detail || '') + '</span>' +
+      '</li>';
+    }).join('');
+  }
+  function renderBrowser() {
+    if (!$('#panel-browser')) return;
+    bmRenderSummary();
+    bmRenderLogins();
+    bmRenderTabs();
+    bmRenderPreview();
+    bmRenderActivity();
+    if (!BM_UI.statusLoaded && !BM_UI.statusLoading) bmLoadStatus(true);
+    if (!BM_UI.activityLoaded && !BM_UI.activityLoading) bmLoadActivity();
+  }
+  function bmApplyLogins(lg) {
+    if (!lg || !lg.summary) return;
+    BM_UI.logins = { summary: lg.summary, results: lg.results || [], at: lg.at || null, checkedAt: lg.checkedAt || '' };
+  }
+  function bmLoadStatus(silent) {
+    if (BM_UI.statusLoading) return;
+    BM_UI.statusLoading = true;
+    BM_UI.statusError = '';
+    if (tab === 'browser') { bmRenderSummary(); bmRenderTabs(); }
+    api('GET', '/api/admin/browser/status').then(function (d) {
+      BM_UI.status = d || {};
+      BM_UI.statusLoaded = true;
+      BM_UI.tabs = Array.isArray(d && d.tabs) ? d.tabs.slice() : [];
+      BM_UI.downMsg = '';
+      if (d && d.logins) bmApplyLogins(d.logins);
+      if (BM_UI.selectedTabId && !BM_UI.tabs.some(function (t) { return t.id === BM_UI.selectedTabId; })) {
+        BM_UI.selectedTabId = ''; BM_UI.shotDataUrl = ''; BM_UI.shotMeta = '';
+      }
+    }).catch(function (e) {
+      BM_UI.status = null;
+      BM_UI.statusLoaded = true;
+      BM_UI.tabs = [];
+      BM_UI.downMsg = bmErrText(e, '홈서버 browser-agent 상태를 불러오지 못했어요');
+      if (e && e.status === 503) BM_UI.statusError = BM_UI.downMsg;
+    }).then(function () {
+      BM_UI.statusLoading = false;
+      if (tab === 'browser') {
+        bmRenderSummary(); bmRenderLogins(); bmRenderTabs(); bmRenderPreview();
+        if (!silent) toast(BM_UI.downMsg ? BM_UI.downMsg : '브라우저 상태를 새로고침했어요');
+      }
+    });
+  }
+  function bmLoadActivity(silent) {
+    if (BM_UI.activityLoading) return;
+    BM_UI.activityLoading = true;
+    if (tab === 'browser') bmRenderActivity();
+    api('GET', '/api/admin/browser/activity').then(function (d) {
+      BM_UI.activity = Array.isArray(d && d.entries) ? d.entries.slice() : [];
+      BM_UI.activityLoaded = true;
+    }).catch(function () {
+      BM_UI.activityLoaded = true;
+      if (!silent) toast('활동 로그를 불러오지 못했어요');
+    }).then(function () {
+      BM_UI.activityLoading = false;
+      if (tab === 'browser') bmRenderActivity();
+    });
+  }
+  function bmCheckLogins() {
+    if (BM_UI.loginLoading) return;
+    BM_UI.loginLoading = true;
+    if (tab === 'browser') { bmRenderSummary(); bmRenderLogins(); }
+    api('POST', '/api/admin/browser/check-logins', {}).then(function (d) {
+      bmApplyLogins({ summary: d.summary, results: d.results, at: d.checkedAt, checkedAt: d.checkedAt });
+      BM_UI.downMsg = '';
+      if (d.summary) toast('로그인 상태 확인 완료 · ' + d.summary.signed_in + '/' + d.summary.total + ' 정상');
+      bmLoadActivity(true);
+    }).catch(function (e) {
+      var msg = bmErrText(e, '로그인 상태를 확인하지 못했어요');
+      BM_UI.downMsg = msg;
+      toast(msg);
+    }).then(function () {
+      BM_UI.loginLoading = false;
+      if (tab === 'browser') { bmRenderSummary(); bmRenderLogins(); }
+    });
+  }
+  function bmSelectTab(id) {
+    BM_UI.selectedTabId = id;
+    BM_UI.shotDataUrl = ''; BM_UI.shotMeta = ''; BM_UI.shotError = '';
+    if (tab === 'browser') { bmRenderTabs(); bmRenderPreview(); }
+    bmCapture(false);
+  }
+  function bmCapture(fromAuto) {
+    if (!BM_UI.selectedTabId || BM_UI.shotLoading) return;
+    var tabId = BM_UI.selectedTabId;
+    BM_UI.shotLoading = true;
+    BM_UI.shotError = '';
+    if (tab === 'browser') bmRenderPreview();
+    api('POST', '/api/admin/browser/screenshot', { tabId: tabId }).then(function (d) {
+      if (BM_UI.selectedTabId !== tabId) return;
+      if (!d || !d.dataBase64) throw new Error('empty_shot');
+      BM_UI.shotDataUrl = 'data:' + (d.mimeType || 'image/png') + ';base64,' + d.dataBase64;
+      var parts = [];
+      if (d.title) parts.push(d.title);
+      if (d.width && d.height) parts.push(d.width + '×' + d.height);
+      if (d.sizeBytes) parts.push(Math.round(d.sizeBytes / 1024) + 'KB');
+      parts.push('캡처 ' + mesClock(d.capturedAt));
+      BM_UI.shotMeta = parts.join(' · ');
+    }).catch(function (e) {
+      if (BM_UI.selectedTabId !== tabId) return;
+      var msg = bmErrText(e, '화면을 캡처하지 못했어요');
+      BM_UI.shotError = msg;
+      if (!fromAuto) toast(msg);
+      if (e && e.data && e.data.error === 'tab_not_found') {
+        BM_UI.selectedTabId = ''; BM_UI.shotDataUrl = ''; BM_UI.shotMeta = '';
+        bmLoadStatus(true);
+      }
+      if (e && e.data && e.data.error === 'browser_agent_unreachable') {
+        BM_UI.downMsg = msg;
+      }
+    }).then(function () {
+      BM_UI.shotLoading = false;
+      if (tab === 'browser') bmRenderPreview();
+    });
+  }
+  function bmCloseTab(id) {
+    var t = null;
+    for (var i = 0; i < BM_UI.tabs.length; i++) if (BM_UI.tabs[i].id === id) { t = BM_UI.tabs[i]; break; }
+    var title = t && t.title ? t.title : id;
+    askConfirm({
+      title: 'Chrome 탭 닫기',
+      desc: '"' + title + '" 탭을 홈서버 Chrome에서 닫을까요?\n저장하지 않은 내용이 있으면 닫기 전에 확인해 주세요.',
+      yes: '닫기'
+    }).then(function (yes) {
+      if (!yes) return;
+      api('POST', '/api/admin/browser/tabs/close', { tabId: id, title: t && t.title ? t.title : '' }).then(function () {
+        BM_UI.tabs = BM_UI.tabs.filter(function (x) { return x.id !== id; });
+        if (BM_UI.selectedTabId === id) { BM_UI.selectedTabId = ''; BM_UI.shotDataUrl = ''; BM_UI.shotMeta = ''; BM_UI.shotError = ''; }
+        if (BM_UI.status) BM_UI.status.tabCount = BM_UI.tabs.length;
+        toast('탭을 닫았어요');
+        bmLoadActivity(true);
+        bmLoadStatus(true);
+      }).catch(function (e) {
+        toast(bmErrText(e, '탭을 닫지 못했어요'));
+        bmLoadActivity(true);
+        bmLoadStatus(true);
+      });
+    });
+  }
+  function bmStopAuto() {
+    if (BM_UI.autoTimer) { clearInterval(BM_UI.autoTimer); BM_UI.autoTimer = null; }
+  }
+  function bmSyncAuto() {
+    var cb = $('#bm-auto');
+    BM_UI.auto = !!(cb && cb.checked);
+    bmStopAuto();
+    if (BM_UI.auto && tab === 'browser') {
+      BM_UI.autoTimer = setInterval(function () {
+        if (tab !== 'browser') return;
+        if (BM_UI.selectedTabId) bmCapture(true);
+        else bmLoadStatus(true);
+      }, 5000);
+    }
+  }
+  function bindBrowser() {
+    var ref = $('#bm-refresh');
+    if (ref) ref.addEventListener('click', function () { bmLoadStatus(false); });
+    var chk = $('#bm-check-logins');
+    if (chk) chk.addEventListener('click', bmCheckLogins);
+    var act = $('#bm-activity-refresh');
+    if (act) act.addEventListener('click', function () { bmLoadActivity(false); });
+    var cap = $('#bm-capture');
+    if (cap) cap.addEventListener('click', function () { bmCapture(false); });
+    var auto = $('#bm-auto');
+    if (auto) auto.addEventListener('change', bmSyncAuto);
+    var list = $('#bm-tabs');
+    if (list) list.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('[data-bm-act]') : null;
+      if (!btn || btn.disabled) return;
+      var id = btn.getAttribute('data-id');
+      var kind = btn.getAttribute('data-bm-act');
+      if (kind === 'view') bmSelectTab(id);
+      else if (kind === 'close') bmCloseTab(id);
+    });
+  }
+
+  /* ═══════════════════════════════════════════════════════
      이벤트 바인딩
      ═══════════════════════════════════════════════════════ */
   function bind() {
@@ -2350,6 +2727,7 @@
 
     $('#ad-refresh').addEventListener('click', function () {
       if (tab === 'mes') { if (!MES_UI.loading) mesLoad(true); return; }
+      if (tab === 'browser') { bmLoadStatus(false); bmLoadActivity(true); return; }
       if (SERVER.on) {
         loadServerState().then(function () { toast('최신 데이터로 새로고침했어요'); }).catch(function () { toast('새로고침하지 못했어요'); });
         return;
@@ -2459,6 +2837,7 @@
 
     // 🎛️ 통합 관리 (AppMES)
     bindMes();
+    bindBrowser();
 
     // 확인 모달
     $('#ad-confirm-yes').addEventListener('click', function () { closeConfirm(true); });

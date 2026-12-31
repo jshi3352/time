@@ -11,7 +11,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
 <link rel="stylesheet" href="styles.css?v=20261228-6">
-<link rel="stylesheet" href="admin.css?v=20261231-2">
+<link rel="stylesheet" href="admin.css?v=20261231-3">
 </head>
 <body class="ad-body">
 <div class="ad-shell" id="ad-shell">
@@ -36,6 +36,10 @@
       <button type="button" class="ad-nav-btn" data-tab="mes">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.4h14M3 10h14M3 14.6h14" stroke-width="1.5" stroke-linecap="round"/><circle cx="7" cy="5.4" r="1.9" fill="#fff" stroke-width="1.5"/><circle cx="13" cy="10" r="1.9" fill="#fff" stroke-width="1.5"/><circle cx="6" cy="14.6" r="1.9" fill="#fff" stroke-width="1.5"/></svg>
         <span>🎛️ 통합 관리</span>
+      </button>
+      <button type="button" class="ad-nav-btn" data-tab="browser">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" stroke-width="1.5"/><path d="M3 10h14M10 3c2.3 2 3.6 4.4 3.6 7s-1.3 5-3.6 7c-2.3-2-3.6-4.4-3.6-7S7.7 5 10 3Z" stroke-width="1.3"/></svg>
+        <span>🌐 브라우저 모니터</span>
       </button>
       <button type="button" class="ad-nav-btn" data-tab="notice">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.2 8.1h2.2l5.1-3.3v10.4l-5.1-3.3H3.2a1 1 0 0 1-1-1V9.1a1 1 0 0 1 1-1Z" stroke-width="1.5" stroke-linejoin="round"/><path d="M13.4 7.3a3.8 3.8 0 0 1 0 5.4M15.4 5.3a6.6 6.6 0 0 1 0 9.4" stroke-width="1.5" stroke-linecap="round"/></svg>
@@ -182,6 +186,83 @@
           <div class="ad-mes-channels" id="mes-channels"><p class="ad-mes-loading">불러오는 중…</p></div>
         </section>
       </div>
+    </section>
+
+    <!-- ── 🌐 브라우저 모니터 ── -->
+    <section class="ad-panel" id="panel-browser" data-panel="browser" hidden aria-label="브라우저 모니터">
+      <div class="ad-mes-hero ad-bm-hero">
+        <div class="ad-mes-hero-main">
+          <span class="ad-mes-hero-ic" aria-hidden="true">🌐</span>
+          <div>
+            <h2>브라우저 모니터 · 홈서버 Chrome 실시간 제어</h2>
+            <p>홈서버에서 돌고 있는 <code>browser-agent</code>(3006)의 실제 Chrome 상태를 그대로 보여 줘요. 열린 탭의 실제 화면을 캡처해 미리 확인하고, 필요 없는 탭은 여기서 바로 닫을 수 있어요. 모든 값은 실데이터예요.</p>
+          </div>
+        </div>
+        <span class="ad-mes-hero-note">실데이터 · 홈서버 내부 프록시</span>
+      </div>
+
+      <div class="ad-form-error" id="bm-error" role="alert" hidden></div>
+      <div class="ad-bm-down" id="bm-down" role="status" hidden></div>
+
+      <!-- 상단 상태 카드 -->
+      <div class="ad-mes-kpis ad-bm-kpis" id="bm-summary" aria-live="polite"></div>
+      <div class="ad-bm-toolbar">
+        <button type="button" class="ad-btn solid sm" id="bm-refresh">상태 새로고침</button>
+        <button type="button" class="ad-btn line sm" id="bm-check-logins">로그인 재확인</button>
+        <span class="ad-bm-muted" id="bm-checked-at"></span>
+      </div>
+
+      <!-- 로그인 상태 5곳 -->
+      <section class="ad-card ad-bm-logins-card">
+        <div class="ad-card-head">
+          <h2>로그인 상태 5곳 <span class="ad-badge" id="bm-login-badge">–</span></h2>
+          <p>유튜브 · 인스타 · 쿠팡 · 토스 · 네이버 — 서버 PC Chrome 의 실제 페이지에서 확인한 로그인 상태예요. <span id="bm-login-at"></span></p>
+        </div>
+        <div class="ad-bm-logins" id="bm-logins"><p class="ad-mes-loading">로그인 상태를 불러오는 중…</p></div>
+      </section>
+
+      <div class="ad-bm-grid">
+        <!-- 열린 탭 목록 -->
+        <section class="ad-card ad-bm-tabs-card">
+          <div class="ad-card-head">
+            <h2>열린 탭 목록 <span class="ad-count-badge" id="bm-tab-count">0</span></h2>
+            <p>실제 Chrome 창에 열려 있는 http/https 탭이에요. 탭을 선택하고 <b>화면 보기</b>를 누르면 오른쪽에 실제 화면이 나타나요.</p>
+          </div>
+          <div class="ad-bm-tabs" id="bm-tabs"><p class="ad-mes-loading">탭 목록을 불러오는 중…</p></div>
+        </section>
+
+        <!-- 실시간 화면 미리보기 -->
+        <section class="ad-card ad-bm-preview-card">
+          <div class="ad-card-head">
+            <h2>실시간 화면 미리보기</h2>
+            <p id="bm-preview-sub">탭을 선택하고 <b>화면 보기</b>를 누르면 실제 Chrome 화면을 캡처해요.</p>
+          </div>
+          <div class="ad-bm-preview-bar">
+            <button type="button" class="ad-btn solid sm" id="bm-capture" disabled>캡처 새로고침</button>
+            <label class="ad-bm-auto" for="bm-auto">
+              <input type="checkbox" id="bm-auto">
+              <span>자동 갱신(5초)</span>
+            </label>
+          </div>
+          <div class="ad-bm-shot" id="bm-shot">
+            <p class="ad-bm-shot-empty" id="bm-shot-empty">선택한 탭이 없어요.</p>
+            <img id="bm-shot-img" alt="선택한 Chrome 탭 화면 캡처" hidden>
+          </div>
+          <p class="ad-bm-preview-meta" id="bm-preview-meta"></p>
+        </section>
+      </div>
+
+      <!-- 최근 활동 로그 -->
+      <section class="ad-card ad-bm-activity-card">
+        <div class="ad-card-head ad-mes-card-head">
+          <div>
+            <h2>최근 활동 로그 <span class="ad-count-badge" id="bm-activity-count">0</span></h2>
+            <p>로그인 재확인·탭 닫기 기록이에요. 비밀번호·토큰·쿠키 같은 민감정보는 남기지 않아요. 서버 메모리에 최근 30건만 보관하고 서버가 재시작되면 비워져요.</p>
+          </div>
+          <button type="button" class="ad-btn line sm" id="bm-activity-refresh">기록 새로고침</button>
+        </div>
+        <ul class="ad-bm-activity" id="bm-activity"><li class="ad-bm-act-empty">최근 활동이 없어요.</li></ul>
+      </section>
     </section>
 
     <!-- ── 공지 배너 ── -->
@@ -759,6 +840,6 @@
 </div>
 
 <div class="ad-toast" id="ad-toast" role="status" aria-live="polite"></div>
-<script src="admin.js?v=20261231-2"></script>
+<script src="admin.js?v=20261231-3"></script>
 </body>
 </html>

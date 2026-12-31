@@ -21,6 +21,7 @@ const POINTS = require('./lib/points-core.js');
 const ADMIN_GUARD = require('./lib/admin-guard.js');
 const EMOTICONS = require('./lib/emoticons.js');
 const MES = require('./lib/mes.js');
+const BROWSER_MONITOR_LIB = require('./lib/browserMonitor.js');
 
 const ROOT = __dirname;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
@@ -44,6 +45,9 @@ const ATT_MIME = {
   '.ppt': 'application/vnd.ms-powerpoint', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 };
 const PORT = Number(process.env.PORT) || 3001;
+/* 🌐 브라우저 모니터 — 홈서버 browser-agent(127.0.0.1:3006) 내부 프록시.
+   BROWSER_AGENT_TOKEN 은 서버 내부에서만 쓰고 응답·로그에 절대 남기지 않는다. */
+const browserMonitor = BROWSER_MONITOR_LIB.createBrowserMonitor({ getEnv: () => process.env });
 /* 데모(더미) 시드 — 운영 기본값은 꺼짐. 개발·테스트에서만 SEED_DEMO=1 로 켠다.
    NODE_ENV=production 이면 SEED_DEMO=1 이어도 시드하지 않는다(운영에서 더미 방·토크·회원 재생성 금지). */
 const DEMO_SEED = process.env.SEED_DEMO === '1' && process.env.NODE_ENV !== 'production';
@@ -4068,6 +4072,33 @@ async function handleApi(req, res, url) {
       run('DELETE FROM mes_apps WHERE id = ?', [id]);
       addAudit(admin.id, 'mes_app_deleted', 'mes_app', id, { name: existing.name });
       return json(res, 200, { ok: true, deleted: id });
+    }
+
+    /* ── 관리자: 🌐 브라우저 모니터 (홈서버 browser-agent 3006 프록시) ──
+       · 브라우저는 127.0.0.1:3006 에 직접 닿지 않는다 — 서버 내부에서만 호출
+       · BROWSER_AGENT_TOKEN 은 요청 헤더에만 쓰고 응답·로그에 남기지 않는다
+       · browser-agent 장애·미설정은 전부 안전한 JSON(502/503)으로 돌려준다 */
+    if (method === 'GET' && p === '/api/admin/browser/status') {
+      const r = await browserMonitor.status();
+      return json(res, r.httpStatus, r.body);
+    }
+    if (method === 'POST' && p === '/api/admin/browser/check-logins') {
+      const r = await browserMonitor.checkLogins();
+      return json(res, r.httpStatus, r.body);
+    }
+    if (method === 'POST' && p === '/api/admin/browser/screenshot') {
+      const b = await readJson(req, 16 * 1024);
+      const r = await browserMonitor.screenshot(b && b.tabId);
+      return json(res, r.httpStatus, r.body);
+    }
+    if (method === 'POST' && p === '/api/admin/browser/tabs/close') {
+      const b = await readJson(req, 16 * 1024);
+      const title = b && typeof b.title === 'string' ? b.title : '';
+      const r = await browserMonitor.closeTab(b && b.tabId, title);
+      return json(res, r.httpStatus, r.body);
+    }
+    if (method === 'GET' && p === '/api/admin/browser/activity') {
+      return json(res, 200, browserMonitor.activity());
     }
 
     return json(res, 404, { error: 'not_found' });

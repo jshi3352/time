@@ -616,7 +616,7 @@ async function main() {
     ok(css.includes('.emoticon-tray') && css.includes('.emoticon-emoji') && css.includes('.bubble-file') && css.includes('.lightbox'), 'styles.css 이모티콘·파일 카드·라이트박스 스타일');
     ok(!html.includes('emoji-row') && !appjs.includes('#emoji-row'), '옛 emoji-row 코드 제거');
     const htmlAdmin = await (await fetch(base + '/admin')).text();
-    ok(htmlAdmin.includes('admin.js?v=20261231-2'), '/admin → admin.js?v=20261231-2 유지');
+    ok(htmlAdmin.includes('admin.js?v=20261231-3'), '/admin → admin.js?v=20261231-3 유지');
 
     /* ── 14. 재시작 후 마이그레이션 멱등성 · 데이터 유지 ──────── */
     section('14. 재시작 후 마이그레이션 멱등성 · 업로드·이모티콘 유지');

@@ -135,7 +135,7 @@ async function main() {
   ok(adminHtml.includes('🎛️ 통합 관리'), 'admin.html 탭 라벨 🎛️ 통합 관리');
   ok(adminHtml.includes('id="panel-mes"') && adminHtml.includes('data-panel="mes"'), 'admin.html 패널 #panel-mes');
   ok(adminHtml.includes('id="mes-app-modal"') && adminHtml.includes('id="mes-f-name"'), 'admin.html 앱 추가·수정 모달');
-  ok(adminHtml.includes('admin.js?v=20261231-2') && adminHtml.includes('admin.css?v=20261231-2'), 'admin.html 자산 버전 ?v=20261231-2');
+  ok(adminHtml.includes('admin.js?v=20261231-3') && adminHtml.includes('admin.css?v=20261231-3'), 'admin.html 자산 버전 ?v=20261231-2');
   ok(serverJs.includes("'/api/admin/mes/sync-users'") && serverJs.includes('MES_SYNC_TOKEN'), 'server.js sync-users · MES_SYNC_TOKEN 인증');
   ok(serverJs.includes('crypto.timingSafeEqual(gb, eb)') && mesLib.includes('function validateSyncPayload'), 'timing-safe 토큰 비교 · 동기화 입력 검증');
   ok(adminJs.includes('mesShortTime') && adminJs.includes('tossSync'), 'admin.js 토스 자동 갱신 기준일 표시');
