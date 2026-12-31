@@ -28,7 +28,7 @@ const meetingSvc = require('./lib/meeting');
 const VERSION = '3.0.0';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-const ALLOWED_EXPIRES = [1, 7, 30, 90];
+const ALLOWED_EXPIRES = [0, 1, 7, 30, 90]; // 0 = ♾ 계속 보관(자동 삭제 안 함)
 const MAX_MESSAGES_FOR_AI = 20;
 const MAX_ORCHESTRATION_STEPS = 4; // 팀장 포함 최대 4단계 (1라운드)
 const RATE_CHECK_MS = 60 * 60 * 1000; // 1시간 주기 만료 정리
@@ -78,6 +78,13 @@ function cleanText(s, max) {
 
 function jsonSafeParse(text, fallback) {
   try { return JSON.parse(text); } catch (e) { return fallback; }
+}
+
+/** 보관 기간 정규화 — 0 = ♾ 계속 보관(자동 삭제 안 함) · 1 · 7 · 30 · 90 만 허용, 그 외 null */
+function parseExpiresDays(raw) {
+  if (raw === undefined || raw === null || raw === '' || typeof raw === 'boolean') return null;
+  const d = Number(raw);
+  return ALLOWED_EXPIRES.includes(d) ? d : null;
 }
 
 /**
@@ -428,7 +435,8 @@ async function createBiseoServer(options) {
     if (!room) return null;
     const id = m.id || cryptoSvc.randomId('msg', 8);
     const createdAt = typeof m.createdAt === 'number' ? m.createdAt : now();
-    const expiresAt = createdAt + room.expires_days * DAY_MS;
+    // ♾ 계속 보관(0) 방은 만료 시각을 NULL 로 두어 자동 삭제 대상에서 빠진다
+    const expiresAt = room.expires_days > 0 ? createdAt + room.expires_days * DAY_MS : null;
     const attachment = m.attachment && m.attachment.id
       ? { id: m.attachment.id, name: m.attachment.name, size: m.attachment.size, mime: m.attachment.mime, kind: m.attachment.kind }
       : null;
@@ -459,6 +467,7 @@ async function createBiseoServer(options) {
   /* ── 만료 정리 ──────────────────────────────────────────────────── */
   function purgeExpired(at) {
     const t = typeof at === 'number' ? at : now();
+    // expires_at IS NULL = ♾ 계속 보관 — 만료 시각이 있는 메시지만 지운다 (계속 보관 방·메시지·첨부는 절대 삭제하지 않음)
     const rows = db.all('SELECT id, room_id, attachment_json FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?', [t]);
     // 아직 메시지에 붙지 않은 채 오래 남은 업로드 파일(1시간 이상)도 함께 정리
     let orphanFilesRemoved = 0;
@@ -482,6 +491,145 @@ async function createBiseoServer(options) {
       broadcast(roomId, { type: 'messages_expired', ids, count: ids.length });
     }
     return { removed: rows.length, ids: rows.map((r) => r.id), rooms: [...byRoom.keys()], filesRemoved };
+  }
+
+  /* ── 📥 대화 내보내기 (.md / .txt) ──────────────────────────────── */
+  function kstStamp(ms) {
+    const d = new Date((typeof ms === 'number' ? ms : now()) + KST_OFFSET_MS);
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+  }
+  function exportSize(n) {
+    const v = Number(n) || 0;
+    if (v < 1024) return v + 'B';
+    if (v < 1024 * 1024) return (v / 1024).toFixed(1) + 'KB';
+    return (v / (1024 * 1024)).toFixed(1) + 'MB';
+  }
+  /** AI 메시지의 구분 배지 (회의록 · 결론 · 의견 · 외부 비서 · 복붙 중계 · 공급자) */
+  function exportAiTags(meta) {
+    const mm = meta || {};
+    const tags = [];
+    if (mm.kind === 'meeting_summary') {
+      tags.push(mm.mode === 'basic' ? '📋 기본 회의록' : '📋 회의록');
+      if (mm.mode === 'ai' && mm.provider) tags.push(ai.providerLabel(mm.provider));
+      if (mm.isLead) tags.push('👑 팀장 작성');
+    } else if (mm.kind === 'conclusion') {
+      tags.push('👑 팀장 정리');
+      if (mm.provider) tags.push(ai.providerLabel(mm.provider));
+    } else if (mm.kind === 'round') {
+      tags.push('의견');
+      if (mm.provider) tags.push(ai.providerLabel(mm.provider));
+    } else if (mm.external) {
+      tags.push('외부 비서');
+    } else if (mm.relay) {
+      tags.push('복붙 중계');
+    } else if (mm.provider && mm.provider !== 'system' && mm.provider !== 'external' && mm.provider !== 'default') {
+      tags.push(ai.providerLabel(mm.provider));
+    } else if (mm.provider === 'default') {
+      tags.push('맛보기 AI');
+    }
+    return tags;
+  }
+  function exportFileName(room, format, at) {
+    const d = new Date(at + KST_OFFSET_MS);
+    const p = (n) => String(n).padStart(2, '0');
+    const stamp = '' + d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + '-' + p(d.getUTCHours()) + p(d.getUTCMinutes());
+    const safeTitle = String(room.title || '비서톡').replace(/[\\/:*?"<>|\u0000-\u001F\u007F]/g, '').trim().slice(0, 40) || '비서톡';
+    return { ascii: 'biseotalk-' + room.id + '-' + stamp + '.' + format, korean: '비서톡_' + safeTitle + '_' + stamp + '.' + format };
+  }
+  /** 방 하나를 읽기 좋은 .md 또는 .txt 텍스트로 만든다 (인증은 라우트에서 확인) */
+  function buildRoomExport(roomId, format) {
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    if (!room) return null;
+    const tpl = getTemplate(room.template);
+    const isMd = format === 'md';
+    const members = db.all('SELECT * FROM members WHERE room_id = ? ORDER BY rowid ASC', [roomId]);
+    const assistants = db.all('SELECT * FROM assistants WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map((a) => serializeAssistant(a, room));
+    const extBots = listExternalBots(roomId, false);
+    const messages = attachReplyInfo(db.all('SELECT * FROM messages WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map(serializeMessage));
+    const exportedAt = now();
+    const retention = room.expires_days > 0 ? (room.expires_days + '일') : '♾ 계속 보관 (자동 삭제 안 함)';
+    const memberNames = members.map((m) => m.name + (m.id === room.owner_member_id ? '(방장)' : ''));
+    const aiNames = [];
+    for (const a of assistants) {
+      aiNames.push(a.name + ' (' + a.providerLabel + (a.roleDesc ? ' · ' + a.roleDesc : '') + (a.connected ? '' : ' · 설정 대기') + (a.isTeamLead ? ' · 👑 팀장' : '') + ')');
+    }
+    for (const b of extBots) aiNames.push(b.name + ' (외부 비서 · ' + b.presetLabel + (b.enabled ? '' : ' · 꺼짐') + ')');
+    const lines = [];
+    if (isMd) {
+      lines.push('# 💬 ' + room.title, '');
+      lines.push('- 방 템플릿: ' + tpl.emoji + ' ' + tpl.name);
+      lines.push('- 보관 기간: ' + retention);
+      lines.push('- 참여자: ' + (memberNames.length ? memberNames.join(', ') : room.owner_name + '(방장)'));
+      lines.push('- AI 비서: ' + (aiNames.length ? aiNames.join(', ') : '없음'));
+      lines.push('- 내보낸 시각: ' + kstStamp(exportedAt) + ' (한국 시간)');
+      lines.push('- 대화: 총 ' + messages.length + '개');
+      lines.push('', '---', '');
+    } else {
+      lines.push('비서톡 대화 내보내기');
+      lines.push('========================', '');
+      lines.push('방 제목: ' + room.title);
+      lines.push('방 템플릿: ' + tpl.emoji + ' ' + tpl.name);
+      lines.push('보관 기간: ' + retention);
+      lines.push('참여자: ' + (memberNames.length ? memberNames.join(', ') : room.owner_name + '(방장)'));
+      lines.push('AI 비서: ' + (aiNames.length ? aiNames.join(', ') : '없음'));
+      lines.push('내보낸 시각: ' + kstStamp(exportedAt) + ' (한국 시간)');
+      lines.push('대화: 총 ' + messages.length + '개');
+      lines.push('', '------------------------', '');
+    }
+    if (!messages.length) {
+      lines.push(isMd ? '_아직 대화가 없어요._' : '(아직 대화가 없어요)', '');
+    }
+    for (const m of messages) {
+      const stamp = kstStamp(m.createdAt);
+      const bodyText = String(m.body || '');
+      if (m.authorType === 'system') {
+        if (isMd) {
+          lines.push('> ℹ️ **안내** · ' + stamp);
+          for (const ln of bodyText.split(/\r?\n/)) lines.push('> ' + ln);
+          lines.push('');
+        } else {
+          lines.push('[안내 · ' + stamp + '] ' + bodyText.replace(/\r?\n/g, ' '));
+          lines.push('');
+        }
+        continue;
+      }
+      const isHuman = m.authorType === 'human';
+      const tags = [];
+      if (isHuman) {
+        if (m.authorId && m.authorId === room.owner_member_id) tags.push('방장');
+        else if (members.some((x) => x.id === m.authorId)) tags.push('멤버');
+        else tags.push('참여자');
+      } else {
+        for (const tg of exportAiTags(m.meta)) tags.push(tg);
+      }
+      const tagStr = tags.length ? ' (' + tags.join(' · ') + ')' : '';
+      const quoteLine = m.replyToId
+        ? ('↩ 답장 → ' + (m.replyTo ? m.replyTo.authorName + ': "' + String(m.replyTo.body || '').replace(/\s+/g, ' ').replace(/"/g, "'") + '"' : '(원문을 찾을 수 없어요)'))
+        : '';
+      if (isMd) {
+        lines.push('### ' + (isHuman ? '👤' : '🤖') + ' ' + m.authorName + tagStr + ' · ' + stamp);
+        if (quoteLine) lines.push('> ' + quoteLine);
+        lines.push('');
+        if (bodyText) lines.push(bodyText);
+        if (m.attachment) lines.push('', '📎 첨부: ' + m.attachment.name + ' (' + exportSize(m.attachment.size) + ')');
+        lines.push('');
+      } else {
+        lines.push('[' + stamp + '] ' + m.authorName + tagStr);
+        if (quoteLine) lines.push('  ' + quoteLine);
+        if (bodyText) for (const ln of bodyText.split(/\r?\n/)) lines.push('  ' + ln);
+        if (m.attachment) lines.push('  📎 첨부: ' + m.attachment.name + ' (' + exportSize(m.attachment.size) + ')');
+        lines.push('');
+      }
+    }
+    if (isMd) {
+      lines.push('---', '', '_비서톡(BiseoTalk)에서 내보낸 대화 파일이에요._', '');
+    } else {
+      lines.push('------------------------');
+      lines.push('비서톡(BiseoTalk)에서 내보낸 대화 파일이에요.');
+      lines.push('');
+    }
+    return { text: lines.join('\n'), room, messageCount: messages.length, exportedAt };
   }
 
   /* ── AI 실행 ────────────────────────────────────────────────────── */
@@ -1098,7 +1246,8 @@ async function createBiseoServer(options) {
     const templateId = body.template && getTemplate(body.template).id === body.template ? body.template : 'free';
     const tpl = getTemplate(templateId);
     const title = cleanText(body.title, 60) || tpl.defaultTitle;
-    const expiresDays = ALLOWED_EXPIRES.includes(Number(body.expiresDays)) ? Number(body.expiresDays) : 30;
+    const parsedExpires = parseExpiresDays(body.expiresDays);
+    const expiresDays = parsedExpires === null ? 30 : parsedExpires;
 
     const id = cryptoSvc.randomId('r', 6);
     const ownerKey = cryptoSvc.randomToken('o_', 24);
@@ -1179,8 +1328,8 @@ async function createBiseoServer(options) {
     const body = req.body || {};
     let expiresDays = room.expires_days;
     if (body.expiresDays !== undefined) {
-      const d = Number(body.expiresDays);
-      if (!ALLOWED_EXPIRES.includes(d)) return sendError(res, 400, 'bad_expires_days', '보관 기간은 1일 · 7일 · 30일 · 90일 중에서 골라 주세요.');
+      const d = parseExpiresDays(body.expiresDays);
+      if (d === null) return sendError(res, 400, 'bad_expires_days', '보관 기간은 1일 · 7일 · 30일 · 90일 또는 ♾ 계속 보관 중에서 골라 주세요.');
       expiresDays = d;
     }
     let title = room.title;
@@ -1194,7 +1343,13 @@ async function createBiseoServer(options) {
       meetingAutoReply = (body.meetingAutoReply === true || body.meetingAutoReply === 1 || body.meetingAutoReply === '1') ? 1 : 0;
     }
     db.run('UPDATE rooms SET expires_days = ?, title = ?, meeting_auto_reply = ? WHERE id = ?', [expiresDays, title, meetingAutoReply, req.params.id]);
-    db.run('UPDATE messages SET expires_at = created_at + ? WHERE room_id = ?', [expiresDays * DAY_MS, req.params.id]);
+    // 보관 기간 변경 → 그 방의 기존 메시지 만료 시각도 즉시 갱신
+    //   ♾ 계속 보관(0): NULL 로 비워 과거 대화가 지워지지 않게 · 기간(n일): 지금부터 n일 뒤로
+    if (expiresDays > 0) {
+      db.run('UPDATE messages SET expires_at = ? WHERE room_id = ?', [now() + expiresDays * DAY_MS, req.params.id]);
+    } else {
+      db.run('UPDATE messages SET expires_at = NULL WHERE room_id = ?', [req.params.id]);
+    }
     broadcastRoomUpdated(req.params.id);
     const updated = db.get('SELECT * FROM rooms WHERE id = ?', [req.params.id]);
     res.json(Object.assign({}, buildState(req.params.id, auth), { room: publicRoom(updated, true) }));
@@ -1322,6 +1477,23 @@ async function createBiseoServer(options) {
       return false;
     }).slice(-100);
     res.json({ ok: true, q, messages: matched });
+  });
+
+  /* 📥 대화 내보내기 — 방 멤버·방장만 (다른 방 열쇠는 401) · .md / .txt 다운로드 */
+  app.get('/api/rooms/:id/export', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const format = String(req.query.format || 'md').toLowerCase();
+    if (format !== 'md' && format !== 'txt') return sendError(res, 400, 'bad_format', '내보내기 형식은 md 또는 txt 중에서 골라 주세요.');
+    const out = buildRoomExport(req.params.id, format);
+    if (!out) return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요. 링크를 다시 확인해 주세요.');
+    const fname = exportFileName(out.room, format, out.exportedAt);
+    res.setHeader('Content-Type', format === 'md' ? 'text/markdown; charset=utf-8' : 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="' + fname.ascii + '"; filename*=UTF-8\'\'' + encodeURIComponent(fname.korean));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.send(out.text);
   });
 
   /* ── 사진·파일 첨부: 업로드 (방 멤버/방장 · 최대 10MB · 확장자/MIME 화이트리스트) ── */
@@ -1455,6 +1627,22 @@ async function createBiseoServer(options) {
     broadcastRoomUpdated(req.params.id);
     const row = db.get('SELECT * FROM assistants WHERE id = ?', [id]);
     res.status(201).json({ ok: true, assistant: serializeAssistant(row, room) });
+  });
+
+  /* AI 비서 역할 설명 수정 (방장만) — 이름·키·연결은 그대로, 역할 설명만 바꾼다 */
+  app.patch('/api/rooms/:id/assistants/:aid', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', 'AI 비서 관리는 방장만 할 수 있어요.');
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [req.params.id]);
+    const a = db.get('SELECT * FROM assistants WHERE id = ? AND room_id = ?', [req.params.aid, req.params.id]);
+    if (!a) return sendError(res, 404, 'assistant_not_found', 'AI 비서를 찾을 수 없어요.');
+    const body = req.body || {};
+    const roleDesc = body.roleDesc !== undefined ? cleanText(body.roleDesc, 100) : (a.role_desc || '');
+    db.run('UPDATE assistants SET role_desc = ? WHERE id = ?', [roleDesc, a.id]);
+    broadcastRoomUpdated(req.params.id);
+    const updated = db.get('SELECT * FROM assistants WHERE id = ?', [a.id]);
+    res.json({ ok: true, assistant: serializeAssistant(updated, room) });
   });
 
   /* AI 비서 삭제 (방장만) */

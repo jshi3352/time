@@ -842,3 +842,15 @@ details.help-details a { color: var(--primary); }
   .guide-row { font-size: 12.3px; }
   .guide-tipbox { font-size: 11.7px; }
 }
+
+/* ── ♾ 계속 보관 · 📥 대화 내보내기(백업) ─────────────────────────────── */
+.set-expires-wrap { margin-top: 8px; }
+.set-expires-wrap .set-expires { width: 100%; max-width: 100%; }
+.side-export-row { display: flex; gap: 6px; margin-top: 8px; }
+.side-export-row .btn { flex: 1; min-width: 0; white-space: nowrap; font-size: 11.5px; padding: 7px 4px; }
+.set-export-row { display: flex; gap: 8px; margin-top: 9px; flex-wrap: wrap; }
+.set-export-row .btn { flex: 1; min-width: 0; white-space: nowrap; }
+@media (max-width: 420px) {
+  .side-export-row .btn { font-size: 11px; }
+  .set-export-row .btn { font-size: 12px; padding: 10px 6px; }
+}

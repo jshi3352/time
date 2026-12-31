@@ -142,6 +142,20 @@
       6) ❓ 자주 묻는 질문 4개: 외부 비서 앱을 켜 둬야 하나요 · 열쇠를 잘못 입력했다고 나와요 · 대화 기록 보관 기간 · 실시간 1초 답장 방법
   · 본문은 innerHTML 없이 텍스트 DOM 노드로만 생성 (**굵게** · `열쇠` 만 코드/강조로 변환)
 
+▶ ♾ 계속 보관 · 📥 대화 내보내기 · ✏️ 비서 수정
+  · ♾ 계속 보관(expiresDays = 0): 방 생성 화면(4단계 대화 보관 기간)·방 설정에서 선택 → messages.expires_at = NULL 로 저장되어 자동 삭제 대상에서 빠짐
+      - purgeExpired 는 expires_at IS NOT NULL AND expires_at <= now 인 메시지만 삭제 (계속 보관 방의 메시지·첨부파일은 절대 삭제하지 않음)
+      - 기간(1/7/30/90일) → ♾ 계속 보관: 그 방 기존 메시지 expires_at 즉시 NULL 로 갱신
+      - ♾ 계속 보관 → 기간(n일): 그 방 기존 메시지 만료 시각을 지금부터 n일 뒤로 갱신
+  · 📥 대화 내보내기: GET /api/rooms/:id/export?format=md|txt (인증 필수 · 다른 방 열쇠 401 · 없는 방 404 · 잘못된 형식 400)
+      - 방 제목·템플릿·보관 기간·참여자·AI 비서·전체 대화(시각·작성자·방장/멤버·공급자/회의록/외부 비서 배지·답장 인용·첨부파일명·시스템 안내)를 .md 또는 .txt 로 다운로드
+        (Content-Disposition: attachment · nosniff · no-store · 한글 파일명 비서톡_방제목_날짜.md)
+      - UI: 방 설정 모달 "대화 내보내기 (백업)" + 사이드바 "방 정보" 아래 [📥 대화 백업 (.md)] / [📥 대화 백업 (.txt)]
+  · ✏️ 비서 수정 (방장 전용)
+      - 외부 비서(피클·뮤즈 등) 행의 ✏️ 버튼 → 역할 · 권한(읽고 쓰기/읽기만) · 웹훅 주소/서명 비밀값을 한 번에 수정 (PATCH /api/rooms/:id/external-bots/:bid)
+      - 내 API 키 AI 행의 ✏️ 버튼 → 역할 설명 수정 (PATCH /api/rooms/:id/assistants/:aid · 이름·키·연결은 그대로)
+  · 방 설정 모달 맨 위 "처음이신가요? 📖 사용 가이드 보기" 버튼 (모바일 390px 에서 가이드 진입)
+
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
   · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store

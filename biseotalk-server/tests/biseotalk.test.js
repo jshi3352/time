@@ -922,7 +922,8 @@ async function serverTests(mock) {
     ok(updRoomEv.room.inviteCode === undefined, 'room_updated 브로드캐스트에 inviteCode 미노출');
     const reloaded = await owner.req('GET', '/api/rooms/' + roomId);
     const patchedSample = reloaded.data.messages.find((m) => m.id === sampleMsg.id);
-    eq(patchedSample.expiresAt - patchedSample.createdAt, 7 * 24 * 60 * 60 * 1000, '기존 메시지 만료 시각도 새 보관 기간으로 재계산');
+    const remain7 = patchedSample.expiresAt - Date.now();
+    ok(remain7 <= 7 * 24 * 60 * 60 * 1000 && remain7 > 7 * 24 * 60 * 60 * 1000 - 8000, '기존 메시지 만료 시각도 새 보관 기간(지금부터 7일 뒤)으로 재계산');
 
     // 만료 정리: 만료 시각을 과거로 돌린 뒤 purgeExpired
     srv.db.run('UPDATE messages SET expires_at = ? WHERE id = ?', [Date.now() - 1000, sampleMsg.id]);
@@ -2649,7 +2650,8 @@ async function serverTests(mock) {
       '5~10분마다 방 확인해 줘', '방 확인해 줘', '1초 즉시 푸시가 안 돼요', 'b_...', 'k=...', '캡처에 안 보이게 가려 주세요',
       '회의 모드 & 자동 회의록', '🟢 회의 시작', '⏹ 회의 종료', '회의 끝내자', '📋 회의록', '결론', '할 일', '다음 안건', '👑 왕관 버튼', '팀장 지정 끝',
       '대화 편리 기능 모음', '본문·작성자·파일명', '인용 상자를 누르면 원문으로 이동', '원문 그대로 클립보드', '최대 10MB', '실행 파일(.exe 등)은 자동으로 차단', '폰에서도 새 글 알림',
-      '자주 묻는 질문 (FAQ)', '외부 비서(뮤즈·피클)를 꼭 앱 켜 둬야 하나요?', '열쇠를 잘못 입력했다고 나와요', '앞뒤 공백·줄바꿈 없이', '대화 기록은 언제까지 남나요?', '보관 기간(1 · 7 · 30 · 90일, 기본 30일)', '첨부파일까지 자동으로 지워져요', '실시간 1초 답장은 어떻게 쓰나요?',
+      '자주 묻는 질문 (FAQ)', '외부 비서(뮤즈·피클)를 꼭 앱 켜 둬야 하나요?', '열쇠를 잘못 입력했다고 나와요', '앞뒤 공백·줄바꿈 없이', '대화 기록은 언제까지 남나요?', '보관 기간(1 · 7 · 30 · 90일, 또는 ♾ 계속 보관)', '♾ 계속 보관**을 고르면 자동으로 지워지지 않아요', '첨부파일까지 자동으로 지워져요', '실시간 1초 답장은 어떻게 쓰나요?',
+      '📥 대화 백업', '방 설정이나 사이드바 방 정보의 [📥 대화 백업 (.md)]', '✏️ 사이드바의 비서 옆 ✏️ 버튼',
     ];
     const guideStart = jsSrc.indexOf('const GUIDE_SECTIONS = [');
     const guideSrc = guideStart >= 0 ? jsSrc.slice(guideStart, jsSrc.indexOf('function guideRichNodes')) : '';
@@ -2674,6 +2676,222 @@ async function serverTests(mock) {
     ok(cssSrc.includes('@media (min-width: 761px) { .guide-room-btn { display: inline-grid; } }'), '모바일 390px에서는 헤더 📖 아이콘을 숨겨 헤더가 꽉 차지 않게 함');
     ok(cssSrc.includes('.guide-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }'), '모바일 가이드 목차 2열');
     ok(cssSrc.includes('.guide-tipbox.secure') && cssSrc.includes('.guide-tipbox.warn'), '안심(초록)·주의(주황) 안내 상자 스타일');
+  })();
+
+
+  // 24. ♾ 계속 보관 · 📥 대화 내보내기 · ✏️ 비서 역할/권한 수정
+  await (async () => {
+    section('24. ♾ 계속 보관 · 📥 대화 내보내기(.md/.txt) · ✏️ 외부 비서/내 API 키 비서 역할 수정');
+    const D1 = 24 * 60 * 60 * 1000;
+    // 정적 UI 확인 (초보자용 버튼·선택지)
+    const html24 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const js24 = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const css24 = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+    ok(html24.includes('id="landing-expires"') && /<option value="0">♾ 계속 보관 \(삭제 안 함\)<\/option>/.test(html24), '방 생성 화면 보관 기간 선택지에 "♾ 계속 보관 (삭제 안 함)" 옵션');
+    ok(html24.includes('<option value="30" selected>30일 (기본)</option>') && html24.includes('<option value="1">1일</option>') && html24.includes('<option value="7">7일</option>') && html24.includes('<option value="90">90일</option>'), '방 생성 화면 보관 기간 1·7·30(기본)·90일 유지');
+    ok(js24.includes("Number($('#landing-expires').value)"), 'app.js: 방 생성 시 고른 보관 기간(expiresDays) 서버로 전송');
+    ok(js24.includes("value: '0', selected: Number(room.expiresDays) === 0 }, '♾ 계속 보관 (삭제 안 함)'"), '방 설정 모달 보관 기간 선택지에 ♾ 계속 보관 추가');
+    ok(js24.includes('function expiresLabel(') && js24.includes("'♾ 계속 보관'"), 'expiresLabel: 0 이면 ♾ 계속 보관으로 표시');
+    ok(js24.includes("toast(v === 0 ? '♾ 이제 대화를 자동으로 지우지 않아요. (계속 보관)'"), '계속 보관 선택 시 안내 토스트');
+    ok(js24.includes('async function downloadExport(') && js24.includes("'/export?format='") && js24.includes("filename\\*=UTF-8''"), 'app.js: 대화 내보내기 다운로드 함수(인증 헤더 · 파일명 파싱)');
+    for (const idOfExport of ['btn-export-md-side', 'btn-export-txt-side', 'btn-export-md-settings', 'btn-export-txt-settings']) ok(js24.includes("id: '" + idOfExport + "'"), '내보내기 버튼: ' + idOfExport);
+    ok(js24.includes('대화 내보내기 (백업)') && js24.includes('📥 대화 백업 (.md)') && js24.includes('📥 대화 백업 (.txt)'), '내보내기 버튼 문구 "📥 대화 백업 (.md)/(.txt)"');
+    ok(js24.includes('function openExternalBotEditModal(') && js24.includes("modal.setAttribute('id', 'ext-edit-modal')") && js24.includes("'역할·권한·웹훅 수정'"), '✏️ 외부 비서 수정 모달(역할·권한·웹훅)');
+    ok(js24.includes("id: 'ext-edit-role'") && js24.includes("id: 'ext-edit-perm-' + pm.id") && js24.includes("'ext-edit-perm-read_write'") === false && js24.includes("pm.id === sel.permission") && js24.includes("id: 'btn-ext-edit-save'"), '외부 비서 수정 모달 필드(역할·권한·저장)');
+    ok(js24.includes('function openAssistantEditModal(') && js24.includes("id: 'assistant-edit-role'") && js24.includes("modal.setAttribute('id', 'assistant-edit-modal')"), '✏️ 내 API 키 AI 역할 설명 수정 모달');
+    ok(js24.includes("'/assistants/' + encodeURIComponent(a.id), { method: 'PATCH', body: { roleDesc: roleInput.value.trim() } }"), 'app.js: AI 비서 PATCH roleDesc 호출');
+    for (const cOf24 of ['.side-export-row', '.set-export-row', '.set-expires-wrap']) ok(css24.includes(cOf24), 'styles.css 스타일: ' + cOf24);
+
+    const mock24 = createMockAI();
+    const s24 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: mock24.fetch, silent: true, env: {} });
+    const st24 = await s24.start();
+    const b24 = 'http://127.0.0.1:' + st24.port;
+    try {
+      const anon24 = httpClient(b24);
+      /* ── ♾ 계속 보관 방 생성 ── */
+      const kc = await anon24.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '계속 보관 방', expiresDays: 0 }, { noAuth: true });
+      eq(kc.status, 201, 'expiresDays=0 (♾ 계속 보관) 방 생성 201');
+      eq(kc.data.room.expiresDays, 0, 'room.expiresDays 0 저장');
+      const keepId = kc.data.room.id;
+      const keepOwner = httpClient(b24); keepOwner.token = kc.data.ownerKey;
+      const inv24 = await anon24.req('GET', '/api/invite/' + keepId + '?invite=' + encodeURIComponent(kc.data.inviteCode));
+      eq(inv24.data.room.expiresDays, 0, '초대 미리보기 expiresDays 0');
+      const join24 = await anon24.req('POST', '/api/rooms/' + keepId + '/join', { invite: kc.data.inviteCode, name: '민수' }, { noAuth: true });
+      eq(join24.status, 201, '계속 보관 방 멤버 입장 201');
+      const keepMember = httpClient(b24); keepMember.token = join24.data.token;
+
+      const km1 = await keepOwner.req('POST', '/api/rooms/' + keepId + '/messages', { body: '계속 보관 방 첫 메시지' });
+      eq(km1.status, 201, '계속 보관 방 메시지 201');
+      eq(km1.data.message.expiresAt, null, '계속 보관 방 메시지 expiresAt = null');
+      const km2 = await keepMember.req('POST', '/api/rooms/' + keepId + '/messages', { body: '민수의 답장이에요', replyToId: km1.data.message.id });
+      eq(km2.status, 201, '멤버 답장 메시지 201');
+      eq(km2.data.message.expiresAt, null, '계속 보관 방 멤버 메시지도 expiresAt = null');
+      eq(km2.data.message.replyTo && km2.data.message.replyTo.authorName, '성환', '답장 인용 요약 유지');
+
+      // 첨부(txt) 업로드 → 첨부 메시지
+      const upload24 = async (token, name, mime, buf) => {
+        const headers = { 'Content-Type': mime, 'X-File-Name': encodeURIComponent(name), 'X-File-Mime': mime };
+        if (token) headers.Authorization = 'Bearer ' + token;
+        const res = await fetch(b24 + '/api/rooms/' + keepId + '/upload', { method: 'POST', headers, body: buf });
+        const text = await res.text(); let data = {}; try { data = JSON.parse(text); } catch (e) { data = { _raw: text }; }
+        return { status: res.status, data };
+      };
+      const up24 = await upload24(kc.data.ownerKey, '회의메모.txt', 'text/plain', Buffer.from('회의 메모 내용입니다', 'utf8'));
+      eq(up24.status, 201, '계속 보관 방 txt 업로드 201');
+      const km3 = await keepOwner.req('POST', '/api/rooms/' + keepId + '/messages', { body: '자료 첨부할게요', attachmentId: up24.data.file.id });
+      eq(km3.status, 201, '첨부 메시지 201');
+      eq(km3.data.message.expiresAt, null, '첨부 메시지도 expiresAt = null');
+      // 시스템 안내 + AI 비서 + 회의록 메시지(직접 DB 삽입으로 형식 검증)
+      s24.db.run("INSERT INTO messages (id, room_id, author_type, author_id, author_name, body, meta, reply_to_id, attachment_json, created_at, expires_at) VALUES ('m24sys','" + keepId + "','system',NULL,'안내','🟢 회의를 시작했어요',? ,NULL,NULL,?,NULL)", [JSON.stringify({ kind: 'meeting_start' }), Date.now()]);
+      const addA24 = await keepOwner.req('POST', '/api/rooms/' + keepId + '/assistants', { provider: 'gemini', name: '제미나이', roleDesc: '회의록 요약', apiKey: 'AIzaSyTESTGEMINIKEY1234567890abcdef' });
+      eq(addA24.status, 201, '계속 보관 방 Gemini 비서 초대 201');
+      const a24id = addA24.data.assistant.id;
+      s24.db.run("INSERT INTO messages (id, room_id, author_type, author_id, author_name, body, meta, reply_to_id, attachment_json, created_at, expires_at) VALUES ('m24ai1','" + keepId + "','ai',?,'제미나이','제미나이의 답변이에요',?,NULL,NULL,?,NULL)", [a24id, JSON.stringify({ kind: 'ai', provider: 'gemini' }), Date.now()]);
+      s24.db.run("INSERT INTO messages (id, room_id, author_type, author_id, author_name, body, meta, reply_to_id, attachment_json, created_at, expires_at) VALUES ('m24sum','" + keepId + "','ai',?,'제미나이','📋 회의록\\n\\n**결론**\\n- 계속 보관으로 결정',?,NULL,NULL,?,NULL)", [a24id, JSON.stringify({ kind: 'meeting_summary', mode: 'ai', provider: 'gemini', isLead: true }), Date.now()]);
+      // 외부 비서 초대(피클)
+      const eb24 = await keepOwner.req('POST', '/api/rooms/' + keepId + '/external-bots', { name: '피클', preset: 'pickle', role: '여행 일정 정리', permission: 'read_write' });
+      eq(eb24.status, 201, '외부 비서(피클) 초대 201');
+      const bot24id = eb24.data.bot.id;
+
+      /* ── 📥 대화 내보내기: .md ── */
+      const expMd = await keepOwner.req('GET', '/api/rooms/' + keepId + '/export?format=md');
+      eq(expMd.status, 200, '내보내기 .md 200');
+      ok((expMd.headers.get('content-type') || '').includes('text/markdown'), '.md Content-Type text/markdown');
+      ok((expMd.headers.get('content-disposition') || '').startsWith('attachment;'), '.md Content-Disposition attachment');
+      const cdMd = expMd.headers.get('content-disposition') || '';
+      ok(/filename="biseotalk-r[0-9a-f]+-\d{8}-\d{4}\.md"/.test(cdMd), '.md ASCII 파일명 형식');
+      ok(cdMd.includes("filename*=UTF-8''") && cdMd.includes(encodeURIComponent('비서톡_계속 보관 방_').slice(0, 15)), '.md 한글 파일명(RFC 5987 · 비서톡_방제목_날짜.md)');
+      eq(expMd.headers.get('x-content-type-options'), 'nosniff', '.md X-Content-Type-Options nosniff');
+      ok((expMd.headers.get('cache-control') || '').includes('no-store'), '.md Cache-Control no-store');
+      const mdTxt = expMd.text;
+      ok(mdTxt.startsWith('# 💬 계속 보관 방'), '.md 방 제목 헤더');
+      ok(mdTxt.includes('- 방 템플릿: 💼 업무 회의') || mdTxt.includes('방 템플릿:'), '.md 템플릿 표시');
+      ok(mdTxt.includes('- 보관 기간: ♾ 계속 보관 (자동 삭제 안 함)'), '.md 보관 기간 ♾ 계속 보관 표시');
+      ok(mdTxt.includes('- 참여자: 성환(방장), 민수'), '.md 참여자(방장 포함) 목록');
+      ok(mdTxt.includes('- AI 비서: 제미나이 (Gemini · 회의록 요약)') && mdTxt.includes('피클 (외부 비서'), '.md AI 비서·외부 비서 목록');
+      ok(mdTxt.includes('- 대화: 총 6개'), '.md 대화 개수');
+      ok(mdTxt.includes('### 👤 성환 (방장) · ') && mdTxt.includes('계속 보관 방 첫 메시지'), '.md 사람 메시지(작성자·방장·시각·본문)');
+      ok(mdTxt.includes('> ↩ 답장 → 성환: "계속 보관 방 첫 메시지"'), '.md 답장 인용 표시');
+      ok(mdTxt.includes('### 👤 민수 (멤버) · '), '.md 멤버 메시지(멤버 배지)');
+      ok(mdTxt.includes('📎 첨부: 회의메모.txt ('), '.md 첨부파일명·크기');
+      ok(mdTxt.includes('> ℹ️ **안내** · ') && mdTxt.includes('🟢 회의를 시작했어요'), '.md 시스템 안내 구분');
+      ok(mdTxt.includes('### 🤖 제미나이 (Gemini) · ') && mdTxt.includes('제미나이의 답변이에요'), '.md AI 메시지(공급자 구분)');
+      ok(mdTxt.includes('📋 회의록') && mdTxt.includes('👑 팀장 작성') && mdTxt.includes('**결론**'), '.md 회의록 구분 배지·본문');
+      ok(mdTxt.trim().endsWith('_비서톡(BiseoTalk)에서 내보낸 대화 파일이에요._'), '.md 끝 안내 문구');
+
+      /* ── 📥 대화 내보내기: .txt + 형식·인증·방 격리 ── */
+      const expTxt = await keepOwner.req('GET', '/api/rooms/' + keepId + '/export?format=txt');
+      eq(expTxt.status, 200, '내보내기 .txt 200');
+      ok((expTxt.headers.get('content-type') || '').includes('text/plain'), '.txt Content-Type text/plain');
+      const cdTxt = expTxt.headers.get('content-disposition') || '';
+      ok(cdTxt.startsWith('attachment;') && cdTxt.includes('.txt"') && cdTxt.includes("filename*=UTF-8''"), '.txt Content-Disposition attachment · .txt 파일명');
+      eq(expTxt.headers.get('x-content-type-options'), 'nosniff', '.txt nosniff');
+      const txtTxt = expTxt.text;
+      ok(txtTxt.startsWith('비서톡 대화 내보내기') && !txtTxt.startsWith('# 💬'), '.txt 헤더 형식(마크다운 # 없음)');
+      ok(txtTxt.includes('방 제목: 계속 보관 방') && txtTxt.includes('보관 기간: ♾ 계속 보관 (자동 삭제 안 함)') && txtTxt.includes('참여자: 성환(방장), 민수'), '.txt 방 정보 줄');
+      ok(txtTxt.includes('] 성환 (방장)') && txtTxt.includes('  계속 보관 방 첫 메시지'), '.txt 사람 메시지 형식');
+      ok(txtTxt.includes('  ↩ 답장 → 성환: "계속 보관 방 첫 메시지"'), '.txt 답장 인용');
+      ok(txtTxt.includes('  📎 첨부: 회의메모.txt ('), '.txt 첨부파일');
+      ok(txtTxt.includes('[안내 · ') && txtTxt.includes('🟢 회의를 시작했어요'), '.txt 시스템 안내 형식');
+      ok(txtTxt.includes('] 제미나이 (📋 회의록 · Gemini · 👑 팀장 작성)'), '.txt 회의록 배지 표시');
+      ok(txtTxt.includes('비서톡(BiseoTalk)에서 내보낸 대화 파일이에요.'), '.txt 끝 안내 문구');
+      const expDef = await keepOwner.req('GET', '/api/rooms/' + keepId + '/export');
+      eq(expDef.status, 200, 'format 생략 시 기본 .md 200');
+      ok((expDef.headers.get('content-type') || '').includes('text/markdown'), 'format 생략 기본은 .md');
+      const expMem = await keepMember.req('GET', '/api/rooms/' + keepId + '/export?format=md');
+      eq(expMem.status, 200, '멤버도 내보내기 200');
+      ok(expMem.text.includes('계속 보관 방 첫 메시지'), '멤버 내보내기에 대화 포함');
+      const expNo = await anon24.req('GET', '/api/rooms/' + keepId + '/export?format=md', undefined, { noAuth: true });
+      eq(expNo.status, 401, '내보내기 무인증 401');
+      const expBadFmt = await keepOwner.req('GET', '/api/rooms/' + keepId + '/export?format=pdf');
+      eq(expBadFmt.status, 400, '내보내기 지원 안 하는 형식 400');
+      eq(expBadFmt.data.error, 'bad_format', '내보내기 형식 오류 코드');
+      const otherRoom = await anon24.req('POST', '/api/rooms', { name: '다른사람', template: 'free', title: '다른 방' }, { noAuth: true });
+      const otherOwner = httpClient(b24); otherOwner.token = otherRoom.data.ownerKey;
+      const expOther = await otherOwner.req('GET', '/api/rooms/' + keepId + '/export?format=md');
+      eq(expOther.status, 401, '다른 방 열쇠로 남의 방 내보내기 401 (차단)');
+      ok(!expOther.text.includes('계속 보관 방 첫 메시지'), '다른 방 열쇠 응답에 대화 내용 미노출');
+      const expMissing = await keepOwner.req('GET', '/api/rooms/r000000000000/export?format=md');
+      eq(expMissing.status, 404, '없는 방 내보내기 404');
+
+      /* ── ♾ 계속 보관 → 만료 청소에 절대 삭제 안 됨 ── */
+      const purgeFar = s24.purgeExpired(Date.now() + 3650 * D1);
+      ok(purgeFar.removed === 0, '계속 보관 방은 10년 뒤 청소에도 삭제 0건');
+      const keepState1 = await keepOwner.req('GET', '/api/rooms/' + keepId);
+      eq(keepState1.data.messages.length, 6, '계속 보관 방 메시지 6개 그대로 유지');
+      ok(keepState1.data.messages.every((m) => m.expiresAt === null), '계속 보관 방 모든 메시지 expiresAt null 유지');
+
+      /* ── 계속 보관 → 7일: 기존 메시지에도 지금부터 7일 적용 ── */
+      const to7 = await keepOwner.req('PATCH', '/api/rooms/' + keepId, { expiresDays: 7 });
+      eq(to7.status, 200, '보관 기간 7일로 변경 200');
+      eq(to7.data.room.expiresDays, 7, 'expiresDays 7');
+      const state7 = await keepOwner.req('GET', '/api/rooms/' + keepId);
+      const beforeNow7 = Date.now();
+      ok(state7.data.messages.every((m) => typeof m.expiresAt === 'number' && m.expiresAt - beforeNow7 <= 7 * D1 && m.expiresAt - beforeNow7 > 7 * D1 - 15000), '계속 보관 → 7일: 기존 메시지 전체에 지금부터 7일 만료 시각 적용');
+      const km4 = await keepOwner.req('POST', '/api/rooms/' + keepId + '/messages', { body: '7일 보관 중 새 메시지' });
+      eq(km4.data.message.expiresAt - km4.data.message.createdAt, 7 * D1, '7일 방 새 메시지는 작성 + 7일 만료');
+      // 한 메시지만 만료 시각을 과거로 돌린 뒤 purge → 그 메시지+첨부만 삭제, 나머지 유지
+      s24.db.run('UPDATE messages SET expires_at = ? WHERE id = ?', [Date.now() - 1000, km3.data.message.id]);
+      const purge7 = s24.purgeExpired();
+      ok(purge7.removed === 1 && purge7.ids.includes(km3.data.message.id), '만료 시각이 있는 메시지만 purge 삭제');
+      ok(purge7.filesRemoved >= 1, '만료된 첨부파일도 디스크에서 삭제');
+      const afterPurge7 = await keepOwner.req('GET', '/api/rooms/' + keepId);
+      ok(!afterPurge7.data.messages.some((m) => m.id === km3.data.message.id), '만료된 첨부 메시지 사라짐');
+      ok(afterPurge7.data.messages.some((m) => m.id === km1.data.message.id), '만료 전 메시지는 유지');
+
+      /* ── 7일 → ♾ 계속 보관: 기존 메시지 expires_at NULL 로 → 이후 청소에도 안 지워짐 ── */
+      const to0 = await keepOwner.req('PATCH', '/api/rooms/' + keepId, { expiresDays: 0 });
+      eq(to0.status, 200, '보관 기간 ♾ 계속 보관으로 변경 200');
+      eq(to0.data.room.expiresDays, 0, 'expiresDays 0');
+      const state0 = await keepOwner.req('GET', '/api/rooms/' + keepId);
+      ok(state0.data.messages.length >= 6 && state0.data.messages.every((m) => m.expiresAt === null), '7일 → ♾ 계속 보관: 기존 메시지 expires_at 전부 NULL 로 갱신');
+      ok(s24.db.all('SELECT id FROM messages WHERE room_id = ? AND expires_at IS NOT NULL', [keepId]).length === 0, 'DB 에도 만료 시각이 남은 메시지 0건');
+      ok(s24.purgeExpired(Date.now() + 365 * D1).removed === 0, '♾ 계속 보관 전환 후 청소에도 삭제 0건');
+      const expMd2 = await keepOwner.req('GET', '/api/rooms/' + keepId + '/export?format=md');
+      ok(expMd2.text.includes('- 보관 기간: ♾ 계속 보관 (자동 삭제 안 함)'), '전환 후 내보내기에도 ♾ 계속 보관 반영');
+
+      /* ── ✏️ 외부 비서 수정: 역할 · 권한 · 웹훅 (PATCH /external-bots/:bid) ── */
+      const ebe1 = await keepOwner.req('PATCH', '/api/rooms/' + keepId + '/external-bots/' + bot24id, { role: '여행 일정과 예산 정리', permission: 'read' });
+      eq(ebe1.status, 200, '외부 비서 역할·권한 PATCH 200');
+      eq(ebe1.data.bot.role, '여행 일정과 예산 정리', '외부 비서 role 수정 반영');
+      eq(ebe1.data.bot.permission, 'read', '외부 비서 permission read 수정 반영');
+      const botsAfter = await keepOwner.req('GET', '/api/rooms/' + keepId + '/external-bots');
+      const botNow = (botsAfter.data.bots || []).find((x) => x.id === bot24id);
+      ok(botNow && botNow.role === '여행 일정과 예산 정리' && botNow.permission === 'read', '외부 비서 목록에 수정된 역할·권한 반영');
+      const ebe2 = await keepOwner.req('PATCH', '/api/rooms/' + keepId + '/external-bots/' + bot24id, { permission: 'read_write', webhookUrl: 'https://hooks.example.com/biseo', webhookSecret: 'secret-12345' });
+      eq(ebe2.status, 200, '외부 비서 수정 모달에서 권한·웹훅 함께 저장 200');
+      eq(ebe2.data.bot.permission, 'read_write', '권한 read_write 로 되돌림');
+      ok(ebe2.data.bot.webhookSet === true && ebe2.data.bot.role === '여행 일정과 예산 정리', '역할 유지 + 웹훅 설정 저장');
+      ok(!ebe2.text.includes('secret-12345') && !ebe2.text.includes('webhook_secret_enc'), '외부 비서 수정 응답에 서명 비밀값·암호문 미노출');
+      const ebe3 = await keepOwner.req('PATCH', '/api/rooms/' + keepId + '/external-bots/' + bot24id, { webhookUrl: 'http://insecure.example.com/hook' });
+      eq(ebe3.status, 400, '외부 비서 수정: http 웹훅 주소 400');
+      const ebeMem = await keepMember.req('PATCH', '/api/rooms/' + keepId + '/external-bots/' + bot24id, { role: '멤버가 바꾸기' });
+      eq(ebeMem.status, 403, '멤버는 외부 비서 수정 403');
+      const ebeNo = await keepOwner.req('PATCH', '/api/rooms/' + keepId + '/external-bots/bnope', { role: 'x' });
+      eq(ebeNo.status, 404, '없는 외부 비서 수정 404');
+      const expTxt3 = await keepOwner.req('GET', '/api/rooms/' + keepId + '/export?format=txt');
+      ok(expTxt3.text.includes('피클 (외부 비서 · 피클)') && !expTxt3.text.includes('여행 일정과 예산 정리'), '외부 비서 목록 내보내기(이름·외부 비서 구분)');
+
+      /* ── ✏️ 내 API 키 AI 역할 설명 수정 (PATCH /assistants/:aid) ── */
+      const ae1 = await keepOwner.req('PATCH', '/api/rooms/' + keepId + '/assistants/' + a24id, { roleDesc: '회의록 요약과 결론 정리' });
+      eq(ae1.status, 200, 'AI 비서 역할 설명 PATCH 200');
+      eq(ae1.data.assistant.roleDesc, '회의록 요약과 결론 정리', 'AI 비서 roleDesc 수정 반영');
+      eq(ae1.data.assistant.connected, true, 'AI 비서 연결 상태 유지(키 그대로)');
+      ok(!ae1.text.includes('AIzaSy') && !ae1.text.includes('api_key_enc'), 'AI 비서 수정 응답에 키·암호문 미노출');
+      const stAe = await keepOwner.req('GET', '/api/rooms/' + keepId);
+      const aNow = (stAe.data.assistants || []).find((x) => x.id === a24id);
+      ok(aNow && aNow.roleDesc === '회의록 요약과 결론 정리' && aNow.connected, '방 상태에 수정된 AI 역할 설명 반영');
+      const aeMem = await keepMember.req('PATCH', '/api/rooms/' + keepId + '/assistants/' + a24id, { roleDesc: '멤버 수정' });
+      eq(aeMem.status, 403, '멤버는 AI 비서 역할 수정 403');
+      const aeNo = await keepOwner.req('PATCH', '/api/rooms/' + keepId + '/assistants/anope', { roleDesc: 'x' });
+      eq(aeNo.status, 404, '없는 AI 비서 수정 404');
+      const expMd3 = await keepOwner.req('GET', '/api/rooms/' + keepId + '/export?format=md');
+      ok(expMd3.text.includes('제미나이 (Gemini · 회의록 요약과 결론 정리)'), '수정된 AI 역할 설명이 내보내기 AI 비서 목록에도 반영');
+    } catch (e) {
+      ok(false, '24 계속 보관·내보내기·비서 수정 예외: ' + (e && e.stack ? e.stack.split('\n').slice(0, 2).join(' | ') : e));
+    } finally {
+      await s24.close();
+    }
   })();
 
   await serverTests(mock);

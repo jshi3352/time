@@ -49,9 +49,21 @@
           <input id="landing-title" class="input" type="text" maxlength="60" placeholder="비워 두면 템플릿 이름으로 만들어져요" autocomplete="off">
         </div>
 
+        <div class="field">
+          <label class="field-label" for="landing-expires"><span class="step-dot">4</span> 대화 보관 기간</label>
+          <select id="landing-expires" class="input" aria-label="대화 보관 기간">
+            <option value="1">1일</option>
+            <option value="7">7일</option>
+            <option value="30" selected>30일 (기본)</option>
+            <option value="90">90일</option>
+            <option value="0">♾ 계속 보관 (삭제 안 함)</option>
+          </select>
+          <p class="field-hint">♾ 계속 보관을 고르면 대화가 자동으로 지워지지 않아요.</p>
+        </div>
+
         <button id="btn-create" class="btn btn-primary btn-xl" type="button">방 만들기 <span aria-hidden="true">→</span></button>
         <p id="landing-error" class="form-error" hidden></p>
-        <p class="landing-note">초대는 링크 하나로 · 링크를 받은 친구도 이름만 쓰면 들어와요<br>대화는 방장이 정한 기간(기본 30일) 뒤 자동으로 지워져요</p>
+        <p class="landing-note">초대는 링크 하나로 · 링크를 받은 친구도 이름만 쓰면 들어와요<br>대화는 방장이 정한 기간(기본 30일) 뒤 자동으로 지워지고, ♾ 계속 보관은 지워지지 않아요</p>
       </section>
 
       <!-- 선택 연동(구글 로그인·기기 동기화) 안내 — 환경변수 미설정 시 한 줄 "설정 대기" -->

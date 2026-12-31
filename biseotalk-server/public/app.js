@@ -92,6 +92,41 @@
       return ok;
     } catch (e) { return false; }
   }
+  function expiresLabel(days) {
+    return Number(days) > 0 ? (Number(days) + '일') : '♾ 계속 보관';
+  }
+  /** 📥 대화 내보내기 (.md / .txt) — 방 열쇠로 인증해 내려받아 파일로 저장한다 */
+  async function downloadExport(format) {
+    if (!S.room || !S.token) return;
+    const fmt = format === 'txt' ? 'txt' : 'md';
+    try {
+      toast('📥 대화를 ' + fmt.toUpperCase() + ' 파일로 만드는 중…');
+      const res = await fetch('/api/rooms/' + encodeURIComponent(S.room.id) + '/export?format=' + fmt, {
+        headers: { Authorization: 'Bearer ' + S.token },
+      });
+      if (!res.ok) {
+        let msg = '내보내지 못했어요.';
+        try { const j = await res.json(); if (j && j.message) msg = j.message; } catch (e) { /* ignore */ }
+        throw new Error(msg);
+      }
+      const blob = await res.blob();
+      let fname = 'biseotalk-' + S.room.id + '.' + fmt;
+      const cd = res.headers.get('Content-Disposition') || '';
+      const mStar = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+      const mPlain = /filename="([^"]+)"/i.exec(cd);
+      if (mStar) { try { fname = decodeURIComponent(mStar[1]); } catch (e) { /* ignore */ } }
+      else if (mPlain) fname = mPlain[1];
+      const url = URL.createObjectURL(blob);
+      const a = el('a', { href: url, download: fname, style: 'display:none' });
+      document.body.appendChild(a);
+      a.click();
+      try { a.remove(); } catch (e) { /* ignore */ }
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 5000);
+      toast('📥 대화를 ' + fname + ' 파일로 내려받았어요.');
+    } catch (e) {
+      toast(e.message || '내보내지 못했어요.');
+    }
+  }
   function readStoredMember(roomId) {
     try {
       const raw = localStorage.getItem('biseo.member.' + roomId);
@@ -405,7 +440,7 @@
     try {
       const data = await api('/api/rooms', {
         method: 'POST', auth: false,
-        body: { name, template: S.selectedTemplate || 'free', title: $('#landing-title').value.trim() },
+        body: { name, template: S.selectedTemplate || 'free', title: $('#landing-title').value.trim(), expiresDays: Number($('#landing-expires').value) },
       });
       storeOwner(data.room.id, data.ownerKey);
       storeMember(data.room.id, data.token, data.me);
@@ -1319,6 +1354,11 @@
     const actions = [];
     if (S.isOwner) {
       actions.push(el('button', {
+        class: 'mini-btn', type: 'button',
+        title: '역할·권한·웹훅 수정', 'aria-label': b.name + ' 역할·권한·웹훅 수정',
+        onClick: () => openExternalBotEditModal(b),
+      }, '✏️'));
+      actions.push(el('button', {
         class: 'mini-btn' + (b.webhookSet ? ' active' : ''), type: 'button',
         title: b.webhookSet ? '웹훅 알림 주소 바꾸기' : '웹훅 알림 주소 설정', 'aria-label': b.name + ' 웹훅 알림 설정',
         onClick: () => openWebhookModal(b),
@@ -1417,6 +1457,138 @@
       el('div', { class: 'modal-actions' }, clearBtn, saveBtn)
     ), { wide: false });
   }
+  /** v4 — ✏️ 외부 비서 수정 모달 (방장 전용 · 역할 · 권한 · 웹훅 한 번에) */
+  async function openExternalBotEditModal(bot) {
+    if (!S.isOwner || !S.room) return;
+    let fresh = bot;
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots');
+      const found = (res.bots || []).find((x) => x.id === bot.id);
+      if (found) fresh = Object.assign({}, bot, found);
+    } catch (e) { /* 목록 실패 시 가진 정보로 연다 */ }
+    S.modal = { type: 'ext-edit', botId: bot.id };
+    const sel = { permission: fresh.permission === 'read' ? 'read' : 'read_write' };
+    const roleInput = el('input', { class: 'input', id: 'ext-edit-role', type: 'text', maxlength: '100', autocomplete: 'off', placeholder: '예: 여행 일정 정리 (선택)', value: fresh.role || '' });
+    const webhookInput = el('input', { class: 'input', id: 'ext-edit-webhook', type: 'url', maxlength: '1000', autocomplete: 'off', inputmode: 'url', placeholder: 'https://example.com/webhook (선택)', value: fresh.webhookUrl || '' });
+    const secretInput = el('input', { class: 'input', id: 'ext-edit-webhook-secret', type: 'password', maxlength: '128', autocomplete: 'off', placeholder: fresh.webhookSecretSet ? '설정됨 · 바꾸려면 새 값 입력 (선택)' : '서명 비밀값 (선택 · 8자 이상)' });
+    const err = el('p', { class: 'form-error', id: 'ext-edit-error', hidden: true });
+    const permBtns = [];
+    const permRow = el('div', { class: 'ext-perm-row', role: 'radiogroup', 'aria-label': '권한' });
+    for (const pm of [
+      { id: 'read_write', label: '읽고 쓰기', hint: '방 대화를 읽고 답도 남겨요' },
+      { id: 'read', label: '읽기만', hint: '방 대화만 읽어요' },
+    ]) {
+      const btn = el('button', {
+        class: 'perm-btn' + (pm.id === sel.permission ? ' selected' : ''), type: 'button', role: 'radio',
+        'data-perm': pm.id, 'aria-checked': pm.id === sel.permission ? 'true' : 'false', id: 'ext-edit-perm-' + pm.id,
+        onClick: () => {
+          sel.permission = pm.id;
+          permBtns.forEach((x) => {
+            const on = x.getAttribute('data-perm') === pm.id;
+            x.classList.toggle('selected', on);
+            x.setAttribute('aria-checked', on ? 'true' : 'false');
+          });
+        },
+      }, el('span', { class: 'perm-title', text: pm.label }), el('span', { class: 'perm-sub', text: pm.hint }));
+      permBtns.push(btn);
+      permRow.append(btn);
+    }
+    const saveBtn = el('button', { class: 'btn btn-primary', id: 'btn-ext-edit-save', type: 'button' }, '저장');
+    saveBtn.addEventListener('click', async () => {
+      err.hidden = true;
+      const url = webhookInput.value.trim();
+      if (url && !/^https:\/\//i.test(url)) { err.textContent = '웹훅 주소는 https:// 로 시작하는 공개 주소만 쓸 수 있어요.'; err.hidden = false; return; }
+      const body = { role: roleInput.value.trim(), permission: sel.permission };
+      if (url) body.webhookUrl = url;
+      else if (fresh.webhookUrl) body.webhookUrl = '';
+      const sec = secretInput.value.trim();
+      if (sec) {
+        if (!url) { err.textContent = '서명 비밀값을 쓰려면 웹훅 주소를 먼저 입력해 주세요.'; err.hidden = false; return; }
+        body.webhookSecret = sec;
+      }
+      saveBtn.disabled = true; saveBtn.textContent = '저장하는 중…';
+      try {
+        const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots/' + encodeURIComponent(bot.id), { method: 'PATCH', body });
+        secretInput.value = '';
+        updateExternalBotLocal(res.bot);
+        closeModal();
+        toast('✏️ ' + bot.name + ' 역할·권한을 저장했어요.');
+      } catch (e) {
+        err.textContent = e.message || '저장하지 못했어요.';
+        err.hidden = false;
+        saveBtn.disabled = false; saveBtn.textContent = '저장';
+      }
+    });
+    const modal = modalShell('외부 비서 수정 · ' + bot.name, '역할 · 권한 · 웹훅 알림을 한 번에 바꿀 수 있어요', () => el('div', { class: 'modal-body' },
+      el('div', { class: 'field' },
+        el('label', { class: 'field-label', for: 'ext-edit-role' }, '역할 설명 ', el('span', { class: 'optional' }, '(선택)')),
+        roleInput,
+        el('p', { class: 'field-hint', text: '이 비서가 어떤 일을 맡는지 적어 두면 방 대화에서 알아보기 쉬워요. (예: 여행 일정 정리)' })
+      ),
+      el('div', { class: 'field' },
+        el('span', { class: 'field-label' }, '할 수 있는 일'),
+        permRow
+      ),
+      el('div', { class: 'field' },
+        el('label', { class: 'field-label', for: 'ext-edit-webhook' }, '알림 받을 웹훅 주소 ', el('span', { class: 'optional' }, '(선택)')),
+        webhookInput,
+        el('p', { class: 'field-hint', text: 'https:// 공개 주소만 쓸 수 있어요. 비워 두면 웹훅 알림을 꺼요.' })
+      ),
+      el('div', { class: 'field' },
+        el('label', { class: 'field-label', for: 'ext-edit-webhook-secret' }, '서명 비밀값 ', el('span', { class: 'optional' }, '(선택)')),
+        secretInput
+      ),
+      err,
+      el('div', { class: 'modal-actions' },
+        el('button', { class: 'btn btn-ghost', type: 'button', id: 'btn-ext-edit-cancel', onClick: closeModal }, '취소'),
+        saveBtn
+      )
+    ));
+    modal.setAttribute('id', 'ext-edit-modal');
+  }
+
+  function updateAssistantLocal(a) {
+    if (!a) return;
+    const i = S.assistants.findIndex((x) => x.id === a.id);
+    if (i >= 0) S.assistants[i] = Object.assign({}, S.assistants[i], a); else S.assistants.push(a);
+    renderSidebar();
+  }
+  /** ✏️ 내 API 키 AI 역할 설명 수정 모달 (방장 전용) */
+  function openAssistantEditModal(a) {
+    if (!S.isOwner || !S.room) return;
+    S.modal = { type: 'assistant-edit', assistantId: a.id };
+    const roleInput = el('input', { class: 'input', id: 'assistant-edit-role', type: 'text', maxlength: '100', autocomplete: 'off', placeholder: '예: 일정짜기 (선택)', value: a.roleDesc || '' });
+    const err = el('p', { class: 'form-error', id: 'assistant-edit-error', hidden: true });
+    const saveBtn = el('button', { class: 'btn btn-primary', id: 'btn-assistant-edit-save', type: 'button' }, '저장');
+    saveBtn.addEventListener('click', async () => {
+      err.hidden = true;
+      saveBtn.disabled = true; saveBtn.textContent = '저장하는 중…';
+      try {
+        const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/assistants/' + encodeURIComponent(a.id), { method: 'PATCH', body: { roleDesc: roleInput.value.trim() } });
+        updateAssistantLocal(res.assistant);
+        closeModal();
+        toast('✏️ ' + a.name + ' 역할 설명을 저장했어요.');
+      } catch (e) {
+        err.textContent = e.message || '저장하지 못했어요.';
+        err.hidden = false;
+        saveBtn.disabled = false; saveBtn.textContent = '저장';
+      }
+    });
+    const modal = modalShell('AI 비서 역할 수정 · ' + a.name, '이름과 API 키는 그대로이고, 역할 설명만 바꿔요', () => el('div', { class: 'modal-body' },
+      el('div', { class: 'field' },
+        el('label', { class: 'field-label', for: 'assistant-edit-role' }, '역할 설명 ', el('span', { class: 'optional' }, '(선택)')),
+        roleInput,
+        el('p', { class: 'field-hint', text: '예: 여행 일정 정리 · 예산/동선 · 회의록 요약' })
+      ),
+      err,
+      el('div', { class: 'modal-actions' },
+        el('button', { class: 'btn btn-ghost', type: 'button', id: 'btn-assistant-edit-cancel', onClick: closeModal }, '취소'),
+        saveBtn
+      )
+    ));
+    modal.setAttribute('id', 'assistant-edit-modal');
+  }
+
   async function toggleExternalBot(b) {
     try {
       const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots/' + encodeURIComponent(b.id), { method: 'PATCH', body: { enabled: !b.enabled } });
@@ -1443,6 +1615,11 @@
     );
     const actions = [];
     if (S.isOwner) {
+      actions.push(el('button', {
+        class: 'mini-btn', type: 'button',
+        title: '역할 설명 수정', 'aria-label': a.name + ' 역할 설명 수정',
+        onClick: () => openAssistantEditModal(a),
+      }, '✏️'));
       if (a.connected) {
         actions.push(el('button', {
           class: 'mini-btn' + (a.isTeamLead ? ' active' : ''), type: 'button',
@@ -1505,9 +1682,14 @@
     ));
     if (S.isOwner && S.room.inviteCode) sb.append(inviteCard());
     const tpl = S.room.templateInfo || { emoji: '💬', name: '' };
+    const keepDays = Number(S.room.expiresDays) || 0;
     sb.append(el('div', { class: 'side-card' },
       el('div', { class: 'side-head' }, el('h2', { text: '방 정보' })),
-      el('p', { class: 'side-foot-note', text: tpl.emoji + ' ' + tpl.name + ' · 대화 보관 ' + S.room.expiresDays + '일\n기간이 지난 메시지는 자동으로 지워져요.' }),
+      el('p', { class: 'side-foot-note', text: tpl.emoji + ' ' + tpl.name + ' · 대화 보관 ' + expiresLabel(keepDays) + '\n' + (keepDays > 0 ? '기간이 지난 메시지는 자동으로 지워져요.' : '계속 보관이라 자동으로 지워지지 않아요.') }),
+      el('div', { class: 'side-export-row' },
+        el('button', { class: 'btn btn-soft btn-xs side-export-btn', id: 'btn-export-md-side', type: 'button', title: '대화를 .md 파일로 내려받기', onClick: () => downloadExport('md') }, '📥 대화 백업 (.md)'),
+        el('button', { class: 'btn btn-soft btn-xs side-export-btn', id: 'btn-export-txt-side', type: 'button', title: '대화를 .txt 파일로 내려받기', onClick: () => downloadExport('txt') }, '📥 대화 백업 (.txt)')
+      ),
       el('button', { class: 'btn btn-soft btn-xs side-guide-btn', id: 'btn-guide-side', type: 'button', title: '📖 초보자 사용 가이드 열기', onClick: () => openGuide('start') }, '📖 사용 가이드')
     ));
     if (!S.isOwner) {
@@ -1728,6 +1910,7 @@
       tips: [
         { kind: 'warn', text: '🙏 **솔직히 말하면**, 외부 개인 비서는 아직 1초 즉시 푸시가 안 돼요. 그래서 그 비서 앱에서 **"5~10분마다 방 확인해 줘"** 루틴을 켜 두거나, 필요할 때 **"방 확인해 줘"**라고 부르면 방을 읽고 답장해요.' },
         { kind: 'secure', text: '🔐 연결 문구의 `b_...` 열쇠랑 주소창의 `k=...` 방장 열쇠는 다른 사람이나 캡처에 안 보이게 가려 주세요! 문구는 만드는 순간 한 번만 보여요.' },
+        { kind: '', text: '✏️ 사이드바의 비서 옆 ✏️ 버튼을 누르면 역할 · 권한(읽기만/읽고 쓰기) · 웹훅을 언제든 바꿀 수 있어요.' },
       ],
     },
     {
@@ -1750,6 +1933,7 @@
         { label: '📋 복사', text: 'AI 답변의 [📋 복사]를 누르면 원문 그대로 클립보드에 담겨요.' },
         { label: '📎 사진/파일 첨부', text: '사진과 문서를 최대 10MB까지 올려요. 실행 파일(.exe 등)은 자동으로 차단돼요.' },
         { label: '🔔 알림', text: '헤더의 [🔕]를 눌러 켜 두면 폰에서도 새 글 알림이 와요. (브라우저 알림 허용을 눌러 주세요)' },
+        { label: '📥 대화 백업', text: '방 설정이나 사이드바 방 정보의 [📥 대화 백업 (.md)] · [📥 대화 백업 (.txt)]를 누르면 지금까지의 대화를 파일 하나로 내려받아요.' },
       ],
       tips: [],
     },
@@ -1758,7 +1942,7 @@
       faqs: [
         { q: '외부 비서(뮤즈·피클)를 꼭 앱 켜 둬야 하나요?', a: '외부 비서는 그 비서 앱이 방을 확인할 때 답해요. 그래서 앱에서 **"5~10분마다 방 확인해 줘"** 루틴을 켜 두거나 필요할 때 **"방 확인해 줘"**라고 불러 주세요. 1초 즉시 답장을 원하면 **[🤖 AI 초대 → 🔑 내 API 키]**로 연결하면 돼요.' },
         { q: '열쇠를 잘못 입력했다고 나와요.', a: '연결 문구에서 `b_`로 시작하는 열쇠 **전체**를 앞뒤 공백·줄바꿈 없이 한 번에 복사했는지 확인해 주세요. 열쇠가 사라졌다면 방장이 **[연결 문구 만들기]**로 새로 만들면 돼요.' },
-        { q: '대화 기록은 언제까지 남나요?', a: '방 설정의 **보관 기간(1 · 7 · 30 · 90일, 기본 30일)**이 지나면 메시지와 첨부파일까지 자동으로 지워져요. 기간은 방장이 ⚙️ 설정에서 바꿀 수 있어요.' },
+        { q: '대화 기록은 언제까지 남나요?', a: '방 설정의 **보관 기간(1 · 7 · 30 · 90일, 또는 ♾ 계속 보관)**이 지나면 메시지와 첨부파일까지 자동으로 지워져요. **♾ 계속 보관**을 고르면 자동으로 지워지지 않아요. 기간은 방장이 ⚙️ 설정에서 바꿀 수 있어요.' },
         { q: '실시간 1초 답장은 어떻게 쓰나요?', a: '**[🤖 AI 초대 → 🔑 내 API 키]**에서 **Gemini**(무료 키 가능) · ChatGPT · Claude 키를 붙여넣어 연결하면 1~3초 만에 답해요. 키가 없으면 **[📋 복붙 중계]**로 대화를 복사해 옮길 수 있어요.' },
       ],
       tips: [],
@@ -2330,23 +2514,33 @@
     if (S.isOwner) {
       const sel = el('select', { class: 'input set-expires', id: 'set-expires', 'aria-label': '대화 보관 기간' },
         [1, 7, 30, 90].map((d) => el('option', { value: String(d), selected: d === room.expiresDays }, d + '일'))
+          .concat([el('option', { value: '0', selected: Number(room.expiresDays) === 0 }, '♾ 계속 보관 (삭제 안 함)')])
       );
       sel.addEventListener('change', async () => {
         const v = Number(sel.value);
         try {
           const res = await api('/api/rooms/' + encodeURIComponent(room.id), { method: 'PATCH', body: { expiresDays: v } });
           applyState(res);
-          toast('보관 기간을 ' + v + '일로 바꿨어요.');
+          toast(v === 0 ? '♾ 이제 대화를 자동으로 지우지 않아요. (계속 보관)' : '보관 기간을 ' + v + '일로 바꿨어요.');
         } catch (e) { toast(e.message || '바꾸지 못했어요.'); sel.value = String(room.expiresDays); }
       });
-      expSec.append(el('div', { class: 'set-row' },
-        el('p', { class: 'set-desc', text: '기간이 지난 메시지는 자동으로 지워져요. (1일 · 7일 · 30일 · 90일)' }),
-        sel
-      ));
+      expSec.append(el('p', { class: 'set-desc', text: '기간이 지난 메시지는 자동으로 지워져요. ♾ 계속 보관을 고르면 지워지지 않아요. (1일 · 7일 · 30일 · 90일 · ♾ 계속 보관)' }),
+        el('div', { class: 'set-expires-wrap' }, sel)
+      );
     } else {
-      expSec.append(el('p', { class: 'set-desc', text: '대화 보관 ' + room.expiresDays + '일 · 기간이 지난 메시지는 자동으로 지워져요.' }));
+      expSec.append(el('p', { class: 'set-desc', text: '대화 보관 ' + expiresLabel(room.expiresDays) + ' · ' + (Number(room.expiresDays) > 0 ? '기간이 지난 메시지는 자동으로 지워져요.' : '계속 보관이라 자동으로 지워지지 않아요.') }));
     }
     body.append(expSec);
+
+    /* 📥 대화 내보내기 (백업) */
+    body.append(el('div', { class: 'set-section set-export' },
+      el('div', { class: 'set-title' }, el('span', { text: '대화 내보내기 (백업)' })),
+      el('p', { class: 'set-desc', text: '지금까지의 대화를 파일 하나로 내려받아요. 메모장·문서 앱에서 열어 볼 수 있어요.' }),
+      el('div', { class: 'set-export-row' },
+        el('button', { class: 'btn btn-soft btn-xs', id: 'btn-export-md-settings', type: 'button', title: '대화를 .md 파일로 내려받기', onClick: () => downloadExport('md') }, '📥 대화 백업 (.md)'),
+        el('button', { class: 'btn btn-soft btn-xs', id: 'btn-export-txt-settings', type: 'button', title: '대화를 .txt 파일로 내려받기', onClick: () => downloadExport('txt') }, '📥 대화 백업 (.txt)')
+      )
+    ));
 
     /* 초대 링크 (방장) */
     if (S.isOwner && room.inviteCode) {
