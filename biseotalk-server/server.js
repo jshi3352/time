@@ -25,7 +25,7 @@ const ALLOWED_EXPIRES = [1, 7, 30, 90];
 const MAX_MESSAGES_FOR_AI = 20;
 const MAX_ORCHESTRATION_STEPS = 4; // 팀장 포함 최대 4단계 (1라운드)
 const RATE_CHECK_MS = 60 * 60 * 1000; // 1시간 주기 만료 정리
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CSP = "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss: https://cloudflareinsights.com; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /* ── .env 로더 (의존성 없이 KEY=VALUE) ─────────────────────────────── */
 function loadDotEnv(file) {
