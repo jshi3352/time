@@ -27,6 +27,10 @@ const MES_LIMITS = {
   note: 500
 };
 
+/* 사용자 수 자동 동기화(sync-users) — 행 id 로 허용하는 안전 문자·한 번에 받을 최대 앱 수 */
+const MES_SYNC_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
+const MES_SYNC_MAX_APPS = 50;
+
 /* 초기 시드 — 2026-12-30 기준 실제 확인된 운영 현황.
    mes_apps 테이블이 비어 있을 때만 한 번 넣는다(관리자가 수정·삭제한 값은 건드리지 않는다). */
 const MES_SEED_APPS = [
@@ -163,19 +167,9 @@ function validateAppInput(b, opts) {
 
   /* users_count — null(미집계) 또는 0 이상 정수 */
   if (!partial || has('users_count')) {
-    const raw = body.users_count;
-    if (raw === null || raw === undefined || raw === '') {
-      patch.users_count = null;
-    } else {
-      const txt = String(raw).trim();
-      const numericShape = typeof raw === 'number' || /^\d+$/.test(txt);
-      const n = typeof raw === 'number' ? raw : Number(txt);
-      if (!numericShape || !isFinite(n) || Math.floor(n) !== n || n < 0 || n > 1000000000) {
-        push('users_count', '사용자 수는 0 이상의 정수로 입력해 주세요');
-      } else {
-        patch.users_count = n;
-      }
-    }
+    const uc = parseUsersCount(body.users_count, { allowUndefined: true });
+    if (!uc.ok) push('users_count', '사용자 수는 0 이상의 정수로 입력해 주세요');
+    else patch.users_count = uc.value;
   }
 
   /* URL — http/https 만 허용(표시용 링크 · 점검 대상 아님) */
@@ -211,6 +205,86 @@ function validateAppInput(b, opts) {
   }
 
   return { errors, patch };
+}
+
+/* ── 사용자 수 파싱(검증 공용) — null(미집계) 또는 0 이상 정수 ───────
+   allowUndefined: true 면 undefined·'' 도 null 로 본다(관리자 입력 폼) */
+function parseUsersCount(raw, opts) {
+  const allowUndefined = !!(opts && opts.allowUndefined);
+  if (raw === null) return { ok: true, value: null };
+  if (raw === undefined) return allowUndefined ? { ok: true, value: null } : { ok: false };
+  if (typeof raw === 'string' && raw.trim() === '') return allowUndefined ? { ok: true, value: null } : { ok: false };
+  const txt = typeof raw === 'string' ? raw.trim() : '';
+  const numericShape = typeof raw === 'number' || /^\d+$/.test(txt);
+  const n = typeof raw === 'number' ? raw : Number(txt);
+  if (!numericShape || !isFinite(n) || Math.floor(n) !== n || n < 0 || n > 1000000000) return { ok: false };
+  return { ok: true, value: n };
+}
+
+/* ── 토스 사용자 수 자동 동기화(sync-users) 입력 검증 ─────────────────
+   body = { apps: [{ id, usersCount, usersNote, reviewStatus?, name? }], autoCreate?, statsDate? }
+   · id            소문자·숫자·-·_ 1~48자(없는 행은 autoCreate 일 때만 새로 만든다)
+   · usersCount    필수 — null(미집계) 또는 0 이상 정수
+   · usersNote     문자열(빈 문자열 허용 · 120자 이하)
+   · reviewStatus  선택 — 비어 있지 않은 문자열(100자 이하)일 때만 갱신
+   · name          autoCreate 로 새 행을 만들 때 필요(60자 이하)
+   · statsDate     선택 — YYYY-MM-DD(토스 콘솔 집계 기준일)
+   반환: { errors:[{field,message}], apps:[정규화], autoCreate, statsDate } */
+function validateSyncPayload(b) {
+  const body = (b && typeof b === 'object' && !Array.isArray(b)) ? b : {};
+  const errors = [];
+  const push = (field, message) => { if (errors.length < 20) errors.push({ field, message }); };
+  const autoCreate = body.autoCreate === true;
+  const out = { errors, apps: [], autoCreate, statsDate: null };
+
+  if (body.statsDate !== undefined && body.statsDate !== null && body.statsDate !== '') {
+    const sd = typeof body.statsDate === 'string' ? body.statsDate.trim() : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sd)) push('statsDate', 'statsDate 는 YYYY-MM-DD 형식이어야 해요');
+    else out.statsDate = sd;
+  }
+
+  if (!Array.isArray(body.apps)) { push('apps', 'apps 는 배열이어야 해요'); return out; }
+  if (body.apps.length < 1) push('apps', '갱신할 앱이 없어요');
+  if (body.apps.length > MES_SYNC_MAX_APPS) push('apps', '한 번에 ' + MES_SYNC_MAX_APPS + '개까지 동기화할 수 있어요');
+
+  const seen = {};
+  body.apps.slice(0, MES_SYNC_MAX_APPS).forEach((it, i) => {
+    const a = (it && typeof it === 'object' && !Array.isArray(it)) ? it : {};
+    const p = 'apps[' + i + ']';
+    const id = typeof a.id === 'string' ? a.id.trim() : '';
+    if (!MES_SYNC_ID_RE.test(id)) { push(p + '.id', 'id 는 소문자·숫자·-·_ 1~48자만 허용해요'); return; }
+    if (seen[id]) { push(p + '.id', 'id 가 중복됐어요: ' + id); return; }
+    seen[id] = true;
+
+    if (!Object.prototype.hasOwnProperty.call(a, 'usersCount')) { push(p + '.usersCount', 'usersCount 는 필수예요(모르면 null)'); return; }
+    const uc = parseUsersCount(a.usersCount, { allowUndefined: false });
+    if (!uc.ok) { push(p + '.usersCount', '사용자 수는 0 이상의 정수 또는 null 이어야 해요'); return; }
+
+    let usersNote = '';
+    if (a.usersNote !== undefined && a.usersNote !== null) {
+      if (typeof a.usersNote !== 'string') { push(p + '.usersNote', 'usersNote 는 문자열이어야 해요'); return; }
+      usersNote = a.usersNote.trim();
+      if (usersNote.length > MES_LIMITS.users_note) { push(p + '.usersNote', 'usersNote 는 ' + MES_LIMITS.users_note + '자까지 입력할 수 있어요'); return; }
+    }
+
+    let reviewStatus = '';
+    if (a.reviewStatus !== undefined && a.reviewStatus !== null && a.reviewStatus !== '') {
+      if (typeof a.reviewStatus !== 'string') { push(p + '.reviewStatus', 'reviewStatus 는 문자열이어야 해요'); return; }
+      reviewStatus = a.reviewStatus.trim();
+      if (reviewStatus.length > MES_LIMITS.review_status) { push(p + '.reviewStatus', 'reviewStatus 는 ' + MES_LIMITS.review_status + '자까지 입력할 수 있어요'); return; }
+    }
+
+    let name = '';
+    if (a.name !== undefined && a.name !== null) {
+      if (typeof a.name !== 'string') { push(p + '.name', 'name 은 문자열이어야 해요'); return; }
+      name = a.name.trim();
+      if (name.length > MES_LIMITS.name) { push(p + '.name', '앱 이름은 ' + MES_LIMITS.name + '자까지 입력할 수 있어요'); return; }
+    }
+
+    out.apps.push({ id, usersCount: uc.value, usersNote, reviewStatus, name });
+  });
+
+  return out;
 }
 
 /* ── 홈서버 서비스 실시간 상태 점검 ──────────────────────────────── */
@@ -324,8 +398,12 @@ module.exports = {
   MES_GITHUB_COMMITS_URL,
   MES_HEALTH_TIMEOUT_MS,
   MES_GITHUB_TIMEOUT_MS,
+  MES_SYNC_ID_RE,
+  MES_SYNC_MAX_APPS,
   rowToApp,
   validateAppInput,
+  parseUsersCount,
+  validateSyncPayload,
   checkService,
   checkAllServices,
   fetchGithubCommits

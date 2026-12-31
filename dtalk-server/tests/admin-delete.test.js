@@ -468,8 +468,8 @@ async function main() {
     section('정적 파일 버전 확인');
     let html = '';
     { const rr = await fetch(base + '/admin'); html = await rr.text(); eq(rr.status, 200, 'GET /admin 200'); }
-    ok(html.includes('admin.js?v=20261230-1'), '/admin → admin.js?v=20261230-1');
-    ok(html.includes('admin.css?v=20261230-1'), '/admin → admin.css?v=20261230-1');
+    ok(html.includes('admin.js?v=20261231-1'), '/admin → admin.js?v=20261231-1');
+    ok(html.includes('admin.css?v=20261231-1'), '/admin → admin.css?v=20261231-1');
     ok(html.includes('마지막 관리자 계정은 삭제할 수 없어요'), '/admin 회원 관리 안내에 마지막 관리자 보호 문구');
     ok(html.includes('회원 삭제는 되돌릴 수 없으며'), '/admin 회원 관리 안내 문구에 삭제 주의');
     let sw = '';

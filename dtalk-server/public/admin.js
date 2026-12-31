@@ -1882,6 +1882,12 @@
   function mesLoadingHtml(text) {
     return '<p class="ad-mes-loading">' + esc(text || '불러오는 중…') + '</p>';
   }
+  /* 마지막 토스 동기화 시각 → '12.31 08:45' (짧은 표기) */
+  function mesShortTime(ts) {
+    var d = new Date(Number(ts) || 0);
+    if (isNaN(d.getTime())) return '';
+    return mesPad2(d.getMonth() + 1) + '.' + mesPad2(d.getDate()) + ' ' + mesPad2(d.getHours()) + ':' + mesPad2(d.getMinutes());
+  }
 
   function mesRenderKpis() {
     var el = $('#mes-kpis'); if (!el) return;
@@ -1900,6 +1906,10 @@
     var notes = toss.map(function (a) {
       return a.name + ' ' + mesNum(a.usersCount) + (a.usersNote ? ' (' + a.usersNote + ')' : '');
     }).join(' · ');
+    var ts = d.tossSync || null;
+    var syncNote = (ts && ts.at)
+      ? '토스 콘솔 자동 갱신 · ' + esc(ts.statsDate || '기준일 미상') + ' 기준 (' + esc(mesShortTime(ts.at)) + ' 반영)'
+      : '토스 콘솔 자동 갱신 기록 없음';
     el.innerHTML = '' +
       '<div class="ad-stat tone-green">' +
         '<span class="ad-stat-ic" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor"><path d="M4 10.4 8.2 14.4 16 6.2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
@@ -1917,7 +1927,7 @@
         '<span class="ad-stat-ic" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor"><circle cx="8" cy="7.6" r="2.7" stroke-width="1.5"/><path d="M3.4 15.8c.6-2.3 2.3-3.6 4.6-3.6s4 1.3 4.6 3.6M13.2 5.4a2.4 2.4 0 0 1 0 4.4M15 12.6c1.3.5 2.1 1.6 2.4 3.2" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
         '<p class="ad-stat-label">최근 집계 토스 사용자 합계</p>' +
         '<p class="ad-stat-num" id="mes-kpi-users">' + (toss.length ? mesNum(total) + '<small>명</small>' : '–') + '</p>' +
-        '<p class="ad-stat-sub" id="mes-kpi-users-note">' + (toss.length ? esc(notes) + ' · 앱마다 집계 기준일이 달라요' : '아직 집계된 토스 사용자 수가 없어요') + '</p>' +
+        '<p class="ad-stat-sub" id="mes-kpi-users-note">' + (toss.length ? esc(notes) + ' · ' + syncNote : '아직 집계된 토스 사용자 수가 없어요 · ' + syncNote) + '</p>' +
       '</div>';
   }
 

@@ -569,6 +569,17 @@ function seedMesAppsIfEmpty() {
 function mesAppsList() {
   return q('SELECT * FROM mes_apps ORDER BY sort_order ASC, updated_at ASC, name ASC').map(MES.rowToApp);
 }
+/* 토스 콘솔 자동 동기화 마지막 기록 — settings key 'mes_toss_sync' (AppMES 화면의 '토스 자동 갱신 기준일') */
+function mesTossSyncView() {
+  const v = getSetting('mes_toss_sync', null);
+  if (!v || typeof v !== 'object') return null;
+  return {
+    at: Number(v.at) || 0,
+    statsDate: typeof v.statsDate === 'string' ? v.statsDate : '',
+    via: typeof v.via === 'string' ? v.via : '',
+    changed: Number(v.changed) || 0
+  };
+}
 
 /* ── areas 시드 · 좌표 이관 ─────────────────────────────────────── */
 function seedAreas() {
@@ -1750,6 +1761,7 @@ function auditText(a) {
     case 'mes_app_created': return '통합 관리 · 앱 추가 · ' + (d.name || '');
     case 'mes_app_updated': return '통합 관리 · 앱 수정 · ' + (d.name || '') + (Array.isArray(d.fields) && d.fields.length ? ' (' + d.fields.join(', ') + ')' : '');
     case 'mes_app_deleted': return '통합 관리 · 앱 삭제 · ' + (d.name || '');
+    case 'mes_users_synced': return '통합 관리 · 토스 사용자 수 자동 동기화 · 갱신 ' + (Number(d.updated) || 0) + '건' + (Number(d.created) ? ' · 신규 ' + d.created + '건' : '');
     case 'banned_words_added': return '금칙어 ' + (d.added || 0) + '개 추가 · ' + ((d.words || []).join(', '));
     case 'banned_word_removed': return '금칙어 삭제 · ' + (d.word || '');
     case 'auth_config_updated': return 'Google 로그인 설정 저장 · ' + (d.summary || '');
@@ -3552,6 +3564,87 @@ async function handleApi(req, res, url) {
     }
   }
 
+  /* ── 🎛️ AppMES 사용자 수 자동 동기화 — 관리자 세션 또는 Authorization: Bearer <MES_SYNC_TOKEN> ──
+     · 토큰 인증은 timing-safe 비교 · MES_SYNC_TOKEN 이 비어 있으면 토큰 인증은 항상 거부(503) — 기본 거부
+     · 이미 있는 mes_apps 행의 users_count·users_note·(선택) review_status·updated_at 만 갱신
+     · autoCreate: true 이면 없는 id 를 category 'toss_miniapp' 로 새로 만든다(같은 id 재사용 → 중복 없음) */
+  if (method === 'POST' && p === '/api/admin/mes/sync-users') {
+    let via = '';
+    const authHeader = String(req.headers.authorization || '').trim();
+    const expected = String(process.env.MES_SYNC_TOKEN || '').trim();
+    const mTok = authHeader ? /^Bearer\s+(\S+)$/i.exec(authHeader) : null;
+    const given = mTok ? mTok[1] : '';
+    let tokenMatched = false;
+    if (given && expected) {
+      const gb = Buffer.from(given);
+      const eb = Buffer.from(expected);
+      tokenMatched = gb.length === eb.length && crypto.timingSafeEqual(gb, eb);
+    }
+    if (tokenMatched) {
+      via = 'token';
+    } else if (userFromReq(req)) {
+      /* 세션(쿠키 또는 Bearer 세션 토큰)이 있으면 관리자 권한을 정식으로 확인 */
+      const adminUser = requireAdmin(req, res);
+      if (!adminUser) return;
+      via = 'admin';
+    } else if (given) {
+      /* 세션 없이 Bearer 토큰만 보낸 경우 — 토큰이 틀렸거나 서버에 토큰이 없으면 거부 */
+      if (!expected) return json(res, 503, { error: 'sync_token_not_configured', message: 'MES_SYNC_TOKEN 이 설정되지 않아 동기화 토큰을 받을 수 없어요' });
+      return json(res, 401, { error: 'invalid_sync_token' });
+    } else {
+      /* 인증 수단 없음 → requireAdmin 과 같은 401 login_required */
+      const adminUser = requireAdmin(req, res);
+      if (!adminUser) return;
+      via = 'admin';
+    }
+    const b = await readJson(req);
+    const v = MES.validateSyncPayload(b);
+    if (v.errors.length) return json(res, 400, { error: 'invalid_field', field: v.errors[0].field, message: v.errors[0].message, errors: v.errors });
+    const t = now();
+    let updated = 0, unchanged = 0, created = 0;
+    const changedIds = [], touchedApps = [], skipped = [];
+    v.apps.forEach((a) => {
+      const existing = q1('SELECT * FROM mes_apps WHERE id = ?', [a.id]);
+      if (existing) {
+        const prevCount = (existing.users_count === null || existing.users_count === undefined || existing.users_count === '') ? null : Number(existing.users_count);
+        const prevNote = existing.users_note || '';
+        const prevReview = existing.review_status || '';
+        const nextReview = a.reviewStatus ? a.reviewStatus : prevReview;
+        if (prevCount !== a.usersCount || prevNote !== a.usersNote || prevReview !== nextReview) {
+          run('UPDATE mes_apps SET users_count = ?, users_note = ?, review_status = ?, updated_at = ? WHERE id = ?',
+            [a.usersCount, a.usersNote, nextReview, t, a.id]);
+          updated++; changedIds.push(a.id);
+        } else {
+          unchanged++;
+        }
+        touchedApps.push(MES.rowToApp(q1('SELECT * FROM mes_apps WHERE id = ?', [a.id])));
+        return;
+      }
+      if (!v.autoCreate) { skipped.push({ id: a.id, reason: 'not_found' }); return; }
+      if (!a.name) { skipped.push({ id: a.id, reason: 'name_required' }); return; }
+      const mx = q1('SELECT COALESCE(MAX(sort_order), 0) AS mx FROM mes_apps');
+      const sortOrder = (Number(mx && mx.mx) || 0) + 1;
+      run('INSERT INTO mes_apps(id, name, category, version, platform, review_status, users_count, users_note, service_url, repo_url, note, sort_order, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [a.id, a.name, 'toss_miniapp', '', '토스', a.reviewStatus || '', a.usersCount, a.usersNote, '', '', '', sortOrder, t]);
+      created++; changedIds.push(a.id);
+      touchedApps.push(MES.rowToApp(q1('SELECT * FROM mes_apps WHERE id = ?', [a.id])));
+    });
+    const prevSync = getSetting('mes_toss_sync', null) || {};
+    const tossSync = {
+      at: t,
+      statsDate: v.statsDate || (typeof prevSync.statsDate === 'string' ? prevSync.statsDate : ''),
+      via, updated, unchanged, created, changed: changedIds.length
+    };
+    setSetting('mes_toss_sync', tossSync);
+    addAudit(null, 'mes_users_synced', 'mes_apps', null, { via, updated, created, skipped: skipped.length, statsDate: tossSync.statsDate, changedIds });
+    return json(res, 200, {
+      ok: true, via, syncedAt: t, statsDate: tossSync.statsDate,
+      updated, unchanged, created, changed: changedIds.length,
+      changedIds, skipped, apps: touchedApps,
+      tossSync: { at: t, statsDate: tossSync.statsDate, via }
+    });
+  }
+
   /* ── 관리자 API (requireAdmin) ── */
   if (p.indexOf('/api/admin/') === 0) {
     const admin = requireAdmin(req, res);
@@ -3920,6 +4013,7 @@ async function handleApi(req, res, url) {
         services,
         github,
         channels: MES.MES_CHANNELS,
+        tossSync: mesTossSyncView(),
         checkedAt: now()
       });
     }

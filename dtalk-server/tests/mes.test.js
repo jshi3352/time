@@ -132,7 +132,10 @@ async function main() {
   ok(adminHtml.includes('🎛️ 통합 관리'), 'admin.html 탭 라벨 🎛️ 통합 관리');
   ok(adminHtml.includes('id="panel-mes"') && adminHtml.includes('data-panel="mes"'), 'admin.html 패널 #panel-mes');
   ok(adminHtml.includes('id="mes-app-modal"') && adminHtml.includes('id="mes-f-name"'), 'admin.html 앱 추가·수정 모달');
-  ok(adminHtml.includes('admin.js?v=20261230-1') && adminHtml.includes('admin.css?v=20261230-1'), 'admin.html 자산 버전 ?v=20261230-1');
+  ok(adminHtml.includes('admin.js?v=20261231-1') && adminHtml.includes('admin.css?v=20261231-1'), 'admin.html 자산 버전 ?v=20261231-1');
+  ok(serverJs.includes("'/api/admin/mes/sync-users'") && serverJs.includes('MES_SYNC_TOKEN'), 'server.js sync-users · MES_SYNC_TOKEN 인증');
+  ok(serverJs.includes('crypto.timingSafeEqual(gb, eb)') && mesLib.includes('function validateSyncPayload'), 'timing-safe 토큰 비교 · 동기화 입력 검증');
+  ok(adminJs.includes('mesShortTime') && adminJs.includes('tossSync'), 'admin.js 토스 자동 갱신 기준일 표시');
   ok(adminJs.includes("'/api/admin/mes/overview'") && adminJs.includes("'/api/admin/mes/apps/'"), 'admin.js MES API 호출');
   ok(adminJs.includes('function renderMes') && adminJs.includes('function mesOpenModal') && adminJs.includes('function mesSaveApp') && adminJs.includes('function mesDeleteApp'), 'admin.js MES 렌더·모달·저장·삭제 구현');
   ok(adminJs.includes('function mesSafeUrl') && adminJs.includes('esc(a.name)') && adminJs.includes('esc(a.note)') && adminJs.includes('esc(s.endpoint)'), 'admin.js 동적 문자열 esc() · URL 스킴 검사');
@@ -374,17 +377,137 @@ async function main() {
     ok(acts.indexOf('mes_app_updated') !== -1, '감사 로그 mes_app_updated 기록');
     ok(acts.indexOf('mes_app_deleted') !== -1, '감사 로그 mes_app_deleted 기록');
 
+    section('sync-users — 토큰 미설정 서버 기본 거부 · 관리자 세션 허용');
+    const anyTok = client(base); anyTok.token = 'not-configured-token-123';
+    r = await anyTok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 46, usersNote: 'x' }] });
+    eq(r.status, 503, 'MES_SYNC_TOKEN 미설정 + Bearer → 503');
+    eq(r.data.error, 'sync_token_not_configured', '미설정 error=sync_token_not_configured');
+    eq((await anon.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 46, usersNote: 'x' }] })).status, 401, '무인증 sync-users → 401');
+    eq((await member.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 46, usersNote: 'x' }] })).status, 403, '일반 회원 sync-users → 403');
+    r = await admin.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'fileview', usersCount: 10, usersNote: '2026-12-30 토스 콘솔 집계', reviewStatus: '20261222-5 현재 출시됨' }], statsDate: '2026-12-30' });
+    eq(r.status, 200, '관리자 세션 sync-users → 200');
+    eq(r.data.via, 'admin', '관리자 세션 via=admin');
+    eq(r.data.updated, 1, '관리자 세션 updated=1');
+    eq(r.data.changed, 1, '관리자 세션 changed=1');
+    eq(r.data.apps && r.data.apps[0] && r.data.apps[0].usersCount, 10, 'fileview 10명 반영');
+    eq(r.data.apps && r.data.apps[0] && r.data.apps[0].reviewStatus, '20261222-5 현재 출시됨', 'fileview reviewStatus 반영');
+    eq(r.data.statsDate, '2026-12-30', 'statsDate 반환');
+
+    section('sync-users — MES_SYNC_TOKEN 설정 후 토큰 동기화 · 검증 · autoCreate');
+    await stopServer(srv);
+    const syncToken = 'test-sync-token-0123456789abcdef';
+    const envTok = Object.assign({}, env, { MES_SYNC_TOKEN: syncToken });
+    srv = await startServer(envTok);
+    const tok = client(base); tok.token = syncToken;
+    eq((await anon.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 46, usersNote: 'x' }] })).status, 401, '토큰 설정 후 무인증 → 401');
+    const badTok = client(base); badTok.token = 'wrong-' + syncToken;
+    r = await badTok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 46, usersNote: 'x' }] });
+    eq(r.status, 401, '잘못된 토큰 → 401');
+    eq(r.data.error, 'invalid_sync_token', '잘못된 토큰 error=invalid_sync_token');
+    const shortTok = client(base); shortTok.token = syncToken.slice(0, 8);
+    eq((await shortTok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 46, usersNote: 'x' }] })).status, 401, '길이 다른 토큰 → 401');
+
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 'abc', usersNote: 'x' }] });
+    eq(r.status, 400, '문자열 usersCount → 400'); eq(r.data.field, 'apps[0].usersCount', '문자 usersCount field=apps[0].usersCount');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: -3, usersNote: 'x' }] });
+    eq(r.status, 400, '음수 usersCount → 400');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 1.5, usersNote: 'x' }] });
+    eq(r.status, 400, '소수 usersCount → 400');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersNote: 'x' }] });
+    eq(r.status, 400, 'usersCount 누락 → 400');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'bad id!', usersCount: 1, usersNote: 'x' }] });
+    eq(r.status, 400, '허용 외 id 문자 → 400'); eq(r.data.field, 'apps[0].id', '잘못된 id field=apps[0].id');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 1, usersNote: 'x'.repeat(121) }] });
+    eq(r.status, 400, 'usersNote 121자 → 400');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 1, usersNote: 'x', reviewStatus: 'r'.repeat(101) }] });
+    eq(r.status, 400, 'reviewStatus 101자 → 400');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: 'nope' });
+    eq(r.status, 400, 'apps 비배열 → 400');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [] });
+    eq(r.status, 400, 'apps 빈 배열 → 400');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 46, usersNote: 'x' }], statsDate: '2026/12/30' });
+    eq(r.status, 400, '잘못된 statsDate → 400');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'gongsu-diary', usersCount: 46, usersNote: 'x' }, { id: 'gongsu-diary', usersCount: 47, usersNote: 'y' }] });
+    eq(r.status, 400, '중복 id → 400');
+
+    r = await tok.req('POST', '/api/admin/mes/sync-users', {
+      apps: [
+        { id: 'gongsu-diary', usersCount: 46, usersNote: '2026-12-30 토스 콘솔 집계', reviewStatus: '20261222-16 현재 출시됨' },
+        { id: 'fileview', usersCount: 10, usersNote: '2026-12-30 토스 콘솔 집계', reviewStatus: '20261222-5 현재 출시됨' },
+        { id: 'dongnetalk', usersCount: null, usersNote: '', reviewStatus: '20261228-3 검토 중' },
+        { id: 'no-such-app', usersCount: 5, usersNote: 'x' }
+      ],
+      statsDate: '2026-12-30'
+    });
+    eq(r.status, 200, '토큰 정상 동기화 → 200');
+    eq(r.data.via, 'token', 'via=token');
+    eq(r.data.updated, 1, 'updated=1 (공수달력만 변경)');
+    eq(r.data.unchanged, 2, 'unchanged=2 (파일뷰·동네톡 동일)');
+    eq(r.data.created, 0, 'autoCreate 없음 → created 0');
+    ok(Array.isArray(r.data.skipped) && r.data.skipped.length === 1 && r.data.skipped[0].id === 'no-such-app' && r.data.skipped[0].reason === 'not_found', '없는 id → skipped(not_found)');
+    const gongRow = (r.data.apps || []).filter((a) => a.id === 'gongsu-diary')[0] || {};
+    eq(gongRow.usersCount, 46, '공수달력 46명 반영');
+    eq(gongRow.usersNote, '2026-12-30 토스 콘솔 집계', '공수달력 usersNote 반영');
+    eq(gongRow.reviewStatus, '20261222-16 현재 출시됨', '공수달력 reviewStatus 반영');
+    eq(gongRow.version, '토스 v1.4.0 / APK v1.3.7', 'sync 가 version 등 다른 필드는 건드리지 않음');
+
+    r = await tok.req('POST', '/api/admin/mes/sync-users', {
+      apps: [
+        { id: 'gongsu-diary', usersCount: 46, usersNote: '2026-12-30 토스 콘솔 집계', reviewStatus: '20261222-16 현재 출시됨' },
+        { id: 'fileview', usersCount: 10, usersNote: '2026-12-30 토스 콘솔 집계', reviewStatus: '20261222-5 현재 출시됨' },
+        { id: 'dongnetalk', usersCount: null, usersNote: '', reviewStatus: '20261228-3 검토 중' }
+      ], statsDate: '2026-12-30'
+    });
+    eq(r.data.updated, 0, '같은 값 재동기화 → updated 0');
+    eq(r.data.changed, 0, '같은 값 재동기화 → changed 0');
+    eq(r.data.unchanged, 3, '같은 값 재동기화 → unchanged 3');
+    eq(r.data.apps && r.data.apps.length, 3, 'apps 3건 반환');
+
+    r = await tok.req('POST', '/api/admin/mes/sync-users', {
+      apps: [{ id: 'toss-newapp', name: '새 토스앱', usersCount: 3, usersNote: '2026-12-30 토스 콘솔 집계', reviewStatus: '20261231-1 검토 중' }],
+      autoCreate: true, statsDate: '2026-12-30'
+    });
+    eq(r.status, 200, 'autoCreate 새 앱 → 200');
+    eq(r.data.created, 1, 'autoCreate created=1');
+    const newApp = (r.data.apps || [])[0] || {};
+    eq(newApp.id, 'toss-newapp', '새 앱 id=toss-newapp');
+    eq(newApp.name, '새 토스앱', '새 앱 이름');
+    eq(newApp.category, 'toss_miniapp', '새 앱 분류 toss_miniapp');
+    eq(newApp.usersCount, 3, '새 앱 usersCount 3');
+    eq(newApp.reviewStatus, '20261231-1 검토 중', '새 앱 reviewStatus');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'toss-newapp', name: '새 토스앱', usersCount: 4, usersNote: '2026-12-30 토스 콘솔 집계' }], autoCreate: true });
+    eq(r.data.created, 0, '같은 id 재동기화 → created 0 (중복 없음)');
+    eq(r.data.updated, 1, '같은 id 값 변경 → updated 1');
+    r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [{ id: 'toss-noname', usersCount: 1, usersNote: '' }], autoCreate: true });
+    eq(r.status, 200, '이름 없는 새 앱 → 200(오류 아님)');
+    eq(r.data.created, 0, '이름 없는 새 앱 created 0');
+    ok(r.data.skipped.length === 1 && r.data.skipped[0].id === 'toss-noname' && r.data.skipped[0].reason === 'name_required', '이름 없는 새 앱 → skipped(name_required)');
+
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    eq(r.data.apps.length, 8, '동기화 후 overview 앱 8개(시드 6 + 최소 앱 + 새 토스앱)');
+    ok(r.data.tossSync && r.data.tossSync.statsDate === '2026-12-30' && Number(r.data.tossSync.at) > 0, 'overview tossSync — 기준일 2026-12-30 · 시각 기록');
+    const gong2 = r.data.apps.filter((a) => a.id === 'gongsu-diary')[0] || {};
+    eq(gong2.usersCount, 46, 'overview 공수달력 46명');
+    eq(gong2.reviewStatus, '20261222-16 현재 출시됨', 'overview 공수달력 심사 상태');
+    const new2 = r.data.apps.filter((a) => a.id === 'toss-newapp')[0] || {};
+    eq(new2.usersCount, 4, 'overview 자동 추가 토스앱 4명');
+    r = await admin.req('GET', '/api/admin/audit-logs?limit=20');
+    ok((r.data.logs || []).some((l) => l.action === 'mes_users_synced'), '감사 로그 mes_users_synced 기록');
+
     section('재기동 — 수정·추가·삭제 유지 · 시드 중복 없음');
     await stopServer(srv);
-    srv = await startServer(env);
+    srv = await startServer(envTok);
     r = await admin.req('GET', '/api/admin/mes/overview');
     eq(r.status, 200, '재기동 후 overview 200 (기존 세션 유지)');
-    eq(r.data.apps.length, 7, '재기동 후 앱 7개 (시드 재삽입 없음)');
+    eq(r.data.apps.length, 8, '재기동 후 앱 8개 (시드 재삽입 없음)');
     eq(r.data.apps.filter((a) => a.name === '동네톡').length, 1, '시드 동네톡 중복 없음');
     ok(r.data.apps.some((a) => a.id === minimalId && a.name === '최소 앱 수정'), '재기동 후 추가 앱 유지');
     ok(!r.data.apps.some((a) => a.id === createdId), '재기동 후 삭제 앱 부활 없음');
     const wol2 = r.data.apps.filter((a) => a.id === 'wolgeuptong')[0] || {};
     eq(wol2.usersCount, 50, '재기동 후 수정 사용자 수 50 유지');
+    const new3 = r.data.apps.filter((a) => a.id === 'toss-newapp')[0] || {};
+    eq(new3.usersCount, 4, '재기동 후 자동 추가 토스앱 유지');
+    eq(r.data.tossSync && r.data.tossSync.statsDate, '2026-12-30', '재기동 후 tossSync 기준일 유지');
   } finally {
     await stopServer(srv);
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}

@@ -525,8 +525,8 @@ async function main() {
 
     let ahtml = '';
     { const rr = await fetch(base2 + '/admin'); ahtml = await rr.text(); eq(rr.status, 200, 'GET /admin 200'); }
-    ok(ahtml.includes('admin.js?v=20261230-1'), '/admin → admin.js?v=20261230-1');
-    ok(ahtml.includes('admin.css?v=20261230-1'), '/admin → admin.css?v=20261230-1');
+    ok(ahtml.includes('admin.js?v=20261231-1'), '/admin → admin.js?v=20261231-1');
+    ok(ahtml.includes('admin.css?v=20261231-1'), '/admin → admin.css?v=20261231-1');
     let adminJs = '';
     { const rr = await fetch(base2 + '/admin.js'); adminJs = await rr.text(); }
     ok(adminJs.includes('gender-m') && adminJs.includes('gender-f'), 'admin.js 에 성별 배지 클래스 포함');
