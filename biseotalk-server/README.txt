@@ -1,4 +1,4 @@
-비서톡 (BiseoTalk) v1.0.0 — 1단계 서버
+비서톡 (BiseoTalk) v2.0.0 — 1·2·3순위 업그레이드
 ═══════════════════════════════════════════════════════════════════════
 복잡한 설정 없이, 친구도 내 AI 비서들도 한 방에!
 가입 없이 이름만 쓰고 방을 만들면 바로 시작하는 AI 비서 단톡방입니다.
@@ -22,6 +22,13 @@
   BISEO_CLAUDE_MODEL   기본 claude-3-5-haiku-latest
   BISEO_AI_TIMEOUT_MS  AI 응답 제한 시간 (기본 30000)
 
+  ── (선택 · 3순위 슬롯 — 값이 있을 때만 켜지고, 없으면 UI 에 "설정 대기"만 표시) ──
+  GOOGLE_CLIENT_ID · GOOGLE_CLIENT_SECRET   구글 로그인 + 기기 간 '내 방 목록' 동기화
+      승인된 리디렉션 URI: https://biseo.apexscalping.com/api/auth/google/callback
+  DEFAULT_AI_API_KEY                      기본 무료 맛보기 AI 슬롯 (방장이 방마다 1개 추가 · 하루 한도)
+  DEFAULT_AI_PROVIDER                     gemini(기본) | openai | claude
+  DEFAULT_AI_DAILY_LIMIT                  맛보기 AI 하루 응답 한도 (기본 20)
+
 ▶ 폴더 구조
   server.js            Express + ws(WebSocket) + API 라우트
   lib/db.js            sql.js(WASM SQLite) 래퍼 → data/biseotalk.sqlite
@@ -30,8 +37,8 @@
   lib/ai.js            Gemini · OpenAI(ChatGPT) · Claude 공식 HTTPS API 어댑터
   lib/external.js      2단계 외부 비서(피클·뮤즈·클로드·기타) 프리셋 · 한 줄 연결 문구 · MCP 도구 정의
   lib/templates.js     방 템플릿 4종(여행 계획·글쓰기/기획·찬반 토론·업무 회의) + 자유 방
-  public/              index.html · styles.css · app.js (순수 HTML/CSS/JS, 빌드 도구 없음)
-  tests/biseotalk.test.js   자동 검증 (목업 AI fetch · 431개 단언)
+  public/              index.html · styles.css · app.js · markdown.js (순수 HTML/CSS/JS, 빌드 도구 없음)
+  tests/biseotalk.test.js   자동 검증 (목업 AI fetch · 816개 단언)
   data/                SQLite DB · .master.key (git 제외)
 
 ▶ 핵심 기능
@@ -58,7 +65,30 @@
       - 보관 기간 1/7/30/90일(기본 30일), 기동 시 + 1시간마다 만료 메시지 자동 삭제
       - API 키·카드번호·비밀번호·OTP·주민번호 패턴은 전송 전 차단(422) + 화면 경고
       - 방장 '방 없애기' → 방·메시지·멤버·AI 비서·암호화 키 즉시 삭제, 접속 중 WS 4002 종료
-  · 실시간(WebSocket /ws?room=…&token=…): 메시지 · "○○가 생각 중…" · 입/퇴장 · 초대 재발급 · 방 삭제
+  · 실시간(WebSocket /ws?room=…&token=…): 메시지 · "○○가 생각 중…" · 입/퇴장 · 초대 재발급 · 방 삭제 · 멤버 나감(member_left)
+
+▶ v2 업그레이드 (1·2·3순위)
+  [1순위 — 기본 UX]
+   · 채팅방 헤더 ← 홈: 방 연결만 정리하고 첫 화면으로 (방 데이터는 삭제하지 않음, URL ?room= 제거)
+   · 방 나가기(일반 멤버): 설정 모달 / 사이드바 하단 → 확인창 → POST /api/rooms/:id/leave
+       (내 토큰 무효화 · members 행 삭제 · WS member_left · 방장은 400 owner_cannot_leave 로 방 없애기 안내)
+   · 내 방 목록: localStorage(biseotalk_my_rooms_v1)에 {roomId,title,template,emoji,role,key,invite,lastVisitedAt} 자동 저장
+       첫 화면에 카드 목록(비어 있으면 숨김 · 더미 0) — 클릭 시 복귀, × 로 목록에서만 제거, 삭제·나가기·만료 시 자동 정리
+  [2순위 — 실사용 핵심]
+   · 안전 마크다운(public/markdown.js): HTML escape 먼저 → **굵게** · `코드` · ```코드블록``` · 목록 · 제목 · 표 · https/http 링크만
+       XSS 완전 차단(javascript:/data: 링크·HTML 태그 불가) · 모든 AI/외부 비서 말풍선에 📋 복사 버튼(✓ 복사됨 피드백)
+   · 사진·파일 첨부: 📎 버튼 → POST /api/rooms/:id/upload (방 멤버/방장 인증, 최대 10MB, 확장자·MIME 화이트리스트)
+       허용: png/jpg/jpeg/webp/gif + pdf/txt/md/csv/json/xlsx/docx/hwp · 실행·스크립트(.exe .bat .sh .js .html .svg 등) 차단
+       data/uploads/ 에 랜덤 파일명 저장 · GET /api/rooms/:id/files/:fid 인증 필수 + nosniff · 방 삭제/보관 기간 만료 시 디스크에서도 삭제
+       이미지는 말풍선 인라인 미리보기(클릭 확대), 문서는 파일명·크기·다운로드 버튼
+   · 대화 검색: 헤더 🔍 → 실시간 필터 + GET /api/rooms/:id/messages/search?q= (본문·작성자·첨부파일명) → 클릭 시 원문으로 스크롤+하이라이트
+   · 답장(인용): 모든 말풍선 ↩ 답장 → 입력창 위 인용 바 → reply_to_id 저장 + 말풍선 위 인용 박스(클릭 시 원문 이동)
+       DB messages 테이블에 reply_to_id · attachment_json 컬럼 자동 추가(ensureColumn · 구DB 데이터 보존)
+  [3순위 — 확장]
+   · 🔔 브라우저 알림 토글(기본 OFF) — 탭이 백그라운드(document.hidden)일 때 새 메시지 브라우저 알림
+   · 선택 구글 로그인 + 기기 간 동기화: GET /api/auth/status · /api/auth/google/start·callback · /api/me · /api/me/rooms(GET/PUT)
+   · 기본 무료 맛보기 AI 슬롯: DEFAULT_AI_API_KEY 가 있을 때만 방장이 방마다 1개 추가 · 하루 한도
+       없으면 홈·AI 초대 모달에 "설정 대기" 안내만 — 가짜 로그인/가짜 AI 응답 없음
 
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함

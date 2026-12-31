@@ -21,6 +21,7 @@ const safety = require('../lib/safety');
 const aiLib = require('../lib/ai');
 const templates = require('../lib/templates');
 const externalSvc = require('../lib/external');
+const markdownLib = require('../public/markdown.js');
 
 const ROOT = path.resolve(__dirname, '..');
 let pass = 0, fail = 0;
@@ -325,6 +326,39 @@ function unitTests(key) {
   ok(!JSON.stringify(pubBotRow).includes('SECRETHASH') && !('token_hash' in pubBotRow), 'publicBot 에 토큰 해시 없음');
   eq(pubBotRow.enabled, true, 'publicBot enabled 불리언');
   eq(pubBotRow.lastSeenAt, 100, 'publicBot 최근 확인 시각');
+
+  section('4-C. 안전 마크다운 렌더러 — escape 먼저 · XSS 차단');
+  const md = markdownLib;
+  eq(typeof md.render, 'function', 'markdown.render 함수 존재');
+  ok(md.render('**굵게**').includes('<strong>굵게</strong>'), '**굵게** → <strong>');
+  ok(md.render('`코드`').includes('<code>코드</code>'), '인라인 코드 → <code>');
+  const fenced = md.render('```js\n<script>alert(1)</script>\nconst a = 1;\n```');
+  ok(fenced.includes('<pre class="md-code"><code>') && fenced.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), '코드블록: 안쪽 HTML escape');
+  ok(!fenced.includes('<script>'), '코드블록에 실제 <script> 태그 없음');
+  const mdList = md.render('- 하나\n- 둘\n\n1. 첫째\n2. 둘째');
+  ok(mdList.includes('<ul class="md-list"><li>하나</li><li>둘</li></ul>'), '- 목록 → ul/li');
+  ok(mdList.includes('<ol class="md-list"><li>첫째</li><li>둘째</li></ol>'), '1. 목록 → ol/li');
+  ok(md.render('# 제목').includes('<h1 class="md-h">제목</h1>'), '# 제목 → h1');
+  const table = md.render('| 이름 | 값 |\n|---|---|\n| 가 | 1 |\n| 나 | **굵게** |');
+  ok(table.includes('<table class="md-table">') && table.includes('<th>이름</th>') && table.includes('<td><strong>굵게</strong></td>'), '표 → table (셀 안 굵게 포함)');
+  const link = md.render('자세히 [보기](https://example.com/a?x=1&y=2)');
+  ok(link.includes('<a href="https://example.com/a?x=1&amp;y=2" target="_blank" rel="noopener noreferrer">보기</a>'), 'https 링크 → 안전한 새 탭 링크');
+  ok(md.render('http://example.com').includes('<a href="http://example.com"'), 'http 맨 URL 도 링크');
+  ok(!md.render('[눌러](javascript:alert(1))').includes('<a '), 'javascript: 링크는 링크로 만들지 않음');
+  ok(!md.render('[눌러](data:text/html,<script>alert(1)</script>)').includes('<a '), 'data: 링크 거부');
+  const xss1 = md.render('<script>window.__xss=1</script>');
+  ok(!xss1.includes('<script') && xss1.includes('&lt;script&gt;'), '<script> 태그는 escape 됨');
+  const xss2 = md.render('<img src=x onerror=alert(1)>');
+  ok(!xss2.includes('<img') && xss2.includes('&lt;img'), '<img onerror> escape');
+  const xss3 = md.render('**<svg onload=alert(1)>**');
+  ok(!xss3.includes('<svg') && xss3.includes('&lt;svg'), '굵게 안의 SVG 도 escape');
+  const xss4 = md.render('[x](https://a.com/"onmouseover="alert(1))');
+  ok(!xss4.includes('"onmouseover="') && xss4.includes('&quot;onmouseover=&quot;'), '링크 URL 따옴표 주입 차단');
+  const xss5 = md.render('<a href="javascript:alert(1)">x</a>');
+  ok(!xss5.includes('<a ') && !xss5.includes('href="javascript'), '원본 HTML anchor escape');
+  ok(md.render('평범한 문장입니다').includes('평범한 문장입니다'), '일반 문장 그대로');
+  ok(md.looksLikeMarkdown('**굵게**') && md.looksLikeMarkdown('- 목록') && !md.looksLikeMarkdown('그냥 문장'), 'looksLikeMarkdown 판별');
+  ok(md.render('\u0000C0\u0000').indexOf('\u0000') === -1, '제어문자 placeholder 주입 무력화');
 
   return key;
 }
@@ -1181,6 +1215,194 @@ async function serverTests(mock) {
     eq((await anon.req('GET', '/api/ext/room', undefined, { token: bot2.data.token })).status, 401, '방 삭제 후 외부 비서 토큰 401');
     eq((await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 12, method: 'ping' }, { token: bot2.data.token })).status, 401, '방 삭제 후 외부 비서 MCP 401');
 
+    /* ── 14-C. 1순위 — 방 나가기 (일반 멤버) · 방장 거부 · WS member_left ── */
+    section('14-C. 1순위 — 방 나가기(owner_cannot_leave · member_left · 토큰 무효)');
+    const v2Create = await anon.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: 'v2 검증 방' }, { noAuth: true });
+    eq(v2Create.status, 201, 'v2 검증 방 생성 201');
+    const v2Id = v2Create.data.room.id;
+    const v2Invite = v2Create.data.inviteCode;
+    const v2Owner = httpClient(base); v2Owner.token = v2Create.data.ownerKey;
+    const v2WsOwner = await wsConnect(base, v2Id, v2Create.data.ownerKey);
+    const v2Join = await anon.req('POST', '/api/rooms/' + v2Id + '/join', { name: '나가미', invite: v2Invite });
+    eq(v2Join.status, 201, 'v2 멤버 입장 201');
+    const v2MemberToken = v2Join.data.token;
+    const v2MemberId = v2Join.data.me.id;
+    const v2WsMember = await wsConnect(base, v2Id, v2MemberToken);
+    const markV2 = v2WsOwner.mark();
+    const ownerLeave = await v2Owner.req('POST', '/api/rooms/' + v2Id + '/leave');
+    eq(ownerLeave.status, 400, '방장은 나가기 불가 400');
+    eq(ownerLeave.data.error, 'owner_cannot_leave', '방장 나가기 오류 코드 owner_cannot_leave');
+    ok(String(ownerLeave.data.message).includes('방 없애기'), '방장에게 방 없애기 안내');
+    eq((await anon.req('POST', '/api/rooms/' + v2Id + '/leave')).status, 401, '무인증 나가기 401');
+    eq((await anon.req('POST', '/api/rooms/' + v2Id + '/leave', undefined, { token: memberToken })).status, 401, '다른 방 멤버 토큰으로는 이 방 나가기 401');
+    const leftRes = await anon.req('POST', '/api/rooms/' + v2Id + '/leave', undefined, { token: v2MemberToken });
+    eq(leftRes.status, 200, '멤버 방 나가기 200');
+    ok(leftRes.data.left === true, '나가기 응답 left:true');
+    eq((await anon.req('GET', '/api/rooms/' + v2Id, undefined, { token: v2MemberToken })).status, 401, '나간 멤버 토큰 즉시 무효 401');
+    eq((await anon.req('GET', '/api/rooms/' + roomId, undefined, { token: memberToken })).status, 200, '다른 방 멤버(민수) 토큰은 그대로 유효');
+    eq((await anon.req('GET', '/api/rooms/' + roomId, undefined, { token: v2MemberToken })).status, 401, '나간 멤버 토큰은 다른 방에도 못 들어감');
+    const leftEvt = await v2WsOwner.wait((e) => e.type === 'member_left' && e.memberId === v2MemberId, { from: markV2, label: 'member_left' });
+    eq(leftEvt.name, '나가미', 'WS member_left 이름 포함');
+    await waitFor(async () => v2WsMember.closeCode === 4003, 3000, '나간 멤버 WS 4003');
+    const v2StateAfterLeave = await v2Owner.req('GET', '/api/rooms/' + v2Id);
+    eq(v2StateAfterLeave.data.members.length, 1, '나가기 후 멤버 1명만 남음');
+
+    /* ── 14-D. 2순위 — 답장(인용) ────────────────────────────────────── */
+    section('14-D. 2순위 — 답장(인용) reply_to_id · 원문 요약 · 교차 방 차단');
+    const rootMsg = await v2Owner.req('POST', '/api/rooms/' + v2Id + '/messages', { body: '첫 질문: 회의록 양식 정해 줘' });
+    eq(rootMsg.status, 201, '원문 메시지 201');
+    eq(rootMsg.data.message.replyToId, null, '일반 메시지 replyToId null');
+    eq(rootMsg.data.message.attachment, null, '일반 메시지 attachment null');
+    const replyMsg = await v2Owner.req('POST', '/api/rooms/' + v2Id + '/messages', { body: '이 질문에 대한 답장이에요', replyToId: rootMsg.data.message.id });
+    eq(replyMsg.status, 201, '답장 메시지 201');
+    eq(replyMsg.data.message.replyToId, rootMsg.data.message.id, 'replyToId 저장');
+    ok(replyMsg.data.message.replyTo && replyMsg.data.message.replyTo.authorName === '성환' && replyMsg.data.message.replyTo.body.includes('첫 질문'), '응답에 인용 원문 요약(replyTo) 포함');
+    const badReply = await v2Owner.req('POST', '/api/rooms/' + v2Id + '/messages', { body: '없는 메시지에 답장', replyToId: 'msg_not_exist' });
+    eq(badReply.status, 400, '없는 원문에 답장 400');
+    eq(badReply.data.error, 'bad_reply_target', '답장 대상 오류 코드 bad_reply_target');
+    const crossReply = await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '다른 방 원문에 답장 시도', replyToId: rootMsg.data.message.id });
+    eq(crossReply.status, 400, '다른 방 메시지에 답장 400');
+    eq(crossReply.data.error, 'bad_reply_target', '다른 방 답장 오류 코드');
+    const v2State = await v2Owner.req('GET', '/api/rooms/' + v2Id);
+    const savedReply = v2State.data.messages.find((m) => m.id === replyMsg.data.message.id);
+    ok(savedReply && savedReply.replyToId === rootMsg.data.message.id && savedReply.replyTo && savedReply.replyTo.authorName === '성환', '방 상태 조회에도 답장 인용 정보 유지');
+    eq(srv.db.get('SELECT reply_to_id FROM messages WHERE id = ?', [replyMsg.data.message.id]).reply_to_id, rootMsg.data.message.id, 'DB messages.reply_to_id 저장');
+
+    /* ── 14-E. 2순위 — 대화 검색 ────────────────────────────────────── */
+    section('14-E. 2순위 — 대화 검색(본문·작성자·첨부파일명 · 방 격리)');
+    eq((await anon.req('GET', '/api/rooms/' + v2Id + '/messages/search?q=' + encodeURIComponent('회의록'))).status, 401, '검색 무인증 401');
+    const srch1 = await v2Owner.req('GET', '/api/rooms/' + v2Id + '/messages/search?q=' + encodeURIComponent('회의록'));
+    eq(srch1.status, 200, '검색 200');
+    eq(srch1.data.q, '회의록', '검색어 응답');
+    ok(srch1.data.messages.length === 1 && srch1.data.messages[0].id === rootMsg.data.message.id, '본문 검색 1건 일치');
+    const srch2 = await v2Owner.req('GET', '/api/rooms/' + v2Id + '/messages/search?q=' + encodeURIComponent('성환'));
+    ok(srch2.data.messages.length >= 2, '작성자 이름으로 검색');
+    const srch3 = await v2Owner.req('GET', '/api/rooms/' + v2Id + '/messages/search?q=' + encodeURIComponent('없는단어xyz'));
+    eq(srch3.data.messages.length, 0, '없는 단어 검색 0건');
+    const srch4 = await v2Owner.req('GET', '/api/rooms/' + v2Id + '/messages/search?q=');
+    eq(srch4.status, 200, '빈 검색어 200');
+    eq(srch4.data.messages.length, 0, '빈 검색어 0건');
+    eq((await v2Owner.req('GET', '/api/rooms/' + roomId + '/messages/search?q=' + encodeURIComponent('회의록'))).status, 401, '다른 방 토큰으로 검색 401');
+    eq((await member.req('GET', '/api/rooms/' + roomId + '/messages/search?q=' + encodeURIComponent('제주도'))).status, 200, '방 멤버 토큰으로 검색 200');
+
+    /* ── 14-F. 2순위 — 사진·파일 첨부 ──────────────────────────────── */
+    section('14-F. 2순위 — 사진·파일 첨부(업로드·차단·용량·다운로드 인증·삭제 정리)');
+    const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f6e0000000049454e44ae426082', 'hex');
+    async function uploadFile(token, name, mime, buf, rid) {
+      const headers = { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name), 'X-File-Mime': encodeURIComponent(mime) };
+      if (token) headers.Authorization = 'Bearer ' + token;
+      const res = await fetch(base + '/api/rooms/' + (rid || v2Id) + '/upload', { method: 'POST', headers, body: buf });
+      const text = await res.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch (e) { data = { _raw: text }; }
+      return { status: res.status, data };
+    }
+    eq((await uploadFile('', 'a.png', 'image/png', pngBytes)).status, 401, '업로드 무인증 401');
+    eq((await uploadFile(memberToken, 'a.png', 'image/png', pngBytes)).status, 401, '다른 방 멤버 토큰 업로드 401');
+    const upPng = await uploadFile(v2Owner.token, '제주 사진.png', 'image/png', pngBytes);
+    eq(upPng.status, 201, '이미지(png) 업로드 201');
+    ok(upPng.data.file.id.startsWith('f'), '파일 id 발급');
+    eq(upPng.data.file.kind, 'image', 'png kind=image');
+    eq(upPng.data.file.mime, 'image/png', 'png mime');
+    eq(upPng.data.file.size, pngBytes.length, '파일 크기 저장');
+    ok(upPng.data.file.url.includes('/files/' + upPng.data.file.id), '다운로드 url 반환');
+    ok(upPng.data.file.name === '제주 사진.png', '원본 파일명 보존');
+    const pngFileId = upPng.data.file.id;
+    const pngRow = srv.db.get('SELECT * FROM files WHERE id = ?', [pngFileId]);
+    ok(pngRow && pngRow.disk_name !== '제주 사진.png' && /^f[0-9a-f]+\.png$/.test(pngRow.disk_name), '디스크에는 랜덤 파일명으로 저장');
+    ok(fs.existsSync(path.join(srv.dataDir, 'uploads', pngRow.disk_name)), 'data/uploads/ 에 실제 파일 존재');
+    const attMsg = await v2Owner.req('POST', '/api/rooms/' + v2Id + '/messages', { body: '제주 사진이에요', attachmentId: pngFileId });
+    eq(attMsg.status, 201, '첨부 메시지 201');
+    ok(attMsg.data.message.attachment && attMsg.data.message.attachment.id === pngFileId && attMsg.data.message.attachment.kind === 'image', '메시지에 attachment 메타 연결');
+    eq(srv.db.get('SELECT message_id FROM files WHERE id = ?', [pngFileId]).message_id, attMsg.data.message.id, 'files.message_id 연결');
+    const reuseAtt = await v2Owner.req('POST', '/api/rooms/' + v2Id + '/messages', { body: '같은 파일 재사용', attachmentId: pngFileId });
+    eq(reuseAtt.status, 400, '이미 붙인 파일 재사용 400');
+    eq(reuseAtt.data.error, 'bad_attachment', '첨부 재사용 오류 코드');
+    const upTxt = await uploadFile(v2Owner.token, '회의록.txt', 'text/plain', Buffer.from('회의록 내용입니다', 'utf8'));
+    eq(upTxt.status, 201, '문서(txt) 업로드 201');
+    eq(upTxt.data.file.kind, 'file', 'txt kind=file');
+    const attOnly = await v2Owner.req('POST', '/api/rooms/' + v2Id + '/messages', { body: '', attachmentId: upTxt.data.file.id });
+    eq(attOnly.status, 201, '본문 없이 첨부만 메시지 201');
+    eq(attOnly.data.message.body, '', '첨부만 메시지 본문 빈 문자열');
+    const srchAtt = await v2Owner.req('GET', '/api/rooms/' + v2Id + '/messages/search?q=' + encodeURIComponent('회의록.txt'));
+    ok(srchAtt.data.messages.length === 1 && srchAtt.data.messages[0].id === attOnly.data.message.id, '첨부파일명으로 검색');
+    const dlNoAuth = await fetch(base + '/api/rooms/' + v2Id + '/files/' + pngFileId);
+    eq(dlNoAuth.status, 401, '파일 다운로드 무인증 401');
+    const dlOther = await fetch(base + '/api/rooms/' + v2Id + '/files/' + pngFileId, { headers: { Authorization: 'Bearer ' + memberToken } });
+    eq(dlOther.status, 401, '다른 방 멤버 토큰으로 다운로드 401');
+    const dl = await fetch(base + '/api/rooms/' + v2Id + '/files/' + pngFileId, { headers: { Authorization: 'Bearer ' + v2Owner.token } });
+    eq(dl.status, 200, '인증된 다운로드 200');
+    eq(dl.headers.get('content-type'), 'image/png', '다운로드 Content-Type image/png');
+    eq(dl.headers.get('x-content-type-options'), 'nosniff', '다운로드 nosniff 헤더');
+    ok((dl.headers.get('content-disposition') || '').startsWith('inline;'), '이미지는 inline 표시');
+    const dlBuf = Buffer.from(await dl.arrayBuffer());
+    ok(dlBuf.equals(pngBytes), '다운로드 바이트가 원본과 일치');
+    const dlTxt = await fetch(base + '/api/rooms/' + v2Id + '/files/' + upTxt.data.file.id + '?token=' + encodeURIComponent(v2Owner.token));
+    eq(dlTxt.status, 200, '문서 다운로드(query token) 200');
+    ok((dlTxt.headers.get('content-disposition') || '').startsWith('attachment;'), '문서는 attachment 다운로드');
+    const dlMissing = await fetch(base + '/api/rooms/' + v2Id + '/files/f0000000000000000000', { headers: { Authorization: 'Bearer ' + v2Owner.token } });
+    eq(dlMissing.status, 404, '없는 파일 다운로드 404');
+    for (const [nm, mime] of [['virus.exe', 'application/octet-stream'], ['run.bat', 'application/octet-stream'], ['shell.sh', 'text/x-sh'], ['x.js', 'text/javascript'], ['page.html', 'text/html'], ['pic.svg', 'image/svg+xml']]) {
+      const r = await uploadFile(v2Owner.token, nm, mime, Buffer.from('bad'));
+      eq(r.status, 400, '차단 확장자 ' + nm + ' 400');
+      eq(r.data.error, 'blocked_file_type', '차단 오류 코드 ' + nm);
+    }
+    const zipUp = await uploadFile(v2Owner.token, 'archive.zip', 'application/zip', Buffer.from('PK'));
+    eq(zipUp.status, 400, '허용 외 확장자(zip) 400');
+    eq(zipUp.data.error, 'bad_file_type', '허용 외 오류 코드 bad_file_type');
+    const mismatch = await uploadFile(v2Owner.token, 'fake.png', 'text/html', Buffer.from('<script>1</script>'));
+    eq(mismatch.status, 400, '확장자·MIME 불일치(png + text/html) 400');
+    eq(mismatch.data.error, 'bad_file_type', 'MIME 불일치 오류 코드');
+    const emptyUp = await uploadFile(v2Owner.token, 'empty.txt', 'text/plain', Buffer.alloc(0));
+    eq(emptyUp.status, 400, '빈 파일 업로드 400');
+    eq(emptyUp.data.error, 'empty_file', '빈 파일 오류 코드');
+    const bigUp = await uploadFile(v2Owner.token, 'big.txt', 'text/plain', Buffer.alloc(10 * 1024 * 1024 + 1, 0x41));
+    eq(bigUp.status, 413, '10MB 초과 업로드 413');
+    const pngDisk = pngRow.disk_name;
+    const txtDisk = srv.db.get('SELECT disk_name FROM files WHERE id = ?', [upTxt.data.file.id]).disk_name;
+    const delV2 = await v2Owner.req('DELETE', '/api/rooms/' + v2Id);
+    eq(delV2.status, 200, '첨부 있는 방 삭제 200');
+    ok(!fs.existsSync(path.join(srv.dataDir, 'uploads', pngDisk)), '방 삭제 시 이미지 파일 디스크에서 삭제');
+    ok(!fs.existsSync(path.join(srv.dataDir, 'uploads', txtDisk)), '방 삭제 시 문서 파일 디스크에서 삭제');
+    eq(srv.db.get('SELECT COUNT(*) AS n FROM files WHERE room_id = ?', [v2Id]).n, 0, '방 삭제 시 files 행도 삭제');
+    await v2WsOwner.close();
+
+    /* ── 14-G. 보관 기간 만료 시 첨부 파일 디스크 정리 ─────────────── */
+    section('14-G. 보관 기간 만료 시 첨부 파일도 디스크에서 삭제');
+    const expCreate = await anon.req('POST', '/api/rooms', { name: '만료', template: 'free', expiresDays: 1 }, { noAuth: true });
+    const expId = expCreate.data.room.id;
+    const expOwner = httpClient(base); expOwner.token = expCreate.data.ownerKey;
+    const upExp = await uploadFile(expOwner.token, 'old.png', 'image/png', pngBytes, expId);
+    eq(upExp.status, 201, '만료 테스트용 이미지 업로드 201');
+    const expMsg = await expOwner.req('POST', '/api/rooms/' + expId + '/messages', { body: '곧 만료', attachmentId: upExp.data.file.id });
+    const expDisk = srv.db.get('SELECT disk_name FROM files WHERE id = ?', [upExp.data.file.id]).disk_name;
+    ok(fs.existsSync(path.join(srv.dataDir, 'uploads', expDisk)), '만료 전에는 파일 존재');
+    srv.db.run('UPDATE messages SET expires_at = ? WHERE id = ?', [Date.now() - 1000, expMsg.data.message.id]);
+    const purged = srv.purgeExpired(Date.now());
+    ok(purged.removed >= 1 && purged.filesRemoved >= 1, 'purgeExpired 가 만료 메시지와 첨부 파일 정리');
+    ok(!fs.existsSync(path.join(srv.dataDir, 'uploads', expDisk)), '만료 메시지의 첨부 파일이 디스크에서 삭제됨');
+    eq(srv.db.get('SELECT COUNT(*) AS n FROM files WHERE id = ?', [upExp.data.file.id]).n, 0, '만료 후 files 행 삭제');
+    await expOwner.req('DELETE', '/api/rooms/' + expId);
+
+    /* ── 14-H. 3순위 슬롯 기본 비활성 ───────────────────────────────── */
+    section('14-H. 3순위 — 선택 슬롯 기본 비활성(/api/auth/status · 가짜 로그인/AI 없음)');
+    const authSt = await anon.req('GET', '/api/auth/status');
+    eq(authSt.status, 200, 'GET /api/auth/status 200');
+    eq(authSt.data.googleEnabled, false, '기본: googleEnabled false (환경변수 없음)');
+    eq(authSt.data.defaultAiEnabled, false, '기본: defaultAiEnabled false');
+    ok(authSt.data.defaultAiProvider === null && authSt.data.defaultAiDailyLimit === null, '미설정 시 공급자·한도 null');
+    ok(!JSON.stringify(authSt.data).includes('AIza') && !JSON.stringify(authSt.data).includes('SECRET'), 'status 응답에 키 없음');
+    const gStart = await fetch(base + '/api/auth/google/start', { redirect: 'manual' });
+    eq(gStart.status, 503, '구글 로그인 미설정 시 start 503');
+    const gStartBody = await gStart.json();
+    eq(gStartBody.error, 'google_not_configured', '구글 로그인 미설정 오류 코드');
+    const defAi = await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'default' });
+    eq(defAi.status, 403, '맛보기 AI 미설정 시 추가 403');
+    eq(defAi.data.error, 'default_ai_not_configured', '맛보기 AI 미설정 오류 코드');
+    eq((await anon.req('GET', '/api/me')).status, 401, '/api/me 무인증 401');
+    eq((await anon.req('GET', '/api/me/rooms')).status, 401, '/api/me/rooms 무인증 401');
+    eq((await anon.req('PUT', '/api/me/rooms', { rooms: [] })).status, 401, '/api/me/rooms PUT 무인증 401');
+
     /* ── 15. 정적 파일 · 보안 헤더 ─────────────────────────────────── */
     section('15. 정적 파일 · 보안 헤더 · 오류 처리');
     const home = await anon.req('GET', '/');
@@ -1216,7 +1438,25 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-2') && home.text.includes('styles.css?v=20270101-2'), '정적 자산 버전 쿼리 갱신');
+    ok(home.text.includes('app.js?v=20270101-3') && home.text.includes('styles.css?v=20270101-3') && home.text.includes('markdown.js?v=20270101-3'), '정적 자산 버전 쿼리 갱신(?v=20270101-3)');
+    // v2 업그레이드: 안전 마크다운 · 홈 · 내 방 목록 · 검색 · 답장 · 첨부 · 알림
+    const mdJs = await anon.req('GET', '/markdown.js');
+    eq(mdJs.status, 200, 'GET /markdown.js 200');
+    ok((mdJs.headers.get('content-type') || '').includes('javascript'), 'markdown.js JS MIME');
+    ok(home.text.indexOf('/markdown.js') < home.text.indexOf('/app.js'), 'markdown.js 가 app.js 보다 먼저 로드');
+    for (const idForHtml of ['id="my-rooms"', 'id="btn-home"', 'id="search-bar"', 'id="search-input"', 'id="search-results"', 'id="btn-search"', 'id="btn-notify"', 'id="reply-bar"', 'id="attach-preview"', 'id="btn-attach"', 'id="file-input"', 'id="auth-slot"']) {
+      ok(home.text.includes(idForHtml), 'index.html 에 v2 요소 ' + idForHtml);
+    }
+    ok(home.text.includes('← <span class="home-label">홈</span>'), 'index.html 상단 ← 홈 버튼');
+    for (const tokenOfJs of ['biseotalk_my_rooms_v1', 'btn-home', '내 방 목록', '/leave', '방 나가기', '📋 복사', '↩ 답장', '📎', '🔍', '🔔', 'Notification', '/messages/search', '/upload', '/api/auth/status', 'googleEnabled', 'defaultAiEnabled', '설정 대기', 'BiseoMarkdown', 'replyToId', 'attachmentId', 'member_left', 'btn-copy', 'btn-reply']) {
+      ok(js.text.includes(tokenOfJs), 'app.js 에 v2 코드/문구: ' + tokenOfJs);
+    }
+    ok(js.text.includes('wrap.innerHTML = md.render(body)'), 'app.js: escape-먼저 마크다운 렌더러 결과만 innerHTML 로 삽입');
+    ok(!js.text.includes('.innerHTML = m.body') && !js.text.includes('innerHTML = text'), 'app.js: 사용자 입력을 직접 innerHTML 하지 않음');
+    for (const tokenOfCss of ['.my-rooms', '.bubble-quote', '.search-bar', '.msg-image', '.md-table', '.msg-hit', '.reply-bar', '.default-ai-box']) {
+      ok(css.text.includes(tokenOfCss), 'styles.css 에 v2 스타일: ' + tokenOfCss);
+    }
+    ok((home.headers.get('content-security-policy') || '').includes('blob:'), 'CSP img-src 에 blob: 허용(첨부 이미지 미리보기)');
     const roomRedir = await fetch(base + '/room/' + roomId, { redirect: 'manual' });
     eq(roomRedir.status, 302, 'GET /room/:id → 302 리다이렉트');
     const nf = await anon.req('GET', '/api/nope');
@@ -1294,16 +1534,149 @@ async function serverTests(mock) {
     const file = path.join(dir, 'biseotalk.sqlite');
     let db1 = await openDB(file);
     db1.run("INSERT INTO rooms (id,title,template,owner_name,owner_member_id,owner_key_hash,invite_code,invite_version,expires_days,team_lead_id,created_at) VALUES ('rold001','옛 방','free','성환','uold','hash','ABCDEFGHJ1',1,30,NULL,1)");
-    db1.db.run('DROP TABLE external_bots'); // 1단계 시절 DB 흔내
+    db1.run("INSERT INTO messages (id,room_id,author_type,author_id,author_name,body,meta,reply_to_id,attachment_json,created_at,expires_at) VALUES ('oldmsg1','rold001','human','uold','성환','옛 메시지','{}',NULL,NULL,1,NULL)");
+    // 1단계 시절 DB 흔내: external_bots 없음 + messages 에 reply_to_id/attachment_json 컬럼 없음 + files/users 테이블 없음
+    db1.db.run('DROP TABLE external_bots');
+    db1.db.run('DROP TABLE files');
+    db1.db.run('DROP TABLE users');
+    db1.db.run('DROP TABLE user_sessions');
+    db1.db.run('DROP TABLE user_rooms');
+    db1.db.run('CREATE TABLE messages_old AS SELECT id, room_id, author_type, author_id, author_name, body, meta, created_at, expires_at FROM messages');
+    db1.db.run('DROP TABLE messages');
+    db1.db.run('ALTER TABLE messages_old RENAME TO messages');
     db1.save();
     db1.close();
     const db2 = await openDB(file);
     const cols = db2.all('PRAGMA table_info(external_bots)').map((c) => c.name);
     const expectCols = ['id', 'room_id', 'name', 'preset', 'role', 'permission', 'token_hash', 'enabled', 'last_seen_at', 'created_at'];
     ok(expectCols.every((c) => cols.includes(c)), 'external_bots 테이블이 자동으로 만들어짐', cols.join(','));
+    const msgCols = db2.all('PRAGMA table_info(messages)').map((c) => c.name);
+    ok(msgCols.includes('reply_to_id') && msgCols.includes('attachment_json'), '구DB messages 에 reply_to_id · attachment_json 컬럼 자동 추가', msgCols.join(','));
+    const filesCols = db2.all('PRAGMA table_info(files)').map((c) => c.name);
+    ok(['id', 'room_id', 'message_id', 'name', 'mime', 'size', 'disk_name', 'kind', 'created_at'].every((c) => filesCols.includes(c)), 'files 테이블 자동 생성');
+    ok(['id', 'google_sub', 'email', 'name', 'picture', 'created_at', 'last_login_at'].every((c) => db2.all('PRAGMA table_info(users)').map((x) => x.name).includes(c)), 'users 테이블 자동 생성');
+    ok(db2.all('PRAGMA table_info(user_sessions)').length > 0 && db2.all('PRAGMA table_info(user_rooms)').length > 0, 'user_sessions · user_rooms 테이블 자동 생성');
     const oldRoom = db2.get('SELECT * FROM rooms WHERE id = ?', ['rold001']);
     ok(oldRoom && oldRoom.title === '옛 방', '기존 방 데이터 손실 없음');
+    const oldMsg = db2.get('SELECT * FROM messages WHERE id = ?', ['oldmsg1']);
+    ok(oldMsg && oldMsg.body === '옛 메시지' && oldMsg.reply_to_id === null && oldMsg.attachment_json === null, '기존 메시지 데이터 보존 + 새 컬럼 NULL');
     db2.close();
+  })();
+
+  // 3순위 슬롯: 환경변수를 넣으면 실제로 켜진다 (기본 무료 맛보기 AI)
+  await (async () => {
+    section('16-C. 맛보기 AI 슬롯 활성 — 방장 1개 제한 · 하루 한도 · 실제 목업 호출');
+    const mockAi = createMockAI();
+    const dir = tmpDir();
+    const env = { DEFAULT_AI_API_KEY: 'AIzaSyDEFAULTFREEKEY1234567890abcd', DEFAULT_AI_PROVIDER: 'gemini', DEFAULT_AI_DAILY_LIMIT: '2', BISEO_GEMINI_MODEL: 'gemini-test-model' };
+    const s = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir, fetchImpl: mockAi.fetch, silent: true, env });
+    const st = await s.start();
+    const b = 'http://127.0.0.1:' + st.port;
+    const cl = httpClient(b);
+    try {
+      const as = await cl.req('GET', '/api/auth/status');
+      eq(as.data.defaultAiEnabled, true, 'DEFAULT_AI_API_KEY 있으면 defaultAiEnabled true');
+      eq(as.data.googleEnabled, false, 'GOOGLE 키 없으면 googleEnabled false');
+      eq(as.data.defaultAiDailyLimit, 2, '하루 한도 2 반환');
+      ok(!JSON.stringify(as.data).includes('AIzaSyDEFAULT'), 'status 응답에 무료 키 평문 없음');
+      const cr = await cl.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '맛보기 방' }, { noAuth: true });
+      const rid = cr.data.room.id;
+      cl.token = cr.data.ownerKey;
+      const jn = await cl.req('POST', '/api/rooms/' + rid + '/join', { name: '멤버', invite: cr.data.inviteCode }, { noAuth: true });
+      const mtok = jn.data.token;
+      const byMember = await cl.req('POST', '/api/rooms/' + rid + '/assistants', { provider: 'default' }, { token: mtok });
+      eq(byMember.status, 403, '멤버는 맛보기 AI 추가 403');
+      const add = await cl.req('POST', '/api/rooms/' + rid + '/assistants', { provider: 'default', roleDesc: '회의록 요약' });
+      eq(add.status, 201, '방장 맛보기 AI 추가 201');
+      eq(add.data.assistant.name, '맛보기 AI', '기본 이름 맛보기 AI');
+      eq(add.data.assistant.provider, 'default', 'provider default 저장');
+      eq(add.data.assistant.providerLabel, '맛보기 AI', 'providerLabel 맛보기 AI');
+      eq(add.data.assistant.connected, true, '맛보기 AI connected true');
+      ok(!('apiKey' in add.data.assistant) && add.data.assistant.keyHint === '', '응답에 키·키힌트 없음');
+      eq(s.db.get('SELECT api_key_enc FROM assistants WHERE id = ?', [add.data.assistant.id]).api_key_enc, null, 'DB에 API 키 저장 안 함(서버 env 사용)');
+      const again = await cl.req('POST', '/api/rooms/' + rid + '/assistants', { provider: 'default', name: '맛보기2' });
+      eq(again.status, 409, '방마다 맛보기 AI 1개 제한 409');
+      eq(again.data.error, 'default_ai_already', '중복 오류 코드 default_ai_already');
+      mockAi.reset();
+      const m1 = await cl.req('POST', '/api/rooms/' + rid + '/messages', { body: '@맛보기 AI 회의 안건 정리해 줘' });
+      eq(m1.status, 201, '맛보기 AI 멘션 메시지 201');
+      await waitFor(async () => s.db.get("SELECT COUNT(*) AS n FROM messages WHERE room_id = ? AND author_type = 'ai'", [rid]).n >= 1, 5000, '맛보기 AI 응답');
+      eq(mockAi.calls.length, 1, '맛보기 AI 목업 호출 1회');
+      ok(mockAi.calls[0].url.includes('generativelanguage.googleapis.com') && mockAi.calls[0].url.includes('gemini-test-model'), '기본 공급자 gemini + 모델 env 적용');
+      eq(mockAi.calls[0].headers['x-goog-api-key'], env.DEFAULT_AI_API_KEY, '서버 env의 DEFAULT_AI_API_KEY 로 호출');
+      const aiRow = s.db.get("SELECT * FROM messages WHERE room_id = ? AND author_type = 'ai' ORDER BY rowid DESC LIMIT 1", [rid]);
+      ok(aiRow.author_name === '맛보기 AI' && JSON.parse(aiRow.meta).provider === 'default', '응답 메시지 author_name/provider default');
+      await cl.req('POST', '/api/rooms/' + rid + '/messages', { body: '@맛보기 AI 두 번째 질문' });
+      await waitFor(async () => s.db.get("SELECT COUNT(*) AS n FROM messages WHERE room_id = ? AND author_type = 'ai'", [rid]).n >= 2, 5000, '맛보기 AI 2번째 응답');
+      eq(mockAi.calls.length, 2, '2번째 호출까지');
+      await cl.req('POST', '/api/rooms/' + rid + '/messages', { body: '@맛보기 AI 세 번째 질문' });
+      await waitFor(async () => s.db.get("SELECT COUNT(*) AS n FROM messages WHERE room_id = ? AND meta LIKE '%default_ai_limit%'", [rid]).n >= 1, 5000, '한도 안내');
+      eq(mockAi.calls.length, 2, '하루 한도 초과 시 AI 호출 없음');
+      const lim = s.db.get("SELECT body FROM messages WHERE room_id = ? AND meta LIKE '%default_ai_limit%'", [rid]);
+      ok(lim.body.includes('하루 2번'), '한도 안내 문구에 하루 횟수');
+    } finally { await s.close(); }
+  })();
+
+  // 3순위 슬롯: 구글 OAuth + 기기 간 동기화 (환경변수 + 목업 토큰 교환)
+  await (async () => {
+    section('16-D. 구글 로그인·기기 동기화 슬롯 활성 — 실제 OAuth 흐름(목업 토큰 교환)');
+    const mockAi = createMockAI();
+    const gfetch = async (url, init) => {
+      if (String(url).startsWith('https://oauth2.googleapis.com/token')) {
+        const payload = { iss: 'https://accounts.google.com', aud: 'test-client-id.apps.googleusercontent.com', sub: 'google-sub-12345', email: 'seonghwan@gmail.com', name: '장성환', picture: 'https://example.com/p.png', exp: Math.floor(Date.now() / 1000) + 3600 };
+        const idt = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify(payload)).toString('base64url') + '.sig';
+        return jsonRes(200, { id_token: idt, access_token: 'mock-access' });
+      }
+      return mockAi.fetch(url, init);
+    };
+    const env = { GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'test-client-secret' };
+    const dir = tmpDir();
+    const s = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir, fetchImpl: gfetch, silent: true, env });
+    const st = await s.start();
+    const b = 'http://127.0.0.1:' + st.port;
+    const cl = httpClient(b);
+    try {
+      const as = await cl.req('GET', '/api/auth/status');
+      eq(as.data.googleEnabled, true, 'GOOGLE_CLIENT_ID/SECRET 있으면 googleEnabled true');
+      eq(as.data.defaultAiEnabled, false, 'DEFAULT_AI_API_KEY 없으면 defaultAiEnabled false');
+      ok(!JSON.stringify(as.data).includes('test-client-secret'), 'status 응답에 client secret 없음');
+      const go1 = await fetch(b + '/api/auth/google/start', { redirect: 'manual' });
+      eq(go1.status, 302, '구글 로그인 시작 302');
+      const loc = go1.headers.get('location') || '';
+      ok(loc.startsWith('https://accounts.google.com/o/oauth2/v2/auth?'), '구글 OAuth 동의 주소로 이동');
+      ok(loc.includes('client_id=test-client-id.apps.googleusercontent.com') && loc.includes('response_type=code') && loc.includes('state='), 'OAuth 파라미터 포함');
+      const state = new URL(loc).searchParams.get('state');
+      ok(!!state, '서명 state 발급');
+      const badState = await fetch(b + '/api/auth/google/callback?code=abc&state=' + encodeURIComponent(state + 'x'), { redirect: 'manual' });
+      eq(badState.status, 400, '변조된 state 콜백 400');
+      const cb = await fetch(b + '/api/auth/google/callback?code=mock-code&state=' + encodeURIComponent(state), { redirect: 'manual' });
+      eq(cb.status, 302, '구글 콜백 302');
+      const cbLoc = cb.headers.get('location') || '';
+      ok(cbLoc.startsWith('/?login=s_'), '로그인 후 /?login=세션토큰 으로 이동');
+      const session = decodeURIComponent(cbLoc.split('login=')[1]);
+      ok(session.startsWith('s_') && session.length > 30, '세션 토큰 발급');
+      ok(!JSON.stringify(s.db.all('SELECT * FROM user_sessions')).includes(session), 'DB에는 세션 토큰 해시만 저장(평문 없음)');
+      const me = await cl.req('GET', '/api/me', undefined, { token: session });
+      eq(me.status, 200, '/api/me 200');
+      eq(me.data.user.email, 'seonghwan@gmail.com', '로그인 사용자 이메일');
+      eq(me.data.user.name, '장성환', '로그인 사용자 이름');
+      const saveRooms = await cl.req('PUT', '/api/me/rooms', { rooms: [{ roomId: 'r1234567890ab', title: '업무 회의', template: 'meeting', emoji: '💼', role: 'owner', key: 'o_supersecretownerkey123', invite: 'ABCDEFGHJK', lastVisitedAt: 12345 }] }, { token: session });
+      eq(saveRooms.status, 200, '내 방 목록 저장 200');
+      eq(saveRooms.data.saved, 1, '저장 1건');
+      const userRoomRow = s.db.get('SELECT key_enc FROM user_rooms WHERE room_id = ?', ['r1234567890ab']);
+      ok(userRoomRow && !userRoomRow.key_enc.includes('o_supersecretownerkey123') && userRoomRow.key_enc.startsWith('v1:'), '기기 동기화 방 열쇠는 AES-256-GCM 암호화 저장');
+      const getRooms = await cl.req('GET', '/api/me/rooms', undefined, { token: session });
+      eq(getRooms.status, 200, '내 방 목록 불러오기 200');
+      ok(getRooms.data.rooms.length === 1 && getRooms.data.rooms[0].roomId === 'r1234567890ab', '저장한 방 목록 반환');
+      eq(getRooms.data.rooms[0].key, 'o_supersecretownerkey123', '암호화된 방 열쇠 복호화 일치');
+      eq(getRooms.data.rooms[0].title, '업무 회의', '방 제목 유지');
+      const badPut = await cl.req('PUT', '/api/me/rooms', { rooms: 'nope' }, { token: session });
+      eq(badPut.status, 400, '잘못된 방 목록 형식 400');
+      eq((await cl.req('GET', '/api/me/rooms', undefined, { token: 's_wrongtoken' })).status, 401, '틀린 세션 토큰 401');
+      const lo = await cl.req('POST', '/api/auth/logout', {}, { token: session });
+      eq(lo.status, 200, '로그아웃 200');
+      eq((await cl.req('GET', '/api/me', undefined, { token: session })).status, 401, '로그아웃 후 세션 토큰 무효 401');
+    } finally { await s.close(); }
   })();
 
   await serverTests(mock);

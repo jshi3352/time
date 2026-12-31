@@ -7,16 +7,19 @@
   <meta name="description" content="가입 없이 이름만 쓰고 시작하는 AI 비서 단톡방. 친구도, 제미나이·챗GPT·클로드도 한 방에.">
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/styles.css?v=20270101-2">
+  <link rel="stylesheet" href="/styles.css?v=20270101-3">
 </head>
 <body>
   <div id="app">
 
-    <!-- ── 첫 화면: 이름 + 방 템플릿 + 방 만들기 ───────────────────────── -->
+    <!-- ── 첫 화면: 내 방 목록 + 이름 + 방 템플릿 + 방 만들기 ───────────── -->
     <main id="view-landing" class="view landing" hidden>
       <header class="landing-top">
         <div class="brand"><span class="brand-mark">💬</span><span class="brand-name">비서톡</span></div>
-        <span class="brand-pill">가입 없이 · 이름만</span>
+        <div class="landing-top-right">
+          <span id="login-chip" class="login-chip" hidden></span>
+          <span class="brand-pill">가입 없이 · 이름만</span>
+        </div>
       </header>
 
       <section class="hero">
@@ -24,6 +27,9 @@
         <h1 class="hero-title">복잡한 설정 없이,<br><span class="grad-text">한 방에서 같이</span> 해요</h1>
         <p class="hero-sub">이름만 쓰고 방을 만들면 바로 시작!<br>제미나이 · 챗GPT · 클로드를 불러와 함께 정리해요.</p>
       </section>
+
+      <!-- 내 방 목록 (localStorage 자동 기억 · 비어 있으면 숨김 · 더미 방 0개) -->
+      <section id="my-rooms" class="my-rooms" aria-label="내 방 목록" hidden></section>
 
       <section class="create-card" aria-label="방 만들기">
         <div class="field">
@@ -46,6 +52,9 @@
         <p id="landing-error" class="form-error" hidden></p>
         <p class="landing-note">초대는 링크 하나로 · 링크를 받은 친구도 이름만 쓰면 들어와요<br>대화는 방장이 정한 기간(기본 30일) 뒤 자동으로 지워져요</p>
       </section>
+
+      <!-- 선택 연동(구글 로그인·기기 동기화) 안내 — 환경변수 미설정 시 한 줄 "설정 대기" -->
+      <div id="auth-slot" class="auth-slot"></div>
     </main>
 
     <!-- ── 초대 링크로 입장 ──────────────────────────────────────────── -->
@@ -72,6 +81,7 @@
         <section class="chat-pane">
           <header class="room-header">
             <div class="rh-left">
+              <button id="btn-home" class="home-btn" type="button" title="첫 화면으로 (방은 그대로 남아 있어요)" aria-label="홈으로">← <span class="home-label">홈</span></button>
               <div class="rh-emoji" id="room-emoji">💬</div>
               <div class="rh-titles">
                 <h1 id="room-title" class="rh-title"></h1>
@@ -79,10 +89,22 @@
               </div>
             </div>
             <div class="rh-actions">
+              <button id="btn-search" class="icon-btn" type="button" aria-label="대화 검색" title="대화 검색" aria-pressed="false">🔍</button>
+              <button id="btn-notify" class="icon-btn" type="button" aria-label="브라우저 알림" title="브라우저 알림 꺼짐" aria-pressed="false">🔕</button>
               <button id="btn-ai-invite" class="btn btn-primary btn-sm" type="button">🤖 AI 초대</button>
               <button id="btn-settings" class="icon-btn" type="button" aria-label="방 설정" title="방 설정">⚙️</button>
             </div>
           </header>
+
+          <div id="search-bar" class="search-bar" hidden>
+            <div class="search-row">
+              <span class="search-ico" aria-hidden="true">🔍</span>
+              <input id="search-input" class="search-input" type="search" maxlength="100" placeholder="대화·작성자·파일명 검색" autocomplete="off" aria-label="대화 검색">
+              <span id="search-count" class="search-count"></span>
+              <button id="search-close" class="search-close" type="button" aria-label="검색 닫기">✕</button>
+            </div>
+            <div id="search-results" class="search-results" hidden></div>
+          </div>
 
           <div id="guide-strip" class="guide-strip" hidden></div>
           <div id="assistant-strip" class="assistant-strip" hidden></div>
@@ -91,16 +113,20 @@
 
           <div class="composer-wrap">
             <div id="composer-alert" class="composer-alert" hidden role="alert"></div>
+            <div id="reply-bar" class="reply-bar" hidden></div>
+            <div id="attach-preview" class="attach-preview" hidden></div>
             <div id="mention-row" class="mention-row" hidden></div>
             <div id="lead-bar" class="lead-bar" hidden>
               <button id="btn-orchestrate" class="btn btn-gold btn-sm" type="button">🧭 다 같이 정리해 줘</button>
               <span class="lead-bar-note">팀장 AI가 다른 비서들 의견을 모아 결론을 써요</span>
             </div>
             <div class="composer">
+              <button id="btn-attach" class="attach-btn" type="button" aria-label="사진·파일 첨부" title="사진·파일 첨부 (최대 10MB)">📎</button>
               <textarea id="composer-input" class="composer-input" rows="1" maxlength="4000" placeholder="메시지를 입력하세요" aria-label="메시지 입력"></textarea>
               <button id="btn-send" class="send-btn" type="button" aria-label="보내기" title="보내기">➤</button>
             </div>
-            <p class="composer-hint">@이름 으로 AI를 부를 수 있어요 · API 키·비밀번호·카드번호는 자동으로 막아요</p>
+            <p class="composer-hint">@이름 으로 AI를 부를 수 있어요 · 📎 사진(png·jpg·webp·gif)·문서(pdf·txt·md·csv·json·xlsx·docx·hwp) 최대 10MB</p>
+            <input id="file-input" type="file" hidden accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.md,.csv,.json,.xlsx,.docx,.hwp,image/png,image/jpeg,image/webp,image/gif,application/pdf,text/plain,text/markdown,text/csv,application/json">
           </div>
         </section>
 
@@ -112,6 +138,7 @@
   <div id="modal-root" class="modal-root" hidden></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
-  <script src="/app.js?v=20270101-2"></script>
+  <script src="/markdown.js?v=20270101-3"></script>
+  <script src="/app.js?v=20270101-3"></script>
 </body>
 </html>

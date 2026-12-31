@@ -208,7 +208,7 @@ function buildAssistantSystemPrompt({ assistant, room, template }) {
   if (assistant.roleDesc) lines.push('당신의 역할: ' + assistant.roleDesc);
   lines.push('방 제목: ' + room.title);
   if (template && template.systemHint) lines.push('방 안내: ' + template.systemHint);
-  lines.push('한국어로 친절하고 간결하게 답하세요. 채팅에 바로 붙여넣을 수 있는 일반 텍스트로 답하고, 마크다운 표는 쓰지 마세요.');
+  lines.push('한국어로 친절하고 간결하게 답하세요. 필요하면 마크다운(굵게 **, 목록, 제목, 표, 코드블록)을 써도 되고, 채팅에서 그대로 보기 좋게 렌더링됩니다.');
   return lines.join('\n');
 }
 

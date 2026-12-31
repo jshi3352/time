@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS messages (
   author_name TEXT NOT NULL,
   body TEXT NOT NULL,
   meta TEXT NOT NULL DEFAULT '{}',
+  reply_to_id TEXT,
+  attachment_json TEXT,
   created_at INTEGER NOT NULL,
   expires_at INTEGER
 );
@@ -68,7 +70,59 @@ CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_expires ON messages(expires_at);
 CREATE INDEX IF NOT EXISTS idx_extbots_room ON external_bots(room_id);
 CREATE INDEX IF NOT EXISTS idx_extbots_token ON external_bots(token_hash);
+CREATE TABLE IF NOT EXISTS files (
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL,
+  message_id TEXT,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  disk_name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'file',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  google_sub TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  picture TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  last_login_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS user_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_rooms (
+  user_id TEXT NOT NULL,
+  room_id TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  template TEXT NOT NULL DEFAULT 'free',
+  emoji TEXT NOT NULL DEFAULT '💬',
+  role TEXT NOT NULL DEFAULT 'member',
+  key_enc TEXT NOT NULL DEFAULT '',
+  invite TEXT NOT NULL DEFAULT '',
+  last_visited_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, room_id)
+);
+CREATE INDEX IF NOT EXISTS idx_files_room ON files(room_id);
+CREATE INDEX IF NOT EXISTS idx_files_message ON files(message_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_rooms_user ON user_rooms(user_id);
 `;
+
+/** 구버전 DB 파일에 빠진 컬럼을 안전하게 추가한다 (데이터 손실 0) */
+function ensureColumn(db, table, column, definition) {
+  let cols = [];
+  try { cols = db.all('PRAGMA table_info(' + table + ')').map((c) => c.name); } catch (e) { cols = []; }
+  if (!cols.length) return false;
+  if (cols.includes(column)) return false;
+  db.run('ALTER TABLE ' + table + ' ADD COLUMN ' + column + ' ' + definition);
+  return true;
+}
 
 class BiseoDB {
   constructor(SQL, filePath) {
@@ -76,6 +130,9 @@ class BiseoDB {
     this.db = fs.existsSync(filePath) ? new SQL.Database(fs.readFileSync(filePath)) : new SQL.Database();
     this.db.run('PRAGMA foreign_keys = OFF');
     this.db.exec(SCHEMA);
+    // 2·3순위 업그레이드: 구DB(1단계)에 없는 컬럼 자동 추가 — 기존 행·데이터 그대로 보존
+    ensureColumn(this, 'messages', 'reply_to_id', 'TEXT');
+    ensureColumn(this, 'messages', 'attachment_json', 'TEXT');
     this.save();
   }
 

@@ -7,6 +7,12 @@
 (function () {
   const $ = (sel, root) => (root || document).querySelector(sel);
   const DAY = 24 * 60 * 60 * 1000;
+  const MY_ROOMS_KEY = 'biseotalk_my_rooms_v1';
+  const NOTIFY_KEY = 'biseo.notify';
+  const SESSION_KEY = 'biseo.session';
+  const MAX_FILE_SIZE = 10 * 1024 * 1024;
+  const ALLOWED_FILE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf', 'txt', 'md', 'csv', 'json', 'xlsx', 'docx', 'hwp'];
+  const BLOCKED_FILE_EXTS = ['exe', 'bat', 'sh', 'js', 'mjs', 'cjs', 'html', 'htm', 'svg', 'com', 'cmd', 'msi', 'ps1', 'vbs', 'scr', 'jar', 'php', 'jsp', 'asp', 'dll'];
 
   /* ── 상태 ─────────────────────────────────────────────────────────── */
   const S = {
@@ -17,6 +23,11 @@
     ws: null, wsAttempts: 0, reconnectTimer: null, left: false,
     modal: null, confirm: null, join: null,
     closedByOwner: false,
+    authStatus: { googleEnabled: false, defaultAiEnabled: false, defaultAiDailyLimit: null },
+    myRooms: [], session: '', loginUser: null,
+    search: { open: false, q: '', ids: null, results: [] }, searchTimer: null,
+    replyTo: null, pendingAttachment: null, uploading: false, notify: false,
+    fileCache: new Map(),
   };
 
   /* ── DOM 유틸 ─────────────────────────────────────────────────────── */
@@ -100,6 +111,191 @@
     } catch (e) { /* ignore */ }
   }
 
+  /* ── 내 방 목록 (localStorage biseotalk_my_rooms_v1 · 자동 기억) ──── */
+  function loadMyRooms() {
+    try {
+      const raw = localStorage.getItem(MY_ROOMS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      S.myRooms = Array.isArray(arr) ? arr.filter((x) => x && typeof x.roomId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x.roomId)) : [];
+    } catch (e) { S.myRooms = []; }
+    return S.myRooms;
+  }
+  function persistMyRooms() {
+    try { localStorage.setItem(MY_ROOMS_KEY, JSON.stringify(S.myRooms)); } catch (e) { /* ignore */ }
+    syncRoomsToServer();
+  }
+  function upsertMyRoom(entry) {
+    if (!entry || !entry.roomId) return;
+    const i = S.myRooms.findIndex((x) => x.roomId === entry.roomId);
+    const prev = i >= 0 ? S.myRooms[i] : {};
+    const next = Object.assign({}, prev, entry);
+    next.lastVisitedAt = entry.lastVisitedAt || Date.now();
+    if (i >= 0) S.myRooms.splice(i, 1);
+    S.myRooms.unshift(next);
+    if (S.myRooms.length > 20) S.myRooms = S.myRooms.slice(0, 20);
+    persistMyRooms();
+    renderMyRooms();
+  }
+  function removeMyRoom(roomId, opts) {
+    const before = S.myRooms.length;
+    S.myRooms = S.myRooms.filter((x) => x.roomId !== roomId);
+    if (S.myRooms.length !== before) {
+      persistMyRooms();
+      renderMyRooms();
+      if (!(opts && opts.silent)) toast('내 방 목록에서 뺐어요. 방은 그대로 남아 있어요.');
+    }
+  }
+  function rememberCurrentRoom() {
+    if (!S.room || !S.token) return;
+    const tpl = S.room.templateInfo || {};
+    const prev = S.myRooms.find((x) => x.roomId === S.room.id) || {};
+    upsertMyRoom({
+      roomId: S.room.id,
+      title: S.room.title,
+      template: S.room.template,
+      emoji: tpl.emoji || '💬',
+      role: S.isOwner ? 'owner' : 'member',
+      key: S.token,
+      invite: S.room.inviteCode || prev.invite || (S.join && S.join.roomId === S.room.id ? S.join.invite : '') || '',
+      lastVisitedAt: Date.now(),
+    });
+  }
+  function syncRoomMetaToMyRooms() {
+    if (!S.room) return;
+    const e = S.myRooms.find((x) => x.roomId === S.room.id);
+    if (!e) return;
+    const tpl = S.room.templateInfo || {};
+    let changed = false;
+    if (e.title !== S.room.title) { e.title = S.room.title; changed = true; }
+    if (e.template !== S.room.template) { e.template = S.room.template; changed = true; }
+    if (tpl.emoji && e.emoji !== tpl.emoji) { e.emoji = tpl.emoji; changed = true; }
+    const role = S.isOwner ? 'owner' : 'member';
+    if (e.role !== role) { e.role = role; changed = true; }
+    if (S.room.inviteCode && e.invite !== S.room.inviteCode) { e.invite = S.room.inviteCode; changed = true; }
+    if (changed) { try { localStorage.setItem(MY_ROOMS_KEY, JSON.stringify(S.myRooms)); } catch (err) { /* ignore */ } }
+  }
+  function renderMyRooms() {
+    const box = $('#my-rooms');
+    if (!box) return;
+    clear(box);
+    if (!S.myRooms.length) { box.hidden = true; return; }
+    const list = el('div', { class: 'my-rooms-list' });
+    for (const r of S.myRooms) {
+      const tplInfo = S.templates.find((t) => t.id === r.template);
+      const sub = (tplInfo ? tplInfo.name : (r.template || '방')) + ' · ' + (r.role === 'owner' ? '방장' : '멤버') + ' · ' + fmtAgo(r.lastVisitedAt);
+      list.append(el('div', { class: 'my-room-card', 'data-room-id': r.roomId },
+        el('button', { class: 'my-room-open', type: 'button', title: (r.title || '방') + ' 다시 들어가기', onClick: () => openMyRoom(r) },
+          el('span', { class: 'my-room-emoji', 'aria-hidden': 'true' }, r.emoji || '💬'),
+          el('span', { class: 'my-room-info' },
+            el('span', { class: 'my-room-title', text: r.title || '이름 없는 방' }),
+            el('span', { class: 'my-room-sub', text: sub })
+          )
+        ),
+        el('button', {
+          class: 'my-room-remove', type: 'button', 'data-remove-room': r.roomId,
+          'aria-label': (r.title || '방') + ' 목록에서 빼기', title: '목록에서 빼기 (방은 그대로 남아요)',
+          onClick: (ev) => { ev.stopPropagation(); removeMyRoom(r.roomId); },
+        }, '×')
+      ));
+    }
+    box.append(
+      el('div', { class: 'my-rooms-head' },
+        el('h2', { class: 'my-rooms-title', text: '내 방 목록' }),
+        el('span', { class: 'my-rooms-sub', text: '이 브라우저에 자동으로 기억해요' })
+      ),
+      list
+    );
+    box.hidden = false;
+  }
+  async function openMyRoom(entry) {
+    if (!entry) return;
+    if (entry.key) {
+      const r = await tryEnterRoom(entry.roomId, entry.key, { fromList: true });
+      if (r === 'ok' || r === 'error') return;
+      // 열쇠가 만료(401) · 방이 없어짐(404)
+      if (entry.invite && r === 'auth') {
+        const still = await roomStillExists(entry.roomId);
+        if (still) { await showJoin(entry.roomId, entry.invite); return; }
+      }
+    } else if (entry.invite) {
+      await showJoin(entry.roomId, entry.invite);
+      return;
+    }
+    removeMyRoom(entry.roomId, { silent: true });
+    toast('이 방은 더 이상 들어갈 수 없어요. 내 방 목록에서 정리했어요.');
+  }
+  async function roomStillExists(roomId) {
+    try {
+      await api('/api/invite/' + encodeURIComponent(roomId), { auth: false });
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* ── 선택 구글 로그인 · 기기 간 동기화 슬롯 ───────────────────────── */
+  function setSession(token) {
+    S.session = token || '';
+    try { if (S.session) localStorage.setItem(SESSION_KEY, S.session); else localStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
+  }
+  async function loadSessionUser() {
+    if (!S.session) { S.loginUser = null; renderAuthSlot(); return; }
+    try {
+      const res = await api('/api/me', { token: S.session });
+      S.loginUser = res.user || null;
+    } catch (e) {
+      if (e.status === 401) { setSession(''); S.loginUser = null; }
+    }
+    renderAuthSlot();
+  }
+  async function logoutGoogle() {
+    try { await api('/api/auth/logout', { method: 'POST', token: S.session }); } catch (e) { /* ignore */ }
+    setSession(''); S.loginUser = null; renderAuthSlot(); toast('로그아웃했어요.');
+  }
+  async function syncRoomsFromServer() {
+    if (!S.session || !S.loginUser) return;
+    try {
+      const res = await api('/api/me/rooms', { token: S.session });
+      const remote = Array.isArray(res.rooms) ? res.rooms : [];
+      const map = new Map();
+      for (const r of S.myRooms) map.set(r.roomId, r);
+      for (const r of remote) { if (r && r.roomId) map.set(r.roomId, Object.assign({}, map.get(r.roomId) || {}, r)); }
+      S.myRooms = [...map.values()].sort((a, b) => (b.lastVisitedAt || 0) - (a.lastVisitedAt || 0)).slice(0, 20);
+      try { localStorage.setItem(MY_ROOMS_KEY, JSON.stringify(S.myRooms)); } catch (e) { /* ignore */ }
+      renderMyRooms();
+      await pushRoomsToServer();
+    } catch (e) { /* 오프라인·비로그인 — 로컬 목록 유지 */ }
+  }
+  async function pushRoomsToServer() {
+    if (!S.session || !S.loginUser) return;
+    try { await api('/api/me/rooms', { method: 'PUT', token: S.session, body: { rooms: S.myRooms } }); } catch (e) { /* ignore */ }
+  }
+  function syncRoomsToServer() { if (S.session && S.loginUser) pushRoomsToServer(); }
+  function renderAuthSlot() {
+    const slot = $('#auth-slot');
+    const chip = $('#login-chip');
+    if (chip) {
+      if (S.loginUser) { chip.hidden = false; chip.textContent = '👤 ' + S.loginUser.name + ' · Google'; }
+      else { chip.hidden = true; chip.textContent = ''; }
+    }
+    if (!slot) return;
+    clear(slot);
+    if (S.loginUser) {
+      slot.append(el('div', { class: 'auth-line' },
+        el('span', { id: 'auth-login-state', text: '☁️ ' + S.loginUser.name + '님 Google 로그인됨 · 내 방 목록이 기기끼리 동기화돼요.' }),
+        el('button', { class: 'text-btn', id: 'btn-logout', type: 'button', onClick: logoutGoogle }, '로그아웃')
+      ));
+      return;
+    }
+    if (S.authStatus.googleEnabled) {
+      slot.append(el('div', { class: 'auth-line' },
+        el('span', { text: '구글 로그인으로 내 방 목록을 다른 기기와 이어서 쓸 수 있어요.' }),
+        el('a', { class: 'btn btn-soft btn-xs', id: 'btn-google-login', href: '/api/auth/google/start' }, 'Google로 로그인')
+      ));
+      return;
+    }
+    // 미설정: 부담 없는 한 줄 안내만 — 가짜 로그인 버튼 없음
+    slot.append(el('p', { class: 'auth-notice', id: 'auth-notice', text: '🔒 구글 로그인·기기 간 동기화: 설정 대기 중 (관리자가 키를 넣으면 켜져요)' }));
+  }
+
   /* ── API ──────────────────────────────────────────────────────────── */
   async function api(path, opts) {
     const o = opts || {};
@@ -140,7 +336,7 @@
   /* ══════════════════════════════════════════════════════════════════
      랜딩 (이름 + 템플릿 + 방 만들기)
      ══════════════════════════════════════════════════════════════════ */
-  function showLanding() { showView('landing'); }
+  function showLanding() { showView('landing'); renderMyRooms(); renderAuthSlot(); }
   function showLandingError(msg) {
     const box = $('#landing-error');
     if (!box) return;
@@ -305,15 +501,17 @@
   function providerShort(p) {
     if (p === 'manual') return '복붙 중계';
     if (p === 'external') return '외부 비서';
+    if (p === 'default') return '맛보기 AI';
     const f = S.providers.find((x) => x.id === p);
     return f ? f.short : String(p || 'AI');
   }
-  function providerClass(p) { return ['gemini', 'openai', 'claude', 'external'].includes(p) ? p : 'manual'; }
+  function providerClass(p) { return ['gemini', 'openai', 'claude', 'external', 'default'].includes(p) ? p : 'manual'; }
   function providerGlyph(p) {
     if (p === 'gemini') return '✦';
     if (p === 'openai') return '◎';
     if (p === 'claude') return '✳';
     if (p === 'external') return '🔌';
+    if (p === 'default') return '🎁';
     return '↗';
   }
   /* 외부 비서(피클·뮤즈·클로드·기타) 프리셋 */
@@ -377,6 +575,7 @@
         history.replaceState(null, '', '/?room=' + encodeURIComponent(S.room.id));
       }
       document.title = S.room.title + ' · 비서톡';
+      rememberCurrentRoom();
       connectWS();
       requestAnimationFrame(() => scrollToBottom(true));
     }
@@ -399,6 +598,7 @@
     $('#room-template-name').textContent = tpl.name;
     $('#room-online').textContent = '멤버 ' + S.members.length + '명 · 온라인 ' + onlineCount() + '명';
     document.title = S.room.title + ' · 비서톡';
+    syncRoomMetaToMyRooms();
   }
 
   function renderGuide() {
@@ -464,6 +664,141 @@
       el('p', { text: '첫 마디를 남기거나, [🤖 AI 초대]로\nAI 비서를 불러와 보세요.' })
     );
   }
+
+  /* ── 안전 마크다운 (escape 먼저 → 제한적 변환) ──────────────────── */
+  function mdLib() { return window.BiseoMarkdown || null; }
+  function renderBodyInto(wrap, m, isAI) {
+    const body = String(m.body || '');
+    if (!body) return false;
+    const md = mdLib();
+    if (md && (isAI || md.looksLikeMarkdown(body))) {
+      wrap.classList.add('md');
+      // BiseoMarkdown.render 는 HTML escape 를 먼저 수행하므로 XSS 안전
+      wrap.innerHTML = md.render(body);
+    } else {
+      wrap.textContent = body;
+    }
+    return true;
+  }
+  function fmtSize(n) {
+    const v = Number(n) || 0;
+    if (v < 1024) return v + 'B';
+    if (v < 1024 * 1024) return (v / 1024).toFixed(1) + 'KB';
+    return (v / (1024 * 1024)).toFixed(1) + 'MB';
+  }
+  function fileMimeToExt(name) {
+    const i = String(name || '').lastIndexOf('.');
+    return i >= 0 ? String(name).slice(i + 1).toLowerCase() : '';
+  }
+  async function fetchFileEntry(fid) {
+    if (S.fileCache.has(fid)) return S.fileCache.get(fid);
+    const res = await fetch('/api/rooms/' + encodeURIComponent(S.room.id) + '/files/' + encodeURIComponent(fid), {
+      headers: { Authorization: 'Bearer ' + S.token },
+    });
+    if (!res.ok) throw new Error('파일을 불러오지 못했어요.');
+    const blob = await res.blob();
+    const entry = { blob, url: URL.createObjectURL(blob) };
+    S.fileCache.set(fid, entry);
+    return entry;
+  }
+  async function loadFileInto(fid, img) {
+    try {
+      const entry = await fetchFileEntry(fid);
+      if (img && img.isConnected) img.src = entry.url;
+    } catch (e) {
+      img.classList.add('img-error');
+      img.alt = '파일을 불러오지 못했어요';
+    }
+  }
+  async function downloadAttachment(a) {
+    try {
+      const entry = await fetchFileEntry(a.id);
+      const link = document.createElement('a');
+      link.href = entry.url;
+      link.download = a.name || 'file';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (e) { toast(e.message || '다운로드하지 못했어요.'); }
+  }
+  function openLightbox(a, url) {
+    S.modal = { type: 'lightbox' };
+    const root = $('#modal-root');
+    root.hidden = false;
+    clear(root);
+    root.append(el('div', { class: 'modal modal-wide lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': a.name },
+      el('div', { class: 'modal-head' },
+        el('div', {}, el('h2', { class: 'modal-title', text: a.name }), el('p', { class: 'modal-sub', text: fmtSize(a.size) })),
+        el('button', { class: 'modal-close', type: 'button', 'aria-label': '닫기', onClick: closeModal }, '✕')
+      ),
+      el('div', { class: 'modal-body lightbox-body' },
+        el('img', { class: 'lightbox-img', src: url, alt: a.name }),
+        el('div', { class: 'lightbox-actions' },
+          el('button', { class: 'btn btn-soft btn-xs', id: 'lightbox-download', type: 'button', onClick: () => downloadAttachment(a) }, '⬇ 다운로드')
+        )
+      )
+    ));
+  }
+  async function openImageModal(a) {
+    try { const entry = await fetchFileEntry(a.id); openLightbox(a, entry.url); } catch (e) { toast(e.message || '이미지를 열지 못했어요.'); }
+  }
+  function attachmentNode(m) {
+    const a = m.attachment;
+    if (!a) return null;
+    if (a.kind === 'image') {
+      const img = el('img', { class: 'msg-image', alt: a.name, 'data-file-id': a.id });
+      const btn = el('button', { class: 'msg-image-btn', type: 'button', title: '눌러서 크게 보기', onClick: () => openImageModal(a) }, img);
+      loadFileInto(a.id, img);
+      return el('div', { class: 'msg-attach msg-attach-image' },
+        btn,
+        el('div', { class: 'msg-file-name', text: a.name })
+      );
+    }
+    return el('div', { class: 'msg-attach msg-file' },
+      el('span', { class: 'msg-file-icon', 'aria-hidden': 'true' }, '📄'),
+      el('div', { class: 'msg-file-info' },
+        el('div', { class: 'msg-file-name', text: a.name }),
+        el('div', { class: 'msg-file-size', text: fmtSize(a.size) })
+      ),
+      el('button', { class: 'btn btn-soft btn-xs msg-file-dl', type: 'button', onClick: () => downloadAttachment(a) }, '⬇ 다운로드')
+    );
+  }
+  function replyQuoteNode(m) {
+    if (!m.replyToId) return null;
+    const live = S.messages.find((x) => x.id === m.replyToId);
+    const orig = m.replyTo || null;
+    const name = orig ? orig.authorName : (live ? live.authorName : '');
+    const preview = live ? String(live.body || '') : String((orig && orig.body) || '');
+    const attName = (live && live.attachment && live.attachment.name) || (orig && orig.attachmentName) || '';
+    const shown = preview ? preview.slice(0, 90) : (attName ? '📎 ' + attName : '원문을 찾을 수 없어요');
+    return el('button', {
+      class: 'bubble-quote', type: 'button', title: '원문 보기', 'data-reply-target': m.replyToId,
+      onClick: () => jumpToMessage(m.replyToId),
+    },
+      el('span', { class: 'bubble-quote-name', text: '↩ ' + (name ? name + '님에게 보낸 답장' : '답장') }),
+      el('span', { class: 'bubble-quote-text', text: shown })
+    );
+  }
+  function bubbleActions(m, isAI) {
+    const btns = [];
+    if (isAI) {
+      btns.push(el('button', {
+        class: 'msg-act-btn btn-copy', type: 'button', title: '답변 복사',
+        onClick: async (ev) => {
+          ev.stopPropagation();
+          const b = ev.currentTarget;
+          const ok = await copyText(m.body || '');
+          if (ok) { b.textContent = '✓ 복사됨'; toast('답변을 복사했어요.'); } else { toast('복사하지 못했어요.'); }
+          setTimeout(() => { try { b.textContent = '📋 복사'; } catch (e) { /* ignore */ } }, 1600);
+        },
+      }, '📋 복사'));
+    }
+    btns.push(el('button', {
+      class: 'msg-act-btn btn-reply', type: 'button', title: '이 메시지에 답장',
+      onClick: () => setReplyTo(m),
+    }, '↩ 답장'));
+    return el('div', { class: 'bubble-actions' }, btns);
+  }
   function renderMessage(m) {
     const meta = m.meta || {};
     if (m.authorType === 'system') {
@@ -472,14 +807,27 @@
         el('div', { class: 'sys-line' + (warn ? ' sys-warn' : ''), text: m.body })
       );
     }
-    if (m.authorType === 'human') {
-      const mine = S.me && m.authorId === S.me.id;
+    const isHuman = m.authorType === 'human';
+    const mine = isHuman && S.me && m.authorId === S.me.id;
+    const quote = replyQuoteNode(m);
+    const bodyWrap = el('div', { class: 'bubble-body' });
+    const hasBody = renderBodyInto(bodyWrap, m, !isHuman);
+    const att = attachmentNode(m);
+    function inner() {
+      const kids = [];
+      if (quote) kids.push(quote);
+      if (hasBody) kids.push(bodyWrap);
+      if (att) kids.push(att);
+      kids.push(el('div', { class: 'msg-time', text: fmtTime(m.createdAt) }));
+      kids.push(bubbleActions(m, !isHuman));
+      return kids;
+    }
+    if (isHuman) {
       return el('div', { class: 'msg-row human', 'data-msg-id': m.id },
         el('div', { class: 'msg-col' },
           el('div', { class: 'bubble bubble-human' },
             el('div', { class: 'bubble-head' }, el('span', { class: 'ai-name', text: m.authorName + (mine ? ' (나)' : '') })),
-            el('div', { class: 'bubble-body', text: m.body }),
-            el('div', { class: 'msg-time', text: fmtTime(m.createdAt) })
+            inner()
           )
         )
       );
@@ -503,23 +851,42 @@
       el('div', { class: 'msg-col' },
         el('div', { class: 'bubble bubble-ai' + (isConclusion ? ' bubble-conclusion' : '') },
           head,
-          el('div', { class: 'bubble-body', text: m.body }),
-          el('div', { class: 'msg-time', text: fmtTime(m.createdAt) })
+          inner()
         )
       )
     );
+  }
+  function localMatches(m, q) {
+    const needle = String(q || '').toLowerCase();
+    if (!needle) return true;
+    if (String(m.body || '').toLowerCase().includes(needle)) return true;
+    if (String(m.authorName || '').toLowerCase().includes(needle)) return true;
+    if (m.attachment && String(m.attachment.name || '').toLowerCase().includes(needle)) return true;
+    return false;
   }
   function renderMessages() {
     const box = $('#messages');
     if (!box) return;
     const stick = nearBottom();
     clear(box);
+    const filtering = !!(S.search && S.search.q);
+    const list = filtering
+      ? S.messages.filter((m) => (S.search.ids ? S.search.ids.has(m.id) : localMatches(m, S.search.q)))
+      : S.messages;
     if (!S.messages.length && !S.pending.size) {
       box.append(emptyState());
       return;
     }
-    for (const m of S.messages) box.append(renderMessage(m));
-    for (const [id, name] of S.pending) {
+    if (filtering && !list.length) {
+      box.append(el('div', { class: 'empty-state search-empty' },
+        el('div', { class: 'empty-emoji', 'aria-hidden': 'true' }, '🔍'),
+        el('h3', { text: '검색 결과가 없어요' }),
+        el('p', { text: '"' + S.search.q + '"와(과) 맞는 대화를 찾지 못했어요.' })
+      ));
+    } else {
+      for (const m of list) box.append(renderMessage(m));
+    }
+    for (const [id, name] of (filtering ? [] : S.pending)) {
       box.append(el('div', { class: 'msg-row ai thinking-row', 'data-thinking': id },
         el('div', { class: 'avatar', 'aria-hidden': 'true' }, '✦'),
         el('div', { class: 'msg-col' },
@@ -539,6 +906,220 @@
     S.messages.push(msg);
     renderMessages();
     if (stick) scrollToBottom(true);
+  }
+
+  /* ── 답장(인용) · 검색 · 스크롤 하이라이트 ─────────────────────── */
+  function setReplyTo(m) {
+    S.replyTo = m;
+    renderReplyBar();
+    const inp = $('#composer-input');
+    if (inp) { try { inp.focus(); } catch (e) { /* ignore */ } }
+  }
+  function clearReplyTo() {
+    S.replyTo = null;
+    renderReplyBar();
+  }
+  function renderReplyBar() {
+    const bar = $('#reply-bar');
+    if (!bar) return;
+    clear(bar);
+    if (!S.replyTo) { bar.hidden = true; return; }
+    const m = S.replyTo;
+    const preview = String(m.body || '').slice(0, 80) || (m.attachment ? '📎 ' + m.attachment.name : '');
+    bar.append(
+      el('span', { class: 'reply-ico', 'aria-hidden': 'true' }, '↩'),
+      el('div', { class: 'reply-info' },
+        el('span', { class: 'reply-to', id: 'reply-to-name', text: m.authorName + '님에게 답장' }),
+        el('span', { class: 'reply-text', text: preview })
+      ),
+      el('button', { class: 'reply-cancel', id: 'reply-cancel', type: 'button', 'aria-label': '답장 취소', onClick: clearReplyTo }, '✕')
+    );
+    bar.hidden = false;
+  }
+  function flashMessage(id) {
+    const box = $('#messages');
+    if (!box) return false;
+    const node = Array.from(box.querySelectorAll('.msg-row')).find((n) => n.getAttribute('data-msg-id') === id);
+    if (!node) return false;
+    try { node.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { node.scrollIntoView(); }
+    node.classList.add('msg-hit');
+    setTimeout(() => { try { node.classList.remove('msg-hit'); } catch (e) { /* ignore */ } }, 2200);
+    return true;
+  }
+  function jumpToMessage(id) {
+    if (!id) return;
+    if (S.search.open || S.search.q) openSearch(false);
+    requestAnimationFrame(() => { flashMessage(id); });
+    setTimeout(() => { flashMessage(id); }, 80);
+  }
+  function updateSearchCount(text) {
+    const c = $('#search-count');
+    if (!c) return;
+    if (!S.search.q) { c.textContent = ''; return; }
+    c.textContent = text !== undefined ? text : (S.search.ids ? S.search.ids.size + '개' : '');
+  }
+  function renderSearchResults(list) {
+    const box = $('#search-results');
+    if (!box) return;
+    clear(box);
+    if (!S.search.q || !list || !list.length) { box.hidden = true; return; }
+    for (const m of list) {
+      box.append(el('button', { class: 'search-result', type: 'button', 'data-result-id': m.id, onClick: () => jumpToMessage(m.id) },
+        el('span', { class: 'sr-author', text: m.authorName }),
+        el('span', { class: 'sr-body', text: String(m.body || (m.attachment ? '📎 ' + m.attachment.name : '')).slice(0, 100) }),
+        el('span', { class: 'sr-time', text: fmtTime(m.createdAt) })
+      ));
+    }
+    box.hidden = false;
+  }
+  function openSearch(open) {
+    const bar = $('#search-bar');
+    const btn = $('#btn-search');
+    S.search.open = !!open;
+    if (bar) bar.hidden = !open;
+    if (btn) { btn.classList.toggle('active', !!open); btn.setAttribute('aria-pressed', open ? 'true' : 'false'); }
+    if (open) {
+      const inp = $('#search-input');
+      if (inp) setTimeout(() => { try { inp.focus(); } catch (e) { /* ignore */ } }, 30);
+    } else {
+      const inp = $('#search-input');
+      if (inp) inp.value = '';
+      S.search.q = ''; S.search.ids = null; S.search.results = [];
+      clearTimeout(S.searchTimer);
+      renderSearchResults([]);
+      updateSearchCount();
+      if (S.room) renderMessages();
+    }
+  }
+  function onSearchInput() {
+    const inp = $('#search-input');
+    const q = inp ? inp.value.trim() : '';
+    S.search.q = q;
+    clearTimeout(S.searchTimer);
+    if (!q) {
+      S.search.ids = null; S.search.results = [];
+      updateSearchCount(); renderSearchResults([]); renderMessages();
+      return;
+    }
+    const local = S.messages.filter((m) => localMatches(m, q));
+    S.search.ids = new Set(local.map((m) => m.id));
+    updateSearchCount(local.length + '개');
+    renderSearchResults(local);
+    renderMessages();
+    S.searchTimer = setTimeout(async () => {
+      if (!S.room || S.search.q !== q) return;
+      try {
+        const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/messages/search?q=' + encodeURIComponent(q));
+        if (S.search.q !== q) return;
+        const msgs = res.messages || [];
+        S.search.ids = new Set(msgs.map((m) => m.id));
+        S.search.results = msgs;
+        updateSearchCount(msgs.length + '개');
+        renderSearchResults(msgs);
+        renderMessages();
+      } catch (e) { /* 로컬 필터 유지 */ }
+    }, 180);
+  }
+
+  /* ── 사진·파일 첨부 ─────────────────────────────────────────────── */
+  function renderAttachPreview() {
+    const box = $('#attach-preview');
+    if (!box) return;
+    clear(box);
+    const a = S.pendingAttachment;
+    if (!a) { box.hidden = true; return; }
+    box.append(
+      el('span', { class: 'attach-ico', 'aria-hidden': 'true' }, a.kind === 'image' ? '🖼️' : '📄'),
+      el('span', { class: 'attach-name', id: 'attach-name', text: a.name }),
+      el('span', { class: 'attach-size', text: fmtSize(a.size) }),
+      el('button', { class: 'attach-cancel', id: 'attach-cancel', type: 'button', 'aria-label': '첨부 취소', onClick: () => { S.pendingAttachment = null; renderAttachPreview(); } }, '✕')
+    );
+    box.hidden = false;
+  }
+  async function onFilePicked(ev) {
+    const input = ev.target;
+    const file = input.files && input.files[0];
+    try { input.value = ''; } catch (e) { /* ignore */ }
+    if (!file) return;
+    const name = file.name || 'file';
+    const ext = fileMimeToExt(name);
+    if (BLOCKED_FILE_EXTS.includes(ext)) { toast('실행·스크립트 파일(.exe .bat .sh .js .html .svg 등)은 올릴 수 없어요.'); return; }
+    if (!ALLOWED_FILE_EXTS.includes(ext)) { toast('사진(png·jpg·webp·gif)과 문서(pdf·txt·md·csv·json·xlsx·docx·hwp)만 올릴 수 있어요.'); return; }
+    if (file.size > MAX_FILE_SIZE) { toast('파일이 너무 커요. 최대 10MB까지 올릴 수 있어요.'); return; }
+    if (!file.size) { toast('빈 파일은 올릴 수 없어요.'); return; }
+    if (!S.room || !S.token) return;
+    S.uploading = true;
+    try {
+      const res = await fetch('/api/rooms/' + encodeURIComponent(S.room.id) + '/upload', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + S.token,
+          'Content-Type': 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(name),
+          'X-File-Mime': encodeURIComponent(file.type || 'application/octet-stream'),
+        },
+        body: file,
+      });
+      let data = {};
+      try { data = await res.json(); } catch (e) { data = {}; }
+      if (!res.ok) throw new Error(data.message || '파일을 올리지 못했어요.');
+      S.pendingAttachment = data.file;
+      renderAttachPreview();
+      toast('파일을 올렸어요. 메시지를 보내면 함께 전해져요.');
+    } catch (e) {
+      toast(e.message || '파일을 올리지 못했어요.');
+    } finally {
+      S.uploading = false;
+    }
+  }
+
+  /* ── 브라우저 알림 ──────────────────────────────────────────────── */
+  function updateNotifyBtn() {
+    const b = $('#btn-notify');
+    if (!b) return;
+    b.textContent = S.notify ? '🔔' : '🔕';
+    b.classList.toggle('active', !!S.notify);
+    b.title = S.notify ? '브라우저 알림 켜짐' : '브라우저 알림 꺼짐';
+    b.setAttribute('aria-label', S.notify ? '브라우저 알림 켜짐' : '브라우저 알림 꺼짐');
+    b.setAttribute('aria-pressed', S.notify ? 'true' : 'false');
+  }
+  async function toggleNotify() {
+    if (S.notify) {
+      S.notify = false;
+      try { localStorage.setItem(NOTIFY_KEY, '0'); } catch (e) { /* ignore */ }
+      updateNotifyBtn();
+      toast('브라우저 알림을 껐어요.');
+      return;
+    }
+    if (typeof Notification === 'undefined') { toast('이 브라우저는 알림을 지원하지 않아요.'); return; }
+    let perm = Notification.permission;
+    if (perm === 'default') {
+      try { perm = await Notification.requestPermission(); } catch (e) { perm = 'denied'; }
+    }
+    if (perm === 'granted') {
+      S.notify = true;
+      try { localStorage.setItem(NOTIFY_KEY, '1'); } catch (e) { /* ignore */ }
+      updateNotifyBtn();
+      toast('🔔 새 메시지가 오면 브라우저 알림으로 알려드릴게요.');
+    } else {
+      S.notify = false;
+      updateNotifyBtn();
+      toast('알림이 막혀 있어요. 브라우저 설정에서 이 사이트 알림을 허용해 주세요.');
+    }
+  }
+  function maybeNotify(m) {
+    if (!S.notify || !S.room) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (!document.hidden) return;
+    if (!m || m.authorType === 'system') return;
+    if (m.authorType === 'human' && S.me && m.authorId === S.me.id) return;
+    try {
+      const n = new Notification(S.room.title, {
+        body: m.authorName + ': ' + (String(m.body || '').slice(0, 120) || (m.attachment ? '📎 ' + m.attachment.name : '')),
+        tag: 'biseo-' + S.room.id,
+      });
+      n.onclick = () => { try { window.focus(); n.close(); } catch (e) { /* ignore */ } };
+    } catch (e) { /* 알림 권한·환경 문제 무시 */ }
   }
 
   /* ── 사이드바 ────────────────────────────────────────────────────── */
@@ -687,6 +1268,11 @@
       el('div', { class: 'side-head' }, el('h2', { text: '방 정보' })),
       el('p', { class: 'side-foot-note', text: tpl.emoji + ' ' + tpl.name + ' · 대화 보관 ' + S.room.expiresDays + '일\n기간이 지난 메시지는 자동으로 지워져요.' })
     ));
+    if (!S.isOwner) {
+      sb.append(el('div', { class: 'side-card side-leave-card' },
+        el('button', { class: 'btn btn-ghost btn-xs side-leave-btn', id: 'btn-leave-side', type: 'button', onClick: confirmLeaveRoom }, '🚪 방 나가기')
+      ));
+    }
   }
 
   /* ── 입력/전송 ───────────────────────────────────────────────────── */
@@ -718,15 +1304,23 @@
     const input = $('#composer-input');
     const raw = input.value;
     const text = raw.trim();
-    if (!text) return;
+    const att = S.pendingAttachment;
+    if (!text && !att) return;
+    if (S.uploading) { toast('파일을 올리는 중이에요. 잠시만 기다려 주세요.'); return; }
     showComposerAlert('');
     if (text.length > 4000) { showComposerAlert('메시지가 너무 길어요. 4000자 안으로 적어 주세요.'); return; }
     const btn = $('#btn-send');
     btn.disabled = true;
     try {
-      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/messages', { method: 'POST', body: { body: text } });
+      const payload = { body: text };
+      if (S.replyTo) payload.replyToId = S.replyTo.id;
+      if (att) payload.attachmentId = att.id;
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/messages', { method: 'POST', body: payload });
       input.value = '';
       autoGrow();
+      S.pendingAttachment = null;
+      renderAttachPreview();
+      clearReplyTo();
       addMessage(res.message);
     } catch (e) {
       if (e.code === 'sensitive_blocked') showComposerAlert(e.message);
@@ -966,6 +1560,32 @@
         connectBtn.textContent = '연결하기';
       }
     });
+    /* 기본 무료 맛보기 AI 슬롯 — 설정된 경우에만 방장이 1개 추가 가능, 미설정이면 "설정 대기" 안내만 */
+    const defaultAiBox = el('div', { class: 'default-ai-box', id: 'default-ai-box' });
+    if (S.authStatus.defaultAiEnabled && S.isOwner) {
+      const dbtn = el('button', { class: 'btn btn-soft', id: 'btn-default-ai', type: 'button' }, '🎁 맛보기 AI 추가');
+      dbtn.addEventListener('click', async () => {
+        dbtn.disabled = true;
+        try {
+          const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/assistants', { method: 'POST', body: { provider: 'default', roleDesc: roleInput.value.trim() } });
+          closeModal();
+          await refreshState();
+          toast(res.assistant.name + '을(를) 방에 불러왔어요. @' + res.assistant.name + ' 으로 불러 보세요.');
+        } catch (e) {
+          errBox.textContent = e.message || '맛보기 AI를 추가하지 못했어요.';
+          errBox.hidden = false;
+          dbtn.disabled = false;
+        }
+      });
+      defaultAiBox.append(
+        el('p', { class: 'field-hint', text: '🎁 맛보기 AI — 무료 체험 키로 방마다 1개, 하루 ' + (S.authStatus.defaultAiDailyLimit || 20) + '번까지 답해요. 내 키 없이도 바로 써 볼 수 있어요.' }),
+        dbtn
+      );
+    } else if (S.authStatus.defaultAiEnabled) {
+      defaultAiBox.append(el('p', { class: 'field-hint', id: 'default-ai-note', text: '🎁 맛보기 AI는 방장만 추가할 수 있어요.' }));
+    } else {
+      defaultAiBox.append(el('p', { class: 'field-hint', id: 'default-ai-note', text: '🎁 맛보기 AI: 설정 대기 중 — 관리자가 무료 체험 키를 넣으면 방장이 1개 추가할 수 있어요.' }));
+    }
     const panel1 = el('div', { class: 'tab-panel', id: 'panel-ai-key' },
       el('div', { class: 'field' },
         el('span', { class: 'field-label' }, '공급자 선택'),
@@ -986,6 +1606,7 @@
         keyInput,
         el('div', { class: 'key-note' }, '🔒 키는 서버에서 암호화(AES-256-GCM)해 저장하고, 화면·응답에 다시 보여주지 않아요.')
       ),
+      defaultAiBox,
       errBox,
       el('div', { class: 'modal-actions' }, connectBtn)
     );
@@ -1230,10 +1851,31 @@
     await api('/api/rooms/' + encodeURIComponent(S.room.id), { method: 'DELETE' });
     const id = S.room.id;
     cleanupRoomLocal(id);
+    S.myRooms = S.myRooms.filter((x) => x.roomId !== id);
+    persistMyRooms();
     if (S.ws) { try { S.ws.onclose = null; S.ws.close(); } catch (e) { /* ignore */ } S.ws = null; }
     closeModal();
     goHome();
     toast('방을 없앴어요.');
+  }
+  async function leaveRoom() {
+    if (!S.room) return;
+    const id = S.room.id;
+    await api('/api/rooms/' + encodeURIComponent(id) + '/leave', { method: 'POST' });
+    cleanupRoomLocal(id);
+    S.myRooms = S.myRooms.filter((x) => x.roomId !== id);
+    persistMyRooms();
+    closeModal();
+    goHome();
+    toast('방을 나왔어요.');
+  }
+  function confirmLeaveRoom() {
+    openConfirm({
+      title: '이 방을 나갈까요?',
+      text: '내 열쇠가 바로 쓸 수 없게 되고 내 방 목록에서도 빠져요. 방 대화는 그대로 남아 있어요.',
+      confirmLabel: '방 나가기',
+      onConfirm: leaveRoom,
+    });
   }
   function renderSettingsModal() {
     if (!S.modal || S.modal.type !== 'settings' || !S.room) return;
@@ -1312,6 +1954,20 @@
     }
     body.append(aiSec);
 
+    /* 방 나가기 */
+    if (!S.isOwner) {
+      body.append(el('div', { class: 'set-section' },
+        el('div', { class: 'set-title' }, el('span', { text: '방 나가기' })),
+        el('p', { class: 'set-desc', text: '이 방에서 내 열쇠를 정리해요. 방 대화는 그대로 남아 있고, 다시 들어가려면 초대 링크가 필요해요.' }),
+        el('button', { class: 'btn btn-danger', id: 'btn-leave-room', type: 'button', style: 'margin-top:9px', onClick: confirmLeaveRoom }, '🚪 방 나가기')
+      ));
+    } else {
+      body.append(el('div', { class: 'set-section' },
+        el('div', { class: 'set-title' }, el('span', { text: '방 나가기' })),
+        el('p', { class: 'set-desc', id: 'owner-leave-note', text: '방장은 나갈 수 없어요. 방을 정리하려면 아래 [방 없애기]를 이용해 주세요.' })
+      ));
+    }
+
     /* 위험 구역 (방장) */
     if (S.isOwner) {
       const danger = el('div', { class: 'set-section' },
@@ -1360,6 +2016,7 @@
       S.ws = null;
       if (S.left || !S.room) return;
       if (ev && ev.code === 4002) { onRoomDeletedByOwner(); return; }
+      if (ev && ev.code === 4003) { onLeftByServer(); return; }
       scheduleReconnect();
     };
     ws.onerror = () => { /* onclose 가 처리 */ };
@@ -1380,6 +2037,14 @@
       onPresenceChanged();
     } else if (d.type === 'message') {
       addMessage(d.message);
+      maybeNotify(d.message);
+    } else if (d.type === 'member_left') {
+      S.members = S.members.filter((m) => m.id !== d.memberId);
+      if (!(S.me && d.memberId === S.me.id)) {
+        toast((d.name || '멤버') + '님이 방을 나갔어요.');
+        renderAllRoom();
+        if (S.modal && S.modal.type === 'settings') renderSettingsModal();
+      }
     } else if (d.type === 'ai_status') {
       if (d.state === 'thinking') S.pending.set(d.assistantId, d.name);
       else S.pending.delete(d.assistantId);
@@ -1409,11 +2074,26 @@
     renderSidebar();
     if (S.modal && S.modal.type === 'settings') renderSettingsModal();
   }
+  function onLeftByServer() {
+    if (S.left) return;
+    const id = S.room ? S.room.id : '';
+    if (id) {
+      cleanupRoomLocal(id);
+      S.myRooms = S.myRooms.filter((x) => x.roomId !== id);
+      persistMyRooms();
+    }
+    goHome();
+    toast('방에서 나왔어요.');
+  }
   function onRoomDeletedByOwner() {
     if (S.closedByOwner) return;
     S.closedByOwner = true;
     const id = S.room ? S.room.id : '';
-    if (id) cleanupRoomLocal(id);
+    if (id) {
+      cleanupRoomLocal(id);
+      S.myRooms = S.myRooms.filter((x) => x.roomId !== id);
+      persistMyRooms();
+    }
     S.left = true;
     if (S.ws) { try { S.ws.onclose = null; S.ws.close(); } catch (e) { /* ignore */ } S.ws = null; }
     closeModal();
@@ -1433,16 +2113,30 @@
     if (S.ws) { try { S.ws.onclose = null; S.ws.close(); } catch (e) { /* ignore */ } S.ws = null; }
     S.room = null; S.me = null; S.token = ''; S.isOwner = false;
     S.members = []; S.assistants = []; S.externalBots = []; S.messages = []; S.pending.clear(); S.onlineIds = new Set();
+    S.replyTo = null; S.pendingAttachment = null; S.uploading = false;
+    clearTimeout(S.searchTimer);
+    S.search = { open: false, q: '', ids: null, results: [] };
+    for (const ent of S.fileCache.values()) { try { URL.revokeObjectURL(ent.url); } catch (e) { /* ignore */ } }
+    S.fileCache = new Map();
+    renderReplyBar();
+    renderAttachPreview();
+    const sbar = $('#search-bar'); if (sbar) sbar.hidden = true;
+    const sinp = $('#search-input'); if (sinp) sinp.value = '';
+    const sbtn = $('#btn-search'); if (sbtn) { sbtn.classList.remove('active'); sbtn.setAttribute('aria-pressed', 'false'); }
+    const sres = $('#search-results'); if (sres) { clear(sres); sres.hidden = true; }
+    const scnt = $('#search-count'); if (scnt) scnt.textContent = '';
     S.left = false; S.closedByOwner = false;
     document.title = '비서톡 — 친구도 내 AI 비서들도 한 방에';
     history.replaceState(null, '', '/');
     showView('landing');
+    renderMyRooms();
+    renderAuthSlot();
   }
 
   /* ══════════════════════════════════════════════════════════════════
      시작
      ══════════════════════════════════════════════════════════════════ */
-  async function tryEnterRoom(roomId, token) {
+  async function tryEnterRoom(roomId, token, opts) {
     try {
       const data = await api('/api/rooms/' + encodeURIComponent(roomId), { token });
       S.token = token;
@@ -1451,16 +2145,24 @@
       if (!S.isOwner && token.startsWith('m_')) storeMember(roomId, token, data.me);
       applyState(data, { replaceMessages: true });
       enterRoomView();
-      return true;
+      return 'ok';
     } catch (e) {
-      if (e.status === 401 || e.status === 404) return false;
+      if (e.status === 401 || e.status === 404) {
+        if (opts && opts.fromList) removeMyRoom(roomId, { silent: true });
+        return 'auth';
+      }
       toast(e.message || '방에 들어가지 못했어요.');
-      return false;
+      return 'error';
     }
   }
 
   async function boot() {
     closeOnBackdrop();
+    loadMyRooms();
+    try {
+      S.notify = localStorage.getItem(NOTIFY_KEY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+    } catch (e) { S.notify = false; }
+    updateNotifyBtn();
     try {
       const tplRes = await api('/api/templates', { auth: false });
       S.templates = tplRes.templates || [];
@@ -1468,10 +2170,39 @@
     } catch (e) {
       S.templates = []; S.providers = [];
     }
+    try {
+      const st = await api('/api/auth/status', { auth: false });
+      S.authStatus = {
+        googleEnabled: !!st.googleEnabled,
+        defaultAiEnabled: !!st.defaultAiEnabled,
+        defaultAiDailyLimit: st.defaultAiDailyLimit || null,
+      };
+    } catch (e) { /* 기본 비활성 유지 */ }
     renderTemplateGrid();
     selectTemplate(S.selectedTemplate);
+    renderMyRooms();
+    renderAuthSlot();
 
     const params = new URLSearchParams(location.search);
+    /* 구글 로그인 복귀: /?login=세션토큰 → 저장 후 주소에서 제거 */
+    const loginParam = params.get('login');
+    if (loginParam) {
+      setSession(loginParam);
+      params.delete('login');
+      const rest = params.toString();
+      history.replaceState(null, '', '/' + (rest ? '?' + rest : ''));
+      await loadSessionUser();
+      if (!params.get('room')) {
+        showLanding();
+        await syncRoomsFromServer();
+        if (S.loginUser) toast('☁️ ' + S.loginUser.name + '님, Google 로그인됐어요. 내 방 목록을 불러왔어요.');
+        return;
+      }
+    } else {
+      try { S.session = localStorage.getItem(SESSION_KEY) || ''; } catch (e) { S.session = ''; }
+      if (S.session) loadSessionUser().then(() => syncRoomsFromServer()).catch(() => { /* ignore */ });
+    }
+
     const roomId = params.get('room');
     if (!roomId) { showLanding(); return; }
 
@@ -1479,17 +2210,22 @@
     if (k) storeOwner(roomId, k);
     const ownerKey = k || (function () { try { return localStorage.getItem('biseo.owner.' + roomId) || ''; } catch (e) { return ''; } })();
     const member = readStoredMember(roomId);
-    const token = ownerKey || (member && member.token) || '';
+    const entry = S.myRooms.find((x) => x.roomId === roomId);
+    const token = ownerKey || (member && member.token) || (entry && entry.key) || '';
     if (token) {
-      const ok = await tryEnterRoom(roomId, token);
-      if (ok) return;
+      const res = await tryEnterRoom(roomId, token);
+      if (res === 'ok') return;
     }
-    const invite = params.get('invite');
+    const invite = params.get('invite') || (entry && entry.invite) || '';
     if (invite) { await showJoin(roomId, invite); return; }
     history.replaceState(null, '', '/');
     showLanding();
-    if (!token) toast('초대 링크가 필요해요. 받은 링크로 다시 들어와 주세요.');
-    else toast('방을 찾을 수 없어요. 링크가 만료되었을 수 있어요.');
+    if (token) {
+      if (entry) removeMyRoom(roomId, { silent: true });
+      toast('방을 찾을 수 없어요. 링크가 만료되었을 수 있어요.');
+    } else {
+      toast('초대 링크가 필요해요. 받은 링크로 다시 들어와 주세요.');
+    }
   }
 
   /* ── 이벤트 바인딩 ───────────────────────────────────────────────── */
@@ -1505,10 +2241,29 @@
     const joinName = $('#join-name');
     if (joinName) joinName.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); joinRoom(); } });
 
+    const homeBtn = $('#btn-home');
+    if (homeBtn) homeBtn.addEventListener('click', () => { if (S.room) goHome(); });
     const aiBtn = $('#btn-ai-invite');
     if (aiBtn) aiBtn.addEventListener('click', () => openAiModal(''));
     const setBtn = $('#btn-settings');
     if (setBtn) setBtn.addEventListener('click', openSettings);
+    const searchBtn = $('#btn-search');
+    if (searchBtn) searchBtn.addEventListener('click', () => openSearch(!S.search.open));
+    const searchClose = $('#search-close');
+    if (searchClose) searchClose.addEventListener('click', () => openSearch(false));
+    const searchInput = $('#search-input');
+    if (searchInput) {
+      searchInput.addEventListener('input', onSearchInput);
+      searchInput.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); openSearch(false); } });
+    }
+    const notifyBtn = $('#btn-notify');
+    if (notifyBtn) notifyBtn.addEventListener('click', toggleNotify);
+    const attachBtn = $('#btn-attach');
+    const fileInput = $('#file-input');
+    if (attachBtn && fileInput) {
+      attachBtn.addEventListener('click', () => { if (!S.uploading) { try { fileInput.click(); } catch (e) { /* ignore */ } } });
+      fileInput.addEventListener('change', onFilePicked);
+    }
     const sendBtn = $('#btn-send');
     if (sendBtn) sendBtn.addEventListener('click', sendMessage);
     const orchBtn = $('#btn-orchestrate');

@@ -9,6 +9,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const http = require('http');
 const express = require('express');
 const { WebSocketServer } = require('ws');
@@ -20,13 +21,32 @@ const { publicTemplates, publicTemplate, getTemplate } = require('./lib/template
 const ai = require('./lib/ai');
 const externalSvc = require('./lib/external');
 
-const VERSION = '1.0.0';
+const VERSION = '2.0.0';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const ALLOWED_EXPIRES = [1, 7, 30, 90];
 const MAX_MESSAGES_FOR_AI = 20;
 const MAX_ORCHESTRATION_STEPS = 4; // 팀장 포함 최대 4단계 (1라운드)
 const RATE_CHECK_MS = 60 * 60 * 1000; // 1시간 주기 만료 정리
-const CSP = "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss: https://cloudflareinsights.com; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+/* 첨부 허용: 이미지 5종 + 문서 8종 (화이트리스트에 없는 확장자는 모두 거부) */
+const FILE_TYPES = {
+  png: { mime: 'image/png', kind: 'image' },
+  jpg: { mime: 'image/jpeg', kind: 'image' },
+  jpeg: { mime: 'image/jpeg', kind: 'image' },
+  webp: { mime: 'image/webp', kind: 'image' },
+  gif: { mime: 'image/gif', kind: 'image' },
+  pdf: { mime: 'application/pdf', kind: 'file' },
+  txt: { mime: 'text/plain; charset=utf-8', kind: 'file' },
+  md: { mime: 'text/markdown; charset=utf-8', kind: 'file' },
+  csv: { mime: 'text/csv; charset=utf-8', kind: 'file' },
+  json: { mime: 'application/json; charset=utf-8', kind: 'file' },
+  xlsx: { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', kind: 'file' },
+  docx: { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', kind: 'file' },
+  hwp: { mime: 'application/x-hwp', kind: 'file' },
+};
+const BLOCKED_FILE_EXTS = ['exe', 'bat', 'sh', 'js', 'mjs', 'cjs', 'html', 'htm', 'svg', 'com', 'cmd', 'msi', 'ps1', 'vbs', 'scr', 'jar', 'php', 'jsp', 'asp', 'dll', 'pif', 'reg'];
+const CSP = "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss: https://cloudflareinsights.com; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /* ── .env 로더 (의존성 없이 KEY=VALUE) ─────────────────────────────── */
 function loadDotEnv(file) {
@@ -63,6 +83,8 @@ async function createBiseoServer(options) {
   const opts = options || {};
   const dataDir = opts.dataDir || process.env.BISEO_DATA_DIR || path.join(__dirname, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
+  const uploadsDir = path.join(dataDir, 'uploads');
+  fs.mkdirSync(uploadsDir, { recursive: true });
   const db = await openDB(path.join(dataDir, 'biseotalk.sqlite'));
   const masterKey = cryptoSvc.loadMasterKey(dataDir, opts.masterKey !== undefined ? opts.masterKey : process.env.BISEO_MASTER_KEY);
   const fetchImpl = opts.fetchImpl || globalThis.fetch;
@@ -71,6 +93,16 @@ async function createBiseoServer(options) {
   const modelEnv = opts.env || process.env;
   const silent = !!opts.silent;
   const publicDir = opts.publicDir || path.join(__dirname, 'public');
+
+  /* ── 선택 연동 슬롯 (환경변수가 있을 때만 켜진다 · 없으면 가짜 동작 없음) ── */
+  const googleClientId = String(modelEnv.GOOGLE_CLIENT_ID || '').trim();
+  const googleClientSecret = String(modelEnv.GOOGLE_CLIENT_SECRET || '').trim();
+  const googleEnabled = !!(googleClientId && googleClientSecret);
+  const defaultAiApiKey = String(modelEnv.DEFAULT_AI_API_KEY || '').trim();
+  const defaultAiEnabled = !!defaultAiApiKey;
+  const defaultAiProviderRaw = String(modelEnv.DEFAULT_AI_PROVIDER || 'gemini').trim().toLowerCase();
+  const defaultAiProvider = ai.PROVIDERS[defaultAiProviderRaw] ? defaultAiProviderRaw : 'gemini';
+  const defaultAiDailyLimit = Math.max(1, Math.min(500, Math.floor(Number(modelEnv.DEFAULT_AI_DAILY_LIMIT) || 20)));
 
   /* ── 직렬화 ─────────────────────────────────────────────────────── */
   function publicRoom(room, isOwner) {
@@ -90,21 +122,29 @@ async function createBiseoServer(options) {
   }
 
   function serializeAssistant(a, room) {
-    const connected = a.provider !== 'manual' && !!a.api_key_enc;
+    const isDefault = a.provider === 'default';
+    const connected = isDefault ? defaultAiEnabled : (a.provider !== 'manual' && !!a.api_key_enc);
     return {
       id: a.id,
       name: a.name,
       provider: a.provider,
-      providerLabel: ai.providerLabel(a.provider),
+      providerLabel: isDefault ? '맛보기 AI' : ai.providerLabel(a.provider),
       roleDesc: a.role_desc || '',
       connected,
-      keyHint: connected ? (a.key_hint || '••••') : '',
+      keyHint: (connected && !isDefault) ? (a.key_hint || '••••') : '',
       isTeamLead: !!(room && room.team_lead_id === a.id),
       createdAt: a.created_at,
     };
   }
 
   function serializeMessage(row) {
+    let attachment = null;
+    if (row.attachment_json) {
+      const a = jsonSafeParse(row.attachment_json, null);
+      if (a && a.id) {
+        attachment = { id: a.id, name: a.name, size: a.size, mime: a.mime, kind: a.kind, url: '/api/rooms/' + encodeURIComponent(row.room_id) + '/files/' + encodeURIComponent(a.id) };
+      }
+    }
     return {
       id: row.id,
       authorType: row.author_type,
@@ -112,9 +152,57 @@ async function createBiseoServer(options) {
       authorName: row.author_name,
       body: row.body,
       meta: jsonSafeParse(row.meta, {}),
+      replyToId: row.reply_to_id || null,
+      attachment,
       createdAt: row.created_at,
       expiresAt: row.expires_at,
     };
+  }
+
+  /** 답장(인용) 원문 요약을 메시지 목록에 붙인다 */
+  function attachReplyInfo(list) {
+    const byId = new Map();
+    for (const m of list) byId.set(m.id, m);
+    for (const m of list) {
+      if (!m.replyToId) { m.replyTo = null; continue; }
+      const src = byId.get(m.replyToId);
+      m.replyTo = src ? { id: src.id, authorName: src.authorName, body: String(src.body || '').slice(0, 140), attachmentName: src.attachment ? src.attachment.name : '' } : null;
+    }
+    return list;
+  }
+  function replyInfoFor(roomId, replyToId) {
+    if (!replyToId) return null;
+    const src = db.get('SELECT * FROM messages WHERE id = ? AND room_id = ?', [replyToId, roomId]);
+    if (!src) return null;
+    const s = serializeMessage(src);
+    return { id: s.id, authorName: s.authorName, body: String(s.body || '').slice(0, 140), attachmentName: s.attachment ? s.attachment.name : '' };
+  }
+
+  /* ── 첨부 파일 도우미 (data/uploads/ 에 랜덤 파일명으로 저장) ───────── */
+  function safeUploadName(raw) {
+    let n = String(raw || '');
+    try { n = decodeURIComponent(n); } catch (e) { /* 원문 사용 */ }
+    n = n.split(/[\\/]/).pop().replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 120);
+    return n || 'file';
+  }
+  function extOf(name) {
+    const i = String(name || '').lastIndexOf('.');
+    return i >= 0 ? String(name).slice(i + 1).toLowerCase() : '';
+  }
+  function publicFile(f) {
+    return { id: f.id, name: f.name, size: f.size, mime: f.mime, kind: f.kind, createdAt: f.created_at, url: '/api/rooms/' + encodeURIComponent(f.room_id) + '/files/' + encodeURIComponent(f.id) };
+  }
+  function deleteFileById(fid) {
+    const f = db.get('SELECT * FROM files WHERE id = ?', [fid]);
+    if (!f) return false;
+    db.run('DELETE FROM files WHERE id = ?', [fid]);
+    try { const p = path.join(uploadsDir, path.basename(f.disk_name)); if (fs.existsSync(p)) fs.unlinkSync(p); } catch (e) { /* 이미 없음 */ }
+    return true;
+  }
+  function deleteFilesForRoom(roomId) {
+    const rows = db.all('SELECT id FROM files WHERE room_id = ?', [roomId]);
+    for (const f of rows) deleteFileById(f.id);
+    return rows.length;
   }
 
   /* ── 2단계: 외부 비서 도우미 ─────────────────────────────────────── */
@@ -187,11 +275,16 @@ async function createBiseoServer(options) {
       }
       rows = db.all('SELECT rowid AS seq, * FROM messages WHERE room_id = ? AND rowid > ? ORDER BY rowid ASC LIMIT ?', [roomId, afterSeq, lim]);
     }
-    return rows.map((r) => {
+    const list = rows.map((r) => {
       const m = serializeMessage(r);
       m.seq = r.seq;
       return m;
     });
+    // 같은 방 최근 메시지 기준으로 인용 원문 요약 첨부
+    for (const m of list) {
+      if (m.replyToId) m.replyTo = replyInfoFor(roomId, m.replyToId);
+    }
+    return list;
   }
 
   function postExternalMessage(bot, body) {
@@ -270,7 +363,7 @@ async function createBiseoServer(options) {
       id: m.id, name: m.name, role: m.role, joinedAt: m.joined_at, online: onlineSet.has(m.id),
     }));
     const assistants = db.all('SELECT * FROM assistants WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map((a) => serializeAssistant(a, room));
-    const messages = db.all('SELECT * FROM messages WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map(serializeMessage);
+    const messages = attachReplyInfo(db.all('SELECT * FROM messages WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map(serializeMessage));
     return {
       ok: true,
       room: publicRoom(room, auth.isOwner),
@@ -306,12 +399,18 @@ async function createBiseoServer(options) {
     const id = m.id || cryptoSvc.randomId('msg', 8);
     const createdAt = typeof m.createdAt === 'number' ? m.createdAt : now();
     const expiresAt = createdAt + room.expires_days * DAY_MS;
+    const attachment = m.attachment && m.attachment.id
+      ? { id: m.attachment.id, name: m.attachment.name, size: m.attachment.size, mime: m.attachment.mime, kind: m.attachment.kind }
+      : null;
     db.run(
-      'INSERT INTO messages (id, room_id, author_type, author_id, author_name, body, meta, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?)',
-      [id, roomId, m.authorType, m.authorId || null, m.authorName, m.body, JSON.stringify(m.meta || {}), createdAt, expiresAt]
+      'INSERT INTO messages (id, room_id, author_type, author_id, author_name, body, meta, reply_to_id, attachment_json, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      [id, roomId, m.authorType, m.authorId || null, m.authorName, m.body, JSON.stringify(m.meta || {}), m.replyToId || null, attachment ? JSON.stringify(attachment) : null, createdAt, expiresAt]
     );
+    if (attachment) db.run('UPDATE files SET message_id = ? WHERE id = ?', [id, attachment.id]);
     const row = db.get('SELECT * FROM messages WHERE id = ?', [id]);
-    return serializeMessage(row);
+    const msg = serializeMessage(row);
+    if (msg.replyToId) msg.replyTo = replyInfoFor(roomId, msg.replyToId);
+    return msg;
   }
 
   function postSystemMessage(roomId, body, meta) {
@@ -328,9 +427,20 @@ async function createBiseoServer(options) {
   /* ── 만료 정리 ──────────────────────────────────────────────────── */
   function purgeExpired(at) {
     const t = typeof at === 'number' ? at : now();
-    const rows = db.all('SELECT id, room_id FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?', [t]);
-    if (!rows.length) return { removed: 0, ids: [], rooms: [] };
+    const rows = db.all('SELECT id, room_id, attachment_json FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?', [t]);
+    // 아직 메시지에 붙지 않은 채 오래 남은 업로드 파일(1시간 이상)도 함께 정리
+    let orphanFilesRemoved = 0;
+    const orphanCutoff = t - 60 * 60 * 1000;
+    for (const f of db.all('SELECT id FROM files WHERE message_id IS NULL AND created_at <= ?', [orphanCutoff])) {
+      if (deleteFileById(f.id)) orphanFilesRemoved++;
+    }
+    if (!rows.length) return { removed: 0, ids: [], rooms: [], filesRemoved: orphanFilesRemoved };
     db.run('DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?', [t]);
+    let filesRemoved = orphanFilesRemoved;
+    for (const r of rows) {
+      const att = r.attachment_json ? jsonSafeParse(r.attachment_json, null) : null;
+      if (att && att.id && deleteFileById(att.id)) filesRemoved++;
+    }
     const byRoom = new Map();
     for (const r of rows) {
       if (!byRoom.has(r.room_id)) byRoom.set(r.room_id, []);
@@ -339,7 +449,7 @@ async function createBiseoServer(options) {
     for (const [roomId, ids] of byRoom) {
       broadcast(roomId, { type: 'messages_expired', ids, count: ids.length });
     }
-    return { removed: rows.length, ids: rows.map((r) => r.id), rooms: [...byRoom.keys()] };
+    return { removed: rows.length, ids: rows.map((r) => r.id), rooms: [...byRoom.keys()], filesRemoved };
   }
 
   /* ── AI 실행 ────────────────────────────────────────────────────── */
@@ -357,12 +467,30 @@ async function createBiseoServer(options) {
     const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
     if (!room) return null;
     const tpl = getTemplate(room.template);
+    const isDefault = assistant.provider === 'default';
+    let provider = assistant.provider;
     let apiKey = '';
-    try {
-      apiKey = cryptoSvc.decrypt(assistant.api_key_enc, masterKey);
-    } catch (e) {
-      postSystemMessage(roomId, '⚠️ ' + assistant.name + '의 저장된 키를 읽지 못했어요. AI 초대에서 다시 연결해 주세요.', { kind: 'ai_error' });
-      return null;
+    if (isDefault) {
+      if (!defaultAiEnabled) {
+        postSystemMessage(roomId, '🎁 맛보기 AI는 아직 설정 대기 중이에요. [🤖 AI 초대 → 내 API 키]로 직접 연결해 주세요.', { kind: 'hint' });
+        return null;
+      }
+      provider = defaultAiProvider;
+      apiKey = defaultAiApiKey;
+      // 맛보기 AI 하루 사용 한도 (한국 시간 기준 하루)
+      const dayStart = Math.floor((now() + KST_OFFSET_MS) / DAY_MS) * DAY_MS - KST_OFFSET_MS;
+      const used = db.get('SELECT COUNT(*) AS n FROM messages WHERE room_id = ? AND author_id = ? AND created_at >= ?', [roomId, assistant.id, dayStart]);
+      if (used && used.n >= defaultAiDailyLimit) {
+        postSystemMessage(roomId, '🎁 맛보기 AI는 하루 ' + defaultAiDailyLimit + '번까지 답할 수 있어요. 내일 다시 부르거나 [🤖 AI 초대 → 내 API 키]로 연결해 주세요.', { kind: 'default_ai_limit' });
+        return null;
+      }
+    } else {
+      try {
+        apiKey = cryptoSvc.decrypt(assistant.api_key_enc, masterKey);
+      } catch (e) {
+        postSystemMessage(roomId, '⚠️ ' + assistant.name + '의 저장된 키를 읽지 못했어요. AI 초대에서 다시 연결해 주세요.', { kind: 'ai_error' });
+        return null;
+      }
     }
     broadcastStatus(roomId, assistant, 'thinking');
     try {
@@ -373,12 +501,12 @@ async function createBiseoServer(options) {
         assistant: { name: assistant.name, roleDesc: assistant.role_desc || '' }, room, template: tpl,
       });
       const text = await ai.callAI({
-        provider: assistant.provider, apiKey, system, messages, fetchImpl, env: modelEnv, timeoutMs: aiTimeout,
+        provider, apiKey, system, messages, fetchImpl, env: modelEnv, timeoutMs: aiTimeout,
       });
       if (!roomExists(roomId)) return null;
       const msg = insertMessage(roomId, {
         authorType: 'ai', authorId: assistant.id, authorName: assistant.name, body: text,
-        meta: Object.assign({ kind: 'ai', provider: assistant.provider }, metaExtra || {}),
+        meta: Object.assign({ kind: 'ai', provider: isDefault ? 'default' : assistant.provider }, metaExtra || {}),
       });
       if (msg) broadcast(roomId, { type: 'message', message: msg });
       return msg;
@@ -499,8 +627,9 @@ async function createBiseoServer(options) {
       }
     }
     if (!matched.length) return;
-    const connected = matched.filter((a) => a.provider !== 'manual' && !!a.api_key_enc);
-    const manual = matched.filter((a) => a.provider === 'manual' || !a.api_key_enc);
+    const canReply = (a) => (a.provider === 'default' ? defaultAiEnabled : (a.provider !== 'manual' && !!a.api_key_enc));
+    const connected = matched.filter(canReply);
+    const manual = matched.filter((a) => !canReply(a));
     const lead = room.team_lead_id ? connected.find((a) => a.id === room.team_lead_id) : null;
     if (lead) {
       startOrchestration(roomId, { prompt: message.body, triggerName: actor.name });
@@ -555,6 +684,151 @@ async function createBiseoServer(options) {
 
   app.get('/api/templates', (req, res) => {
     res.json({ ok: true, templates: publicTemplates(), providers: Object.values(ai.PROVIDERS).map((p) => ({ id: p.id, label: p.label, short: p.short, defaultName: p.defaultName, keyPlaceholder: p.keyPlaceholder })) });
+  });
+
+  /* ── 선택 연동 슬롯 상태 (키가 없으면 false — 가짜 로그인·가짜 AI 없음) ── */
+  app.get('/api/auth/status', (req, res) => {
+    res.json({
+      ok: true,
+      googleEnabled,
+      defaultAiEnabled,
+      defaultAiProvider: defaultAiEnabled ? defaultAiProvider : null,
+      defaultAiDailyLimit: defaultAiEnabled ? defaultAiDailyLimit : null,
+    });
+  });
+
+  /* ── 선택 구글 로그인 (GOOGLE_CLIENT_ID·GOOGLE_CLIENT_SECRET 이 있을 때만 동작) ── */
+  function signState(payload) {
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const sig = crypto.createHmac('sha256', masterKey).update(body).digest('base64url');
+    return body + '.' + sig;
+  }
+  function verifyState(state) {
+    const parts = String(state || '').split('.');
+    if (parts.length !== 2) return null;
+    const expected = crypto.createHmac('sha256', masterKey).update(parts[0]).digest('base64url');
+    const a = Buffer.from(parts[1]); const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const payload = jsonSafeParse(Buffer.from(parts[0], 'base64url').toString('utf8'), null);
+    if (!payload || typeof payload.exp !== 'number' || payload.exp <= now()) return null;
+    return payload;
+  }
+  function issueSession(userId) {
+    const token = cryptoSvc.randomToken('s_', 32);
+    const t = now();
+    db.run('INSERT INTO user_sessions (token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)', [cryptoSvc.sha256(token), userId, t, t + 30 * DAY_MS]);
+    return token;
+  }
+  function resolveSession(req) {
+    const token = tokenFromRequest(req);
+    if (!token || !token.startsWith('s_')) return null;
+    const row = db.get('SELECT * FROM user_sessions WHERE token_hash = ?', [cryptoSvc.sha256(token)]);
+    if (!row || !cryptoSvc.equalHash(token, row.token_hash)) return null;
+    if (row.expires_at <= now()) { db.run('DELETE FROM user_sessions WHERE token_hash = ?', [row.token_hash]); return null; }
+    const user = db.get('SELECT * FROM users WHERE id = ?', [row.user_id]);
+    if (!user) return null;
+    return { user, session: row };
+  }
+  function authFailPage(res, text) {
+    res.status(400).set('Content-Type', 'text/html; charset=utf-8').set('Cache-Control', 'no-store').send(
+      '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>로그인 안내 · 비서톡</title></head><body style="font-family:sans-serif;padding:32px;text-align:center;color:#1f2547"><h2>구글 로그인을 마치지 못했어요</h2><p>' + text + '</p><p><a href="/">비서톡으로 돌아가기</a></p></body></html>'
+    );
+  }
+  app.get('/api/auth/google/start', (req, res) => {
+    if (!googleEnabled) return sendError(res, 503, 'google_not_configured', '구글 로그인은 아직 설정 대기 중이에요.');
+    const redirectUri = publicBaseUrl(req) + '/api/auth/google/callback';
+    const state = signState({ n: cryptoSvc.randomId('', 8), exp: now() + 10 * 60 * 1000 });
+    const url = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=' + encodeURIComponent(googleClientId)
+      + '&redirect_uri=' + encodeURIComponent(redirectUri) + '&response_type=code&scope=' + encodeURIComponent('openid email profile')
+      + '&state=' + encodeURIComponent(state) + '&prompt=select_account';
+    res.redirect(302, url);
+  });
+  app.get('/api/auth/google/callback', async (req, res) => {
+    if (!googleEnabled) return sendError(res, 503, 'google_not_configured', '구글 로그인은 아직 설정 대기 중이에요.');
+    const st = verifyState(req.query.state);
+    if (!st) return authFailPage(res, '로그인 요청이 오래됐거나 올바르지 않아요. 처음부터 다시 시도해 주세요.');
+    const code = String(req.query.code || '');
+    if (!code) return authFailPage(res, '구글 로그인이 취소됐어요.');
+    try {
+      const redirectUri = publicBaseUrl(req) + '/api/auth/google/callback';
+      const body = new URLSearchParams({ code, client_id: googleClientId, client_secret: googleClientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code' }).toString();
+      const tokenRes = await fetchImpl('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
+      let tj = {};
+      try { tj = await tokenRes.json(); } catch (e) { tj = {}; }
+      if (!tokenRes.ok || !tj.id_token) return authFailPage(res, '구글 인증 확인에 실패했어요. 잠시 뒤 다시 시도해 주세요.');
+      const seg = String(tj.id_token).split('.')[1] || '';
+      const payload = jsonSafeParse(Buffer.from(seg.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'), null);
+      if (!payload || payload.aud !== googleClientId || !payload.sub || (payload.iss !== 'accounts.google.com' && payload.iss !== 'https://accounts.google.com')) {
+        return authFailPage(res, '구글 인증 정보를 확인하지 못했어요.');
+      }
+      if (typeof payload.exp === 'number' && payload.exp * 1000 <= now()) return authFailPage(res, '구글 인증이 만료됐어요. 다시 시도해 주세요.');
+      const sub = String(payload.sub);
+      const email = cleanText(payload.email || '', 120);
+      const name = cleanText(payload.name || (email ? email.split('@')[0] : '구글 사용자'), 40);
+      const picture = String(payload.picture || '').slice(0, 300);
+      let user = db.get('SELECT * FROM users WHERE google_sub = ?', [sub]);
+      const t = now();
+      if (user) {
+        db.run('UPDATE users SET email = ?, name = ?, picture = ?, last_login_at = ? WHERE id = ?', [email, name, picture, t, user.id]);
+      } else {
+        const uid = cryptoSvc.randomId('u_g', 8);
+        db.run('INSERT INTO users (id, google_sub, email, name, picture, created_at, last_login_at) VALUES (?,?,?,?,?,?,?)', [uid, sub, email, name, picture, t, t]);
+        user = db.get('SELECT * FROM users WHERE id = ?', [uid]);
+      }
+      const session = issueSession(user.id);
+      return res.redirect(302, '/?login=' + encodeURIComponent(session));
+    } catch (e) {
+      if (!silent) console.error('[biseotalk] google callback error:', e && e.message);
+      return authFailPage(res, '구글 로그인 처리 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.');
+    }
+  });
+  app.get('/api/me', (req, res) => {
+    const s = resolveSession(req);
+    if (!s) return sendError(res, 401, 'login_required', '로그인이 필요해요.');
+    res.json({ ok: true, user: { id: s.user.id, name: s.user.name, email: s.user.email, picture: s.user.picture } });
+  });
+  app.post('/api/auth/logout', (req, res) => {
+    const s = resolveSession(req);
+    if (s) db.run('DELETE FROM user_sessions WHERE token_hash = ?', [s.session.token_hash]);
+    res.json({ ok: true });
+  });
+  /* 기기 간 동기화 — 로그인한 사용자의 '내 방 목록' (방 열쇠는 AES-256-GCM 암호화 저장) */
+  app.get('/api/me/rooms', (req, res) => {
+    const s = resolveSession(req);
+    if (!s) return sendError(res, 401, 'login_required', '로그인이 필요해요.');
+    const rows = db.all('SELECT * FROM user_rooms WHERE user_id = ? ORDER BY last_visited_at DESC LIMIT 50', [s.user.id]);
+    const rooms = rows.map((r) => {
+      let key = '';
+      if (r.key_enc) { try { key = cryptoSvc.decrypt(r.key_enc, masterKey); } catch (e) { key = ''; } }
+      return { roomId: r.room_id, title: r.title, template: r.template, emoji: r.emoji, role: r.role, key, invite: r.invite, lastVisitedAt: r.last_visited_at };
+    });
+    res.json({ ok: true, rooms });
+  });
+  app.put('/api/me/rooms', (req, res) => {
+    const s = resolveSession(req);
+    if (!s) return sendError(res, 401, 'login_required', '로그인이 필요해요.');
+    const list = Array.isArray(req.body && req.body.rooms) ? req.body.rooms.slice(0, 50) : null;
+    if (!list) return sendError(res, 400, 'bad_rooms', '방 목록 형식이 올바르지 않아요.');
+    const clean = [];
+    for (const r of list) {
+      if (!r || typeof r !== 'object') continue;
+      const roomId = String(r.roomId || '');
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(roomId)) continue;
+      const tpl = getTemplate(String(r.template || 'free')).id;
+      const role = r.role === 'owner' ? 'owner' : 'member';
+      const key = typeof r.key === 'string' ? r.key.slice(0, 200) : '';
+      clean.push({
+        room_id: roomId, title: cleanText(r.title, 60), template: tpl, emoji: cleanText(r.emoji, 8) || '💬', role,
+        key_enc: key ? cryptoSvc.encrypt(key, masterKey) : '', invite: cleanText(r.invite, 40),
+        last_visited_at: Number.isFinite(Number(r.lastVisitedAt)) ? Number(r.lastVisitedAt) : now(),
+      });
+    }
+    db.run('DELETE FROM user_rooms WHERE user_id = ?', [s.user.id]);
+    for (const c of clean) {
+      db.run('INSERT INTO user_rooms (user_id, room_id, title, template, emoji, role, key_enc, invite, last_visited_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        [s.user.id, c.room_id, c.title, c.template, c.emoji, c.role, c.key_enc, c.invite, c.last_visited_at]);
+    }
+    res.json({ ok: true, saved: clean.length });
   });
 
   /* 방 생성 — 가입 없이 이름만, 방장 열쇠 발급 */
@@ -663,12 +937,36 @@ async function createBiseoServer(options) {
     res.json(Object.assign({}, buildState(req.params.id, auth), { room: publicRoom(updated, true) }));
   });
 
-  /* 방 삭제 (방장만 · 메시지·비서·암호화 키 즉시 삭제) */
+  /* 방 나가기 (일반 멤버 · 자기 토큰 무효화 + members 행 삭제 · 방장은 불가) */
+  app.post('/api/rooms/:id/leave', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (auth.isOwner) {
+      return sendError(res, 400, 'owner_cannot_leave', '방장은 나갈 수 없어요. 방을 정리하려면 [방 설정 → 방 없애기]를 이용해 주세요.');
+    }
+    const roomId = req.params.id;
+    db.run('DELETE FROM members WHERE id = ? AND room_id = ?', [auth.memberId, roomId]);
+    broadcast(roomId, { type: 'member_left', memberId: auth.memberId, name: auth.name });
+    broadcastRoomUpdated(roomId);
+    // 나가는 멤버의 접속 중인 WebSocket 정리 (4003 = left)
+    const set = clients.get(roomId);
+    if (set) {
+      for (const ws of [...set]) {
+        if (ws.meta && ws.meta.memberId === auth.memberId) {
+          try { ws.close(4003, 'left'); } catch (e) { /* ignore */ }
+        }
+      }
+    }
+    res.json({ ok: true, left: true });
+  });
+
+  /* 방 삭제 (방장만 · 메시지·비서·암호화 키·업로드 파일 즉시 삭제) */
   app.delete('/api/rooms/:id', (req, res) => {
     const auth = requireAuth(req, res);
     if (!auth) return;
     if (!auth.isOwner) return sendError(res, 403, 'owner_only', '방은 방장만 없앨 수 있어요.');
     const roomId = req.params.id;
+    const filesRemoved = deleteFilesForRoom(roomId);
     db.run('DELETE FROM messages WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM external_bots WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM assistants WHERE room_id = ?', [roomId]);
@@ -682,25 +980,121 @@ async function createBiseoServer(options) {
         try { ws.close(4002, 'room_deleted'); } catch (e) { /* ignore */ }
       }
     }
-    res.json({ ok: true, deleted: true });
+    res.json({ ok: true, deleted: true, filesRemoved });
   });
 
-  /* 일반 메시지 */
+  /* 일반 메시지 (답장 인용 · 첨부 파일 포함 가능) */
   app.post('/api/rooms/:id/messages', (req, res) => {
     const auth = requireAuth(req, res);
     if (!auth) return;
-    const body = cleanText(req.body && req.body.body, 4000);
-    if (!body) return sendError(res, 400, 'empty_message', '보낼 내용을 적어 주세요.');
-    if (String((req.body && req.body.body) || '').length > 4000) return sendError(res, 400, 'too_long', '메시지가 너무 길어요. 4000자 안으로 적어 주세요.');
-    const safety = checkSensitive(body);
-    if (safety.blocked) {
-      return sendError(res, 422, 'sensitive_blocked', '민감정보가 들어 있어 보내지 않았어요. ' + safety.reason, { safetyCode: safety.code, safetyLabel: safety.label });
+    const rb = req.body || {};
+    const body = cleanText(rb.body, 4000);
+    // 첨부 파일 확인
+    let attachment = null;
+    if (rb.attachmentId !== undefined && rb.attachmentId !== null && rb.attachmentId !== '') {
+      const f = db.get('SELECT * FROM files WHERE id = ? AND room_id = ?', [String(rb.attachmentId), req.params.id]);
+      if (!f || f.message_id) return sendError(res, 400, 'bad_attachment', '첨부 파일을 찾을 수 없어요. 다시 올려 주세요.');
+      attachment = publicFile(f);
     }
-    const msg = insertMessage(req.params.id, { authorType: 'human', authorId: auth.memberId, authorName: auth.name, body, meta: { kind: 'chat' } });
+    if (!body && !attachment) return sendError(res, 400, 'empty_message', '보낼 내용을 적어 주세요.');
+    if (String(rb.body || '').length > 4000) return sendError(res, 400, 'too_long', '메시지가 너무 길어요. 4000자 안으로 적어 주세요.');
+    if (body) {
+      const safety = checkSensitive(body);
+      if (safety.blocked) {
+        return sendError(res, 422, 'sensitive_blocked', '민감정보가 들어 있어 보내지 않았어요. ' + safety.reason, { safetyCode: safety.code, safetyLabel: safety.label });
+      }
+    }
+    // 답장(인용) 대상 확인 — 같은 방 메시지여야 한다
+    let replyToId = null;
+    if (rb.replyToId !== undefined && rb.replyToId !== null && rb.replyToId !== '') {
+      const target = db.get('SELECT id FROM messages WHERE id = ? AND room_id = ?', [String(rb.replyToId), req.params.id]);
+      if (!target) return sendError(res, 400, 'bad_reply_target', '답장할 원문 메시지를 찾을 수 없어요.');
+      replyToId = target.id;
+    }
+    const msg = insertMessage(req.params.id, { authorType: 'human', authorId: auth.memberId, authorName: auth.name, body, meta: { kind: 'chat' }, replyToId, attachment });
     if (!msg) return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요.');
     broadcast(req.params.id, { type: 'message', message: msg });
     try { handleMentions(req.params.id, msg, { name: auth.name, memberId: auth.memberId }); } catch (e) { if (!silent) console.error('[biseotalk] mention error:', e && e.message); }
     res.status(201).json({ ok: true, message: msg });
+  });
+
+  /* 대화 검색 — 본문 · 작성자 · 첨부파일명 (현재 방 안에서만) */
+  app.get('/api/rooms/:id/messages/search', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const q = cleanText(String(req.query.q || ''), 100);
+    if (!q) return res.json({ ok: true, q: '', messages: [] });
+    const needle = q.toLowerCase();
+    const rows = db.all('SELECT * FROM messages WHERE room_id = ? ORDER BY rowid ASC', [req.params.id]);
+    const all = attachReplyInfo(rows.map(serializeMessage));
+    const matched = all.filter((m) => {
+      if (String(m.body || '').toLowerCase().includes(needle)) return true;
+      if (String(m.authorName || '').toLowerCase().includes(needle)) return true;
+      if (m.attachment && String(m.attachment.name || '').toLowerCase().includes(needle)) return true;
+      return false;
+    }).slice(-100);
+    res.json({ ok: true, q, messages: matched });
+  });
+
+  /* ── 사진·파일 첨부: 업로드 (방 멤버/방장 · 최대 10MB · 확장자/MIME 화이트리스트) ── */
+  app.post('/api/rooms/:id/upload', (req, res, next) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    req.biseoAuth = auth;
+    next();
+  }, express.raw({ type: '*/*', limit: MAX_FILE_SIZE }), (req, res) => {
+    let rawMime = String(req.headers['x-file-mime'] || '');
+    try { rawMime = decodeURIComponent(rawMime); } catch (e) { /* 원문 사용 */ }
+    rawMime = rawMime.trim().toLowerCase().split(';')[0];
+    const name = safeUploadName(req.headers['x-file-name'] || 'file');
+    const ext = extOf(name);
+    if (BLOCKED_FILE_EXTS.includes(ext)) {
+      return sendError(res, 400, 'blocked_file_type', '실행·스크립트 파일(.exe .bat .sh .js .html .svg 등)은 올릴 수 없어요.');
+    }
+    const spec = FILE_TYPES[ext];
+    if (!spec) {
+      return sendError(res, 400, 'bad_file_type', '사진(png·jpg·jpeg·webp·gif)과 문서(pdf·txt·md·csv·json·xlsx·docx·hwp)만 올릴 수 있어요.');
+    }
+    // MIME 화이트리스트: 비어 있거나 일반 바이너리면 허용, 선언된 MIME 이 위험/불일치면 거부
+    if (rawMime && rawMime !== 'application/octet-stream') {
+      const allowedMimes = [spec.mime.split(';')[0], spec.kind === 'image' ? spec.mime : 'application/octet-stream'];
+      const genericOk = ['application/octet-stream', 'binary/octet-stream'].includes(rawMime);
+      if (!allowedMimes.includes(rawMime) && !genericOk) {
+        return sendError(res, 400, 'bad_file_type', '파일 내용과 확장자가 맞지 않아요.');
+      }
+    }
+    const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!buf.length) return sendError(res, 400, 'empty_file', '빈 파일은 올릴 수 없어요.');
+    if (buf.length > MAX_FILE_SIZE) return sendError(res, 413, 'too_large', '파일이 너무 커요. 최대 10MB까지 올릴 수 있어요.');
+    const fileId = cryptoSvc.randomId('f', 10);
+    const diskName = fileId + '.' + ext; // 랜덤 파일명 — 원본 이름은 DB 에만 저장
+    try {
+      fs.writeFileSync(path.join(uploadsDir, diskName), buf);
+    } catch (e) {
+      return sendError(res, 500, 'save_failed', '파일을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+    }
+    const t = now();
+    db.run('INSERT INTO files (id, room_id, message_id, name, mime, size, disk_name, kind, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+      [fileId, req.params.id, null, name, spec.mime, buf.length, diskName, spec.kind, t]);
+    const row = db.get('SELECT * FROM files WHERE id = ?', [fileId]);
+    res.status(201).json({ ok: true, file: publicFile(row) });
+  });
+
+  /* 첨부 파일 내려받기 (방 멤버/방장 인증 필수 · nosniff) */
+  app.get('/api/rooms/:id/files/:fid', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const f = db.get('SELECT * FROM files WHERE id = ? AND room_id = ?', [req.params.fid, req.params.id]);
+    if (!f) return sendError(res, 404, 'file_not_found', '파일을 찾을 수 없어요.');
+    const fp = path.join(uploadsDir, path.basename(f.disk_name));
+    if (!fs.existsSync(fp)) return sendError(res, 404, 'file_not_found', '파일이 삭제됐어요.');
+    res.setHeader('Content-Type', f.mime || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Length', String(f.size));
+    res.setHeader('Cache-Control', 'private, max-age=60');
+    const asciiName = String(f.name).replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '');
+    res.setHeader('Content-Disposition', (f.kind === 'image' ? 'inline' : 'attachment') + '; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodeURIComponent(f.name));
+    fs.createReadStream(fp).pipe(res);
   });
 
   /* 복붙 중계 — 키 없이 다른 AI의 답을 AI 이름 배지로 올리기 */
@@ -745,15 +1139,22 @@ async function createBiseoServer(options) {
     const room = db.get('SELECT * FROM rooms WHERE id = ?', [req.params.id]);
     const body = req.body || {};
     const provider = String(body.provider || '');
-    if (!['gemini', 'openai', 'claude', 'manual'].includes(provider)) return sendError(res, 400, 'bad_provider', 'AI 공급자를 골라 주세요.');
+    if (!['gemini', 'openai', 'claude', 'manual', 'default'].includes(provider)) return sendError(res, 400, 'bad_provider', 'AI 공급자를 골라 주세요.');
+    if (provider === 'default') {
+      // 기본 무료 맛보기 AI 슬롯 — .env 에 DEFAULT_AI_API_KEY 가 있을 때만 켜진다 (가짜 응답 없음)
+      if (!defaultAiEnabled) return sendError(res, 403, 'default_ai_not_configured', '맛보기 AI는 아직 설정 대기 중이에요. [내 API 키]로 직접 연결하거나 외부 비서를 초대해 주세요.');
+      const already = db.get("SELECT id FROM assistants WHERE room_id = ? AND provider = 'default'", [req.params.id]);
+      if (already) return sendError(res, 409, 'default_ai_already', '이 방에는 맛보기 AI가 이미 있어요. 방마다 1개만 추가할 수 있어요.');
+    }
     const pdef = ai.PROVIDERS[provider];
-    const name = cleanText(body.name, 20) || (pdef ? pdef.defaultName : 'AI');
+    const defaultDisplayName = provider === 'default' ? '맛보기 AI' : (pdef ? pdef.defaultName : 'AI');
+    const name = cleanText(body.name, 20) || defaultDisplayName;
     const roleDesc = cleanText(body.roleDesc, 100);
     const dup = db.all('SELECT name FROM assistants WHERE room_id = ?', [req.params.id]).some((a) => a.name === name);
     if (dup) return sendError(res, 409, 'duplicate_assistant', "'" + name + "' 이름의 AI가 이미 있어요. 다른 이름을 써 주세요.");
     let apiKeyEnc = null;
     let keyHint = '';
-    if (provider !== 'manual') {
+    if (provider !== 'manual' && provider !== 'default') {
       const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
       if (apiKey.length < 10) return sendError(res, 400, 'missing_api_key', 'API 키를 붙여넣어 주세요.');
       if (/\s/.test(apiKey)) return sendError(res, 400, 'bad_api_key', 'API 키에 공백이 있어요. 다시 복사해 주세요.');
@@ -1045,7 +1446,10 @@ async function createBiseoServer(options) {
   /* JSON 파싱 오류·서버 오류 */
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
-    if (err && err.type === 'entity.too.large') return sendError(res, 413, 'too_large', '요청이 너무 커요.');
+    if (err && err.type === 'entity.too.large') {
+      if (req.path && req.path.endsWith('/upload')) return sendError(res, 413, 'too_large', '파일이 너무 커요. 최대 10MB까지 올릴 수 있어요.');
+      return sendError(res, 413, 'too_large', '요청이 너무 커요.');
+    }
     if (err && err instanceof SyntaxError) return sendError(res, 400, 'invalid_json', '요청 형식이 올바르지 않아요.');
     if (!silent) console.error('[biseotalk] unhandled error:', err && err.message);
     if (res.headersSent) return;
