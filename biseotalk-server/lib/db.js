@@ -19,7 +19,12 @@ CREATE TABLE IF NOT EXISTS rooms (
   invite_version INTEGER NOT NULL DEFAULT 1,
   expires_days INTEGER NOT NULL DEFAULT 30,
   team_lead_id TEXT,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  meeting_active INTEGER NOT NULL DEFAULT 0,
+  meeting_started_at INTEGER,
+  meeting_started_by TEXT,
+  meeting_start_seq INTEGER,
+  meeting_auto_reply INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS members (
   id TEXT PRIMARY KEY,
@@ -62,7 +67,9 @@ CREATE TABLE IF NOT EXISTS external_bots (
   token_hash TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 1,
   last_seen_at INTEGER,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  webhook_url TEXT,
+  webhook_secret_enc TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_members_room ON members(room_id);
 CREATE INDEX IF NOT EXISTS idx_assistants_room ON assistants(room_id);
@@ -112,6 +119,19 @@ CREATE INDEX IF NOT EXISTS idx_files_room ON files(room_id);
 CREATE INDEX IF NOT EXISTS idx_files_message ON files(message_id);
 CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_user_rooms_user ON user_rooms(user_id);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_ok_at INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_push_room_endpoint ON push_subscriptions(room_id, endpoint);
+CREATE INDEX IF NOT EXISTS idx_push_room ON push_subscriptions(room_id);
+CREATE INDEX IF NOT EXISTS idx_push_member ON push_subscriptions(member_id);
 `;
 
 /** 구버전 DB 파일에 빠진 컬럼을 안전하게 추가한다 (데이터 손실 0) */
@@ -133,6 +153,14 @@ class BiseoDB {
     // 2·3순위 업그레이드: 구DB(1단계)에 없는 컬럼 자동 추가 — 기존 행·데이터 그대로 보존
     ensureColumn(this, 'messages', 'reply_to_id', 'TEXT');
     ensureColumn(this, 'messages', 'attachment_json', 'TEXT');
+    // v3 업그레이드: 자동 회의 모드(rooms) · 아웃바운드 웹훅(external_bots) — 구DB에도 데이터 손실 없이 추가
+    ensureColumn(this, 'rooms', 'meeting_active', 'INTEGER NOT NULL DEFAULT 0');
+    ensureColumn(this, 'rooms', 'meeting_started_at', 'INTEGER');
+    ensureColumn(this, 'rooms', 'meeting_started_by', 'TEXT');
+    ensureColumn(this, 'rooms', 'meeting_start_seq', 'INTEGER');
+    ensureColumn(this, 'rooms', 'meeting_auto_reply', 'INTEGER NOT NULL DEFAULT 1');
+    ensureColumn(this, 'external_bots', 'webhook_url', 'TEXT');
+    ensureColumn(this, 'external_bots', 'webhook_secret_enc', 'TEXT');
     this.save();
   }
 

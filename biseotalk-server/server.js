@@ -20,8 +20,12 @@ const { checkSensitive } = require('./lib/safety');
 const { publicTemplates, publicTemplate, getTemplate } = require('./lib/templates');
 const ai = require('./lib/ai');
 const externalSvc = require('./lib/external');
+const netguard = require('./lib/netguard');
+const webpush = require('./lib/webpush');
+const webhookSvc = require('./lib/webhook');
+const meetingSvc = require('./lib/meeting');
 
-const VERSION = '2.0.0';
+const VERSION = '3.0.0';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const ALLOWED_EXPIRES = [1, 7, 30, 90];
@@ -93,6 +97,13 @@ async function createBiseoServer(options) {
   const modelEnv = opts.env || process.env;
   const silent = !!opts.silent;
   const publicDir = opts.publicDir || path.join(__dirname, 'public');
+  const webhookTimeoutMs = Math.max(50, Number(opts.webhookTimeoutMs) || 4000);
+  const pushTimeoutMs = Math.max(50, Number(opts.pushTimeoutMs) || 10000);
+  const dnsLookup = typeof opts.dnsLookup === 'function' ? opts.dnsLookup : undefined;
+  /* v3 — 진짜 웹 푸시 VAPID 키 (env 우선 · 없으면 data/vapid.json 자동 생성 0600) */
+  const vapid = webpush.loadVapidKeys(dataDir, modelEnv);
+  /* 회의록을 정리하는 중인 방 (회의 종료 직후 ~ 회의록 게시 전) */
+  const summarizingRooms = new Set();
 
   /* ── 선택 연동 슬롯 (환경변수가 있을 때만 켜진다 · 없으면 가짜 동작 없음) ── */
   const googleClientId = String(modelEnv.GOOGLE_CLIENT_ID || '').trim();
@@ -116,6 +127,10 @@ async function createBiseoServer(options) {
       createdAt: room.created_at,
       ownerName: room.owner_name,
       teamLeadId: room.team_lead_id || null,
+      meetingActive: !!room.meeting_active,
+      meetingStartedAt: room.meeting_started_at || null,
+      meetingStartedBy: room.meeting_started_by || null,
+      meetingAutoReply: room.meeting_auto_reply === undefined || room.meeting_auto_reply === null ? true : !!room.meeting_auto_reply,
     };
     if (isOwner) out.inviteCode = room.invite_code;
     return out;
@@ -214,14 +229,27 @@ async function createBiseoServer(options) {
     return proto + '://' + host;
   }
 
-  /** 외부 비서 공개 목록 (토큰 해시·평문 미포함) */
-  function listExternalBots(roomId) {
-    return db.all('SELECT * FROM external_bots WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map(externalSvc.publicBot);
+  /** 외부 비서 공개 목록 (토큰 해시·평문·웹훅 비밀값 미포함 · 방장에게만 webhookUrl 포함) */
+  function listExternalBots(roomId, includeOwnerFields) {
+    return db.all('SELECT * FROM external_bots WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map((row) => {
+      const pub = externalSvc.publicBot(row);
+      if (includeOwnerFields) pub.webhookUrl = row.webhook_url || '';
+      return pub;
+    });
   }
 
   function externalTokenFromRequest(req) {
+    // Authorization: Bearer <토큰> · Bearer 없이 토큰만(b_…) · 중복 Bearer(Bearer Bearer b_…) 모두 정규화
     const h = req.headers.authorization || '';
-    if (/^Bearer\s+/i.test(h)) return h.replace(/^Bearer\s+/i, '').trim();
+    if (h) {
+      const t = String(h).replace(/^(Bearer\s+)+/i, '').trim();
+      if (t) return t;
+    }
+    // 맞춤 커넥터(뮤즈 등)가 x-api-key 헤더로 방 열쇠를 보내는 경우도 허용
+    if (req.headers['x-api-key'] !== undefined) {
+      const k = String(req.headers['x-api-key'] || '').replace(/^(Bearer\s+)+/i, '').trim();
+      if (k) return k;
+    }
     if (req.headers['x-biseo-token']) return String(req.headers['x-biseo-token']).trim();
     if (req.headers['x-biseo-bot-token']) return String(req.headers['x-biseo-bot-token']).trim();
     if (req.query && req.query.t) return String(req.query.t).trim();
@@ -370,8 +398,10 @@ async function createBiseoServer(options) {
       me: { id: auth.memberId, name: auth.name, role: auth.isOwner ? 'owner' : 'member' },
       members,
       assistants,
-      externalBots: listExternalBots(roomId),
+      externalBots: listExternalBots(roomId, auth.isOwner),
       messages,
+      meeting: meetingSvc.meetingInfo(room, { summarizing: summarizingRooms.has(roomId) }),
+      pushEnabled: !!vapid,
       serverNow: now(),
     };
   }
@@ -384,7 +414,7 @@ async function createBiseoServer(options) {
       id: m.id, name: m.name, role: m.role, joinedAt: m.joined_at, online: onlineSet.has(m.id),
     }));
     const assistants = db.all('SELECT * FROM assistants WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map((a) => serializeAssistant(a, room));
-    return { type: 'room_updated', room: publicRoom(room, false), members, assistants, externalBots: listExternalBots(roomId) };
+    return { type: 'room_updated', room: publicRoom(room, false), members, assistants, externalBots: listExternalBots(roomId, false) };
   }
 
   function broadcastRoomUpdated(roomId) {
@@ -410,6 +440,8 @@ async function createBiseoServer(options) {
     const row = db.get('SELECT * FROM messages WHERE id = ?', [id]);
     const msg = serializeMessage(row);
     if (msg.replyToId) msg.replyTo = replyInfoFor(roomId, msg.replyToId);
+    // v3 — 새 메시지(사람·AI·회의록)마다 방 구독자에게 웹 푸시 (발신자 제외 · 실패해도 채팅방 정상 동작)
+    try { queuePushForMessage(roomId, msg); } catch (e) { /* push 실패는 채팅에 영향 없음 */ }
     return msg;
   }
 
@@ -566,8 +598,10 @@ async function createBiseoServer(options) {
         for (const a of others) {
           if (!roomExists(roomId)) break;
           const role = a.role_desc || '일반 의견';
-          const ask = triggerName + '님이 팀 회의를 요청했어요.\n요청: "' + prompt + '"\n당신의 역할(' + role + ') 관점에서 핵심 의견을 3줄 이내로 간결하게 내 주세요. 다른 비서를 기다리지 말고 지금 바로 답하세요.';
-          await replyOnce(roomId, a, ask, { kind: 'round', orchestrationId });
+          const ask = o.meeting
+            ? triggerName + '님이 회의에서 말했어요.\n발언: "' + prompt + '"\n당신의 역할(' + role + ') 관점에서 핵심 의견을 3줄 이내로 간결하게 내 주세요. 다른 비서를 기다리지 말고 지금 바로 답하세요.'
+            : triggerName + '님이 팀 회의를 요청했어요.\n요청: "' + prompt + '"\n당신의 역할(' + role + ') 관점에서 핵심 의견을 3줄 이내로 간결하게 내 주세요. 다른 비서를 기다리지 말고 지금 바로 답하세요.';
+          await replyOnce(roomId, a, ask, Object.assign({ kind: 'round', orchestrationId }, o.meeting ? { meeting: true } : null));
         }
         // 2) 팀장 결론
         if (roomExists(roomId)) {
@@ -580,7 +614,9 @@ async function createBiseoServer(options) {
             const messages = ai.buildContextMessages(history, MAX_MESSAGES_FOR_AI);
             messages.push({
               role: 'user',
-              text: '팀 회의 요청: "' + prompt + '"\n위 대화와 다른 비서들의 의견을 종합해서 이 방의 최종 결론을 정리해 주세요.',
+              text: o.meeting
+                ? '회의 발언: "' + prompt + '"\n위 대화와 다른 비서들의 의견을 종합해서 이번 회의 발언에 대한 결론과 할 일을 정리해 주세요.'
+                : '팀 회의 요청: "' + prompt + '"\n위 대화와 다른 비서들의 의견을 종합해서 이 방의 최종 결론을 정리해 주세요.',
             });
             const system = ai.buildTeamLeadSystemPrompt({
               assistant: { name: lead.name, roleDesc: lead.role_desc || '팀장' }, room: r, template: tpl,
@@ -591,7 +627,7 @@ async function createBiseoServer(options) {
             if (roomExists(roomId)) {
               const msg = insertMessage(roomId, {
                 authorType: 'ai', authorId: lead.id, authorName: lead.name, body: text,
-                meta: { kind: 'conclusion', provider: lead.provider, orchestrationId },
+                meta: Object.assign({ kind: 'conclusion', provider: lead.provider, orchestrationId }, o.meeting ? { meeting: true } : null),
               });
               if (msg) broadcast(roomId, { type: 'message', message: msg });
             }
@@ -613,9 +649,9 @@ async function createBiseoServer(options) {
 
   function handleMentions(roomId, message, actor) {
     const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
-    if (!room) return;
+    if (!room) return { matched: 0, started: false };
     const assistants = db.all('SELECT * FROM assistants WHERE room_id = ? ORDER BY rowid ASC', [roomId]);
-    if (!assistants.length) return;
+    if (!assistants.length) return { matched: 0, started: false };
     const sorted = assistants.slice().sort((a, b) => b.name.length - a.name.length);
     const matched = [];
     const covered = [];
@@ -626,23 +662,246 @@ async function createBiseoServer(options) {
         covered.push(a.name);
       }
     }
-    if (!matched.length) return;
+    if (!matched.length) return { matched: 0, started: false };
     const canReply = (a) => (a.provider === 'default' ? defaultAiEnabled : (a.provider !== 'manual' && !!a.api_key_enc));
     const connected = matched.filter(canReply);
     const manual = matched.filter((a) => !canReply(a));
     const lead = room.team_lead_id ? connected.find((a) => a.id === room.team_lead_id) : null;
     if (lead) {
       startOrchestration(roomId, { prompt: message.body, triggerName: actor.name });
-      return;
+      return { matched: matched.length, started: true };
     }
     if (connected.length) {
       runSequentialReplies(roomId, connected.slice(0, MAX_ORCHESTRATION_STEPS), { triggerName: actor.name });
-      return;
+      return { matched: matched.length, started: true };
     }
     if (manual.length) {
       const names = manual.map((a) => a.name).join(', ');
       postSystemMessage(roomId, '💡 ' + names + '은(는) 복붙으로 대화하는 비서예요. [🤖 AI 초대 → 복사해서 대화 옮기기]에서 대화를 복사해 AI 답을 붙여넣어 주세요.', { kind: 'hint' });
     }
+    return { matched: matched.length, started: false };
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     v3 — 자동 회의 모드 · 아웃바운드 웹훅 · 웹 푸시
+     ══════════════════════════════════════════════════════════════════ */
+  function broadcastMeetingState(roomId) {
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    if (!room) return;
+    broadcast(roomId, { type: 'meeting_state', meeting: meetingSvc.meetingInfo(room, { summarizing: summarizingRooms.has(roomId) }) });
+  }
+
+  /** 내 API 키로 실제 호출 가능한 AI 비서만 (복붙 중계·맛보기 슬롯 제외) — 순서 유지 */
+  function activeApiKeyAssistants(roomId) {
+    return db.all(
+      "SELECT * FROM assistants WHERE room_id = ? AND provider <> 'manual' AND provider <> 'default' AND api_key_enc IS NOT NULL AND api_key_enc <> '' ORDER BY rowid ASC",
+      [roomId]
+    );
+  }
+
+  function startMeeting(roomId, auth) {
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    if (!room) return { error: 'room_not_found' };
+    if (room.meeting_active) return { alreadyActive: true, room };
+    const t = now();
+    db.run('UPDATE rooms SET meeting_active = 1, meeting_started_at = ?, meeting_started_by = ?, meeting_start_seq = NULL WHERE id = ?', [t, auth.name, roomId]);
+    const sys = postSystemMessage(roomId, '🟢 회의를 시작했어요 (' + auth.name + '). 회의 중에는 방장이 말하면 연결된 AI 비서들이 자동으로 답하고, "회의 끝내자"라고 하면 회의록을 정리해요.', { kind: 'meeting_start' });
+    if (sys) {
+      const seqRow = db.get('SELECT rowid AS seq FROM messages WHERE id = ?', [sys.id]);
+      db.run('UPDATE rooms SET meeting_start_seq = ? WHERE id = ?', [seqRow ? seqRow.seq : 0, roomId]);
+    }
+    broadcastMeetingState(roomId);
+    const updated = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    fireWebhooks(roomId, 'meeting_start', {
+      event: 'meeting_start', room: { id: updated.id, title: updated.title }, meeting: meetingSvc.meetingInfo(updated, { summarizing: false }),
+    });
+    return { ok: true, room: updated, message: sys };
+  }
+
+  /**
+   * 회의 종료 시작 — 상태 전환(meeting_active=0)과 시스템 메시지까지 동기로 끝내고,
+   * 회의록 작성(AI 또는 기본 정리)은 비동기로 이어 간다.
+   */
+  function beginEndMeeting(roomId) {
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    if (!room) return { error: 'room_not_found' };
+    if (!room.meeting_active) return { error: 'meeting_not_active' };
+    if (summarizingRooms.has(roomId)) return { error: 'busy' };
+    summarizingRooms.add(roomId);
+    const endedAt = now();
+    db.run('UPDATE rooms SET meeting_active = 0 WHERE id = ?', [roomId]);
+    postSystemMessage(roomId, '⏹ 회의를 종료했어요. 지금까지의 대화로 회의록을 정리할게요…', { kind: 'meeting_end' });
+    broadcastMeetingState(roomId);
+    const ctx = {
+      startedAt: room.meeting_started_at || endedAt,
+      endedAt,
+      startedBy: room.meeting_started_by || room.owner_name,
+      ownerName: room.owner_name,
+      startSeq: room.meeting_start_seq || 0,
+    };
+    const promise = finishEndMeeting(roomId, ctx)
+      .catch((e) => { if (!silent) console.error('[biseotalk] meeting end error:', cryptoSvc.scrubSecret(e && e.message, '')); return null; })
+      .finally(() => { summarizingRooms.delete(roomId); broadcastMeetingState(roomId); });
+    return { ok: true, started: true, promise, ctx };
+  }
+
+  async function finishEndMeeting(roomId, ctx) {
+    // 회의 구간 메시지: 시작 시스템 메시지(rowid) 다음 ~ 지금까지의 사람·AI 메시지 (시스템/이전 회의 제외)
+    const rows = db.all('SELECT rowid AS seq, * FROM messages WHERE room_id = ? AND rowid > ? ORDER BY rowid ASC', [roomId, ctx.startSeq || 0]);
+    const meetingMsgs = rows
+      .filter((r) => r.author_type === 'human' || r.author_type === 'ai')
+      .filter((r) => { const meta = jsonSafeParse(r.meta, {}); return meta.kind !== 'meeting_summary'; })
+      .map(serializeMessage);
+    const participants = [];
+    for (const n of [ctx.startedBy, ...meetingMsgs.map((m) => m.authorName)]) {
+      const s = String(n || '').trim();
+      if (s && !participants.includes(s)) participants.push(s);
+    }
+    const apiAIs = activeApiKeyAssistants(roomId);
+    const roomNow = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    const lead = roomNow && roomNow.team_lead_id ? apiAIs.find((a) => a.id === roomNow.team_lead_id) : null;
+    const summarizer = lead || apiAIs[0] || null;
+    let summaryMsg = null;
+    let mode = 'basic';
+    let aiError = '';
+    if (summarizer && meetingMsgs.length) {
+      let apiKey = '';
+      try {
+        apiKey = cryptoSvc.decrypt(summarizer.api_key_enc, masterKey);
+        const tpl = getTemplate(roomNow.template);
+        broadcastStatus(roomId, summarizer, 'thinking');
+        const system = ai.buildMeetingMinutesSystemPrompt({
+          assistant: { name: summarizer.name, roleDesc: summarizer.role_desc || '' }, room: roomNow, template: tpl,
+          stats: { startedAt: ctx.startedAt, endedAt: ctx.endedAt, participants, messageCount: meetingMsgs.length },
+        });
+        const text = await ai.callAI({
+          provider: summarizer.provider, apiKey, system,
+          messages: [{ role: 'user', text: '아래는 방금 끝난 회의 구간의 대화야. 이 내용만 근거로 회의록을 작성해 줘.\n\n' + meetingSvc.buildTranscript(meetingMsgs) }],
+          fetchImpl, env: modelEnv, timeoutMs: aiTimeout,
+        });
+        if (roomExists(roomId)) {
+          const trimmed = String(text || '').trim();
+          const body = /^📋/.test(trimmed) ? trimmed : '📋 회의록\n\n' + trimmed;
+          summaryMsg = insertMessage(roomId, {
+            authorType: 'ai', authorId: summarizer.id, authorName: summarizer.name, body,
+            meta: { kind: 'meeting_summary', mode: 'ai', provider: summarizer.provider, isLead: !!lead, startedAt: ctx.startedAt, endedAt: ctx.endedAt, messageCount: meetingMsgs.length, participants },
+          });
+          if (summaryMsg) broadcast(roomId, { type: 'message', message: summaryMsg });
+          mode = 'ai';
+        }
+      } catch (e) {
+        aiError = cryptoSvc.scrubSecret(e && e.message ? e.message : 'AI error', apiKey).slice(0, 160);
+      } finally {
+        broadcastStatus(roomId, summarizer, 'done');
+      }
+    }
+    if (!summaryMsg && roomExists(roomId)) {
+      const basic = meetingSvc.buildBasicMinutes({
+        startedAt: ctx.startedAt, endedAt: ctx.endedAt, startedBy: ctx.startedBy, ownerName: ctx.ownerName,
+        messages: meetingMsgs, aiError, noAi: !summarizer,
+      });
+      summaryMsg = insertMessage(roomId, {
+        authorType: 'ai', authorId: null, authorName: '회의록', body: basic.body,
+        meta: { kind: 'meeting_summary', mode: 'basic', provider: 'system', basic: true, startedAt: ctx.startedAt, endedAt: ctx.endedAt, messageCount: meetingMsgs.length, participants },
+      });
+      if (summaryMsg) broadcast(roomId, { type: 'message', message: summaryMsg });
+      mode = 'basic';
+    }
+    fireWebhooks(roomId, 'meeting_end', {
+      event: 'meeting_end',
+      room: roomNow ? { id: roomNow.id, title: roomNow.title } : { id: roomId, title: '' },
+      meeting: { startedAt: ctx.startedAt, endedAt: ctx.endedAt, startedBy: ctx.startedBy, durationMs: Math.max(0, ctx.endedAt - ctx.startedAt), messageCount: meetingMsgs.length, participants },
+      summary: summaryMsg ? { id: summaryMsg.id, mode, text: String(summaryMsg.body || '').slice(0, 4000) } : null,
+    });
+    return { ok: true, mode, summary: summaryMsg, messageCount: meetingMsgs.length, participants };
+  }
+
+  /** 회의 중 방장(보스) 발언 → @멘션 없이도 활성 '내 API 키' AI 자동 호출 (팀장 있으면 의견 수집 → 팀장 정리 1라운드) */
+  function handleMeetingAutoReply(roomId, message, actor) {
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    if (!room || !room.meeting_active) return false;
+    if (!actor || !actor.isOwner) return false;
+    if (room.meeting_auto_reply === 0) return false;
+    if (busyRooms.has(roomId)) return false;
+    const apiAIs = activeApiKeyAssistants(roomId);
+    if (!apiAIs.length) return false;
+    const lead = room.team_lead_id ? apiAIs.find((a) => a.id === room.team_lead_id) : null;
+    if (lead) {
+      const r = startOrchestration(roomId, { prompt: message.body, triggerName: actor.name, meeting: true });
+      return !!(r && r.started);
+    }
+    return runSequentialReplies(roomId, apiAIs.slice(0, MAX_ORCHESTRATION_STEPS), { triggerName: actor.name, meeting: true });
+  }
+
+  /* ── 아웃바운드 웹훅 ──────────────────────────────────────────────── */
+  function fireWebhooks(roomId, event, payload) {
+    const bots = db.all("SELECT * FROM external_bots WHERE room_id = ? AND enabled = 1 AND webhook_url IS NOT NULL AND webhook_url <> ''", [roomId]);
+    if (!bots.length) return 0;
+    for (const bot of bots) {
+      let secret = '';
+      try { if (bot.webhook_secret_enc) secret = cryptoSvc.decrypt(bot.webhook_secret_enc, masterKey); } catch (e) { secret = ''; }
+      const deliveryId = cryptoSvc.randomId('whd_', 8);
+      const body = Object.assign({ event, deliveryId }, payload || {});
+      webhookSvc.deliver({
+        url: bot.webhook_url, secret, event, payload: body, deliveryId,
+        fetchImpl, timeoutMs: webhookTimeoutMs, lookup: dnsLookup, nowMs: now(),
+      }).then((r) => {
+        if (!r.ok && !silent) console.warn('[biseotalk] webhook 실패 bot=' + bot.id + ' event=' + event + ' ' + (r.error || ('http_' + r.status)));
+      }).catch(() => { /* 실패 격리 */ });
+    }
+    return bots.length;
+  }
+
+  /* ── 웹 푸시 전송 ─────────────────────────────────────────────────── */
+  function pushPayloadForMessage(room, msg) {
+    const meta = msg.meta || {};
+    const attachmentText = msg.attachment ? '📎 ' + msg.attachment.name : '';
+    const preview = String(msg.body || attachmentText || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    let body;
+    if (meta.kind === 'meeting_summary') body = '📋 회의록이 정리됐어요 · ' + preview.slice(0, 80);
+    else body = (msg.authorName ? msg.authorName + ': ' : '') + (preview || '새 메시지');
+    return { title: room.title, body, tag: 'biseo-' + room.id, url: '/?room=' + encodeURIComponent(room.id), roomId: room.id, messageId: msg.id };
+  }
+
+  function queuePushForMessage(roomId, msg) {
+    if (!vapid || !msg) return 0;
+    if (msg.authorType === 'system') return 0; // 시스템 안내는 푸시하지 않음
+    const subs = db.all('SELECT * FROM push_subscriptions WHERE room_id = ?', [roomId]);
+    if (!subs.length) return 0;
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    if (!room) return 0;
+    const payload = JSON.stringify(pushPayloadForMessage(room, msg));
+    let n = 0;
+    for (const sub of subs) {
+      if (msg.authorType === 'human' && sub.member_id === msg.authorId) continue; // 발신자 제외
+      n++;
+      deliverPush(sub, payload).catch(() => { /* 실패 격리 */ });
+    }
+    return n;
+  }
+
+  async function deliverPush(sub, payloadJson) {
+    let status = 0;
+    let error = '';
+    try {
+      const req = webpush.buildPushRequest({ vapid, subscription: sub, payload: payloadJson, ttl: 24 * 60 * 60, nowMs: now() });
+      const res = await fetchImpl(req.url, { method: 'POST', headers: req.headers, body: req.body, redirect: 'manual', signal: AbortSignal.timeout(pushTimeoutMs) });
+      status = res && typeof res.status === 'number' ? res.status : 0;
+      try { if (res && typeof res.text === 'function') await res.text(); } catch (e) { /* 본문 무시 */ }
+    } catch (e) {
+      error = e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'timeout' : 'network';
+    }
+    if (status >= 200 && status < 300) {
+      try { db.run('UPDATE push_subscriptions SET last_ok_at = ? WHERE id = ?', [now(), sub.id]); } catch (e) { /* 무시 */ }
+      return { ok: true, status };
+    }
+    if (status === 404 || status === 410) {
+      // 만료된 구독은 자동 삭제
+      try { db.run('DELETE FROM push_subscriptions WHERE id = ?', [sub.id]); } catch (e) { /* 무시 */ }
+      return { ok: false, status, error: 'expired_removed' };
+    }
+    if (!silent && error) console.warn('[biseotalk] push 실패 sub=' + sub.id + ' ' + (error || ('http_' + status)));
+    return { ok: false, status, error: error || ('http_' + status) };
   }
 
   /* ── Express 앱 ─────────────────────────────────────────────────── */
@@ -679,7 +938,7 @@ async function createBiseoServer(options) {
   app.get('/api/health', (req, res) => {
     const rooms = db.get('SELECT COUNT(*) AS n FROM rooms');
     const messages = db.get('SELECT COUNT(*) AS n FROM messages');
-    res.json({ ok: true, service: 'biseotalk', name: '비서톡', version: VERSION, rooms: rooms ? rooms.n : 0, messages: messages ? messages.n : 0, uptimeSec: Math.round(process.uptime()) });
+    res.json({ ok: true, service: 'biseotalk', name: '비서톡', version: VERSION, rooms: rooms ? rooms.n : 0, messages: messages ? messages.n : 0, pushEnabled: !!vapid, uptimeSec: Math.round(process.uptime()) });
   });
 
   app.get('/api/templates', (req, res) => {
@@ -930,7 +1189,11 @@ async function createBiseoServer(options) {
       if (!t) return sendError(res, 400, 'bad_title', '방 제목을 적어 주세요.');
       title = t;
     }
-    db.run('UPDATE rooms SET expires_days = ?, title = ? WHERE id = ?', [expiresDays, title, req.params.id]);
+    let meetingAutoReply = room.meeting_auto_reply === undefined || room.meeting_auto_reply === null ? 1 : room.meeting_auto_reply;
+    if (body.meetingAutoReply !== undefined) {
+      meetingAutoReply = (body.meetingAutoReply === true || body.meetingAutoReply === 1 || body.meetingAutoReply === '1') ? 1 : 0;
+    }
+    db.run('UPDATE rooms SET expires_days = ?, title = ?, meeting_auto_reply = ? WHERE id = ?', [expiresDays, title, meetingAutoReply, req.params.id]);
     db.run('UPDATE messages SET expires_at = created_at + ? WHERE room_id = ?', [expiresDays * DAY_MS, req.params.id]);
     broadcastRoomUpdated(req.params.id);
     const updated = db.get('SELECT * FROM rooms WHERE id = ?', [req.params.id]);
@@ -969,6 +1232,7 @@ async function createBiseoServer(options) {
     const filesRemoved = deleteFilesForRoom(roomId);
     db.run('DELETE FROM messages WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM external_bots WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM push_subscriptions WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM assistants WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM members WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM rooms WHERE id = ?', [roomId]);
@@ -1014,8 +1278,32 @@ async function createBiseoServer(options) {
     const msg = insertMessage(req.params.id, { authorType: 'human', authorId: auth.memberId, authorName: auth.name, body, meta: { kind: 'chat' }, replyToId, attachment });
     if (!msg) return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요.');
     broadcast(req.params.id, { type: 'message', message: msg });
-    try { handleMentions(req.params.id, msg, { name: auth.name, memberId: auth.memberId }); } catch (e) { if (!silent) console.error('[biseotalk] mention error:', e && e.message); }
-    res.status(201).json({ ok: true, message: msg });
+    // v3 — 사람 메시지마다 등록된 웹훅으로 알림 (실패해도 채팅방 정상 동작)
+    fireWebhooks(req.params.id, 'message', {
+      event: 'message',
+      room: { id: req.params.id, title: (db.get('SELECT title FROM rooms WHERE id = ?', [req.params.id]) || {}).title || '' },
+      message: {
+        id: msg.id, authorType: 'human', authorName: auth.name, body: String(body || '').slice(0, 1000),
+        replyToId: replyToId || null, attachmentName: attachment ? attachment.name : '', createdAt: msg.createdAt,
+      },
+    });
+    // v3 — 회의 모드: 방장의 명확한 종료 표현 → 자동 종료 + 회의록 / 그 밖의 보스 발언 → AI 자동 호출
+    let meetingEnding = false;
+    let meetingAutoCalled = false;
+    try {
+      const roomNow = db.get('SELECT * FROM rooms WHERE id = ?', [req.params.id]);
+      if (roomNow && roomNow.meeting_active && auth.isOwner && body && meetingSvc.isMeetingEndCommand(body)) {
+        const er = beginEndMeeting(req.params.id);
+        meetingEnding = !!(er && er.ok);
+      }
+      if (!meetingEnding) {
+        const mentionRes = handleMentions(req.params.id, msg, { name: auth.name, memberId: auth.memberId, isOwner: auth.isOwner });
+        if (!(mentionRes && mentionRes.matched > 0)) {
+          meetingAutoCalled = handleMeetingAutoReply(req.params.id, msg, { name: auth.name, memberId: auth.memberId, isOwner: auth.isOwner });
+        }
+      }
+    } catch (e) { if (!silent) console.error('[biseotalk] meeting/message error:', cryptoSvc.scrubSecret(e && e.message, '')); }
+    res.status(201).json({ ok: true, message: msg, meetingEnding, meetingAutoCalled });
   });
 
   /* 대화 검색 — 본문 · 작성자 · 첨부파일명 (현재 방 안에서만) */
@@ -1220,7 +1508,7 @@ async function createBiseoServer(options) {
     const auth = requireAuth(req, res);
     if (!auth) return;
     if (!auth.isOwner) return sendError(res, 403, 'owner_only', '외부 비서 관리는 방장만 할 수 있어요.');
-    res.json({ ok: true, bots: listExternalBots(req.params.id), endpointUrl: publicBaseUrl(req) + '/api/mcp' });
+    res.json({ ok: true, bots: listExternalBots(req.params.id, true), endpointUrl: publicBaseUrl(req) + '/api/mcp' });
   });
 
   app.post('/api/rooms/:id/external-bots', (req, res) => {
@@ -1236,16 +1524,27 @@ async function createBiseoServer(options) {
     const nameTaken = db.all('SELECT name FROM assistants WHERE room_id = ?', [req.params.id]).some((a) => a.name === name)
       || db.all('SELECT name FROM external_bots WHERE room_id = ?', [req.params.id]).some((b) => b.name === name);
     if (nameTaken) return sendError(res, 409, 'duplicate_assistant', "'" + name + "' 이름의 비서가 이미 있어요. 다른 이름을 써 주세요.");
+    // v3 — 선택: 알림 받을 웹훅 주소 (https:// 공개 주소만 · 서명 비밀값은 AES-256-GCM 으로만 저장·미노출)
+    let webhookUrl = '';
+    let webhookSecretEnc = null;
+    if (body.webhookUrl !== undefined && body.webhookUrl !== null && String(body.webhookUrl).trim() !== '') {
+      const wv = webhookSvc.validateWebhookUrl(String(body.webhookUrl));
+      if (!wv.ok) return sendError(res, 400, 'bad_webhook_url', '웹훅 주소는 공개 https:// 주소만 쓸 수 있어요. (localhost·사설 IP·http 불가)');
+      webhookUrl = wv.url;
+      const sec = typeof body.webhookSecret === 'string' ? body.webhookSecret.trim() : '';
+      if (sec && (sec.length < 8 || sec.length > 128)) return sendError(res, 400, 'bad_webhook_secret', '웹훅 서명 비밀값은 8~128자로 정해 주세요.');
+      webhookSecretEnc = cryptoSvc.encrypt(sec || cryptoSvc.randomToken('whs_', 24), masterKey);
+    }
     const token = cryptoSvc.randomToken('b_', 32); // 256비트 랜덤 — 응답에만 1회 반환, DB에는 해시만
     const id = cryptoSvc.randomId('x', 6);
-    db.run('INSERT INTO external_bots (id, room_id, name, preset, role, permission, token_hash, enabled, last_seen_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [id, req.params.id, name, preset, role, permission, cryptoSvc.sha256(token), 1, null, now()]);
+    db.run('INSERT INTO external_bots (id, room_id, name, preset, role, permission, token_hash, enabled, last_seen_at, created_at, webhook_url, webhook_secret_enc) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, req.params.id, name, preset, role, permission, cryptoSvc.sha256(token), 1, null, now(), webhookUrl || null, webhookSecretEnc]);
     broadcastRoomUpdated(req.params.id);
     const row = db.get('SELECT * FROM external_bots WHERE id = ?', [id]);
     const baseUrl = publicBaseUrl(req);
     res.status(201).json({
       ok: true,
-      bot: externalSvc.publicBot(row),
+      bot: Object.assign(externalSvc.publicBot(row), { webhookUrl: row.webhook_url || '' }),
       token,
       endpointUrl: baseUrl + '/api/mcp',
       restUrl: baseUrl + '/api/ext/room',
@@ -1269,10 +1568,33 @@ async function createBiseoServer(options) {
     }
     let role = bot.role;
     if (body.role !== undefined) role = cleanText(body.role, 100);
-    db.run('UPDATE external_bots SET enabled = ?, permission = ?, role = ? WHERE id = ?', [enabled, permission, role, bot.id]);
+    // v3 — 웹훅 주소 설정/해제 · 서명 비밀값(사용자 지정 또는 자동 생성) 암호화 저장
+    let webhookUrl = bot.webhook_url || '';
+    let webhookSecretEnc = bot.webhook_secret_enc || null;
+    if (body.webhookUrl !== undefined) {
+      const raw = body.webhookUrl === null ? '' : String(body.webhookUrl).trim();
+      if (!raw) {
+        webhookUrl = '';
+        webhookSecretEnc = null;
+      } else {
+        const wv = webhookSvc.validateWebhookUrl(raw);
+        if (!wv.ok) return sendError(res, 400, 'bad_webhook_url', '웹훅 주소는 공개 https:// 주소만 쓸 수 있어요. (localhost·사설 IP·http 불가)');
+        webhookUrl = wv.url;
+        if (!webhookSecretEnc) webhookSecretEnc = cryptoSvc.encrypt(cryptoSvc.randomToken('whs_', 24), masterKey);
+      }
+    }
+    if (body.webhookSecret !== undefined) {
+      const sec = body.webhookSecret === null ? '' : String(body.webhookSecret).trim();
+      if (sec) {
+        if (sec.length < 8 || sec.length > 128) return sendError(res, 400, 'bad_webhook_secret', '웹훅 서명 비밀값은 8~128자로 정해 주세요.');
+        if (!webhookUrl) return sendError(res, 400, 'webhook_url_required', '웹훅 주소를 먼저 정해 주세요.');
+        webhookSecretEnc = cryptoSvc.encrypt(sec, masterKey);
+      }
+    }
+    db.run('UPDATE external_bots SET enabled = ?, permission = ?, role = ?, webhook_url = ?, webhook_secret_enc = ? WHERE id = ?', [enabled, permission, role, webhookUrl || null, webhookSecretEnc, bot.id]);
     broadcastRoomUpdated(req.params.id);
     const updated = db.get('SELECT * FROM external_bots WHERE id = ?', [bot.id]);
-    res.json({ ok: true, bot: externalSvc.publicBot(updated) });
+    res.json({ ok: true, bot: Object.assign(externalSvc.publicBot(updated), { webhookUrl: updated.webhook_url || '' }) });
   });
 
   app.delete('/api/rooms/:id/external-bots/:bid', (req, res) => {
@@ -1424,6 +1746,84 @@ async function createBiseoServer(options) {
     res.status(405).set('Allow', 'POST').json(mcpErrorBody(null, -32000, 'MCP 는 POST 로만 쓸 수 있어요.'));
   });
 
+  /* ── v3: 자동 회의 모드 (방장 전용 시작/종료 · 멤버는 상태만 확인) ── */
+  app.post('/api/rooms/:id/meeting/start', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', '회의 시작은 방장만 할 수 있어요.');
+    const r = startMeeting(req.params.id, auth);
+    if (r.error === 'room_not_found') return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요.');
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [req.params.id]);
+    res.json({
+      ok: true, alreadyActive: !!r.alreadyActive,
+      meeting: meetingSvc.meetingInfo(room, { summarizing: summarizingRooms.has(req.params.id) }),
+      message: r.message || null, room: publicRoom(room, true),
+    });
+  });
+
+  app.post('/api/rooms/:id/meeting/end', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', '회의 종료는 방장만 할 수 있어요.');
+    const r = beginEndMeeting(req.params.id);
+    if (r.error === 'room_not_found') return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요.');
+    if (r.error === 'meeting_not_active') return sendError(res, 409, 'meeting_not_active', '지금은 진행 중인 회의가 없어요.');
+    if (r.error === 'busy') return sendError(res, 409, 'meeting_summarizing', '이미 회의록을 정리하고 있어요. 잠시만 기다려 주세요.');
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [req.params.id]);
+    res.status(202).json({ ok: true, started: true, meeting: meetingSvc.meetingInfo(room, { summarizing: true }) });
+  });
+
+  /* ── v3: 진짜 웹 푸시 (VAPID · Service Worker) ────────────────────── */
+  app.get('/api/push/public-key', (req, res) => {
+    if (!vapid) return res.json({ ok: true, enabled: false, publicKey: null });
+    res.json({ ok: true, enabled: true, publicKey: vapid.publicKey });
+  });
+
+  app.post('/api/rooms/:id/push/subscribe', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!vapid) return sendError(res, 503, 'push_not_configured', '웹 푸시가 아직 준비되지 않았어요.');
+    const body = req.body || {};
+    const endpointRaw = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
+    const keys = body.keys && typeof body.keys === 'object' ? body.keys : body;
+    const p256dh = typeof keys.p256dh === 'string' ? keys.p256dh.trim() : '';
+    const authKey = typeof keys.auth === 'string' ? keys.auth.trim() : '';
+    const v = netguard.validatePublicHttpsUrl(endpointRaw, { maxLength: 1000 });
+    if (!v.ok) return sendError(res, 400, 'bad_endpoint', '푸시 구독 주소(endpoint)는 공개 https:// 주소여야 해요.');
+    const kv = webpush.validateSubscriptionKeys(p256dh, authKey);
+    if (!kv.ok) return sendError(res, 400, 'bad_keys', '푸시 구독 키가 올바르지 않아요.');
+    const roomId = req.params.id;
+    const t = now();
+    const existing = db.get('SELECT * FROM push_subscriptions WHERE room_id = ? AND endpoint = ?', [roomId, v.url]);
+    if (existing) {
+      db.run('UPDATE push_subscriptions SET member_id = ?, p256dh = ?, auth = ?, created_at = ? WHERE id = ?', [auth.memberId, kv.p256dh, kv.auth, t, existing.id]);
+      return res.json({ ok: true, updated: true, id: existing.id });
+    }
+    const count = db.get('SELECT COUNT(*) AS n FROM push_subscriptions WHERE room_id = ?', [roomId]);
+    if (count && count.n >= 100) return sendError(res, 429, 'too_many_subscriptions', '이 방의 푸시 구독이 너무 많아요.');
+    const id = cryptoSvc.randomId('ps', 6);
+    db.run('INSERT INTO push_subscriptions (id, room_id, member_id, endpoint, p256dh, auth, created_at, last_ok_at) VALUES (?,?,?,?,?,?,?,NULL)', [id, roomId, auth.memberId, v.url, kv.p256dh, kv.auth, t]);
+    res.status(201).json({ ok: true, updated: false, id });
+  });
+
+  app.delete('/api/rooms/:id/push/subscribe', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const roomId = req.params.id;
+    const endpointRaw = (req.body && typeof req.body.endpoint === 'string') ? req.body.endpoint.trim() : String(req.query.endpoint || '').trim();
+    if (endpointRaw) {
+      const v = netguard.validatePublicHttpsUrl(endpointRaw, { maxLength: 1000 });
+      if (!v.ok) return sendError(res, 400, 'bad_endpoint', '푸시 구독 주소(endpoint)가 올바르지 않아요.');
+      const row = db.get('SELECT id FROM push_subscriptions WHERE room_id = ? AND endpoint = ? AND member_id = ?', [roomId, v.url, auth.memberId]);
+      if (!row) return res.json({ ok: true, removed: 0 });
+      db.run('DELETE FROM push_subscriptions WHERE id = ?', [row.id]);
+      return res.json({ ok: true, removed: 1 });
+    }
+    const rows = db.all('SELECT id FROM push_subscriptions WHERE room_id = ? AND member_id = ?', [roomId, auth.memberId]);
+    for (const r of rows) db.run('DELETE FROM push_subscriptions WHERE id = ?', [r.id]);
+    res.json({ ok: true, removed: rows.length });
+  });
+
   /* 알 수 없는 API */
   app.use('/api', (req, res) => sendError(res, 404, 'not_found', '없는 주소예요.'));
 
@@ -1544,7 +1944,7 @@ async function createBiseoServer(options) {
   }
 
   return {
-    app, server, wss, db, dataDir, masterKey,
+    app, server, wss, db, dataDir, masterKey, vapid, summarizingRooms,
     start, close, purgeExpired, busyRooms,
     get port() { return actualPort; },
     version: VERSION,

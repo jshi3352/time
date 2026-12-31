@@ -212,6 +212,23 @@ function buildAssistantSystemPrompt({ assistant, room, template }) {
   return lines.join('\n');
 }
 
+/** 회의록 담당 AI 시스템 프롬프트 (v3 자동 회의 모드 — mock 판별용 '회의록 담당' 문구 유지) */
+function buildMeetingMinutesSystemPrompt({ assistant, room, template, stats }) {
+  const lines = [];
+  lines.push("당신은 '비서톡' 채팅방의 회의록 담당 AI 비서 '" + assistant.name + "'입니다.");
+  if (assistant.roleDesc) lines.push('당신의 역할: ' + assistant.roleDesc);
+  lines.push('방 제목: ' + room.title);
+  if (template && template.systemHint) lines.push('방 안내: ' + template.systemHint);
+  lines.push('지금 막 끝난 회의 구간의 대화만 근거로 회의록을 작성합니다. 회의 구간 밖의 이전 대화나 추측으로 내용을 지어내지 마세요.');
+  lines.push('아래 형식 그대로, 한국어 마크다운으로 정리하세요.');
+  lines.push('📋 회의록\n\n**결론**\n- (회의에서 정해진 결론 2~4줄)\n\n**할 일 체크리스트**\n- [ ] 담당 · 할 일 (기한이 있으면 기한)\n\n**다음 안건**\n- (이어서 논의할 안건 1~3개)');
+  if (stats) {
+    lines.push('참고: 참여자 ' + (stats.participants || []).join(', ') + ' · 발언 ' + (stats.messageCount || 0) + '건');
+  }
+  lines.push('대화에 없는 결정은 지어내지 말고 "결정되지 않음"이라고 적으세요.');
+  return lines.join('\n');
+}
+
 /** 팀장 AI 시스템 프롬프트 */
 function buildTeamLeadSystemPrompt({ assistant, room, template }) {
   const lines = [buildAssistantSystemPrompt({ assistant, room, template })];
@@ -222,5 +239,5 @@ function buildTeamLeadSystemPrompt({ assistant, room, template }) {
 
 module.exports = {
   PROVIDERS, providerLabel, modelFor, normalizeTurns, buildContextMessages, buildRequest,
-  extractText, callAI, AIError, buildAssistantSystemPrompt, buildTeamLeadSystemPrompt,
+  extractText, callAI, AIError, buildAssistantSystemPrompt, buildTeamLeadSystemPrompt, buildMeetingMinutesSystemPrompt,
 };

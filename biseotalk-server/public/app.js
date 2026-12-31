@@ -28,6 +28,8 @@
     search: { open: false, q: '', ids: null, results: [] }, searchTimer: null,
     replyTo: null, pendingAttachment: null, uploading: false, notify: false,
     fileCache: new Map(),
+    meetingSummarizing: false,
+    push: { subscribed: false, triedFor: '' },
   };
 
   /* ── DOM 유틸 ─────────────────────────────────────────────────────── */
@@ -559,6 +561,17 @@
     }
     if (S.room) renderAllRoom();
   }
+  function applyMeetingState(m) {
+    if (!m) return;
+    S.meetingSummarizing = !!m.summarizing;
+    if (S.room) {
+      S.room.meetingActive = !!m.active;
+      S.room.meetingStartedAt = m.startedAt || null;
+      S.room.meetingStartedBy = m.startedBy || null;
+      if (m.autoReply !== undefined) S.room.meetingAutoReply = !!m.autoReply;
+    }
+    renderMeetingBar();
+  }
   function mergeRoomUpdate(roomUpdate) {
     const prevInvite = S.room && S.room.inviteCode;
     S.room = Object.assign({}, S.room || {}, roomUpdate);
@@ -577,11 +590,13 @@
       document.title = S.room.title + ' · 비서톡';
       rememberCurrentRoom();
       connectWS();
+      maybeAutoSubscribePush();
       requestAnimationFrame(() => scrollToBottom(true));
     }
   }
   function renderAllRoom() {
     renderHeader();
+    renderMeetingBar();
     renderGuide();
     renderAssistants();
     renderMessages();
@@ -644,6 +659,75 @@
     bar.hidden = !show;
     const note = bar.querySelector('.lead-bar-note');
     if (note && lead) note.textContent = '👑 ' + lead.name + ' 팀장이 다른 비서들 의견을 모아 결론을 써요';
+  }
+
+  /* ── v3: 자동 회의 모드 (회의 시작/종료 · 슬림 배너) ─────────────── */
+  function renderMeetingBar() {
+    const bar = $('#meeting-bar');
+    if (!bar || !S.room) return;
+    clear(bar);
+    const active = !!S.room.meetingActive;
+    if (!active) {
+      if (!S.isOwner) { bar.hidden = true; bar.className = 'meeting-bar'; return; }
+      bar.hidden = false;
+      bar.className = 'meeting-bar meeting-idle';
+      const startBtn = el('button', {
+        class: 'btn-meeting btn-meeting-start', id: 'btn-meeting-start', type: 'button',
+        title: '회의를 시작하면 보스 발언에 AI가 자동으로 답하고, 끝내면 회의록을 정리해요',
+        onClick: () => { const b = $('#btn-meeting-start'); if (b) b.disabled = true; startMeeting(); },
+      }, '🟢 회의 시작');
+      bar.append(startBtn, el('span', { class: 'meeting-hint', text: '회의를 시작하면 보스 발언에 AI가 자동으로 답하고, 끝내면 회의록을 정리해요' }));
+      return;
+    }
+    bar.hidden = false;
+    bar.className = 'meeting-bar meeting-active';
+    const summarizing = !!S.meetingSummarizing;
+    bar.append(el('span', { class: 'meeting-live', id: 'meeting-status', text: summarizing ? '📋 회의록 정리 중…' : '🟢 회의 진행 중 · 보스 발언 시 AI 자동 집중' }));
+    if (S.isOwner) {
+      const autoOn = S.room.meetingAutoReply !== false;
+      bar.append(el('button', {
+        class: 'meeting-auto-toggle' + (autoOn ? ' on' : ''), id: 'btn-meeting-auto', type: 'button', role: 'switch',
+        'aria-checked': autoOn ? 'true' : 'false', title: '회의 중 방장 발언에 AI 자동 호출',
+        onClick: toggleMeetingAuto,
+      }, '🤖 자동 호출 ' + (autoOn ? 'ON' : 'OFF')));
+      bar.append(el('button', {
+        class: 'btn-meeting btn-meeting-end', id: 'btn-meeting-end', type: 'button', disabled: summarizing,
+        title: '회의를 끝내고 회의록을 만들어요', onClick: endMeeting,
+      }, summarizing ? '📋 정리 중…' : '⏹ 회의 종료'));
+    } else {
+      bar.append(el('span', { class: 'meeting-member-note', text: summarizing ? '회의록 정리 중' : '방장이 진행 중' }));
+    }
+  }
+  async function startMeeting() {
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/meeting/start', { method: 'POST', body: {} });
+      if (res.meeting) applyMeetingState(res.meeting);
+      if (res.message) addMessage(res.message);
+      toast(res.alreadyActive ? '이미 회의가 진행 중이에요.' : '🟢 회의를 시작했어요. 이제 말하면 연결된 AI가 자동으로 답해요.');
+    } catch (e) {
+      toast(e.message || '회의를 시작하지 못했어요.');
+      renderMeetingBar();
+    }
+  }
+  async function endMeeting() {
+    const btn = $('#btn-meeting-end');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/meeting/end', { method: 'POST', body: {} });
+      if (res.meeting) applyMeetingState(res.meeting);
+      toast('⏹ 회의를 종료했어요. 회의록을 정리하고 있어요.');
+    } catch (e) {
+      toast(e.message || '회의를 종료하지 못했어요.');
+      renderMeetingBar();
+    }
+  }
+  async function toggleMeetingAuto() {
+    const next = S.room.meetingAutoReply === false;
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id), { method: 'PATCH', body: { meetingAutoReply: next } });
+      applyState(res);
+      toast(next ? '회의 중 AI 자동 호출을 켰어요.' : '회의 중 AI 자동 호출을 껐어요.');
+    } catch (e) { toast(e.message || '바꾸지 못했어요.'); }
   }
 
   /* ── 메시지 렌더 ─────────────────────────────────────────────────── */
@@ -834,22 +918,30 @@
     }
     // AI 메시지
     const isConclusion = meta.kind === 'conclusion';
+    const isSummary = meta.kind === 'meeting_summary';
     const isExternal = !!meta.external;
     const provider = meta.provider || 'manual';
     const pc = isExternal ? 'external' : providerClass(provider);
     const extMeta = isExternal ? extPreset(meta.preset) : null;
     const head = el('div', { class: 'bubble-head' },
       el('span', { class: 'ai-name', text: m.authorName }),
+      isSummary
+        ? el('span', { class: 'badge badge-summary', text: meta.mode === 'basic' ? '📋 기본 회의록' : '📋 회의록' })
+        : null,
+      isSummary && meta.mode === 'ai' ? el('span', { class: 'badge badge-' + pc, text: providerShort(provider) }) : null,
+      isSummary && meta.isLead ? el('span', { class: 'badge badge-lead', text: '👑 팀장 작성' }) : null,
       isConclusion ? el('span', { class: 'badge badge-lead', text: '👑 팀장 정리' }) : null,
       meta.kind === 'round' ? el('span', { class: 'badge badge-round', text: '의견' }) : null,
       meta.relay ? el('span', { class: 'badge badge-manual', text: '복붙 중계' }) : null,
-      isExternal ? el('span', { class: 'badge badge-external', text: extMeta.emoji + ' ' + extMeta.name + ' · 외부' })
-        : ((!meta.relay || provider !== 'manual') ? el('span', { class: 'badge badge-' + pc, text: providerShort(provider) }) : null)
+      isSummary ? null : (isExternal ? el('span', { class: 'badge badge-external', text: extMeta.emoji + ' ' + extMeta.name + ' · 외부' })
+        : ((!meta.relay || provider !== 'manual') ? el('span', { class: 'badge badge-' + pc, text: providerShort(provider) }) : null))
     );
-    return el('div', { class: 'msg-row ai', 'data-msg-id': m.id },
-      el('div', { class: 'avatar provider-' + pc + (isConclusion ? ' lead' : ''), 'aria-hidden': 'true' }, isConclusion ? '👑' : (isExternal ? extMeta.emoji : providerGlyph(provider))),
+    return el('div', { class: 'msg-row ai' + (isSummary ? ' summary-row' : ''), 'data-msg-id': m.id },
+      isSummary
+        ? el('div', { class: 'avatar avatar-summary', 'aria-hidden': 'true' }, '📋')
+        : el('div', { class: 'avatar provider-' + pc + (isConclusion ? ' lead' : ''), 'aria-hidden': 'true' }, isConclusion ? '👑' : (isExternal ? extMeta.emoji : providerGlyph(provider))),
       el('div', { class: 'msg-col' },
-        el('div', { class: 'bubble bubble-ai' + (isConclusion ? ' bubble-conclusion' : '') },
+        el('div', { class: 'bubble bubble-ai' + (isConclusion ? ' bubble-conclusion' : '') + (isSummary ? ' bubble-summary' : '') },
           head,
           inner()
         )
@@ -1073,7 +1165,7 @@
     }
   }
 
-  /* ── 브라우저 알림 ──────────────────────────────────────────────── */
+  /* ── 브라우저 알림 + v3 웹 푸시 (Service Worker · VAPID) ──────────── */
   function updateNotifyBtn() {
     const b = $('#btn-notify');
     if (!b) return;
@@ -1083,12 +1175,82 @@
     b.setAttribute('aria-label', S.notify ? '브라우저 알림 켜짐' : '브라우저 알림 꺼짐');
     b.setAttribute('aria-pressed', S.notify ? 'true' : 'false');
   }
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const b64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(b64);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function bufToB64u(buf) {
+    if (!buf) return '';
+    let bin = '';
+    const bytes = new Uint8Array(buf);
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  /** Service Worker 등록 + VAPID 공개키로 Push 구독 → 서버에 저장. 실패해도 예외 없이 {ok:false} */
+  async function ensurePushSubscription() {
+    if (!S.room || !S.token) return { ok: false, reason: 'no_room' };
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return { ok: false, reason: 'unsupported' };
+    let reg = null;
+    try { reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' }); } catch (e) { return { ok: false, reason: 'sw_failed' }; }
+    try { await navigator.serviceWorker.ready; } catch (e) { /* 계속 시도 */ }
+    let keyRes = null;
+    try { keyRes = await api('/api/push/public-key', { auth: false }); } catch (e) { return { ok: false, reason: 'no_key' }; }
+    if (!keyRes || !keyRes.enabled || !keyRes.publicKey) return { ok: false, reason: 'disabled' };
+    let sub = null;
+    try { sub = await reg.pushManager.getSubscription(); } catch (e) { sub = null; }
+    if (!sub) {
+      const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'denied';
+      if (perm !== 'granted') return { ok: false, reason: 'no_permission' };
+      try {
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(keyRes.publicKey) });
+      } catch (e) { return { ok: false, reason: 'subscribe_failed' }; }
+    }
+    let payload = null;
+    try {
+      payload = sub.toJSON ? sub.toJSON() : null;
+    } catch (e) { payload = null; }
+    if (!payload || !payload.keys) {
+      try { payload = { endpoint: sub.endpoint, keys: { p256dh: bufToB64u(sub.getKey('p256dh')), auth: bufToB64u(sub.getKey('auth')) } }; } catch (e) { return { ok: false, reason: 'no_keys' }; }
+    }
+    if (!payload || !payload.endpoint || !payload.keys || !payload.keys.p256dh || !payload.keys.auth) return { ok: false, reason: 'no_keys' };
+    try {
+      await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/push/subscribe', {
+        method: 'POST', body: { endpoint: payload.endpoint, keys: { p256dh: payload.keys.p256dh, auth: payload.keys.auth } },
+      });
+    } catch (e) { return { ok: false, reason: 'server_failed' }; }
+    return { ok: true, endpoint: payload.endpoint };
+  }
+  async function unsubscribePush() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/');
+      if (!reg || !reg.pushManager) return;
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub) return;
+      if (S.room && S.token) {
+        try { await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/push/subscribe', { method: 'DELETE', body: { endpoint: sub.endpoint } }); } catch (e) { /* 무시 */ }
+      }
+      try { await sub.unsubscribe(); } catch (e) { /* 무시 */ }
+      S.push.subscribed = false;
+    } catch (e) { /* 무시 */ }
+  }
+  function maybeAutoSubscribePush() {
+    if (!S.notify || !S.room || !S.token) return;
+    if (S.push.triedFor === S.room.id) return;
+    S.push.triedFor = S.room.id;
+    ensurePushSubscription().then((r) => { if (r && r.ok) S.push.subscribed = true; }).catch(() => { /* 폴백 */ });
+  }
   async function toggleNotify() {
     if (S.notify) {
       S.notify = false;
       try { localStorage.setItem(NOTIFY_KEY, '0'); } catch (e) { /* ignore */ }
       updateNotifyBtn();
       toast('브라우저 알림을 껐어요.');
+      try { await unsubscribePush(); } catch (e) { /* ignore */ }
       return;
     }
     if (typeof Notification === 'undefined') { toast('이 브라우저는 알림을 지원하지 않아요.'); return; }
@@ -1101,6 +1263,15 @@
       try { localStorage.setItem(NOTIFY_KEY, '1'); } catch (e) { /* ignore */ }
       updateNotifyBtn();
       toast('🔔 새 메시지가 오면 브라우저 알림으로 알려드릴게요.');
+      // 진짜 웹 푸시(Service Worker + VAPID) 구독 시도 — 미지원·실패 브라우저는 기존 브라우저 알림으로 폴백
+      S.push.triedFor = S.room ? S.room.id : '';
+      try {
+        const r = await ensurePushSubscription();
+        if (r && r.ok) {
+          S.push.subscribed = true;
+          toast('📲 앱을 닫아도 웹 푸시 알림으로 알려드릴게요.');
+        }
+      } catch (e) { /* 폴백 유지 */ }
     } else {
       S.notify = false;
       updateNotifyBtn();
@@ -1141,12 +1312,17 @@
   function extStatusText(b) {
     const perm = b.permission === 'read_write' ? '읽고 쓰기' : '읽기만';
     const seen = b.lastSeenAt ? '최근 확인 ' + fmtAgo(b.lastSeenAt) : '아직 확인 전';
-    return (b.role ? b.role + ' · ' : '') + perm + ' · ' + seen;
+    return (b.role ? b.role + ' · ' : '') + perm + ' · ' + seen + (b.webhookSet ? ' · 🔔 웹훅' : '');
   }
   function sideExternalBotRow(b) {
     const meta = extPreset(b.preset);
     const actions = [];
     if (S.isOwner) {
+      actions.push(el('button', {
+        class: 'mini-btn' + (b.webhookSet ? ' active' : ''), type: 'button',
+        title: b.webhookSet ? '웹훅 알림 주소 바꾸기' : '웹훅 알림 주소 설정', 'aria-label': b.name + ' 웹훅 알림 설정',
+        onClick: () => openWebhookModal(b),
+      }, '🔔'));
       actions.push(el('button', {
         class: 'mini-btn' + (b.enabled ? '' : ' active'), type: 'button',
         title: b.enabled ? '잠시 끄기' : '다시 켜기', 'aria-label': b.name + (b.enabled ? ' 잠시 끄기' : ' 다시 켜기'),
@@ -1175,6 +1351,71 @@
     const i = S.externalBots.findIndex((x) => x.id === bot.id);
     if (i >= 0) S.externalBots[i] = bot; else S.externalBots.push(bot);
     renderSidebar();
+  }
+  /** v3 — 외부 비서 웹훅 알림 주소 설정 모달 (방장 전용 · https:// 만) */
+  async function openWebhookModal(bot) {
+    if (!S.isOwner || !S.room) return;
+    let fresh = bot;
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots');
+      const found = (res.bots || []).find((x) => x.id === bot.id);
+      if (found) fresh = Object.assign({}, bot, found);
+    } catch (e) { /* 목록 실패 시 가진 정보로 연다 */ }
+    S.modal = { type: 'webhook', botId: bot.id };
+    const urlInput = el('input', { class: 'input', id: 'webhook-url', type: 'url', maxlength: '1000', autocomplete: 'off', inputmode: 'url', placeholder: 'https://example.com/webhook', value: fresh.webhookUrl || '' });
+    const secretInput = el('input', { class: 'input', id: 'webhook-secret', type: 'password', maxlength: '128', autocomplete: 'off', placeholder: fresh.webhookSecretSet ? '설정됨 · 바꾸려면 새 값을 입력' : '받는 쪽에서 서명 검증에 쓸 비밀 값 (선택 · 8자 이상)' });
+    const err = el('p', { class: 'form-error', id: 'webhook-error', hidden: true });
+    const saveBtn = el('button', { class: 'btn btn-primary', id: 'btn-webhook-save', type: 'button' }, '저장');
+    const clearBtn = el('button', { class: 'btn btn-ghost', id: 'btn-webhook-clear', type: 'button' }, '웹훅 해제');
+    saveBtn.addEventListener('click', async () => {
+      err.hidden = true;
+      const url = urlInput.value.trim();
+      if (!url) { err.textContent = '웹훅 주소를 입력하거나 [웹훅 해제]를 눌러 주세요.'; err.hidden = false; return; }
+      if (!/^https:\/\//i.test(url)) { err.textContent = 'https:// 로 시작하는 공개 주소만 쓸 수 있어요.'; err.hidden = false; return; }
+      const body = { webhookUrl: url };
+      const sec = secretInput.value.trim();
+      if (sec) body.webhookSecret = sec;
+      saveBtn.disabled = true; saveBtn.textContent = '저장하는 중…';
+      try {
+        const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots/' + encodeURIComponent(bot.id), { method: 'PATCH', body });
+        secretInput.value = '';
+        updateExternalBotLocal(res.bot);
+        closeModal();
+        toast('🔔 ' + bot.name + ' 웹훅 주소를 저장했어요.');
+      } catch (e) {
+        err.textContent = e.message || '웹훅 주소를 저장하지 못했어요.';
+        err.hidden = false;
+        saveBtn.disabled = false; saveBtn.textContent = '저장';
+      }
+    });
+    clearBtn.addEventListener('click', async () => {
+      err.hidden = true;
+      clearBtn.disabled = true;
+      try {
+        const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots/' + encodeURIComponent(bot.id), { method: 'PATCH', body: { webhookUrl: '' } });
+        updateExternalBotLocal(res.bot);
+        closeModal();
+        toast('웹훅 알림을 해제했어요.');
+      } catch (e) {
+        err.textContent = e.message || '해제하지 못했어요.';
+        err.hidden = false;
+        clearBtn.disabled = false;
+      }
+    });
+    modalShell('웹훅 알림 설정 · ' + bot.name, '새 메시지 · 회의 시작 · 회의 종료를 이 방에서 알려 줄 주소예요 (선택)', () => el('div', { class: 'modal-body' },
+      el('div', { class: 'field' },
+        el('label', { class: 'field-label', for: 'webhook-url' }, '알림 받을 웹훅 주소'),
+        urlInput,
+        el('p', { class: 'field-hint', text: 'https:// 공개 주소만 쓸 수 있어요. (localhost·사설 IP·http 불가 · 4초 제한)' })
+      ),
+      el('div', { class: 'field' },
+        el('label', { class: 'field-label', for: 'webhook-secret' }, '서명 비밀값 ', el('span', { class: 'optional' }, '(선택)')),
+        secretInput,
+        el('p', { class: 'field-hint', text: '받는 쪽에서 X-Biseo-Signature(HMAC-SHA256) 검증에 쓸 값이에요. 비워 두면 서버가 자동으로 만들어 암호화 저장만 해요.' })
+      ),
+      err,
+      el('div', { class: 'modal-actions' }, clearBtn, saveBtn)
+    ), { wide: false });
   }
   async function toggleExternalBot(b) {
     try {
@@ -1691,6 +1932,7 @@
     const extSel = { preset: 'pickle', permission: 'read_write' };
     const extNameInput = el('input', { class: 'input', id: 'ext-name', type: 'text', maxlength: '20', autocomplete: 'off', placeholder: '예: 피클', value: '피클' });
     const extRoleInput = el('input', { class: 'input', id: 'ext-role', type: 'text', maxlength: '100', autocomplete: 'off', placeholder: '예: 여행 일정 정리 (선택)' });
+    const extWebhookInput = el('input', { class: 'input', id: 'ext-webhook', type: 'url', maxlength: '1000', autocomplete: 'off', inputmode: 'url', placeholder: 'https://example.com/webhook (선택)' });
     const extErr = el('p', { class: 'form-error', id: 'ext-error', hidden: true });
     const extCreateBtn = el('button', { class: 'btn btn-primary btn-xl', id: 'btn-ext-create', type: 'button' }, '연결 문구 만들기');
     const extPresetGrid = el('div', { class: 'provider-grid ext-preset-grid', role: 'radiogroup', 'aria-label': '외부 비서 고르기' });
@@ -1745,11 +1987,19 @@
       extErr.hidden = true;
       const name = extNameInput.value.trim() || extPreset(extSel.preset).defaultName;
       const role = extRoleInput.value.trim();
+      const webhookUrl = extWebhookInput.value.trim();
+      if (webhookUrl && !/^https:\/\//i.test(webhookUrl)) {
+        extErr.textContent = '웹훅 주소는 https:// 로 시작하는 공개 주소만 쓸 수 있어요.';
+        extErr.hidden = false;
+        return;
+      }
       extCreateBtn.disabled = true;
       extCreateBtn.textContent = '만드는 중…';
       try {
+        const createBody = { name, preset: extSel.preset, role, permission: extSel.permission };
+        if (webhookUrl) createBody.webhookUrl = webhookUrl;
         const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots', {
-          method: 'POST', body: { name, preset: extSel.preset, role, permission: extSel.permission },
+          method: 'POST', body: createBody,
         });
         clear(extResultCard);
         appendKids(extResultCard, [
@@ -1781,6 +2031,7 @@
         ]);
         extResultCard.hidden = false;
         extNameInput.value = extPreset(extSel.preset).defaultName;
+        extWebhookInput.value = '';
         await refreshState();
         toast(res.bot.name + '을(를) 외부 비서로 초대했어요.');
       } catch (e) {
@@ -1805,6 +2056,11 @@
         el('div', { class: 'field' },
           el('label', { class: 'field-label', for: 'ext-role' }, '역할 설명 ', el('span', { class: 'optional' }, '(선택)')),
           extRoleInput
+        ),
+        el('div', { class: 'field' },
+          el('label', { class: 'field-label', for: 'ext-webhook' }, '알림 받을 웹훅 주소 ', el('span', { class: 'optional' }, '(선택)')),
+          extWebhookInput,
+          el('p', { class: 'field-hint', text: '새 메시지·회의 시작·회의 종료 때 이 주소로 JSON 을 POST 해요. https:// 공개 주소만 허용(최대 4초).' })
         ),
         el('div', { class: 'field' },
           el('span', { class: 'field-label' }, '할 수 있는 일'),
@@ -2055,6 +2311,8 @@
       if (Array.isArray(d.assistants)) S.assistants = d.assistants;
       if (Array.isArray(d.externalBots)) S.externalBots = d.externalBots;
       renderAllRoom();
+    } else if (d.type === 'meeting_state') {
+      applyMeetingState(d.meeting);
     } else if (d.type === 'ext_bot_seen') {
       const b = (S.externalBots || []).find((x) => x.id === d.botId);
       if (b) { b.lastSeenAt = d.lastSeenAt; renderSidebar(); }
@@ -2114,6 +2372,7 @@
     S.room = null; S.me = null; S.token = ''; S.isOwner = false;
     S.members = []; S.assistants = []; S.externalBots = []; S.messages = []; S.pending.clear(); S.onlineIds = new Set();
     S.replyTo = null; S.pendingAttachment = null; S.uploading = false;
+    S.meetingSummarizing = false; S.push.triedFor = '';
     clearTimeout(S.searchTimer);
     S.search = { open: false, q: '', ids: null, results: [] };
     for (const ent of S.fileCache.values()) { try { URL.revokeObjectURL(ent.url); } catch (e) { /* ignore */ } }

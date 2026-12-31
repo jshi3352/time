@@ -45,7 +45,12 @@ function defaultNameFor(p) {
   return presetMeta(p).defaultName;
 }
 
-/** DB 행 → 클라이언트에 보여 줄 공개 정보 (token_hash 절대 미포함) */
+/** 웹훅 주소에서 호스트만 (전체 주소·비밀값은 공개 목록에 노출하지 않는다) */
+function webhookHostOf(url) {
+  try { return new URL(String(url || '')).host; } catch (e) { return ''; }
+}
+
+/** DB 행 → 클라이언트에 보여 줄 공개 정보 (token_hash · webhook_secret 절대 미포함) */
 function publicBot(row) {
   const meta = presetMeta(row.preset);
   return {
@@ -59,6 +64,9 @@ function publicBot(row) {
     enabled: !!row.enabled,
     lastSeenAt: row.last_seen_at || null,
     createdAt: row.created_at,
+    webhookSet: !!row.webhook_url,
+    webhookHost: webhookHostOf(row.webhook_url),
+    webhookSecretSet: !!row.webhook_secret_enc,
   };
 }
 
@@ -121,5 +129,5 @@ function mcpTools() {
 
 module.exports = {
   PRESETS, PERMISSIONS, normalizePreset, normalizePermission, presetMeta, defaultNameFor,
-  publicBot, buildInviteText, mcpTools,
+  publicBot, webhookHostOf, buildInviteText, mcpTools,
 };

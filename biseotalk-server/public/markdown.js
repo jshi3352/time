@@ -22,8 +22,10 @@
 
   /* 이미 escape 된 문자열에만 적용한다 — 여기서 넣는 태그는 우리가 만든 것뿐이다. */
   function renderInline(escaped) {
+    // 체크리스트(- [ ] … / - [x] …) — 글자만 바꿔 표시(HTML 아님)
+    let s = escaped.replace(/^\[ \]\s+/, '☐ ').replace(/^\[[xX]\]\s+/, '☑ ');
     const codeSpans = [];
-    let s = escaped.replace(/`([^`\n]+)`/g, function (_, c) {
+    s = s.replace(/`([^`\n]+)`/g, function (_, c) {
       codeSpans.push(c);
       return '\u0000C' + (codeSpans.length - 1) + '\u0000';
     });

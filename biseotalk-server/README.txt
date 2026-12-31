@@ -1,4 +1,4 @@
-비서톡 (BiseoTalk) v2.0.0 — 1·2·3순위 업그레이드
+비서톡 (BiseoTalk) v3.0.0 — 자동 회의 모드 · 웹훅 · 진짜 웹 푸시
 ═══════════════════════════════════════════════════════════════════════
 복잡한 설정 없이, 친구도 내 AI 비서들도 한 방에!
 가입 없이 이름만 쓰고 방을 만들면 바로 시작하는 AI 비서 단톡방입니다.
@@ -89,6 +89,43 @@
    · 선택 구글 로그인 + 기기 간 동기화: GET /api/auth/status · /api/auth/google/start·callback · /api/me · /api/me/rooms(GET/PUT)
    · 기본 무료 맛보기 AI 슬롯: DEFAULT_AI_API_KEY 가 있을 때만 방장이 방마다 1개 추가 · 하루 한도
        없으면 홈·AI 초대 모달에 "설정 대기" 안내만 — 가짜 로그인/가짜 AI 응답 없음
+
+
+▶ v3 업그레이드 (자동 회의 모드 · 아웃바운드 웹훅 · 진짜 웹 푸시)
+  [1. 🟢/⏹ 자동 회의 모드]
+   · 채팅방 헤더 아래 슬림 바: 방장에게 [🟢 회의 시작] 버튼 (멤버는 숨김)
+   · 회의가 시작되면 상단 슬림 배너 "🟢 회의 진행 중 · 보스 발언 시 AI 자동 집중" + 방장 전용 [⏹ 회의 종료] · [🤖 자동 호출 ON/OFF]
+   · 방장(보스)이 말하면(@ 없이) 활성 '내 API 키' AI 들이 자동으로 답해요:
+       - 👑 팀장이 있으면 다른 AI 의견 수집 → 팀장 정리 (1라운드, 최대 4단계 — 무한루프 방지)
+       - 팀장이 없으면 활성 '내 API 키' AI 순서대로 최대 4명
+       - 복붙 중계 AI·맛보기 AI 는 자동 호출 대상이 아니에요 (내 API 키 AI 만)
+       - 이미 @이름 을 콕 찍었으면 그 AI만, 멤버 발언은 자동 호출 없음
+   · 방장이 "회의 끝내자" · "회의 종료" · "이로서 회의를 끝내자" · "이상 회의를 마치겠습니다" 같은 명확한 종료 표현을 보내면 자동으로 회의를 끝내고 회의록을 게시
+   · [⏹ 회의 종료] 버튼 또는 POST /api/rooms/:id/meeting/end 로도 종료
+   · 📋 회의록 (결론 · 할 일 체크리스트 · 다음 안건): 팀장 AI(없으면 첫 활성 '내 API 키' AI)가 회의 구간만 요약
+       - 활성 '내 API 키' AI 가 없거나 AI 호출이 실패하면 가짜 AI 응답 없이 "📋 회의록 (기본 정리)" — 일시·참여자·발언 건수·발언 목록을 구조화
+   · API (방장 전용): POST /api/rooms/:id/meeting/start · POST /api/rooms/:id/meeting/end (202 시작)
+       · PATCH /api/rooms/:id { meetingAutoReply: true|false } · 상태는 방 조회/WS meeting_state 로
+   · DB(자동 마이그레이션, ensureColumn): rooms.meeting_active · meeting_started_at · meeting_started_by · meeting_start_seq · meeting_auto_reply
+  [2. 🔔 외부 비서 아웃바운드 웹훅]
+   · 외부 비서(피클·뮤즈·클로드·기타)마다 선택: 알림 받을 웹훅 주소 (https:// 공개 주소만)
+       - [🤖 AI 초대 → 외부 비서 초대] 의 "알림 받을 웹훅 주소 (선택)" 입력칸
+       - 사이드바 외부 비서 행의 🔔 버튼 → 웹훅 알림 설정 모달 (주소 저장/해제 · 서명 비밀값 선택 입력)
+   · 이벤트: 새 사람 메시지(message) · 회의 시작(meeting_start) · 회의 종료(meeting_end, 회의록 요약 포함)
+   · 요청: POST JSON · 헤더 X-Biseo-Event · X-Biseo-Delivery · X-Biseo-Timestamp · X-Biseo-Signature: sha256=<HMAC-SHA256(본문, 비밀값)>
+   · 비밀값은 AES-256-GCM 암호화 저장(webhook_secret_enc) · 응답·목록·멤버 화면에 미노출 (사용자가 직접 정하거나 자동 생성)
+   · SSRF 차단: https 만 · localhost/사설 IP/169.254.x.x/링크로컬/메타데이터 차단 + 전송 직전 DNS 재확인(리바인딩 차단) · 리다이렉트 차단 · 4초 타임아웃 · 실패해도 채팅방 정상
+   · DB: external_bots.webhook_url · webhook_secret_enc
+  [3. 📲 진짜 웹 푸시 (VAPID · Service Worker)]
+   · public/sw.js Service Worker + data/vapid.json(VAPID 키, 0600 자동 생성) — Node 내장 crypto 만으로 RFC 8291(aes128gcm) · RFC 8292(VAPID ES256 JWT) 구현 (외부 패키지 0)
+   · .env 에 VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT 를 넣으면 그 키를 우선 사용
+   · API: GET /api/push/public-key · POST /api/rooms/:id/push/subscribe (방 인증 · endpoint https 공개 주소 · p256dh/auth 검증) · DELETE /api/rooms/:id/push/subscribe
+   · 방에 새 메시지(사람·AI·회의록)가 오면 해당 방 구독자 중 발신자 제외 전원에게 푸시 (404/410 만료 구독 자동 삭제, 실패해도 채팅 정상)
+   · 헤더 🔔/🔕 알림 버튼: 권한 허용 → Service Worker 등록 + Push 구독 → 앱을 닫아도 알림. 미지원/구독 실패 브라우저는 기존 브라우저 Notification 폴백
+   · DB: push_subscriptions (구독 endpoint·키는 그 방 구독에만 사용) · 방 삭제 시 함께 삭제
+  [4. 외부 비서 토큰 헤더 (맞춤 커넥터)]
+   · Authorization: Bearer <방 열쇠> · Bearer 없이 b_… 토큰만 · 중복 Bearer(Bearer Bearer b_…) · x-api-key: <방 열쇠> 모두 허용 (해시·timingSafeEqual 검증은 동일)
+  · v3 자동 검증: tests/biseotalk.test.js (v2 816건 → v3 1193건)
 
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함

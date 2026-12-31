@@ -22,6 +22,10 @@ const aiLib = require('../lib/ai');
 const templates = require('../lib/templates');
 const externalSvc = require('../lib/external');
 const markdownLib = require('../public/markdown.js');
+const webpushLib = require('../lib/webpush');
+const netguard = require('../lib/netguard');
+const webhookLib = require('../lib/webhook');
+const meetingLib = require('../lib/meeting');
 
 const ROOT = path.resolve(__dirname, '..');
 let pass = 0, fail = 0;
@@ -63,14 +67,16 @@ function createMockAI() {
     const nameMatch = /AI 비서 '([^']+)'/.exec(sys);
     const name = nameMatch ? nameMatch[1] : 'AI';
     const isLead = sys.includes('팀장 AI');
-    mock.calls.push({ url, headers, body, system: sys, name, isLead });
+    const isMinutes = sys.includes('회의록 담당');
+    mock.calls.push({ url, headers, body, system: sys, name, isLead, isMinutes });
     if (mock.delayMs) await sleep(mock.delayMs);
     if (mock.failNext) {
       const f = mock.failNext; mock.failNext = null;
       return jsonRes(f.status || 401, { error: { message: f.message || 'mock error' } });
     }
     let text;
-    if (isLead) text = '👑 핵심 결론\n• ' + name + ' 최종 결론입니다\n✅ 다음 할 일\n1. 예약하기';
+    if (isMinutes) text = '📋 회의록\n\n**결론**\n- ' + name + ' 회의록 결론입니다\n\n**할 일 체크리스트**\n- [ ] 성환 · 예산안 정리\n\n**다음 안건**\n- 일정 확정';
+    else if (isLead) text = '👑 핵심 결론\n• ' + name + ' 최종 결론입니다\n✅ 다음 할 일\n1. 예약하기';
     else text = name + ' 의견입니다' + (mock.mentionLead ? '. @' + mock.mentionLead + ' 확인해 주세요.' : '');
     if (url.includes('generativelanguage.googleapis.com')) {
       return jsonRes(200, { candidates: [{ content: { parts: [{ text }] } }] });
@@ -1438,7 +1444,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-3') && home.text.includes('styles.css?v=20270101-3') && home.text.includes('markdown.js?v=20270101-3'), '정적 자산 버전 쿼리 갱신(?v=20270101-3)');
+    ok(home.text.includes('app.js?v=20270101-4') && home.text.includes('styles.css?v=20270101-4') && home.text.includes('markdown.js?v=20270101-4'), '정적 자산 버전 쿼리 갱신(?v=20270101-4)');
     // v2 업그레이드: 안전 마크다운 · 홈 · 내 방 목록 · 검색 · 답장 · 첨부 · 알림
     const mdJs = await anon.req('GET', '/markdown.js');
     eq(mdJs.status, 200, 'GET /markdown.js 200');
@@ -1677,6 +1683,937 @@ async function serverTests(mock) {
       eq(lo.status, 200, '로그아웃 200');
       eq((await cl.req('GET', '/api/me', undefined, { token: session })).status, 401, '로그아웃 후 세션 토큰 무효 401');
     } finally { await s.close(); }
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     v3 — 자동 회의 모드 · 웹훅 · 웹 푸시 · 맞춤 커넥터 토큰
+     ═══════════════════════════════════════════════════════════════════ */
+
+  // 17. 단위 테스트 (VAPID · RFC 8291 · SSRF 가드 · 웹훅 서명 · 회의 도우미)
+  await (async () => {
+    section('17. v3 단위 — VAPID·RFC8291 암호화·SSRF 가드·웹훅 서명·회의 도우미');
+    try {
+      // RFC 8291 §5 테스트 벡터 (aes128gcm)
+      const rfcBody = webpushLib.encryptPayload({
+        plaintext: 'When I grow up, I want to be a watermelon',
+        uaPublic: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+        authSecret: 'BTBZMqHH6r4Tts7J_aSIgg',
+        asPrivate: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw',
+        salt: 'DGv6ra1nlYgDCS1FRnbzlw',
+      });
+      const rfcExpected = 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN';
+      eq(rfcBody.length, 144, 'RFC 8291 암호문 길이 144바이트');
+      ok(rfcBody.toString('base64url') === rfcExpected, 'RFC 8291 §5 테스트 벡터와 바이트 일치 (P-256 ECDH + HKDF + AES-128-GCM)');
+
+      const vk = webpushLib.generateVapidKeys();
+      ok(Buffer.from(vk.publicKey, 'base64url').length === 65 && Buffer.from(vk.publicKey, 'base64url')[0] === 4, 'VAPID 공개키 65바이트 비압축점(0x04…)');
+      ok(Buffer.from(vk.privateKey, 'base64url').length === 32, 'VAPID 비밀키 32바이트');
+      ok(webpushLib.isValidVapidPair(vk.publicKey, vk.privateKey), 'VAPID 키 쌍 검증 통과');
+      ok(!webpushLib.isValidVapidPair(vk.publicKey, webpushLib.generateVapidKeys().privateKey), '짝이 안 맞는 VAPID 키 거부');
+      const nowMs17 = 1700000000000;
+      const authH = webpushLib.buildVapidAuth({ publicKey: vk.publicKey, privateKey: vk.privateKey, subject: 'mailto:test@example.com' }, 'https://fcm.googleapis.com/fcm/send/abc', nowMs17);
+      const vm = /^vapid t=([^,]+), k=(.+)$/.exec(authH);
+      ok(!!vm && vm[2] === vk.publicKey, 'VAPID Authorization 형식: vapid t=<JWT>, k=<공개키>');
+      const vparts = vm[1].split('.');
+      const vhead = JSON.parse(Buffer.from(vparts[0], 'base64url').toString('utf8'));
+      const vclaims = JSON.parse(Buffer.from(vparts[1], 'base64url').toString('utf8'));
+      eq(vhead.alg, 'ES256', 'VAPID JWT 헤더 alg ES256');
+      eq(vhead.typ, 'JWT', 'VAPID JWT 헤더 typ JWT');
+      eq(vclaims.aud, 'https://fcm.googleapis.com', 'VAPID aud = 푸시 endpoint origin');
+      eq(vclaims.sub, 'mailto:test@example.com', 'VAPID sub 설정값');
+      eq(vclaims.exp, Math.floor(nowMs17 / 1000) + 12 * 3600, 'VAPID exp 12시간 뒤');
+      const vpubBuf = Buffer.from(vk.publicKey, 'base64url');
+      const vpubObj = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: vpubBuf.slice(1, 33).toString('base64url'), y: vpubBuf.slice(33, 65).toString('base64url') }, format: 'jwk' });
+      ok(crypto.verify('sha256', Buffer.from(vparts[0] + '.' + vparts[1]), { key: vpubObj, dsaEncoding: 'ieee-p1363' }, Buffer.from(vparts[2], 'base64url')), 'VAPID JWT ES256 서명 검증');
+      ok(!crypto.verify('sha256', Buffer.from(vparts[0] + '.' + vparts[1] + 'x'), { key: vpubObj, dsaEncoding: 'ieee-p1363' }, Buffer.from(vparts[2], 'base64url')), '변조된 VAPID JWT 서명 거부');
+
+      // 구독 키 검증
+      const uaEcdh = crypto.createECDH('prime256v1'); uaEcdh.generateKeys();
+      const uaPub17 = uaEcdh.getPublicKey().toString('base64url');
+      const authSec17 = crypto.randomBytes(16).toString('base64url');
+      ok(webpushLib.validateSubscriptionKeys(uaPub17, authSec17).ok, '정상 p256dh·auth 구독 키 통과');
+      ok(!webpushLib.validateSubscriptionKeys('abc', authSec17).ok, '짧은 p256dh 거부');
+      ok(!webpushLib.validateSubscriptionKeys(uaPub17, 'short').ok, '16바이트 아닌 auth 거부');
+      ok(!webpushLib.validateSubscriptionKeys(Buffer.alloc(65, 4).toString('base64url'), authSec17).ok, 'P-256 곡선 위에 없는 점 거부');
+      // 같은 키를 standard base64 로 보내도 정규화(base64url)해서 통과
+      const stdP = uaPub17.replace(/-/g, '+').replace(/_/g, '/');
+      const kv17 = webpushLib.validateSubscriptionKeys(stdP, authSec17.replace(/-/g, '+').replace(/_/g, '/'));
+      ok(kv17.ok && kv17.p256dh === uaPub17 && !/[+/=]/.test(kv17.p256dh), '표준 base64 구독 키도 base64url 로 정규화');
+
+      // SSRF 가드
+      const badUrls = [
+        'http://hooks.example.com/x', 'https://localhost/hook', 'https://127.0.0.1/hook', 'https://10.0.0.5/hook',
+        'https://172.16.3.4/hook', 'https://192.168.0.10/hook', 'https://169.254.169.254/latest/meta-data',
+        'https://[::1]/hook', 'https://[::ffff:127.0.0.1]/hook', 'https://user:pass@hooks.example.com/x',
+        'https://0x7f000001/hook', 'https://2130706433/hook', 'https://foo.local/hook', 'https://metadata.google.internal/x',
+        'https://svc.internal/hook', 'ftp://hooks.example.com/x', 'javascript:alert(1)', 'https://exa mple.com/x',
+        'https://' + 'a'.repeat(1001) + '.com/x', 'https://hook.example.com:99999/x', 'https://singlelabel/x', '', '   ',
+      ];
+      for (const u of badUrls) ok(!netguard.validatePublicHttpsUrl(u).ok, 'SSRF 차단: ' + String(u).slice(0, 44));
+      for (const u of ['https://hooks.example.com/biseo', 'https://api.pumble.io/webhook?id=abc', 'https://8.8.8.8/hook']) {
+        ok(netguard.validatePublicHttpsUrl(u).ok, '공개 https 주소 허용: ' + u);
+      }
+      const rPriv = await netguard.resolvePublicHost('rebind.example.test', async () => [{ address: '93.184.216.34', family: 4 }, { address: '127.0.0.1', family: 4 }]);
+      ok(!rPriv.ok && rPriv.reason === 'private_address', 'DNS 가 사설 IP 로 풀리면 차단(리바인딩)');
+      const rPub = await netguard.resolvePublicHost('hooks.example.test', async () => [{ address: '93.184.216.34', family: 4 }]);
+      ok(rPub.ok && rPub.addresses[0] === '93.184.216.34', '공인 IP 로만 풀리면 허용');
+      const rFail = await netguard.resolvePublicHost('nope.example.test', async () => { throw new Error('ENOTFOUND'); });
+      ok(!rFail.ok && rFail.reason === 'dns_failed', 'DNS 조회 실패 시 전송하지 않음');
+
+      // 웹훅 서명
+      eq(webhookLib.signBody('my-secret', '{"a":1}'), 'sha256=' + crypto.createHmac('sha256', 'my-secret').update('{"a":1}').digest('hex'), 'HMAC-SHA256 웹훅 서명 형식');
+
+      // 회의 종료 키워드
+      for (const t of ['회의 끝내자', '회의 종료', '이로서 회의를 끝내자', '이상 회의를 마치겠습니다', '회의 끝', '오늘 회의는 여기서 종료합니다', '회의 마치자', '회의 끝내자!', '🟢 회의 끝내자', '[회의 종료]', '이것으로 회의를 마치겠습니다']) {
+        ok(meetingLib.isMeetingEndCommand(t), '회의 종료 키워드 인식: ' + t);
+      }
+      for (const t of ['회의 끝나고 점심 뭐 먹지', '회의 자료 정리해줘', '회의록 써줘', '회의실 예약', '회의 끝낼까?', '회의 종료할까요?', '회의 끝내고 밥 먹자', '회의가 끝난 후에 정리하자', '오늘 회의 어땠어', '']) {
+        ok(!meetingLib.isMeetingEndCommand(t), '회의 종료 아님: ' + (t || '(빈 문자열)'));
+      }
+      const bm17 = meetingLib.buildBasicMinutes({
+        startedAt: 1000000, endedAt: 1000000 + 25 * 60000, startedBy: '성환',
+        messages: [{ authorName: '성환', body: '예산을 10% 줄이기로 했어요' }, { authorName: '민수', body: '일정은 다음 주로 잡죠' }], noAi: true,
+      });
+      ok(bm17.body.startsWith('📋 회의록 (기본 정리)'), '기본 회의록 제목');
+      ok(bm17.body.includes('**참여** 성환, 민수'), '기본 회의록 참여자');
+      ok(bm17.body.includes('**발언** 2건'), '기본 회의록 발언 건수');
+      ok(bm17.body.includes('25분'), '기본 회의록 소요 시간');
+      ok(bm17.body.includes('**할 일 체크리스트**') && bm17.body.includes('- [ ]'), '기본 회의록 할 일 체크리스트');
+      ok(bm17.body.includes('예산을 10% 줄이기로 했어요') && bm17.body.includes('일정은 다음 주로 잡죠'), '기본 회의록 발언 목록');
+      ok(bm17.body.includes('AI 비서가 없어 자동 요약은 하지 못했어요'), '기본 회의록 사실 안내(AI 없음)');
+      ok(markdownLib.render('- [ ] 할 일 하나\n- [x] 한 일').includes('☐ 할 일 하나') && markdownLib.render('- [x] 한 일').includes('☑ 한 일'), '마크다운 체크리스트 ☐/☑ 표시');
+      ok(!markdownLib.render('<script>alert(1)</script>').includes('<script>'), '체크리스트 보강 후에도 XSS escape 유지');
+    } catch (e) {
+      ok(false, '17단위 예외: ' + (e && e.message));
+    }
+  })();
+
+  // 18. 자동 회의 모드 API
+  await (async () => {
+    section('18. v3 자동 회의 모드 — 시작/종료·보스 발언 자동 호출·팀장 정리·종료 키워드·회의록(팀장 AI 목업/기본)');
+    const mock18 = createMockAI();
+    const dir18 = tmpDir();
+    const env18 = { DEFAULT_AI_API_KEY: 'AIzaSyDEFAULTKEYMEETING1234567890abcd', DEFAULT_AI_PROVIDER: 'gemini', DEFAULT_AI_DAILY_LIMIT: '50' };
+    const s18 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir18, fetchImpl: mock18.fetch, silent: true, env: env18 });
+    const st18 = await s18.start();
+    const b18 = 'http://127.0.0.1:' + st18.port;
+    const anon18 = httpClient(b18);
+    let wsOwner18 = null; let wsMem18 = null;
+    try {
+      const cr = await anon18.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: 'v3 회의실' }, { noAuth: true });
+      const rid = cr.data.room.id;
+      const owner18 = httpClient(b18); owner18.token = cr.data.ownerKey;
+      const jn = await anon18.req('POST', '/api/rooms/' + rid + '/join', { name: '민수', invite: cr.data.inviteCode });
+      const mem18 = httpClient(b18); mem18.token = jn.data.token;
+
+      eq(cr.data.room.meetingActive, false, '새 방 meetingActive false');
+      eq(cr.data.room.meetingAutoReply, true, '새 방 meetingAutoReply 기본 true');
+      eq(cr.data.room.meetingStartedAt, null, '새 방 meetingStartedAt null');
+
+      const assist18 = {};
+      for (const [nm, prov, role, key] of [
+        ['제미나이', 'gemini', '팀장 · 총괄', 'AIzaSyMEETINGTESTKEY1234567890abcd'],
+        ['챗GPT', 'openai', '마케팅 리서치', 'sk-proj-MEETINGKEY1234567890abcd'],
+        ['클로드', 'claude', '예산 검토', 'sk-ant-MEETINGKEY1234567890abcd'],
+        ['복붙AI', 'manual', '', ''],
+      ]) {
+        const body = { provider: prov, name: nm, roleDesc: role };
+        if (key) body.apiKey = key;
+        const r = await owner18.req('POST', '/api/rooms/' + rid + '/assistants', body);
+        eq(r.status, 201, '회의용 AI 초대: ' + nm);
+        assist18[nm] = r.data.assistant.id;
+      }
+      const dft = await owner18.req('POST', '/api/rooms/' + rid + '/assistants', { provider: 'default', name: '맛보기 AI' });
+      eq(dft.status, 201, '맛보기 AI 추가(서버 env 키)');
+      const setLead = await owner18.req('POST', '/api/rooms/' + rid + '/team-lead', { assistantId: assist18['제미나이'] });
+      eq(setLead.status, 200, '제미나이 팀장 지정');
+
+      // 회의 전 대화 (회의록에 들어가면 안 된다)
+      await owner18.req('POST', '/api/rooms/' + rid + '/messages', { body: '회의 시작 전 잡담입니다' });
+      await sleep(80);
+
+      wsOwner18 = await wsConnect(b18, rid, cr.data.ownerKey);
+      wsMem18 = await wsConnect(b18, rid, jn.data.token);
+
+      // 시작 권한
+      eq((await anon18.req('POST', '/api/rooms/' + rid + '/meeting/start', {})).status, 401, '회의 시작 무인증 401');
+      eq((await mem18.req('POST', '/api/rooms/' + rid + '/meeting/start', {})).status, 403, '회의 시작 멤버 403');
+      eq((await mem18.req('POST', '/api/rooms/' + rid + '/meeting/start', {})).data.error, 'owner_only', '회의 시작 멤버 오류 owner_only');
+
+      const mo = wsOwner18.mark();
+      const mm2 = wsMem18.mark();
+      mock18.reset();
+      const startRes = await owner18.req('POST', '/api/rooms/' + rid + '/meeting/start', {});
+      eq(startRes.status, 200, '회의 시작 200');
+      eq(startRes.data.meeting.active, true, '응답 meeting.active true');
+      eq(startRes.data.meeting.startedBy, '성환', 'meeting.startedBy 방장 이름');
+      ok(typeof startRes.data.meeting.startedAt === 'number' && startRes.data.meeting.startedAt > 0, 'meeting.startedAt 기록');
+      eq(startRes.data.meeting.autoReply, true, 'meeting.autoReply 기본 true');
+      ok(startRes.data.message && startRes.data.message.authorType === 'system' && startRes.data.message.meta.kind === 'meeting_start', '회의 시작 시스템 메시지 기록');
+      const mst1 = await wsOwner18.wait((e) => e.type === 'meeting_state' && e.meeting && e.meeting.active === true, { from: mo, label: 'meeting_state active' });
+      eq(mst1.meeting.startedBy, '성환', 'WS meeting_state 브로드캐스트(방장)');
+      await wsMem18.wait((e) => e.type === 'meeting_state' && e.meeting && e.meeting.active === true, { from: mm2, label: 'meeting_state 멤버' });
+      ok(true, 'WS meeting_state 가 멤버에게도 브로드캐스트');
+      const stRoom1 = await mem18.req('GET', '/api/rooms/' + rid);
+      eq(stRoom1.data.room.meetingActive, true, '방 상태 room.meetingActive true');
+      eq(stRoom1.data.meeting.active, true, '방 상태 meeting.active true');
+      eq(stRoom1.data.meeting.summarizing, false, '방 상태 meeting.summarizing false');
+      eq(s18.db.get("SELECT COUNT(*) AS n FROM messages WHERE room_id = ? AND meta LIKE '%meeting_start%'", [rid]).n, 1, '회의 시작 시스템 메시지 1건');
+
+      // 이미 진행 중이면 중복 시작은 그대로 200 alreadyActive
+      const startAgain = await owner18.req('POST', '/api/rooms/' + rid + '/meeting/start', {});
+      eq(startAgain.status, 200, '이미 진행 중 재시작 200');
+      eq(startAgain.data.alreadyActive, true, 'alreadyActive true');
+      eq(s18.db.get("SELECT COUNT(*) AS n FROM messages WHERE room_id = ? AND meta LIKE '%meeting_start%'", [rid]).n, 1, '재시작 시 시스템 메시지 중복 없음');
+
+      // 1) 방장 발언 (@ 없음) → 활성 '내 API 키' AI 자동 호출: 다른 AI 의견 → 팀장 정리
+      mock18.reset();
+      const m1 = await owner18.req('POST', '/api/rooms/' + rid + '/messages', { body: '이번 달 마케팅 예산안 검토해 줘' });
+      eq(m1.status, 201, '회의 중 방장 발언 201');
+      eq(m1.data.meetingAutoCalled, true, '응답 meetingAutoCalled true');
+      eq(m1.data.meetingEnding, false, '일반 발언 meetingEnding false');
+      const conc18 = await waitFor(async () => {
+        const r = await owner18.req('GET', '/api/rooms/' + rid);
+        const c = r.data.messages.filter((m) => m.meta && m.meta.kind === 'conclusion' && m.meta.meeting === true);
+        return c.length >= 1 ? c[0] : null;
+      }, 8000, '회의 자동 팀장 정리');
+      eq(mock18.calls.length, 3, '자동 호출 3회 (챗GPT·클로드 의견 + 제미나이 정리)');
+      eq(JSON.stringify(mock18.calls.map((c) => c.name)), JSON.stringify(['챗GPT', '클로드', '제미나이']), '활성 내 API 키 AI만 순서대로 호출');
+      ok(mock18.calls[2].isLead, '마지막은 팀장(제미나이) 정리 호출');
+      ok(!mock18.calls.some((c) => c.name === '복붙AI'), '복붙 중계 AI 는 자동 호출 제외');
+      ok(!mock18.calls.some((c) => c.name === '맛보기 AI'), '맛보기 AI(서버 키)는 회의 자동 호출 제외 — 내 API 키 AI 만');
+      ok(mock18.calls[0].body && JSON.stringify(mock18.calls[0].body).includes('이번 달 마케팅 예산안 검토해 줘'), '보스 발언이 다른 AI 의견 요청 프롬프트에 포함');
+      ok(conc18.meta.meeting === true && conc18.meta.kind === 'conclusion', '회의 발언 결론 카드 meta.meeting true');
+      const rounds18 = (await owner18.req('GET', '/api/rooms/' + rid)).data.messages.filter((m) => m.meta && m.meta.kind === 'round' && m.meta.meeting === true);
+      eq(rounds18.length, 2, '의견(round) 메시지 2건');
+      ok(rounds18.every((m) => m.authorName !== '제미나이'), '팀장은 의견 단계가 아니라 마지막 정리에서 답함');
+      await waitFor(async () => !s18.busyRooms.has(rid), 5000, '회의 자동 호출 종료');
+
+      // 2) 멤버 발언은 자동 호출 없음
+      mock18.reset();
+      const memMsg = await mem18.req('POST', '/api/rooms/' + rid + '/messages', { body: '저도 의견 있어요' });
+      eq(memMsg.status, 201, '회의 중 멤버 발언 201');
+      eq(memMsg.data.meetingAutoCalled, false, '멤버 발언은 AI 자동 호출 안 함');
+      await sleep(200);
+      eq(mock18.calls.length, 0, '멤버 발언 후 AI 호출 0회');
+
+      // 3) @이름을 콕 찍으면 그 AI만
+      mock18.reset();
+      const m3 = await owner18.req('POST', '/api/rooms/' + rid + '/messages', { body: '@챗GPT 예산표만 다시 봐 줘' });
+      eq(m3.data.meetingAutoCalled, false, '@멘션 시 전체 자동 호출 안 함');
+      await waitFor(async () => mock18.calls.length >= 1 && !s18.busyRooms.has(rid), 5000, '@챗GPT 단독 호출');
+      eq(mock18.calls.length, 1, '@챗GPT 한 명만 호출');
+      eq(mock18.calls[0].name, '챗GPT', '@챗GPT 호출 이름');
+
+      // 4) 자동 호출 토글 OFF/ON + 멤버는 PATCH 불가
+      eq((await mem18.req('PATCH', '/api/rooms/' + rid, { meetingAutoReply: false })).status, 403, '멤버 방 설정 PATCH 403');
+      const patchOff = await owner18.req('PATCH', '/api/rooms/' + rid, { meetingAutoReply: false });
+      eq(patchOff.status, 200, 'meetingAutoReply false PATCH 200');
+      eq(patchOff.data.room.meetingAutoReply, false, 'room.meetingAutoReply false');
+      eq(patchOff.data.meeting.autoReply, false, 'meeting.autoReply false');
+      mock18.reset();
+      const m4 = await owner18.req('POST', '/api/rooms/' + rid + '/messages', { body: '자동 호출 꺼진 상태 확인' });
+      eq(m4.data.meetingAutoCalled, false, '자동 호출 OFF 면 meetingAutoCalled false');
+      await sleep(150);
+      eq(mock18.calls.length, 0, '자동 호출 OFF 시 AI 호출 0회');
+      const patchOn = await owner18.req('PATCH', '/api/rooms/' + rid, { meetingAutoReply: true });
+      eq(patchOn.data.room.meetingAutoReply, true, 'meetingAutoReply true 로 복귀');
+
+      // 5) 종료가 아닌 "회의" 언급은 종료되지 않음
+      mock18.reset();
+      const neg = await owner18.req('POST', '/api/rooms/' + rid + '/messages', { body: '회의 끝나고 점심 뭐 먹을까' });
+      eq(neg.status, 201, '"회의 끝나고 점심" 메시지 201');
+      eq(neg.data.meetingEnding, false, '종료 표현이 아니면 meetingEnding false');
+      eq((await owner18.req('GET', '/api/rooms/' + rid)).data.room.meetingActive, true, '종료 키워드 아님 → 회의 계속 진행');
+      await waitFor(async () => !s18.busyRooms.has(rid) && mock18.calls.length >= 3, 8000, '일반 발언 자동 호출');
+      await sleep(150);
+
+      // 6) 종료 키워드 → 자동 종료 + 팀장 AI 회의록
+      mock18.reset();
+      const wsMarkEnd = wsOwner18.mark();
+      const wsMarkMemEnd = wsMem18.mark();
+      const endMsg = await owner18.req('POST', '/api/rooms/' + rid + '/messages', { body: '이로서 회의를 끝내자' });
+      eq(endMsg.status, 201, '종료 키워드 메시지 201');
+      eq(endMsg.data.meetingEnding, true, '종료 키워드 → meetingEnding true');
+      eq(endMsg.data.meetingAutoCalled, false, '종료 키워드에서는 AI 자동 호출 안 함');
+      const summaryEv = await wsOwner18.wait((e) => e.type === 'message' && e.message.meta && e.message.meta.kind === 'meeting_summary', { from: wsMarkEnd, label: '회의록 메시지 WS', timeout: 8000 });
+      const sumMsg = summaryEv.message;
+      eq(sumMsg.meta.mode, 'ai', '회의록 mode ai (팀장 AI 요약)');
+      eq(sumMsg.authorName, '제미나이', '회의록 작성자 = 팀장 제미나이');
+      eq(sumMsg.meta.provider, 'gemini', '회의록 meta.provider gemini');
+      eq(sumMsg.meta.isLead, true, '회의록 meta.isLead true');
+      ok(sumMsg.body.startsWith('📋 회의록'), '회의록 본문 📋 회의록 으로 시작');
+      ok(sumMsg.body.includes('결론') && sumMsg.body.includes('할 일 체크리스트') && sumMsg.body.includes('다음 안건'), '회의록 형식(결론·할 일 체크리스트·다음 안건)');
+      ok(sumMsg.meta.participants.includes('성환') && sumMsg.meta.participants.includes('민수'), '회의록 참여자에 사람 멤버 포함');
+      ok(sumMsg.meta.messageCount >= 4, '회의록 발언 건수 기록', sumMsg.meta.messageCount);
+      await wsMem18.wait((e) => e.type === 'message' && e.message.meta && e.message.meta.kind === 'meeting_summary', { from: wsMarkMemEnd, label: '회의록 WS 멤버' });
+      ok(true, '회의록이 멤버에게도 실시간 전달');
+      eq(mock18.calls.length, 1, '회의록 작성 AI 호출 1회');
+      ok(mock18.calls[0].isMinutes === true, '회의록 담당 시스템 프롬프트 사용');
+      eq(mock18.calls[0].name, '제미나이', '회의록 작성 호출은 팀장');
+      const minutesPrompt18 = JSON.stringify(mock18.calls[0].body);
+      ok(minutesPrompt18.includes('이번 달 마케팅 예산안 검토해 줘') && minutesPrompt18.includes('저도 의견 있어요'), '회의록 프롬프트에 회의 구간 대화 포함');
+      ok(!minutesPrompt18.includes('회의 시작 전 잡담입니다'), '회의 시작 전 메시지는 회의록에서 제외');
+      eq((await owner18.req('GET', '/api/rooms/' + rid)).data.room.meetingActive, false, '종료 후 meetingActive false');
+      const stEnd = await owner18.req('GET', '/api/rooms/' + rid);
+      eq(stEnd.data.meeting.active, false, '종료 후 meeting.active false');
+      eq(stEnd.data.meeting.summarizing, false, '회의록 게시 후 meeting.summarizing false');
+      eq(s18.db.get("SELECT COUNT(*) AS n FROM messages WHERE room_id = ? AND meta LIKE '%meeting_end%'", [rid]).n, 1, '회의 종료 시스템 메시지 1건');
+      await waitFor(async () => !s18.summarizingRooms.has(rid), 5000, 'summarizing 정리');
+      const endStateEv = wsOwner18.events.slice(wsMarkEnd).filter((e) => e.type === 'meeting_state');
+      ok(endStateEv.some((e) => e.meeting.active === false && e.meeting.summarizing === true), '종료 직후 meeting_state(summarizing true) 브로드캐스트');
+      ok(endStateEv.some((e) => e.meeting.active === false && e.meeting.summarizing === false), '회의록 완료 후 meeting_state(summarizing false) 브로드캐스트');
+
+      // 종료 후에는 자동 호출 없음
+      mock18.reset();
+      const afterEndMsg = await owner18.req('POST', '/api/rooms/' + rid + '/messages', { body: '회의 끝나고 일반 대화 시작' });
+      eq(afterEndMsg.data.meetingAutoCalled, false, '회의 종료 후 일반 발언은 자동 호출 없음');
+      eq(afterEndMsg.data.meetingEnding, false, '회의 종료 후에는 종료 처리 없음');
+      await sleep(150);
+      eq(mock18.calls.length, 0, '회의 종료 후 AI 호출 0회');
+
+      // 7) 진행 중 회의가 없을 때 종료 API → 409, 멤버 403
+      eq((await mem18.req('POST', '/api/rooms/' + rid + '/meeting/end', {})).status, 403, '회의 종료 멤버 403');
+      const endNo = await owner18.req('POST', '/api/rooms/' + rid + '/meeting/end', {});
+      eq(endNo.status, 409, '진행 중 회의 없이 종료 API 409');
+      eq(endNo.data.error, 'meeting_not_active', '오류 코드 meeting_not_active');
+
+      // 8) 두 번째 회의 — 회의록은 두 번째 구간만 요약
+      mock18.reset();
+      const start2 = await owner18.req('POST', '/api/rooms/' + rid + '/meeting/start', {});
+      eq(start2.data.meeting.active, true, '두 번째 회의 시작');
+      eq(start2.data.alreadyActive, false, '두 번째 회의 alreadyActive false');
+      await owner18.req('POST', '/api/rooms/' + rid + '/messages', { body: '두 번째 회의 안건은 출시 일정이야' });
+      await waitFor(async () => !s18.busyRooms.has(rid) && mock18.calls.length >= 3, 8000, '두 번째 회의 자동 호출');
+      mock18.reset();
+      const end2 = await owner18.req('POST', '/api/rooms/' + rid + '/meeting/end', {});
+      eq(end2.status, 202, '회의 종료 API 202 시작');
+      eq(end2.data.started, true, 'started true');
+      eq(end2.data.meeting.active, false, '종료 API 응답 meeting.active false');
+      eq(end2.data.meeting.summarizing, true, '종료 API 응답 meeting.summarizing true');
+      await waitFor(async () => s18.db.get("SELECT COUNT(*) AS n FROM messages WHERE room_id = ? AND meta LIKE '%meeting_summary%'", [rid]).n >= 2 && !s18.summarizingRooms.has(rid), 8000, '두 번째 회의록');
+      eq(mock18.calls.length, 1, '두 번째 회의록 AI 호출 1회');
+      const p2 = JSON.stringify(mock18.calls[0].body);
+      ok(p2.includes('두 번째 회의 안건은 출시 일정이야'), '두 번째 회의록에 두 번째 회의 발언 포함');
+      ok(!p2.includes('이번 달 마케팅 예산안 검토해 줘') && !p2.includes('회의 끝나고 일반 대화 시작'), '두 번째 회의록에 이전 회의·회의 밖 대화 제외');
+      const sum2 = s18.db.get("SELECT * FROM messages WHERE room_id = ? AND meta LIKE '%meeting_summary%' ORDER BY rowid DESC LIMIT 1", [rid]);
+      ok(sum2 && JSON.parse(sum2.meta).startedAt > stEnd.data.meeting.startedAt, '두 번째 회의록 meta.startedAt 갱신');
+
+      // 9) 내 API 키 AI 가 없는 방 → 가짜 AI 없이 기본 회의록
+      const room2 = await anon18.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '기본 회의록 방' }, { noAuth: true });
+      const rid2 = room2.data.room.id;
+      const o2 = httpClient(b18); o2.token = room2.data.ownerKey;
+      const j2 = await anon18.req('POST', '/api/rooms/' + rid2 + '/join', { name: '민수', invite: room2.data.inviteCode });
+      const m2c = httpClient(b18); m2c.token = j2.data.token;
+      await o2.req('POST', '/api/rooms/' + rid2 + '/assistants', { provider: 'manual', name: '복붙AI' });
+      await o2.req('POST', '/api/rooms/' + rid2 + '/assistants', { provider: 'default', name: '맛보기 AI' });
+      mock18.reset();
+      await o2.req('POST', '/api/rooms/' + rid2 + '/meeting/start', {});
+      const b2 = await o2.req('POST', '/api/rooms/' + rid2 + '/messages', { body: '예산은 10% 줄이기로 합시다' });
+      eq(b2.data.meetingAutoCalled, false, '내 API 키 AI 없으면 자동 호출 없음');
+      await m2c.req('POST', '/api/rooms/' + rid2 + '/messages', { body: '일정은 다음 주 화요일로 해요' });
+      const e2 = await o2.req('POST', '/api/rooms/' + rid2 + '/meeting/end', {});
+      eq(e2.status, 202, '기본 회의록 방 종료 202');
+      const basic = await waitFor(async () => {
+        const m = s18.db.get("SELECT * FROM messages WHERE room_id = ? AND meta LIKE '%meeting_summary%' ORDER BY rowid DESC LIMIT 1", [rid2]);
+        return m && !s18.summarizingRooms.has(rid2) ? m : null;
+      }, 6000, '기본 회의록 생성');
+      const bmeta = JSON.parse(basic.meta);
+      eq(bmeta.mode, 'basic', 'AI 없음 → mode basic');
+      eq(bmeta.basic, true, '기본 회의록 meta.basic true');
+      eq(basic.author_name, '회의록', '기본 회의록 작성자 이름 회의록');
+      echoBasics(basic.body);
+
+      // 10) AI 호출 실패 → 기본 회의록 폴백 (가짜 AI 응답 없음)
+      const room3 = await anon18.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '실패 폴백 방' }, { noAuth: true });
+      const rid3 = room3.data.room.id;
+      const o3 = httpClient(b18); o3.token = room3.data.ownerKey;
+      const a3 = await o3.req('POST', '/api/rooms/' + rid3 + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: 'AIzaSyFAILTESTKEY1234567890abcdef' });
+      eq(a3.status, 201, '실패 폴백 방 AI 초대');
+      await o3.req('PATCH', '/api/rooms/' + rid3, { meetingAutoReply: false });
+      await o3.req('POST', '/api/rooms/' + rid3 + '/meeting/start', {});
+      await o3.req('POST', '/api/rooms/' + rid3 + '/messages', { body: '폴백 테스트 발언' });
+      mock18.reset();
+      mock18.failNext = { status: 500, message: 'boom' };
+      const fe = await o3.req('POST', '/api/rooms/' + rid3 + '/meeting/end', {});
+      eq(fe.status, 202, 'AI 실패 방 종료 202');
+      const fb = await waitFor(async () => {
+        const m = s18.db.get("SELECT * FROM messages WHERE room_id = ? AND meta LIKE '%meeting_summary%' ORDER BY rowid DESC LIMIT 1", [rid3]);
+        return m && !s18.summarizingRooms.has(rid3) ? m : null;
+      }, 6000, '실패 폴백 기본 회의록');
+      const fbmeta = JSON.parse(fb.meta);
+      eq(fbmeta.mode, 'basic', 'AI 실패 → mode basic 폴백');
+      ok(fb.body.includes('기본 회의록') && fb.body.includes('AI 회의록 정리에 실패'), 'AI 실패 폴백 안내 문구');
+      ok(fb.body.includes('폴백 테스트 발언'), '폴백 회의록에 발언 기록');
+
+      // 11) 빈 회의(발언 0건) → 기본 회의록 0건 안내
+      const room4 = await anon18.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '빈 회의 방' }, { noAuth: true });
+      const rid4 = room4.data.room.id;
+      const o4 = httpClient(b18); o4.token = room4.data.ownerKey;
+      await o4.req('POST', '/api/rooms/' + rid4 + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: 'AIzaSyEMPTYTESTKEY1234567890abcde' });
+      mock18.reset();
+      await o4.req('POST', '/api/rooms/' + rid4 + '/meeting/start', {});
+      await o4.req('POST', '/api/rooms/' + rid4 + '/meeting/end', {});
+      const eb = await waitFor(async () => {
+        const m = s18.db.get("SELECT * FROM messages WHERE room_id = ? AND meta LIKE '%meeting_summary%' ORDER BY rowid DESC LIMIT 1", [rid4]);
+        return m && !s18.summarizingRooms.has(rid4) ? m : null;
+      }, 6000, '빈 회의 기본 회의록');
+      eq(JSON.parse(eb.meta).mode, 'basic', '발언 0건 → AI 호출 없이 기본 회의록');
+      eq(mock18.calls.length, 0, '발언 0건이면 AI 회의록 호출 없음');
+      ok(eb.body.includes('**발언** 0건') && eb.body.includes('(회의 구간에 남긴 대화가 없어요)'), '빈 회의 기본 회의록 0건 안내');
+    } catch (e) {
+      ok(false, '18 회의 모드 예외: ' + (e && e.message));
+    } finally {
+      try { if (wsOwner18) await wsOwner18.close(); } catch (e) { /* ignore */ }
+      try { if (wsMem18) await wsMem18.close(); } catch (e) { /* ignore */ }
+      await s18.close();
+    }
+    function echoBasics(body) {
+      ok(body.startsWith('📋 회의록 (기본 정리)'), '기본 회의록 제목');
+      ok(body.includes('**참여** 성환, 민수'), '기본 회의록 참여자(사람 멤버)');
+      ok(body.includes('**발언** 2건'), '기본 회의록 발언 2건');
+      ok(body.includes('예산은 10% 줄이기로 합시다') && body.includes('일정은 다음 주 화요일로 해요'), '기본 회의록 발언 목록 포함');
+      ok(body.includes('할 일 체크리스트'), '기본 회의록 할 일 체크리스트');
+    }
+  })();
+
+  // 19. 아웃바운드 웹훅
+  await (async () => {
+    section('19. v3 외부 비서 웹훅 — URL 검증(SSRF)·비밀값 암호화·HMAC 서명·이벤트·실패 격리');
+    const mock19 = createMockAI();
+    const whCalls = [];
+    let whMode = 'ok';
+    const router19 = async (url, init) => {
+      const u = String(url);
+      if (u.startsWith('https://hooks.example.test/') || u.startsWith('https://rebind.example.test/') || u.startsWith('https://fail.example.test/')) {
+        if (u.includes('/slow')) {
+          return new Promise((resolve, reject) => {
+            const sig = init && init.signal;
+            if (sig) sig.addEventListener('abort', () => { const e = new Error('aborted'); e.name = 'AbortError'; reject(e); });
+          });
+        }
+        if (u.includes('/redirect')) return jsonRes(302, {});
+        whCalls.push({ url: u, headers: init.headers, body: init.body });
+        if (u.includes('/fail') || whMode === 'fail') return jsonRes(500, { error: 'boom' });
+        return jsonRes(200, { ok: true });
+      }
+      return mock19.fetch(url, init);
+    };
+    const lookup19 = async (host) => {
+      if (host === 'rebind.example.test') return [{ address: '127.0.0.1', family: 4 }];
+      return [{ address: '93.184.216.34', family: 4 }];
+    };
+    const dir19 = tmpDir();
+    const s19 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir19, fetchImpl: router19, silent: true, env: {}, dnsLookup: lookup19, webhookTimeoutMs: 120 });
+    const st19 = await s19.start();
+    const b19 = 'http://127.0.0.1:' + st19.port;
+    const anon19 = httpClient(b19);
+    try {
+      const cr = await anon19.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '웹훅 방' }, { noAuth: true });
+      const rid = cr.data.room.id;
+      const owner19 = httpClient(b19); owner19.token = cr.data.ownerKey;
+      const jn = await anon19.req('POST', '/api/rooms/' + rid + '/join', { name: '민수', invite: cr.data.inviteCode });
+      const mem19 = httpClient(b19); mem19.token = jn.data.token;
+      await owner19.req('POST', '/api/rooms/' + rid + '/assistants', { provider: 'manual', name: '복붙AI' });
+
+      // 잘못된 웹훅 주소 거부 (SSRF)
+      for (const [i, bad] of ['http://hooks.example.test/x', 'https://localhost/x', 'https://127.0.0.1/x', 'https://10.0.0.5/x', 'https://192.168.1.2/x', 'https://169.254.169.254/x', 'https://[::1]/x', 'https://user:pw@hooks.example.test/x'].entries()) {
+        const r = await owner19.req('POST', '/api/rooms/' + rid + '/external-bots', { name: '나쁜비서' + i, preset: 'custom', webhookUrl: bad });
+        eq(r.status, 400, '웹훅 SSRF 차단: ' + bad);
+        eq(r.data.error, 'bad_webhook_url', '웹훅 오류 코드 bad_webhook_url');
+      }
+      const shortSec = await owner19.req('POST', '/api/rooms/' + rid + '/external-bots', { name: '짧은비밀', preset: 'custom', webhookUrl: 'https://hooks.example.test/short', webhookSecret: 'abc' });
+      eq(shortSec.status, 400, '너무 짧은 웹훅 비밀값 400');
+      eq(shortSec.data.error, 'bad_webhook_secret', '웹훅 비밀값 오류 코드');
+      eq((await mem19.req('POST', '/api/rooms/' + rid + '/external-bots', { name: '멤버시도', preset: 'custom', webhookUrl: 'https://hooks.example.test/x' })).status, 403, '멤버는 웹훅 외부 비서 등록 403');
+
+      // 웹훅 주소 + 사용자 지정 서명 비밀값으로 외부 비서 생성
+      const SECRET19 = 's3cret-webhook-key-19';
+      const cb = await owner19.req('POST', '/api/rooms/' + rid + '/external-bots', { name: '피클', preset: 'pickle', role: '회의 도우미', webhookUrl: 'https://hooks.example.test/biseo', webhookSecret: SECRET19 });
+      eq(cb.status, 201, '웹훅 외부 비서 등록 201');
+      const botId = cb.data.bot.id;
+      const botToken = cb.data.token;
+      eq(cb.data.bot.webhookSet, true, '응답 bot.webhookSet true');
+      eq(cb.data.bot.webhookHost, 'hooks.example.test', '응답 bot.webhookHost 호스트만');
+      eq(cb.data.bot.webhookSecretSet, true, '응답 bot.webhookSecretSet true');
+      eq(cb.data.bot.webhookUrl, 'https://hooks.example.test/biseo', '방장 응답에 webhookUrl 포함');
+      ok(!JSON.stringify(cb.data).includes(SECRET19), '응답에 웹훅 비밀값 평문 없음');
+      const botRow19 = s19.db.get('SELECT * FROM external_bots WHERE id = ?', [botId]);
+      eq(botRow19.webhook_url, 'https://hooks.example.test/biseo', 'DB webhook_url 저장');
+      ok(botRow19.webhook_secret_enc && botRow19.webhook_secret_enc.startsWith('v1:') && !botRow19.webhook_secret_enc.includes(SECRET19), '웹훅 비밀값 AES-256-GCM 암호화 저장');
+      eq(cryptoSvc.decrypt(botRow19.webhook_secret_enc, s19.masterKey), SECRET19, '저장된 웹훅 비밀값 복호화 일치');
+      ok(!fs.readFileSync(path.join(dir19, 'biseotalk.sqlite')).includes(Buffer.from(SECRET19)), 'DB 파일에 웹훅 비밀값 평문 없음');
+
+      const memberState19 = await mem19.req('GET', '/api/rooms/' + rid);
+      const memBot19 = memberState19.data.externalBots.find((b) => b.id === botId);
+      ok(memBot19 && memBot19.webhookSet === true && memBot19.webhookHost === 'hooks.example.test', '멤버에게는 webhookSet·host 만 공개');
+      ok(!('webhookUrl' in memBot19) && !JSON.stringify(memberState19.data).includes('hooks.example.test/biseo') && !JSON.stringify(memberState19.data).includes(SECRET19), '멤버 응답에 웹훅 전체 주소·비밀값 없음');
+      const ownerList19 = await owner19.req('GET', '/api/rooms/' + rid + '/external-bots');
+      eq(ownerList19.data.bots.find((b) => b.id === botId).webhookUrl, 'https://hooks.example.test/biseo', '방장 목록에는 webhookUrl 포함');
+      ok(!JSON.stringify(ownerList19.data).includes(SECRET19) && !JSON.stringify(ownerList19.data).includes('webhook_secret'), '방장 목록 응답에도 비밀값 없음');
+
+      // 사람 메시지 → 웹훅 POST + HMAC 서명 검증
+      whCalls.length = 0;
+      const msgRes = await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: '내일 일정 공유드립니다' });
+      eq(msgRes.status, 201, '웹훅 방 메시지 201');
+      await waitFor(async () => whCalls.length >= 1, 4000, '웹훅 전송');
+      const wc = whCalls[0];
+      eq(wc.url, 'https://hooks.example.test/biseo', '웹훅 URL 로 POST');
+      eq(wc.headers['X-Biseo-Event'], 'message', '헤더 X-Biseo-Event message');
+      eq(wc.headers['X-Biseo-Signature'], webhookLib.signBody(SECRET19, wc.body), 'X-Biseo-Signature HMAC-SHA256 서명 일치');
+      ok(/^whd_[0-9a-f]+$/.test(wc.headers['X-Biseo-Delivery']), 'X-Biseo-Delivery 전송 id');
+      ok(/^\d+$/.test(wc.headers['X-Biseo-Timestamp']), 'X-Biseo-Timestamp 숫자');
+      const wbody = JSON.parse(wc.body);
+      eq(wbody.event, 'message', '본문 event message');
+      eq(wbody.room.id, rid, '본문 room.id');
+      eq(wbody.message.authorType, 'human', '본문 message.authorType human');
+      eq(wbody.message.authorName, '성환', '본문 message.authorName');
+      eq(wbody.message.body, '내일 일정 공유드립니다', '본문 message.body');
+      ok(!wc.body.includes(botToken) && !wc.body.includes(SECRET19), '웹훅 본문에 방 열쇠·비밀값 없음');
+
+      // 2번째 외부 비서(웹훅 없음) → 웹훅 없는 비서는 전송 안 함 / PATCH 로 설정
+      const cb2 = await owner19.req('POST', '/api/rooms/' + rid + '/external-bots', { name: '뮤즈', preset: 'muse' });
+      eq(cb2.status, 201, '웹훅 없는 외부 비서 등록 201');
+      eq(cb2.data.bot.webhookSet, false, 'webhookSet false');
+      const bot2Id = cb2.data.bot.id;
+      eq((await mem19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookUrl: 'https://hooks.example.test/muse' })).status, 403, '멤버는 웹훅 PATCH 403');
+      const badPatch = await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookUrl: 'http://hooks.example.test/muse' });
+      eq(badPatch.status, 400, 'PATCH http 웹훅 400');
+      eq(badPatch.data.error, 'bad_webhook_url', 'PATCH 웹훅 오류 코드');
+      const noUrlSecret = await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookSecret: 'abcdefgh12' });
+      eq(noUrlSecret.status, 400, '주소 없이 비밀값만 400');
+      eq(noUrlSecret.data.error, 'webhook_url_required', 'webhook_url_required 오류 코드');
+      whCalls.length = 0;
+      await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: '웹훅 없는 비서 확인' });
+      await sleep(150);
+      eq(whCalls.length, 1, '웹훅 없는 비서는 전송하지 않음(1건만)');
+      const pSet = await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookUrl: 'https://hooks.example.test/muse' });
+      eq(pSet.status, 200, 'PATCH 웹훅 주소 설정 200');
+      eq(pSet.data.bot.webhookSet, true, 'PATCH 후 webhookSet true');
+      eq(pSet.data.bot.webhookHost, 'hooks.example.test', 'PATCH 후 webhookHost');
+      ok(pSet.data.bot.webhookSecretSet === true && !JSON.stringify(pSet.data).includes('whs_'), '자동 생성 비밀값은 응답에 없음(webhookSecretSet true)');
+      whCalls.length = 0;
+      await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: '이제 두 비서 모두 받아요' });
+      await waitFor(async () => whCalls.length >= 2, 4000, '두 비서 웹훅');
+      eq(whCalls.length, 2, '웹훅 등록된 외부 비서 2곳 모두 전송');
+      const museCall = whCalls.find((c) => c.url.endsWith('/muse'));
+      ok(!!museCall && /^sha256=[0-9a-f]{64}$/.test(museCall.headers['X-Biseo-Signature']), '자동 생성 비밀값도 서명 헤더는 전송');
+
+      // 일시정지된 비서는 제외
+      await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { enabled: false });
+      whCalls.length = 0;
+      await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: '일시정지 확인' });
+      await waitFor(async () => whCalls.length >= 1, 4000, '일시정지 후 웹훅');
+      await sleep(120);
+      eq(whCalls.length, 1, '일시정지된 비서는 웹훅 전송 제외');
+      await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { enabled: true });
+
+      // 웹훅 해제
+      const clr = await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookUrl: '' });
+      eq(clr.status, 200, '웹훅 해제 200');
+      eq(clr.data.bot.webhookSet, false, '해제 후 webhookSet false');
+      eq(s19.db.get('SELECT webhook_url, webhook_secret_enc FROM external_bots WHERE id = ?', [bot2Id]).webhook_secret_enc, null, '해제 시 비밀값 암호문도 삭제');
+
+      // 실패 격리: 500 응답 · 리다이렉트 · 타임아웃 · DNS 사설 IP 여전히 채팅은 정상
+      await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookUrl: 'https://fail.example.test/hook' });
+      whCalls.length = 0;
+      const f500 = await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: '500 응답에도 채팅 정상' });
+      eq(f500.status, 201, '웹훅 500 응답이어도 메시지 201');
+      await sleep(200);
+      await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookUrl: 'https://hooks.example.test/redirect' });
+      const fRedir = await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: '리다이렉트는 전송 실패로 처리' });
+      eq(fRedir.status, 201, '웹훅 302 리다이렉트여도 메시지 201');
+      await sleep(200);
+      await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookUrl: 'https://hooks.example.test/slow' });
+      const fSlow = await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: '타임아웃 테스트' });
+      eq(fSlow.status, 201, '웹훅 타임아웃에도 메시지 201');
+      await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookUrl: 'https://rebind.example.test/hook' });
+      whCalls.length = 0;
+      const fRebind = await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: 'DNS 리바인딩 차단' });
+      eq(fRebind.status, 201, 'DNS 사설 IP 차단에도 메시지 201');
+      await sleep(200);
+      ok(!whCalls.some((c) => c.url.startsWith('https://rebind.example.test/')), 'DNS 가 사설 IP 로 풀리는 호스트로는 전송하지 않음');
+      await owner19.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + bot2Id, { webhookUrl: 'https://hooks.example.test/muse' });
+      whCalls.length = 0;
+      await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: '실패들 뒤에도 다음 웹훅은 정상' });
+      await waitFor(async () => whCalls.length >= 2, 4000, '실패 후 정상 웹훅');
+      eq(whCalls.length, 2, '실패 격리 후 다음 메시지 웹훅 정상 전송(2곳)');
+
+      // 민감정보 메시지는 차단되어 웹훅도 안 감
+      whCalls.length = 0;
+      const sens19 = await owner19.req('POST', '/api/rooms/' + rid + '/messages', { body: '내 키는 AIzaSyLEAK1234567890abcdefghijklmnop 입니다' });
+      eq(sens19.status, 422, '민감정보 메시지 422 차단');
+      await sleep(200);
+      eq(whCalls.length, 0, '차단된 민감정보 메시지는 웹훅 전송 없음');
+
+      // 회의 시작·종료 이벤트 웹훅
+      whCalls.length = 0;
+      const ms19 = await owner19.req('POST', '/api/rooms/' + rid + '/meeting/start', {});
+      eq(ms19.status, 200, '회의 시작 200');
+      await waitFor(async () => whCalls.filter((c) => c.headers['X-Biseo-Event'] === 'meeting_start').length >= 2, 4000, 'meeting_start 웹훅');
+      const startHook = whCalls.find((c) => c.headers['X-Biseo-Event'] === 'meeting_start');
+      const startHookBody = JSON.parse(startHook.body);
+      eq(startHookBody.event, 'meeting_start', 'meeting_start 이벤트 본문');
+      eq(startHookBody.meeting.startedBy, '성환', 'meeting_start 본문 startedBy');
+      ok(startHookBody.meeting.startedAt > 0, 'meeting_start 본문 startedAt');
+      ok(!whCalls.some((c) => c.headers['X-Biseo-Event'] === 'message' && c.body.includes('회의를 시작했어요')), '회의 시작 시스템 메시지는 message 이벤트로 보내지 않음');
+      whCalls.length = 0;
+      const me19 = await owner19.req('POST', '/api/rooms/' + rid + '/meeting/end', {});
+      eq(me19.status, 202, '회의 종료 202');
+      await waitFor(async () => whCalls.filter((c) => c.headers['X-Biseo-Event'] === 'meeting_end').length >= 2, 5000, 'meeting_end 웹훅');
+      const endHook = whCalls.find((c) => c.headers['X-Biseo-Event'] === 'meeting_end');
+      const endHookBody = JSON.parse(endHook.body);
+      eq(endHookBody.event, 'meeting_end', 'meeting_end 이벤트 본문');
+      ok(endHookBody.meeting.endedAt >= endHookBody.meeting.startedAt && endHookBody.meeting.durationMs >= 0, 'meeting_end 기간 정보');
+      ok(endHookBody.summary && endHookBody.summary.mode === 'basic' && String(endHookBody.summary.text).includes('📋 회의록') && String(endHookBody.summary.text).includes('기본 정리'), 'meeting_end 본문에 회의록 요약 포함');
+      eq(endHook.headers['X-Biseo-Signature'], webhookLib.signBody(SECRET19, endHook.body), 'meeting_end 웹훅도 HMAC 서명 일치');
+      await waitFor(async () => !s19.summarizingRooms.has(rid), 5000, '회의록 정리 종료');
+    } catch (e) {
+      ok(false, '19 웹훅 예외: ' + (e && e.message));
+    } finally {
+      await s19.close();
+    }
+  })();
+
+  // 20. 진짜 웹 푸시 (VAPID)
+  await (async () => {
+    section('20. v3 진짜 웹 푸시 — VAPID 키·구독·발신자 제외·암호문 복호화·만료 정리·해제');
+    const pushCalls = [];
+    let pushStatusOverride = 0; // 0 이면 정상 201
+    const router20 = async (url, init) => {
+      const u = String(url);
+      if (u.startsWith('https://push.example.test/')) {
+        pushCalls.push({ url: u, headers: init.headers, body: init.body });
+        const st = pushStatusOverride || 201;
+        return jsonRes(st, { ok: st < 300 });
+      }
+      return jsonRes(404, { error: { message: 'unexpected ' + u } });
+    };
+    const dir20 = tmpDir();
+    const s20 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir20, fetchImpl: router20, silent: true, env: {} });
+    const st20 = await s20.start();
+    const b20 = 'http://127.0.0.1:' + st20.port;
+    const anon20 = httpClient(b20);
+    let vpubObj = null;
+    try {
+      {
+        const vb = Buffer.from(s20.vapid.publicKey, 'base64url');
+        vpubObj = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: vb.slice(1, 33).toString('base64url'), y: vb.slice(33, 65).toString('base64url') }, format: 'jwk' });
+      }
+      // VAPID 키 파일 자동 생성
+      const vapidFile = path.join(dir20, 'vapid.json');
+      ok(fs.existsSync(vapidFile), 'data/vapid.json 자동 생성');
+      const vapidJson = JSON.parse(fs.readFileSync(vapidFile, 'utf8'));
+      eq(vapidJson.publicKey, s20.vapid.publicKey, 'vapid.json 공개키 = 서버 vapid');
+      ok(vapidJson.privateKey && vapidJson.privateKey !== vapidJson.publicKey, 'vapid.json 에 비밀키 저장');
+      eq(fs.statSync(vapidFile).mode & 0o777, 0o600, 'data/vapid.json 권한 0600');
+      ok(s20.vapid.source === 'generated', '첫 기동 시 자동 생성');
+
+      const pk = await anon20.req('GET', '/api/push/public-key');
+      eq(pk.status, 200, 'GET /api/push/public-key 200');
+      eq(pk.data.enabled, true, 'push enabled true');
+      eq(pk.data.publicKey, s20.vapid.publicKey, '공개키 반환');
+      ok(Buffer.from(pk.data.publicKey, 'base64url').length === 65, '공개키 65바이트');
+      ok(!JSON.stringify(pk.data).includes(s20.vapid.privateKey), '응답에 비밀키 없음');
+
+      const cr = await anon20.req('POST', '/api/rooms', { name: '성환', template: 'free', title: '푸시 방' }, { noAuth: true });
+      const rid = cr.data.room.id;
+      const owner20 = httpClient(b20); owner20.token = cr.data.ownerKey;
+      const jn = await anon20.req('POST', '/api/rooms/' + rid + '/join', { name: '민수', invite: cr.data.inviteCode });
+      const mem20 = httpClient(b20); mem20.token = jn.data.token;
+      // 다른 방 (방 격리 확인)
+      const cr2 = await anon20.req('POST', '/api/rooms', { name: '다른방장', template: 'free', title: '다른 푸시 방' }, { noAuth: true });
+      const rid2 = cr2.data.room.id;
+      const o220 = httpClient(b20); o220.token = cr2.data.ownerKey;
+      await owner20.req('POST', '/api/rooms/' + rid + '/assistants', { provider: 'manual', name: '복붙AI' });
+
+      // 구독 키 생성 도우미
+      function mkUaKey() {
+        const e = crypto.createECDH('prime256v1'); e.generateKeys();
+        return { priv: e.getPrivateKey().toString('base64url'), pub: e.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') };
+      }
+      const uaOwner = mkUaKey();
+      const uaMem = mkUaKey();
+      const uaRoom2 = mkUaKey();
+      const epOwner = 'https://push.example.test/owner/' + crypto.randomBytes(6).toString('hex');
+      const epMem = 'https://push.example.test/member/' + crypto.randomBytes(6).toString('hex');
+      const epRoom2 = 'https://push.example.test/room2/' + crypto.randomBytes(6).toString('hex');
+
+      // 구독 권한·검증
+      eq((await anon20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epMem, keys: { p256dh: uaMem.pub, auth: uaMem.auth } })).status, 401, '푸시 구독 무인증 401');
+      const badEps = ['http://push.example.test/x', 'https://localhost/x', 'https://127.0.0.1/x', 'https://10.0.0.9/x', 'https://169.254.169.254/x', 'https://user:pw@push.example.test/x'];
+      for (const bad of badEps) {
+        const r = await mem20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: bad, keys: { p256dh: uaMem.pub, auth: uaMem.auth } });
+        eq(r.status, 400, '푸시 endpoint 차단: ' + bad);
+        eq(r.data.error, 'bad_endpoint', 'endpoint 오류 코드 bad_endpoint');
+      }
+      eq((await mem20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epMem, keys: { p256dh: 'abc', auth: uaMem.auth } })).data.error, 'bad_keys', '잘못된 p256dh 400 bad_keys');
+      eq((await mem20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epMem, keys: { p256dh: uaMem.pub, auth: 'short' } })).status, 400, '잘못된 auth 400');
+      eq((await mem20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epMem })).status, 400, '키 없는 구독 400');
+
+      // 구독 등록 (방장·멤버·다른 방)
+      const subO = await owner20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epOwner, keys: { p256dh: uaOwner.pub, auth: uaOwner.auth } });
+      eq(subO.status, 201, '방장 푸시 구독 201');
+      const subM = await mem20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epMem, keys: { p256dh: uaMem.pub, auth: uaMem.auth } });
+      eq(subM.status, 201, '멤버 푸시 구독 201');
+      eq(subM.data.updated, false, '새 구독 updated false');
+      const subM2 = await mem20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epMem, keys: { p256dh: uaMem.pub, auth: uaMem.auth } });
+      eq(subM2.status, 200, '같은 endpoint 재구독 200');
+      eq(subM2.data.updated, true, '재구독 updated true');
+      eq(s20.db.get('SELECT COUNT(*) AS n FROM push_subscriptions WHERE room_id = ?', [rid]).n, 2, '구독 중복 없이 2건');
+      const subR2 = await o220.req('POST', '/api/rooms/' + rid2 + '/push/subscribe', { endpoint: epRoom2, keys: { p256dh: uaRoom2.pub, auth: uaRoom2.auth } });
+      eq(subR2.status, 201, '다른 방 구독 201');
+      const subRow = s20.db.get('SELECT * FROM push_subscriptions WHERE id = ?', [subM.data.id]);
+      eq(subRow.member_id, jn.data.me.id, '구독에 member_id 저장');
+      ok(!/[+/=]/.test(subRow.p256dh) && subRow.auth.length === 22, '구독 키 base64url 정규화 저장');
+
+      // 방장 메시지 → 발신자(방장) 제외, 멤버에게만 푸시
+      pushCalls.length = 0;
+      const pm1 = await owner20.req('POST', '/api/rooms/' + rid + '/messages', { body: '푸시 알림 테스트 메시지' });
+      eq(pm1.status, 201, '메시지 201');
+      await waitFor(async () => pushCalls.length >= 1, 4000, '웹 푸시 전송');
+      await sleep(150);
+      eq(pushCalls.length, 1, '발신자(방장) 제외하고 멤버에게만 푸시 1건');
+      eq(pushCalls[0].url, epMem, '멤버 구독 endpoint 로 전송');
+      const ph = pushCalls[0].headers;
+      eq(ph['Content-Encoding'], 'aes128gcm', 'Content-Encoding aes128gcm');
+      ok(Number(ph['TTL']) > 0, 'TTL 헤더');
+      ok(/^vapid t=[^,]+, k=/.test(ph['Authorization']), 'Authorization vapid 헤더');
+      // VAPID JWT 검증
+      const jwt20 = /^vapid t=([^,]+), k=(.+)$/.exec(ph['Authorization'])[1];
+      const jp20 = jwt20.split('.');
+      const jc20 = JSON.parse(Buffer.from(jp20[1], 'base64url').toString('utf8'));
+      eq(jc20.aud, 'https://push.example.test', 'VAPID aud = push endpoint origin');
+      ok(jc20.exp > Math.floor(Date.now() / 1000) && jc20.exp <= Math.floor(Date.now() / 1000) + 24 * 3600, 'VAPID exp 24시간 이내');
+      ok(crypto.verify('sha256', Buffer.from(jp20[0] + '.' + jp20[1]), { key: vpubObj, dsaEncoding: 'ieee-p1363' }, Buffer.from(jp20[2], 'base64url')), 'VAPID JWT 서명이 서버 공개키로 검증됨');
+      // 암호문 복호화 (구독자 개인키)
+      const dec20 = decryptPushBody(pushCalls[0].body, uaMem.priv, uaMem.pub, uaMem.auth);
+      const payload20 = JSON.parse(dec20);
+      eq(payload20.title, '푸시 방', '푸시 payload title = 방 제목');
+      eq(payload20.body, '성환: 푸시 알림 테스트 메시지', '푸시 payload body = 작성자: 내용');
+      eq(payload20.tag, 'biseo-' + rid, '푸시 payload tag 방별');
+      eq(payload20.url, '/?room=' + encodeURIComponent(rid), '푸시 payload url 방 링크');
+      eq(payload20.messageId, pm1.data.message.id, '푸시 payload messageId');
+      ok(!JSON.stringify(payload20).includes('o_') && !JSON.stringify(payload20).includes(jn.data.token), '푸시 payload 에 방 열쇠·토큰 없음');
+      ok(!pushCalls.some((c) => c.url === epRoom2), '다른 방 구독자에게는 푸시 안 감');
+      const lastOk = s20.db.get('SELECT last_ok_at FROM push_subscriptions WHERE id = ?', [subM.data.id]);
+      ok(lastOk.last_ok_at > 0, '성공 시 last_ok_at 갱신');
+
+      // AI 메시지(복붙 중계) → 방장·멤버 모두에게
+      pushCalls.length = 0;
+      const rel = await owner20.req('POST', '/api/rooms/' + rid + '/relay', { assistantName: '챗GPT', body: 'AI 가 정리한 답변입니다' });
+      eq(rel.status, 201, '복붙 중계 AI 메시지 201');
+      await waitFor(async () => pushCalls.length >= 2, 4000, 'AI 메시지 푸시 2건');
+      const urls20 = pushCalls.map((c) => c.url).sort();
+      eq(JSON.stringify(urls20), JSON.stringify([epOwner, epMem].sort()), 'AI 메시지는 방장·멤버 모두에게 푸시');
+      const aiCall = pushCalls.find((c) => c.url === epOwner);
+      const aiPayload = JSON.parse(decryptPushBody(aiCall.body, uaOwner.priv, uaOwner.pub, uaOwner.auth));
+      eq(aiPayload.body, '챗GPT: AI 가 정리한 답변입니다', 'AI 메시지 푸시 본문');
+
+      // 시스템 메시지는 푸시하지 않음 (회의 시작 시스템 메시지)
+      pushCalls.length = 0;
+      const pmStart = await owner20.req('POST', '/api/rooms/' + rid + '/meeting/start', {});
+      eq(pmStart.status, 200, '회의 시작 200');
+      await sleep(250);
+      eq(pushCalls.length, 0, '시스템 메시지(회의 시작)는 푸시하지 않음');
+
+      // 회의록(기본) 푸시 — 종료 API 로 생성되는 AI 메시지
+      pushCalls.length = 0;
+      await owner20.req('POST', '/api/rooms/' + rid + '/messages', { body: '회의 발언 하나' });
+      await waitFor(async () => pushCalls.length >= 1, 4000, '회의 중 발언 푸시');
+      pushCalls.length = 0;
+      await owner20.req('POST', '/api/rooms/' + rid + '/meeting/end', {});
+      await waitFor(async () => pushCalls.length >= 2, 5000, '회의록 푸시 2건');
+      const sumCall = pushCalls.find((c) => c.url === epMem);
+      const sumPayload = JSON.parse(decryptPushBody(sumCall.body, uaMem.priv, uaMem.pub, uaMem.auth));
+      ok(sumPayload.body.startsWith('📋 회의록이 정리됐어요'), '회의록 푸시 본문은 회의록 안내로 시작', sumPayload.body);
+      eq(pushCalls.length, 2, '회의록 메시지가 방장·멤버에게 푸시');
+      await waitFor(async () => !s20.summarizingRooms.has(rid), 5000, '회의록 정리 완료');
+
+      // 만료(410) 구독 자동 삭제 · 500 은 유지
+      pushStatusOverride = 410;
+      pushCalls.length = 0;
+      await owner20.req('POST', '/api/rooms/' + rid + '/messages', { body: '410 만료 테스트' });
+      await waitFor(async () => pushCalls.length >= 1, 4000, '410 푸시 시도');
+      await waitFor(async () => s20.db.get('SELECT COUNT(*) AS n FROM push_subscriptions WHERE id = ?', [subM.data.id]).n === 0, 4000, '410 구독 삭제');
+      eq(s20.db.get('SELECT COUNT(*) AS n FROM push_subscriptions WHERE room_id = ?', [rid]).n, 1, '410 응답 받은 멤버 구독만 자동 삭제(방장 구독 유지)');
+      pushStatusOverride = 500;
+      pushCalls.length = 0;
+      await owner20.req('POST', '/api/rooms/' + rid + '/relay', { assistantName: '챗GPT', body: '500 오류 테스트' });
+      await waitFor(async () => pushCalls.length >= 1, 4000, '500 푸시 시도');
+      await sleep(150);
+      eq(s20.db.get('SELECT COUNT(*) AS n FROM push_subscriptions WHERE room_id = ?', [rid]).n, 1, '500 응답은 구독 유지');
+      pushStatusOverride = 0;
+
+      // 구독 해제 — 남의 구독은 못 지운다
+      eq((await mem20.req('DELETE', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epOwner })).data.removed, 0, '다른 사람 구독은 삭제 불가');
+      eq((await anon20.req('DELETE', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epOwner })).status, 401, '구독 해제 무인증 401');
+      const delO = await owner20.req('DELETE', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epOwner });
+      eq(delO.status, 200, '구독 해제 200');
+      eq(delO.data.removed, 1, '구독 1건 삭제');
+      pushCalls.length = 0;
+      await owner20.req('POST', '/api/rooms/' + rid + '/messages', { body: '해제 후 메시지' });
+      await sleep(200);
+      eq(pushCalls.length, 0, '구독 해제 후 푸시 0건');
+
+      // 멤버가 다시 구독 → 방 삭제 시 구독도 정리
+      const reSub = await mem20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epMem, keys: { p256dh: uaMem.pub, auth: uaMem.auth } });
+      eq(reSub.status, 201, '멤버 재구독 201');
+      eq((await mem20.req('DELETE', '/api/rooms/' + rid + '/push/subscribe', {})).data.removed, 1, 'endpoint 없이 내 구독 전체 해제');
+      eq(s20.db.get('SELECT COUNT(*) AS n FROM push_subscriptions WHERE room_id = ?', [rid]).n, 0, '방 구독 0건');
+      await mem20.req('POST', '/api/rooms/' + rid + '/push/subscribe', { endpoint: epMem, keys: { p256dh: uaMem.pub, auth: uaMem.auth } });
+      const delRoom2 = await o220.req('DELETE', '/api/rooms/' + rid2, undefined);
+      eq(delRoom2.status, 200, '다른 방 삭제 200');
+      eq(s20.db.get('SELECT COUNT(*) AS n FROM push_subscriptions WHERE room_id = ?', [rid2]).n, 0, '방 삭제 시 푸시 구독도 삭제');
+    } catch (e) {
+      ok(false, '20 웹 푸시 예외: ' + (e && e.message));
+    } finally {
+      await s20.close();
+    }
+    /** 구독자(UA) 개인키로 aes128gcm 푸시 본문 복호화 — 독립 ECDH + HKDF 로 역산 */
+    function decryptPushBody(bodyBuf, uaPrivB64u, uaPubB64u, authB64u) {
+      const buf = Buffer.isBuffer(bodyBuf) ? bodyBuf : Buffer.from(String(bodyBuf));
+      const salt = buf.slice(0, 16);
+      const idlen = buf[20];
+      const asPub = buf.slice(21, 21 + idlen);
+      const ct = buf.slice(21 + idlen);
+      const ecdh = crypto.createECDH('prime256v1');
+      ecdh.setPrivateKey(Buffer.from(uaPrivB64u, 'base64url'));
+      const secret = ecdh.computeSecret(asPub);
+      const keyInfo = Buffer.concat([Buffer.from('WebPush: info'), Buffer.from([0]), Buffer.from(uaPubB64u, 'base64url'), asPub]);
+      const ikm = webpushLib.hkdf(Buffer.from(authB64u, 'base64url'), secret, keyInfo, 32);
+      const prk = webpushLib.hkdfExtract(salt, ikm);
+      const cek = webpushLib.hkdfExpand(prk, Buffer.concat([Buffer.from('Content-Encoding: aes128gcm'), Buffer.from([0])]), 16);
+      const nonce = webpushLib.hkdfExpand(prk, Buffer.concat([Buffer.from('Content-Encoding: nonce'), Buffer.from([0])]), 12);
+      const tag = ct.slice(ct.length - 16);
+      const enc = ct.slice(0, ct.length - 16);
+      const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+      d.setAuthTag(tag);
+      const rec = Buffer.concat([d.update(enc), d.final()]);
+      if (rec[rec.length - 1] !== 0x02) throw new Error('bad padding delimiter');
+      return rec.slice(0, rec.length - 1).toString('utf8');
+    }
+  })();
+
+  // 21. v3 구DB 마이그레이션 · VAPID 재시작 보존 · env 키 우선
+  await (async () => {
+    section('21. v3 구DB 자동 마이그레이션(회의·웹훅 컬럼·push_subscriptions) · VAPID 재시작 보존 · env 우선');
+    try {
+      const { openDB } = require('../lib/db');
+      const dir = tmpDir();
+      const file = path.join(dir, 'biseotalk.sqlite');
+      let db1 = await openDB(file);
+      db1.run("INSERT INTO rooms (id,title,template,owner_name,owner_member_id,owner_key_hash,invite_code,invite_version,expires_days,team_lead_id,created_at) VALUES ('rv3old1','업무 회의','meeting','성환','uold','hash','ABCDEFGHJ1',1,30,NULL,1)");
+      db1.run("INSERT INTO external_bots (id,room_id,name,preset,role,permission,token_hash,enabled,last_seen_at,created_at) VALUES ('xv3old1','rv3old1','피클','pickle','','read_write','tokhash',1,NULL,1)");
+      // v2 DB 흉내: rooms 에 meeting_* 없음 · external_bots 에 webhook_* 없음 · push_subscriptions 없음
+      db1.db.run('DROP TABLE push_subscriptions');
+      db1.db.run('CREATE TABLE rooms_old AS SELECT id,title,template,owner_name,owner_member_id,owner_key_hash,invite_code,invite_version,expires_days,team_lead_id,created_at FROM rooms');
+      db1.db.run('DROP TABLE rooms'); db1.db.run('ALTER TABLE rooms_old RENAME TO rooms');
+      db1.db.run('CREATE TABLE ext_old AS SELECT id,room_id,name,preset,role,permission,token_hash,enabled,last_seen_at,created_at FROM external_bots');
+      db1.db.run('DROP TABLE external_bots'); db1.db.run('ALTER TABLE ext_old RENAME TO external_bots');
+      db1.save(); db1.close();
+      const db2 = await openDB(file);
+      const roomCols = db2.all('PRAGMA table_info(rooms)').map((c) => c.name);
+      ok(['meeting_active', 'meeting_started_at', 'meeting_started_by', 'meeting_auto_reply', 'meeting_start_seq'].every((c) => roomCols.includes(c)), 'v2 rooms 에 meeting_* 컬럼 자동 추가', roomCols.join(','));
+      const extCols = db2.all('PRAGMA table_info(external_bots)').map((c) => c.name);
+      ok(extCols.includes('webhook_url') && extCols.includes('webhook_secret_enc'), 'v2 external_bots 에 webhook_* 컬럼 자동 추가', extCols.join(','));
+      ok(db2.all('PRAGMA table_info(push_subscriptions)').length > 0, 'push_subscriptions 테이블 자동 생성');
+      const oldRoom = db2.get('SELECT * FROM rooms WHERE id = ?', ['rv3old1']);
+      ok(oldRoom && oldRoom.title === '업무 회의' && oldRoom.meeting_active === 0 && oldRoom.meeting_auto_reply === 1 && oldRoom.meeting_started_at === null, '기존 방 데이터 보존 + meeting 기본값(비활성·자동호출 1)');
+      const oldBot = db2.get('SELECT * FROM external_bots WHERE id = ?', ['xv3old1']);
+      ok(oldBot && oldBot.name === '피클' && oldBot.webhook_url === null && oldBot.webhook_secret_enc === null, '기존 외부 비서 보존 + webhook NULL');
+      db2.close();
+
+      // 마이그레이션된 DB 로 서버 기동 → 기존 방·외부 비서 유지 + 회의 시작 가능
+      const mock21 = createMockAI();
+      let s21 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir, fetchImpl: mock21.fetch, silent: true, env: {} });
+      const stA = await s21.start();
+      const b21 = 'http://127.0.0.1:' + stA.port;
+      const h21 = await fetch(b21 + '/api/health').then((r) => r.json());
+      ok(h21.ok && h21.rooms === 1 && h21.version === '3.0.0', '마이그레이션 DB 로 기동 (health version 3.0.0 · 방 1개)');
+      eq(h21.pushEnabled, true, 'health pushEnabled true');
+      const vapidPub1 = s21.vapid.publicKey;
+      await s21.close();
+
+      // 재기동 → 같은 VAPID 키 (data/vapid.json 유지)
+      s21 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir, fetchImpl: mock21.fetch, silent: true, env: {} });
+      const stB = await s21.start();
+      eq(s21.vapid.publicKey, vapidPub1, '재기동 후 같은 VAPID 공개키 사용');
+      eq(s21.vapid.source, 'file', '재기동 시 vapid.json 재사용');
+      const b21b = 'http://127.0.0.1:' + stB.port;
+      const pk21 = await fetch(b21b + '/api/push/public-key').then((r) => r.json());
+      eq(pk21.publicKey, vapidPub1, '/api/push/public-key 재기동 후 동일');
+      await s21.close();
+
+      // .env VAPID 키 우선
+      const envKeys = webpushLib.generateVapidKeys();
+      const dirEnv = tmpDir();
+      const s21e = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dirEnv, fetchImpl: mock21.fetch, silent: true, env: { VAPID_PUBLIC_KEY: envKeys.publicKey, VAPID_PRIVATE_KEY: envKeys.privateKey, VAPID_SUBJECT: 'mailto:me@example.com' } });
+      eq(s21e.vapid.publicKey, envKeys.publicKey, 'env VAPID_PUBLIC_KEY 우선 사용');
+      eq(s21e.vapid.source, 'env', 'env 키 source env');
+      eq(s21e.vapid.subject, 'mailto:me@example.com', 'env VAPID_SUBJECT 사용');
+      ok(!fs.existsSync(path.join(dirEnv, 'vapid.json')), 'env 키가 있으면 vapid.json 만들지 않음');
+      await s21e.close();
+
+      // env 키가 서로 안 맞으면 웹 푸시 비활성(가짜 키 없음)
+      const s21bad = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: mock21.fetch, silent: true, env: { VAPID_PUBLIC_KEY: envKeys.publicKey, VAPID_PRIVATE_KEY: webpushLib.generateVapidKeys().privateKey } });
+      ok(s21bad.vapid === null, '짝이 안 맞는 env VAPID 키는 거부');
+      const stBad = await s21bad.start();
+      const pkBad = await fetch('http://127.0.0.1:' + stBad.port + '/api/push/public-key').then((r) => r.json());
+      eq(pkBad.enabled, false, '잘못된 키면 enabled false');
+      await s21bad.close();
+    } catch (e) {
+      ok(false, '21 마이그레이션 예외: ' + (e && e.message));
+    }
+  })();
+
+  // 22. 맞춤 커넥터(뮤즈 등) 외부 비서 토큰 헤더 변형
+  await (async () => {
+    section('22. 외부 비서 토큰 헤더 변형 — x-api-key · Bearer 없는 b_ 토큰 · 중복 Bearer');
+    const mock22 = createMockAI();
+    const s22 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: mock22.fetch, silent: true, env: {} });
+    const st22 = await s22.start();
+    const b22 = 'http://127.0.0.1:' + st22.port;
+    try {
+      const cr = await fetch(b22 + '/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '성환', template: 'meeting', title: '맞춤 커넥터 방' }) });
+      const cj = await cr.json();
+      const rid = cj.room.id;
+      const mk = await fetch(b22 + '/api/rooms/' + rid + '/external-bots', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cj.ownerKey }, body: JSON.stringify({ name: '뮤즈', preset: 'muse' }) });
+      const bot = await mk.json();
+      eq(mk.status, 201, '맞춤 커넥터용 외부 비서 생성 201');
+      const tok = bot.token;
+      const ext = async (headers, method, p) => {
+        const res = await fetch(b22 + (p || '/api/ext/room'), { method: method || 'GET', headers: Object.assign({ 'Content-Type': 'application/json' }, headers || {}), body: method === 'POST' ? JSON.stringify({ body: '맞춤 커넥터 답변' }) : undefined });
+        let data = {}; try { data = await res.json(); } catch (e) { data = {}; }
+        return { status: res.status, data };
+      };
+      const r1 = await ext({ 'x-api-key': tok });
+      eq(r1.status, 200, 'x-api-key 헤더로 외부 비서 인증 200');
+      eq(r1.data.bot.name, '뮤즈', 'x-api-key 인증 주체 = 뮤즈');
+      eq((await ext({ 'x-api-key': '  ' + tok + '  ' })).status, 200, 'x-api-key 앞뒤 공백 trim 후 인증 200');
+      eq((await ext({ Authorization: tok })).status, 200, 'Authorization 에 Bearer 없이 b_ 토큰만 → 200');
+      eq((await ext({ Authorization: '  ' + tok + ' ' })).status, 200, 'Bearer 없는 토큰 앞뒤 공백 trim → 200');
+      eq((await ext({ Authorization: 'Bearer Bearer ' + tok })).status, 200, '중복 Bearer(Bearer Bearer b_…) 정규화 → 200');
+      eq((await ext({ Authorization: 'bearer   ' + tok })).status, 200, '소문자 bearer + 여러 공백 → 200');
+      eq((await ext({ Authorization: 'Bearer ' + tok })).status, 200, '기존 Bearer 인증 유지 → 200');
+      eq((await ext({ 'x-api-key': 'b_wrongtoken' })).status, 401, '틀린 x-api-key 401');
+      eq((await ext({ 'x-api-key': cj.ownerKey })).status, 401, '방장 열쇠를 x-api-key 로 보내면 401');
+      eq((await ext({ Authorization: 'Basic ' + Buffer.from('a:b').toString('base64') })).status, 401, 'Basic 인증은 401');
+      eq((await ext({}, 'POST', '/api/ext/messages')).status, 401, 'x-api-key 없이 POST 401');
+      eq((await ext({ 'x-api-key': tok }, 'POST', '/api/ext/messages')).status, 201, 'x-api-key 로 외부 비서 메시지 작성 201');
+      eq((await ext({ Authorization: 'Bearer Bearer ' + tok }, 'POST', '/api/ext/messages')).status, 201, '중복 Bearer 로 외부 비서 메시지 작성 201');
+      // MCP initialize 도 x-api-key 로
+      const mcpX = await fetch(b22 + '/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': tok }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }) });
+      const mcpJ = await mcpX.json();
+      eq(mcpX.status, 200, 'MCP initialize x-api-key 인증 200');
+      eq(mcpJ.result.serverInfo.name, 'biseotalk', 'MCP initialize 응답 정상');
+      const mcpNo = await fetch(b22 + '/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer b_wrong' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }) });
+      eq(mcpNo.status, 401, 'MCP 틀린 토큰 401 유지');
+    } catch (e) {
+      ok(false, '22 맞춤 커넥터 토큰 예외: ' + (e && e.message));
+    } finally {
+      await s22.close();
+    }
   })();
 
   await serverTests(mock);
