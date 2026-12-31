@@ -20,6 +20,7 @@ const cryptoSvc = require('../lib/crypto');
 const safety = require('../lib/safety');
 const aiLib = require('../lib/ai');
 const templates = require('../lib/templates');
+const externalSvc = require('../lib/external');
 
 const ROOT = path.resolve(__dirname, '..');
 let pass = 0, fail = 0;
@@ -296,6 +297,34 @@ function unitTests(key) {
   ok(sysPrompt.includes("AI 비서 '제미나이'") && sysPrompt.includes('일정짜기') && sysPrompt.includes('제주 여행'), '비서 시스템 프롬프트에 이름·역할·방 제목');
   const leadPrompt = aiLib.buildTeamLeadSystemPrompt({ assistant: { name: '제미나이', roleDesc: '팀장' }, room: { title: '제주 여행' }, template: templates.getTemplate('travel') });
   ok(leadPrompt.includes('팀장 AI') && leadPrompt.includes('핵심 결론'), '팀장 시스템 프롬프트에 결론 형식');
+
+  section('4-B. 외부 비서 도우미 (프리셋 · 한 줄 연결 문구 · MCP 도구)');
+  eq(externalSvc.normalizePreset('pickle'), 'pickle', 'preset pickle 유지');
+  eq(externalSvc.normalizePreset('muse'), 'muse', 'preset muse 유지');
+  eq(externalSvc.normalizePreset('claude'), 'claude', 'preset claude 유지');
+  eq(externalSvc.normalizePreset('해킹'), 'custom', '모르는 preset 은 custom 으로');
+  eq(externalSvc.normalizePermission('read'), 'read', '권한 read 유지');
+  eq(externalSvc.normalizePermission('read_write'), 'read_write', '권한 read_write 유지');
+  eq(externalSvc.normalizePermission('admin'), 'read_write', '모르는 권한은 기본 read_write');
+  eq(externalSvc.defaultNameFor('pickle'), '피클', '피클 기본 이름');
+  eq(externalSvc.defaultNameFor('muse'), '뮤즈', '뮤즈 기본 이름');
+  eq(externalSvc.defaultNameFor('claude'), '클로드', '클로드 기본 이름');
+  eq(externalSvc.defaultNameFor('custom'), '외부 비서', '기타 비서 기본 이름');
+  const inviteMuse = externalSvc.buildInviteText({ bot: { name: '뮤즈', preset: 'muse', role: '정리', permission: 'read_write' }, token: 'b_TESTTOKEN', room: { title: '여행 방' }, baseUrl: 'https://biseo.apexscalping.com' });
+  ok(inviteMuse.includes('https://biseo.apexscalping.com/api/mcp'), '연결 문구에 MCP 주소 포함');
+  ok(inviteMuse.includes('b_TESTTOKEN'), '연결 문구에 방 열쇠(토큰) 포함');
+  ok(inviteMuse.includes('2~3마디'), '뮤즈 연결 문구에 2~3마디 팁');
+  ok(inviteMuse.includes('여행 방') && inviteMuse.includes('뮤즈'), '연결 문구에 방 제목·비서 이름');
+  const inviteClaude = externalSvc.buildInviteText({ bot: { name: '클로드', preset: 'claude', role: '', permission: 'read' }, token: 'b_X', room: { title: '방' }, baseUrl: 'https://x.test' });
+  ok(inviteClaude.includes('MCP 설정') && inviteClaude.includes('읽기만'), '클로드 연결 문구에 MCP 설정 안내·권한');
+  const toolsDef = externalSvc.mcpTools();
+  eq(toolsDef.length, 2, 'MCP 도구 2종');
+  ok(toolsDef.some((t) => t.name === 'read_room_messages') && toolsDef.some((t) => t.name === 'send_room_message'), 'MCP 도구 이름(read_room_messages · send_room_message)');
+  ok(toolsDef.every((t) => t.description && t.inputSchema && t.inputSchema.type === 'object'), 'MCP 도구마다 설명·inputSchema');
+  const pubBotRow = externalSvc.publicBot({ id: 'x1', name: '피클', preset: 'pickle', role: '일정', permission: 'read_write', enabled: 1, last_seen_at: 100, created_at: 50, token_hash: 'SECRETHASH' });
+  ok(!JSON.stringify(pubBotRow).includes('SECRETHASH') && !('token_hash' in pubBotRow), 'publicBot 에 토큰 해시 없음');
+  eq(pubBotRow.enabled, true, 'publicBot enabled 불리언');
+  eq(pubBotRow.lastSeenAt, 100, 'publicBot 최근 확인 시각');
 
   return key;
 }
@@ -959,6 +988,199 @@ async function serverTests(mock) {
     ok(!delBuf.includes(Buffer.from(DEL_KEY)), '삭제된 방의 API 키 평문이 DB 파일에 남지 않음');
     ok(!delBuf.includes(Buffer.from(drOwnerKey)), '삭제된 방의 방장 열쇠 원문도 남지 않음');
 
+    /* ── 14-B. 2단계 — 외부 비서 초대(피클·뮤즈·클로드·기타) · REST · MCP ── */
+    section('14-B. 2단계 — 외부 비서 초대(토큰 해시) · REST · MCP · 권한/차단');
+    const exRoom = await anon.req('POST', '/api/rooms', { name: '성환', template: 'travel', title: '외부 비서 테스트 방' }, { noAuth: true });
+    eq(exRoom.status, 201, '외부 비서 테스트 방 생성 201');
+    const exId = exRoom.data.room.id;
+    const exOwner = httpClient(base); exOwner.token = exRoom.data.ownerKey;
+    const exJoin = await anon.req('POST', '/api/rooms/' + exId + '/join', { name: '친구', invite: exRoom.data.inviteCode });
+    const exMember = httpClient(base); exMember.token = exJoin.data.token;
+    const exWs = await wsConnect(base, exId, exRoom.data.ownerKey);
+    const exWsMember = await wsConnect(base, exId, exJoin.data.token);
+    eq(srv.db.get('SELECT COUNT(*) AS n FROM external_bots WHERE room_id = ?', [exId]).n, 0, '새 방 외부 비서 0명');
+
+    // 방장 전용 관리 API
+    eq((await anon.req('GET', '/api/rooms/' + exId + '/external-bots')).status, 401, '외부 비서 목록 무인증 401');
+    eq((await exMember.req('GET', '/api/rooms/' + exId + '/external-bots')).status, 403, '외부 비서 목록 멤버 403');
+    eq((await exMember.req('POST', '/api/rooms/' + exId + '/external-bots', { name: '피클', preset: 'pickle' })).status, 403, '외부 비서 등록 멤버 403');
+    eq((await anon.req('POST', '/api/rooms/' + exId + '/external-bots', { name: '피클', preset: 'pickle' })).status, 401, '외부 비서 등록 무인증 401');
+
+    const exMark = exWs.mark();
+    const createBot = await exOwner.req('POST', '/api/rooms/' + exId + '/external-bots', { name: '피클', preset: 'pickle', role: '일정 정리', permission: 'read_write' });
+    eq(createBot.status, 201, '외부 비서 등록 201');
+    const botId = createBot.data.bot.id;
+    const botToken = createBot.data.token;
+    ok(/^b_/.test(botToken) && botToken.length >= 40, '256비트 랜덤 초대 토큰 1회 반환');
+    ok(createBot.data.endpointUrl.endsWith('/api/mcp'), 'endpointUrl 은 /api/mcp 로 끝남');
+    ok(createBot.data.inviteText.includes(botToken) && createBot.data.inviteText.includes(createBot.data.endpointUrl), 'inviteText 에 방 열쇠·연결 주소 포함');
+    ok(createBot.data.inviteText.includes('피클') && createBot.data.inviteText.includes('일정 정리'), 'inviteText 에 비서 이름·역할 포함');
+    eq(createBot.data.bot.preset, 'pickle', 'preset 저장');
+    eq(createBot.data.bot.permission, 'read_write', 'permission 저장');
+    eq(createBot.data.bot.enabled, true, 'enabled 기본 true');
+    eq(createBot.data.bot.lastSeenAt, null, 'lastSeenAt 초기 null');
+    const ruExt = await exWs.wait((e) => e.type === 'room_updated' && Array.isArray(e.externalBots) && e.externalBots.length === 1, { from: exMark, label: 'room_updated externalBots' });
+    ok(ruExt.externalBots[0].name === '피클' && ruExt.externalBots[0].token === undefined, '등록 시 room_updated 브로드캐스트(토큰 제외)');
+
+    // 토큰 해시 저장 · 평문 미노출
+    const botRow = srv.db.get('SELECT * FROM external_bots WHERE id = ?', [botId]);
+    ok(/^[0-9a-f]{64}$/.test(botRow.token_hash), '토큰은 SHA-256 해시로만 저장');
+    ok(botRow.token_hash !== botToken && !botRow.token_hash.includes(botToken), 'DB 해시는 토큰 원문과 다름');
+    const exDbBuf = fs.readFileSync(path.join(dataDir, 'biseotalk.sqlite'));
+    ok(!exDbBuf.includes(Buffer.from(botToken)), 'DB 파일에 외부 비서 토큰 평문 없음');
+    const listBots = await exOwner.req('GET', '/api/rooms/' + exId + '/external-bots');
+    eq(listBots.status, 200, '외부 비서 목록 200');
+    eq(listBots.data.bots.length, 1, '목록 1명');
+    ok(!JSON.stringify(listBots.data).includes(botToken), '목록 응답에 토큰 평문 없음');
+    ok(!('tokenHash' in listBots.data.bots[0]) && !('token_hash' in listBots.data.bots[0]), '목록에 토큰 해시 없음');
+    const stOwnerExt = await exOwner.req('GET', '/api/rooms/' + exId);
+    eq(stOwnerExt.data.externalBots.length, 1, '방 상태에 externalBots 포함');
+    ok(!JSON.stringify(stOwnerExt.data).includes(botToken), '방 상태 응답에 토큰 없음');
+    const stMemberExt = await exMember.req('GET', '/api/rooms/' + exId);
+    eq(stMemberExt.data.externalBots.length, 1, '멤버도 외부 비서 공개 정보 조회 가능');
+    ok(!JSON.stringify(stMemberExt.data).includes(botRow.token_hash), '멤버 응답에 토큰 해시 없음');
+
+    // 외부 비서 REST — 인증
+    eq((await anon.req('GET', '/api/ext/room')).status, 401, '무인증 /api/ext/room 401');
+    eq((await anon.req('POST', '/api/ext/messages', { body: 'x' })).status, 401, '무인증 /api/ext/messages 401');
+    eq((await anon.req('GET', '/api/ext/room', undefined, { token: 'b_wrongtoken' })).status, 401, '틀린 외부 토큰 401');
+    eq((await anon.req('GET', '/api/ext/room', undefined, { token: exRoom.data.ownerKey })).status, 401, '방장 열쇠로는 외부 API 401');
+
+    await exOwner.req('POST', '/api/rooms/' + exId + '/messages', { body: '제주도 3박 4일 여행 일정을 짜 줘' });
+    const extRoom = await anon.req('GET', '/api/ext/room', undefined, { token: botToken });
+    eq(extRoom.status, 200, '외부 비서 REST 방 조회 200');
+    eq(extRoom.data.room.id, exId, '외부 비서에게 자기 방 정보');
+    eq(extRoom.data.bot.name, '피클', '외부 비서 정보 포함');
+    eq(extRoom.data.messages.length, 1, '최근 메시지 1건');
+    eq(extRoom.data.messages[0].body, '제주도 3박 4일 여행 일정을 짜 줘', '사람 메시지 내용 일치');
+    ok(typeof extRoom.data.messages[0].seq === 'number', '메시지 seq 포함');
+    ok(!JSON.stringify(extRoom.data).includes(botToken), '외부 REST 응답에 토큰 없음');
+    const seenRow = srv.db.get('SELECT last_seen_at FROM external_bots WHERE id = ?', [botId]);
+    ok(typeof seenRow.last_seen_at === 'number' && seenRow.last_seen_at > 0, '호출 시 last_seen_at 갱신');
+    const firstSeq = extRoom.data.messages[0].seq;
+    const extAfter0 = await anon.req('GET', '/api/ext/room?after=' + firstSeq, undefined, { token: botToken });
+    eq(extAfter0.data.messages.length, 0, 'after 이후 새 메시지 없음');
+    const byHeader = await fetch(base + '/api/ext/room', { headers: { 'x-biseo-token': botToken } });
+    eq(byHeader.status, 200, 'x-biseo-token 헤더 인증');
+    const byQuery = await fetch(base + '/api/ext/room?t=' + encodeURIComponent(botToken));
+    eq(byQuery.status, 200, '?t= 쿼리 인증');
+
+    // 외부 비서 REST — 쓰기 + WS 브로드캐스트 + 민감정보 차단
+    const wmExt1 = exWs.mark();
+    const wmExtM1 = exWsMember.mark();
+    const postExt = await anon.req('POST', '/api/ext/messages', { body: '피클이 정리한 여행 일정입니다' }, { token: botToken });
+    eq(postExt.status, 201, '외부 비서 REST 메시지 전송 201');
+    eq(postExt.data.message.authorName, '피클', '메시지 작성자 이름은 비서 이름');
+    eq(postExt.data.message.authorType, 'ai', '외부 비서 메시지는 ai 타입');
+    ok(postExt.data.message.meta.external === true && postExt.data.message.meta.preset === 'pickle', 'meta.external·preset 배지 정보');
+    const extEv1 = await exWs.wait((e) => e.type === 'message' && e.message.id === postExt.data.message.id, { from: wmExt1, label: '외부 비서 WS 브로드캐스트' });
+    ok(extEv1.message.meta.external === true, '외부 비서 메시지가 방장 WS 에 실시간 전달');
+    await exWsMember.wait((e) => e.type === 'message' && e.message.id === postExt.data.message.id, { from: wmExtM1, label: '멤버 WS 외부 비서 메시지' });
+    ok(true, '외부 비서 메시지가 멤버에게도 실시간 브로드캐스트');
+    const afterPost = await anon.req('GET', '/api/ext/room?after=' + firstSeq, undefined, { token: botToken });
+    eq(afterPost.data.messages.length, 1, 'after 이후 외부 비서가 쓴 1건만 반환');
+    eq(afterPost.data.messages[0].id, postExt.data.message.id, 'after 다음 메시지 id 일치');
+    const sensExt = await anon.req('POST', '/api/ext/messages', { body: '내 키는 AIzaSyABCDEFGHIJKLMNOPQRSTUVWX1234' }, { token: botToken });
+    eq(sensExt.status, 422, '외부 비서 민감정보 422 차단');
+    eq(sensExt.data.error, 'sensitive_blocked', '민감정보 차단 오류 코드');
+    eq((await anon.req('POST', '/api/ext/messages', { body: '   ' }, { token: botToken })).status, 400, '빈 메시지 400');
+    eq((await anon.req('POST', '/api/ext/messages', { body: 'x'.repeat(4001) }, { token: botToken })).status, 400, '4000자 초과 400');
+
+    // 다른 방 접근 차단
+    const otherRoom = await anon.req('POST', '/api/rooms', { name: '다른사람', template: 'free', title: '다른 방' }, { noAuth: true });
+    const otherId = otherRoom.data.room.id;
+    await anon.req('POST', '/api/rooms/' + otherId + '/messages', { body: '다른 방 비밀 메시지' }, { token: otherRoom.data.ownerKey });
+    const crossRead = await anon.req('GET', '/api/ext/room', undefined, { token: botToken });
+    ok(crossRead.data.room.id === exId && !JSON.stringify(crossRead.data.messages).includes('다른 방 비밀 메시지'), '외부 토큰은 다른 방 대화 접근 불가');
+    eq((await exOwner.req('PATCH', '/api/rooms/' + otherId + '/external-bots/' + botId, { enabled: false })).status, 401, '다른 방 외부 비서 관리 불가');
+
+    // MCP — 인증 · initialize · tools/list · tools/call
+    eq((await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' })).status, 401, '무인증 /api/mcp 401');
+    eq((await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' }, { token: 'b_badtoken' })).status, 401, '무효 토큰 /api/mcp 401');
+    const mcpInit = await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name: 'test', version: '1' } } }, { token: botToken });
+    eq(mcpInit.status, 200, 'MCP initialize 200');
+    eq(mcpInit.data.jsonrpc, '2.0', 'MCP 응답 JSON-RPC 2.0');
+    eq(mcpInit.data.id, 1, 'MCP 응답 id 유지');
+    eq(mcpInit.data.result.protocolVersion, '2025-06-18', 'initialize 프로토콜 버전 응답');
+    ok(mcpInit.data.result.capabilities && mcpInit.data.result.capabilities.tools, 'initialize tools capability');
+    eq(mcpInit.data.result.serverInfo.name, 'biseotalk', 'serverInfo.name');
+    ok(mcpInit.data.result.instructions.includes('피클'), 'initialize instructions 에 비서 이름');
+    eq((await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' }, { token: botToken })).status, 202, 'MCP notifications/initialized 202');
+    const mcpToolsList = await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 'tool-1', method: 'tools/list' }, { token: botToken });
+    eq(mcpToolsList.status, 200, 'MCP tools/list 200');
+    eq(mcpToolsList.data.id, 'tool-1', 'tools/list 문자열 id 유지');
+    const mcpToolNames = mcpToolsList.data.result.tools.map((t) => t.name);
+    ok(mcpToolNames.includes('read_room_messages') && mcpToolNames.includes('send_room_message'), 'tools/list 에 도구 2종');
+    ok(mcpToolsList.data.result.tools.every((t) => t.inputSchema && t.inputSchema.type === 'object'), 'tools/list inputSchema 포함');
+    const mcpRead = await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'read_room_messages', arguments: {} } }, { token: botToken });
+    eq(mcpRead.status, 200, 'MCP tools/call read 200');
+    ok(Array.isArray(mcpRead.data.result.content) && mcpRead.data.result.content[0].type === 'text', 'MCP tools/call content text 형식');
+    ok(mcpRead.data.result.content[0].text.includes('피클이 정리한 여행 일정입니다'), 'read_room_messages 에 방 대화 포함');
+    ok(!mcpRead.data.result.content[0].text.includes('다른 방 비밀 메시지'), 'read_room_messages 에 다른 방 대화 없음');
+    eq(mcpRead.data.result.structuredContent.room.id, exId, 'read_room_messages structuredContent 방 id');
+    const mcpPing = await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 3, method: 'ping' }, { token: botToken });
+    eq(mcpPing.status, 200, 'MCP ping 200');
+    ok(mcpPing.data.result && typeof mcpPing.data.result === 'object', 'MCP ping result');
+    const mcpBatch = await anon.req('POST', '/api/mcp', [{ jsonrpc: '2.0', id: 4, method: 'ping' }, { jsonrpc: '2.0', method: 'notifications/initialized' }], { token: botToken });
+    ok(Array.isArray(mcpBatch.data) && mcpBatch.data.length === 1 && mcpBatch.data[0].id === 4, 'MCP batch 요청 처리');
+    const mcpUnknownMethod = await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 5, method: 'nope/method' }, { token: botToken });
+    eq(mcpUnknownMethod.data.error.code, -32601, '모르는 MCP 메서드 -32601');
+    const mcpUnknownTool = await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'nope_tool' } }, { token: botToken });
+    eq(mcpUnknownTool.data.error.code, -32602, '모르는 MCP 도구 -32602');
+    const mcpSend = await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'send_room_message', arguments: { text: 'MCP로 보낸 피클의 답' } } }, { token: botToken });
+    eq(mcpSend.status, 200, 'MCP send_room_message 200');
+    const mcpSentPayload = JSON.parse(mcpSend.data.result.content[0].text);
+    ok(mcpSentPayload.ok === true && mcpSentPayload.message.body === 'MCP로 보낸 피클의 답', 'MCP send_room_message 게시');
+    ok(mcpSentPayload.message.meta.external === true && mcpSentPayload.message.meta.preset === 'pickle', 'MCP 전송 메시지 meta.external');
+    const mcpSens = await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'send_room_message', arguments: { text: '카드 4111 1111 1111 1111 로 결제해' } } }, { token: botToken });
+    eq(mcpSens.status, 200, 'MCP 민감정보 차단 200(isError)');
+    ok(mcpSens.data.result && mcpSens.data.result.isError === true, 'MCP 민감정보 차단 isError');
+
+    // 읽기만(read) 권한 — REST 403 · MCP isError
+    const patchRead = await exOwner.req('PATCH', '/api/rooms/' + exId + '/external-bots/' + botId, { permission: 'read' });
+    eq(patchRead.status, 200, '권한을 read 로 변경 200');
+    eq(patchRead.data.bot.permission, 'read', '권한 read 저장');
+    eq((await anon.req('POST', '/api/ext/messages', { body: '읽기만인데 쓰기' }, { token: botToken })).status, 403, '읽기만 권한 REST 쓰기 403');
+    eq((await anon.req('POST', '/api/ext/messages', { body: '읽기만인데 쓰기' }, { token: botToken })).data.error, 'read_only', '읽기만 권한 오류 코드 read_only');
+    eq((await anon.req('GET', '/api/ext/room', undefined, { token: botToken })).status, 200, '읽기만 권한 읽기 200');
+    const mcpDenied = await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'send_room_message', arguments: { text: '읽기만인데 MCP 쓰기' } } }, { token: botToken });
+    eq(mcpDenied.status, 200, '읽기만 권한 MCP 쓰기 200(isError)');
+    ok(mcpDenied.data.result && mcpDenied.data.result.isError === true, '읽기만 권한 MCP 쓰기 거부(isError)');
+    ok(mcpDenied.data.result.content[0].text.includes('읽기만'), 'MCP 거부 안내에 읽기만 문구');
+    eq((await exOwner.req('PATCH', '/api/rooms/' + exId + '/external-bots/' + botId, { permission: 'admin' })).status, 400, '잘못된 권한 400');
+    const patchRW = await exOwner.req('PATCH', '/api/rooms/' + exId + '/external-bots/' + botId, { permission: 'read_write', role: '일정 총괄' });
+    eq(patchRW.status, 200, '권한 read_write 복원 200');
+    eq(patchRW.data.bot.role, '일정 총괄', '역할 수정 반영');
+    ok(patchRW.data.bot.token === undefined, 'PATCH 응답에도 토큰 없음');
+
+    // 일시정지(끄기) → 401 · 다시 켜면 200
+    const pause = await exOwner.req('PATCH', '/api/rooms/' + exId + '/external-bots/' + botId, { enabled: false });
+    eq(pause.status, 200, '일시정지 200');
+    eq(pause.data.bot.enabled, false, 'enabled false 저장');
+    eq((await anon.req('GET', '/api/ext/room', undefined, { token: botToken })).status, 401, '일시정지 후 REST 401');
+    eq((await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 10, method: 'ping' }, { token: botToken })).status, 401, '일시정지 후 MCP 401');
+    eq((await exOwner.req('PATCH', '/api/rooms/' + exId + '/external-bots/' + botId, { enabled: true })).status, 200, '다시 켜기 200');
+    eq((await anon.req('GET', '/api/ext/room', undefined, { token: botToken })).status, 200, '다시 켜면 REST 200');
+
+    // 연결 해제 → 토큰 즉시 무효
+    const delBot = await exOwner.req('DELETE', '/api/rooms/' + exId + '/external-bots/' + botId);
+    eq(delBot.status, 200, '외부 비서 연결 해제 200');
+    eq((await anon.req('GET', '/api/ext/room', undefined, { token: botToken })).status, 401, '연결 해제 후 REST 401');
+    eq((await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 11, method: 'ping' }, { token: botToken })).status, 401, '연결 해제 후 MCP 401');
+    eq(srv.db.get('SELECT COUNT(*) AS n FROM external_bots WHERE room_id = ?', [exId]).n, 0, '연결 해제 후 DB에서 제거');
+
+    // 프리셋 기본값 · 중복 이름 · 방 삭제 시 함께 삭제
+    const bot2 = await exOwner.req('POST', '/api/rooms/' + exId + '/external-bots', { preset: 'custom', permission: 'read' });
+    eq(bot2.status, 201, '기타 비서 기본 이름 등록 201');
+    eq(bot2.data.bot.name, '외부 비서', 'custom 기본 이름');
+    eq(bot2.data.bot.permission, 'read', 'permission read 저장');
+    eq((await exOwner.req('POST', '/api/rooms/' + exId + '/external-bots', { name: '외부 비서', preset: 'custom' })).status, 409, '같은 이름 외부 비서 409');
+    await exOwner.req('DELETE', '/api/rooms/' + exId);
+    await waitFor(async () => exWs.closeCode === 4002 && exWsMember.closeCode === 4002, 3000, '외부 비서 방 삭제 WS 4002');
+    eq(srv.db.get('SELECT COUNT(*) AS n FROM external_bots WHERE room_id = ?', [exId]).n, 0, '방 삭제 시 외부 비서도 함께 삭제');
+    eq((await anon.req('GET', '/api/ext/room', undefined, { token: bot2.data.token })).status, 401, '방 삭제 후 외부 비서 토큰 401');
+    eq((await anon.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 12, method: 'ping' }, { token: bot2.data.token })).status, 401, '방 삭제 후 외부 비서 MCP 401');
+
     /* ── 15. 정적 파일 · 보안 헤더 ─────────────────────────────────── */
     section('15. 정적 파일 · 보안 헤더 · 오류 처리');
     const home = await anon.req('GET', '/');
@@ -978,6 +1200,23 @@ async function serverTests(mock) {
     const css = await anon.req('GET', '/styles.css');
     eq(css.status, 200, 'GET /styles.css 200');
     ok((css.headers.get('content-type') || '').includes('text/css'), 'styles.css CSS MIME');
+    // 1단계 보완: 공급자별 공식 API 키 발급 링크 3종 · 외부 비서 탭 정적 검증
+    ok(js.text.includes('https://aistudio.google.com/apikey'), 'app.js 에 Gemini 무료 키 발급 링크');
+    ok(js.text.includes('https://platform.openai.com/api-keys'), 'app.js 에 OpenAI API 키 발급 링크');
+    ok(js.text.includes('https://console.anthropic.com/settings/keys'), 'app.js 에 Anthropic API 키 발급 링크');
+    ok(js.text.includes('구글 AI 스튜디오에서 무료 키 발급 ↗'), 'Gemini 링크 문구');
+    ok(js.text.includes('OpenAI API 키 발급 페이지 열기 ↗'), 'OpenAI 링크 문구');
+    ok(js.text.includes('Anthropic API 키 발급 페이지 열기 ↗'), 'Anthropic 링크 문구');
+    ok(js.text.includes('만 18세 이상') && js.text.includes('학습'), 'Gemini 무료 키 18세 이상·학습 활용 안내');
+    ok(js.text.includes("target: '_blank'") && js.text.includes("rel: 'noopener noreferrer'"), '발급 링크 새 탭 + noopener noreferrer');
+    ok(js.text.includes('keyGuide') && js.text.includes('selectProvider'), '공급자 선택에 따라 발급 링크가 바뀌는 코드');
+    ok(js.text.includes('panel-ai-ext') && js.text.includes('tab-ai-ext'), 'AI 초대 모달에 외부 비서 탭');
+    ok(js.text.includes('/external-bots') && js.text.includes('endpointUrl'), 'app.js 에 외부 비서·MCP 연결 코드');
+    ok(js.text.includes('이 문구는 방 열쇠예요'), '한 번만 보이는 방 열쇠 경고 문구');
+    ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
+    ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
+    ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
+    ok(home.text.includes('app.js?v=20270101-2') && home.text.includes('styles.css?v=20270101-2'), '정적 자산 버전 쿼리 갱신');
     const roomRedir = await fetch(base + '/room/' + roomId, { redirect: 'manual' });
     eq(roomRedir.status, 302, 'GET /room/:id → 302 리다이렉트');
     const nf = await anon.req('GET', '/api/nope');
@@ -1045,6 +1284,26 @@ async function serverTests(mock) {
     const srv2 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: mock.fetch, silent: true, masterKey: envKey, env: {} });
     eq(Buffer.from(srv2.masterKey).toString('hex'), envKey, 'BISEO_MASTER_KEY(64 hex) 를 주면 그 값을 마스터 키로 사용');
     await srv2.close();
+  })();
+
+  // 구버전 DB(외부 비서 테이블 없음) 자동 마이그레이션
+  await (async () => {
+    section('16-B. 구DB 자동 마이그레이션 — external_bots 테이블 추가 · 기존 데이터 보존');
+    const { openDB } = require('../lib/db');
+    const dir = tmpDir();
+    const file = path.join(dir, 'biseotalk.sqlite');
+    let db1 = await openDB(file);
+    db1.run("INSERT INTO rooms (id,title,template,owner_name,owner_member_id,owner_key_hash,invite_code,invite_version,expires_days,team_lead_id,created_at) VALUES ('rold001','옛 방','free','성환','uold','hash','ABCDEFGHJ1',1,30,NULL,1)");
+    db1.db.run('DROP TABLE external_bots'); // 1단계 시절 DB 흔내
+    db1.save();
+    db1.close();
+    const db2 = await openDB(file);
+    const cols = db2.all('PRAGMA table_info(external_bots)').map((c) => c.name);
+    const expectCols = ['id', 'room_id', 'name', 'preset', 'role', 'permission', 'token_hash', 'enabled', 'last_seen_at', 'created_at'];
+    ok(expectCols.every((c) => cols.includes(c)), 'external_bots 테이블이 자동으로 만들어짐', cols.join(','));
+    const oldRoom = db2.get('SELECT * FROM rooms WHERE id = ?', ['rold001']);
+    ok(oldRoom && oldRoom.title === '옛 방', '기존 방 데이터 손실 없음');
+    db2.close();
   })();
 
   await serverTests(mock);

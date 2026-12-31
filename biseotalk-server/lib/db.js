@@ -50,10 +50,24 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at INTEGER NOT NULL,
   expires_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS external_bots (
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  preset TEXT NOT NULL DEFAULT 'custom',
+  role TEXT NOT NULL DEFAULT '',
+  permission TEXT NOT NULL DEFAULT 'read_write',
+  token_hash TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_seen_at INTEGER,
+  created_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_members_room ON members(room_id);
 CREATE INDEX IF NOT EXISTS idx_assistants_room ON assistants(room_id);
 CREATE INDEX IF NOT EXISTS idx_messages_room ON messages(room_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_expires ON messages(expires_at);
+CREATE INDEX IF NOT EXISTS idx_extbots_room ON external_bots(room_id);
+CREATE INDEX IF NOT EXISTS idx_extbots_token ON external_bots(token_hash);
 `;
 
 class BiseoDB {

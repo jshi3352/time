@@ -28,6 +28,7 @@
   lib/crypto.js        AES-256-GCM 암호화 · 토큰 해시 · timingSafeEqual
   lib/safety.js        민감정보(API 키·카드번호·비밀번호·OTP·주민번호) 차단 규칙
   lib/ai.js            Gemini · OpenAI(ChatGPT) · Claude 공식 HTTPS API 어댑터
+  lib/external.js      2단계 외부 비서(피클·뮤즈·클로드·기타) 프리셋 · 한 줄 연결 문구 · MCP 도구 정의
   lib/templates.js     방 템플릿 4종(여행 계획·글쓰기/기획·찬반 토론·업무 회의) + 자유 방
   public/              index.html · styles.css · app.js (순수 HTML/CSS/JS, 빌드 도구 없음)
   tests/biseotalk.test.js   자동 검증 (목업 AI fetch · 431개 단언)
@@ -40,10 +41,15 @@
       - '초대 링크 재발급'은 방장만 가능하며 기존 링크는 즉시 무효화됩니다.
   · 더미 데이터 0: 첫 화면·새 방 모두 빈 상태(가짜 방·가짜 AI 인사 없음)
   · 방 템플릿 4종 + 자유 방: 역할 예시 칩만 준비(가짜 AI 응답 없음)
-  · AI 초대 2가지
-      1) 자동 응답 연결(내 API 키): Gemini(무료 키 가능)·OpenAI·Claude
+  · AI 초대 3가지 (탭 3개)
+      1) 자동 응답 연결(내 API 키): Gemini(무료 키 가능)·OpenAI·Claude — 공급자를 고르면 그 공급자의 공식 API 키 발급 페이지로 가는 링크가 입력칸 바로 위에 나옵니다.
          - 키는 서버에서 AES-256-GCM 암호화 저장, API 응답·화면에 절대 평문 반환 안 함
-      2) 복사해서 대화 옮기기(키 없이): 최근 대화+요청을 클립보드로 복사 → AI 답 붙여넣기 → 방에 올리기
+      2) 외부 비서 초대(2단계): 🥒 피클 · ✨ 뮤즈 · 🧠 클로드 · 🤖 기타 비서를 방에 연결
+         - 방장이 [연결 문구 만들기] → 한 번만 보이는 한 줄 연결 문구(방 전용 MCP 주소 + 방 열쇠)와 연결 주소(MCP) 복사
+         - 방 열쇠는 256비트 랜덤 토큰, DB에는 SHA-256 해시만 저장 · 끄기/켜기 · 권한(읽고 쓰기/읽기만) · 연결 해제
+         - 외부 비서용 REST: GET /api/ext/room?after=… · POST /api/ext/messages (Authorization: Bearer 방 열쇠)
+         - 외부 비서용 경량 MCP: POST /api/mcp (JSON-RPC 2.0 · initialize/tools/list/tools/call · 도구 read_room_messages · send_room_message)
+      3) 복사해서 대화 옮기기(키 없이): 최근 대화+요청을 클립보드로 복사 → AI 답 붙여넣기 → 방에 올리기
   · @이름 멘션: 연결된 AI만 실제 API 호출(최근 대화 최대 20건 전달), 복붙 AI는 안내만
   · 팀장 AI: 방장이 API 키 연결 AI 1명을 👑 팀장으로 지정
       - 팀장을 부르거나 '다 같이 정리해 줘' 버튼 → 다른 AI 최대 3명 의견 → 팀장이 결론 카드

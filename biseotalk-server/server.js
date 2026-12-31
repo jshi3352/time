@@ -18,6 +18,7 @@ const cryptoSvc = require('./lib/crypto');
 const { checkSensitive } = require('./lib/safety');
 const { publicTemplates, publicTemplate, getTemplate } = require('./lib/templates');
 const ai = require('./lib/ai');
+const externalSvc = require('./lib/external');
 
 const VERSION = '1.0.0';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -116,6 +117,92 @@ async function createBiseoServer(options) {
     };
   }
 
+  /* ── 2단계: 외부 비서 도우미 ─────────────────────────────────────── */
+  function publicBaseUrl(req) {
+    const envUrl = opts.publicUrl || process.env.BISEO_PUBLIC_URL;
+    if (envUrl) return String(envUrl).replace(/\/+$/, '');
+    const host = String((req && (req.headers['x-forwarded-host'] || req.headers.host)) || 'localhost').split(',')[0].trim();
+    const proto = String((req && (req.headers['x-forwarded-proto'] || req.protocol)) || 'http').split(',')[0].trim();
+    return proto + '://' + host;
+  }
+
+  /** 외부 비서 공개 목록 (토큰 해시·평문 미포함) */
+  function listExternalBots(roomId) {
+    return db.all('SELECT * FROM external_bots WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map(externalSvc.publicBot);
+  }
+
+  function externalTokenFromRequest(req) {
+    const h = req.headers.authorization || '';
+    if (/^Bearer\s+/i.test(h)) return h.replace(/^Bearer\s+/i, '').trim();
+    if (req.headers['x-biseo-token']) return String(req.headers['x-biseo-token']).trim();
+    if (req.headers['x-biseo-bot-token']) return String(req.headers['x-biseo-bot-token']).trim();
+    if (req.query && req.query.t) return String(req.query.t).trim();
+    if (req.query && req.query.token) return String(req.query.token).trim();
+    return '';
+  }
+
+  /** 외부 비서 열쇠 확인 — 해시(timingSafeEqual)·켜짐·방 일치, 호출 시 최근 확인 시각 갱신 */
+  function resolveExternalBot(req) {
+    const token = externalTokenFromRequest(req);
+    if (!token) return { error: 'missing_token' };
+    const row = db.get('SELECT * FROM external_bots WHERE token_hash = ?', [cryptoSvc.sha256(token)]);
+    if (!row || !cryptoSvc.equalHash(token, row.token_hash)) return { error: 'invalid_token' };
+    if (!row.enabled) return { error: 'disabled' };
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [row.room_id]);
+    if (!room) return { error: 'invalid_token' };
+    const prev = row.last_seen_at || 0;
+    const t = now();
+    db.run('UPDATE external_bots SET last_seen_at = ? WHERE id = ?', [t, row.id]);
+    row.last_seen_at = t;
+    if (t - prev >= 5000) broadcast(room.id, { type: 'ext_bot_seen', botId: row.id, lastSeenAt: t });
+    return { bot: row, room, token };
+  }
+
+  function extUnauthorized(res, ext) {
+    const disabled = ext && ext.error === 'disabled';
+    return sendError(res, 401, disabled ? 'bot_disabled' : 'invalid_bot_token',
+      disabled ? '이 외부 비서는 잠시 꺼져 있어요. 방장이 다시 켜면 쓸 수 있어요.' : '외부 비서 열쇠가 없거나 올바르지 않아요.');
+  }
+
+  function externalRoomInfo(room) {
+    const tpl = getTemplate(room.template);
+    return { id: room.id, title: room.title, template: room.template, templateName: tpl.name, emoji: tpl.emoji, expiresDays: room.expires_days, createdAt: room.created_at };
+  }
+
+  /** 외부 비서가 읽는 메시지 — 최근 최대 30건, after(seq 또는 메시지 id) 다음부터 */
+  function getExternalMessages(roomId, after, limit) {
+    const limRaw = Number(limit);
+    const lim = Number.isFinite(limRaw) && limRaw >= 1 ? Math.min(30, Math.floor(limRaw)) : 30;
+    const afterStr = after === undefined || after === null ? '' : String(after).trim();
+    let rows;
+    if (!afterStr) {
+      rows = db.all('SELECT rowid AS seq, * FROM messages WHERE room_id = ? ORDER BY rowid DESC LIMIT ?', [roomId, lim]);
+      rows.reverse();
+    } else {
+      let afterSeq = 0;
+      if (/^\d+$/.test(afterStr)) afterSeq = Number(afterStr);
+      else {
+        const ref = db.get('SELECT rowid AS seq FROM messages WHERE room_id = ? AND id = ?', [roomId, afterStr]);
+        if (ref) afterSeq = ref.seq;
+      }
+      rows = db.all('SELECT rowid AS seq, * FROM messages WHERE room_id = ? AND rowid > ? ORDER BY rowid ASC LIMIT ?', [roomId, afterSeq, lim]);
+    }
+    return rows.map((r) => {
+      const m = serializeMessage(r);
+      m.seq = r.seq;
+      return m;
+    });
+  }
+
+  function postExternalMessage(bot, body) {
+    const msg = insertMessage(bot.room_id, {
+      authorType: 'ai', authorId: bot.id, authorName: bot.name, body,
+      meta: { kind: 'external', external: true, provider: 'external', preset: bot.preset },
+    });
+    if (msg) broadcast(bot.room_id, { type: 'message', message: msg });
+    return msg;
+  }
+
   /* ── 온라인(WebSocket) 상태 ─────────────────────────────────────── */
   const clients = new Map(); // roomId -> Set<ws>
 
@@ -190,6 +277,7 @@ async function createBiseoServer(options) {
       me: { id: auth.memberId, name: auth.name, role: auth.isOwner ? 'owner' : 'member' },
       members,
       assistants,
+      externalBots: listExternalBots(roomId),
       messages,
       serverNow: now(),
     };
@@ -203,7 +291,7 @@ async function createBiseoServer(options) {
       id: m.id, name: m.name, role: m.role, joinedAt: m.joined_at, online: onlineSet.has(m.id),
     }));
     const assistants = db.all('SELECT * FROM assistants WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map((a) => serializeAssistant(a, room));
-    return { type: 'room_updated', room: publicRoom(room, false), members, assistants };
+    return { type: 'room_updated', room: publicRoom(room, false), members, assistants, externalBots: listExternalBots(roomId) };
   }
 
   function broadcastRoomUpdated(roomId) {
@@ -582,6 +670,7 @@ async function createBiseoServer(options) {
     if (!auth.isOwner) return sendError(res, 403, 'owner_only', '방은 방장만 없앨 수 있어요.');
     const roomId = req.params.id;
     db.run('DELETE FROM messages WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM external_bots WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM assistants WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM members WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM rooms WHERE id = ?', [roomId]);
@@ -723,6 +812,215 @@ async function createBiseoServer(options) {
     if (r.error === 'busy') return sendError(res, 409, 'busy', '지금 AI가 답을 쓰고 있어요. 잠시 뒤 다시 눌러 주세요.');
     if (r.error) return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요.');
     res.status(202).json({ ok: true, started: true, planned: r.planned, orchestrationId: r.orchestrationId });
+  });
+
+  /* ── 2단계: 외부 AI 비서 관리 (방장만 · 토큰은 만들 때 1회만 반환) ── */
+  app.get('/api/rooms/:id/external-bots', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', '외부 비서 관리는 방장만 할 수 있어요.');
+    res.json({ ok: true, bots: listExternalBots(req.params.id), endpointUrl: publicBaseUrl(req) + '/api/mcp' });
+  });
+
+  app.post('/api/rooms/:id/external-bots', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', '외부 비서 초대는 방장만 할 수 있어요.');
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [req.params.id]);
+    const body = req.body || {};
+    const preset = externalSvc.normalizePreset(body.preset);
+    const name = cleanText(body.name, 20) || externalSvc.defaultNameFor(preset);
+    const role = cleanText(body.role, 100);
+    const permission = externalSvc.normalizePermission(body.permission);
+    const nameTaken = db.all('SELECT name FROM assistants WHERE room_id = ?', [req.params.id]).some((a) => a.name === name)
+      || db.all('SELECT name FROM external_bots WHERE room_id = ?', [req.params.id]).some((b) => b.name === name);
+    if (nameTaken) return sendError(res, 409, 'duplicate_assistant', "'" + name + "' 이름의 비서가 이미 있어요. 다른 이름을 써 주세요.");
+    const token = cryptoSvc.randomToken('b_', 32); // 256비트 랜덤 — 응답에만 1회 반환, DB에는 해시만
+    const id = cryptoSvc.randomId('x', 6);
+    db.run('INSERT INTO external_bots (id, room_id, name, preset, role, permission, token_hash, enabled, last_seen_at, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [id, req.params.id, name, preset, role, permission, cryptoSvc.sha256(token), 1, null, now()]);
+    broadcastRoomUpdated(req.params.id);
+    const row = db.get('SELECT * FROM external_bots WHERE id = ?', [id]);
+    const baseUrl = publicBaseUrl(req);
+    res.status(201).json({
+      ok: true,
+      bot: externalSvc.publicBot(row),
+      token,
+      endpointUrl: baseUrl + '/api/mcp',
+      restUrl: baseUrl + '/api/ext/room',
+      inviteText: externalSvc.buildInviteText({ bot: row, token, room, baseUrl }),
+    });
+  });
+
+  app.patch('/api/rooms/:id/external-bots/:bid', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', '외부 비서 관리는 방장만 할 수 있어요.');
+    const bot = db.get('SELECT * FROM external_bots WHERE id = ? AND room_id = ?', [req.params.bid, req.params.id]);
+    if (!bot) return sendError(res, 404, 'bot_not_found', '외부 비서를 찾을 수 없어요.');
+    const body = req.body || {};
+    let enabled = bot.enabled;
+    if (body.enabled !== undefined) enabled = (body.enabled === true || body.enabled === 1 || body.enabled === '1') ? 1 : 0;
+    let permission = bot.permission;
+    if (body.permission !== undefined) {
+      if (!externalSvc.PERMISSIONS.includes(body.permission)) return sendError(res, 400, 'bad_permission', "권한은 'read'(읽기만) 또는 'read_write'(읽고 쓰기) 중에서 골라 주세요.");
+      permission = body.permission;
+    }
+    let role = bot.role;
+    if (body.role !== undefined) role = cleanText(body.role, 100);
+    db.run('UPDATE external_bots SET enabled = ?, permission = ?, role = ? WHERE id = ?', [enabled, permission, role, bot.id]);
+    broadcastRoomUpdated(req.params.id);
+    const updated = db.get('SELECT * FROM external_bots WHERE id = ?', [bot.id]);
+    res.json({ ok: true, bot: externalSvc.publicBot(updated) });
+  });
+
+  app.delete('/api/rooms/:id/external-bots/:bid', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', '외부 비서 관리는 방장만 할 수 있어요.');
+    const bot = db.get('SELECT * FROM external_bots WHERE id = ? AND room_id = ?', [req.params.bid, req.params.id]);
+    if (!bot) return sendError(res, 404, 'bot_not_found', '외부 비서를 찾을 수 없어요.');
+    db.run('DELETE FROM external_bots WHERE id = ?', [bot.id]);
+    broadcastRoomUpdated(req.params.id);
+    res.json({ ok: true, deleted: true });
+  });
+
+  /* ── 외부 비서 전용 REST (Bearer 방 열쇠 — 다른 방 접근 불가) ──────── */
+  app.get('/api/ext/room', (req, res) => {
+    const ext = resolveExternalBot(req);
+    if (!ext.bot) return extUnauthorized(res, ext);
+    const messages = getExternalMessages(ext.room.id, req.query.after, req.query.limit);
+    res.json({
+      ok: true,
+      room: externalRoomInfo(ext.room),
+      bot: externalSvc.publicBot(ext.bot),
+      messages,
+      latestSeq: messages.length ? messages[messages.length - 1].seq : null,
+      serverNow: now(),
+    });
+  });
+
+  app.post('/api/ext/messages', (req, res) => {
+    const ext = resolveExternalBot(req);
+    if (!ext.bot) return extUnauthorized(res, ext);
+    const bot = ext.bot;
+    if (bot.permission !== 'read_write') return sendError(res, 403, 'read_only', '이 외부 비서는 읽기만 할 수 있어요. 방장이 권한을 바꾸면 답을 쓸 수 있어요.');
+    const raw = req.body && req.body.body !== undefined ? req.body.body : (req.body && req.body.text);
+    if (typeof raw === 'string' && raw.length > 4000) return sendError(res, 400, 'too_long', '메시지가 너무 길어요. 4000자 안으로 적어 주세요.');
+    const body = cleanText(raw, 4000);
+    if (!body) return sendError(res, 400, 'empty_message', '보낼 내용을 적어 주세요.');
+    const safety = checkSensitive(body);
+    if (safety.blocked) return sendError(res, 422, 'sensitive_blocked', '민감정보가 들어 있어 보내지 않았어요. ' + safety.reason, { safetyCode: safety.code, safetyLabel: safety.label });
+    const msg = postExternalMessage(bot, body);
+    if (!msg) return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요.');
+    res.status(201).json({ ok: true, message: msg });
+  });
+
+  /* ── 외부 비서용 경량 MCP (JSON-RPC 2.0 · Streamable HTTP · POST /api/mcp) ── */
+  const MCP_PROTOCOL_VERSION = '2025-03-26';
+  function mcpErrorBody(id, code, message) {
+    return { jsonrpc: '2.0', id: id === undefined ? null : id, error: { code, message } };
+  }
+  function mcpToolResult(payload, isError) {
+    const text = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
+    const out = { content: [{ type: 'text', text }] };
+    if (isError) out.isError = true;
+    else if (payload && typeof payload === 'object') out.structuredContent = payload;
+    return out;
+  }
+  function handleMcpMessage(msg, ctx) {
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
+      return { status: 400, body: mcpErrorBody(msg && msg.id !== undefined ? msg.id : null, -32600, '올바른 JSON-RPC 2.0 요청이 아니에요.') };
+    }
+    const isNotification = msg.id === undefined;
+    const id = isNotification ? null : msg.id;
+    const params = msg.params && typeof msg.params === 'object' ? msg.params : {};
+    const bot = ctx.bot, room = ctx.room;
+    let result;
+    if (msg.method === 'initialize') {
+      const pv = typeof params.protocolVersion === 'string' && params.protocolVersion ? params.protocolVersion : MCP_PROTOCOL_VERSION;
+      result = {
+        protocolVersion: pv,
+        capabilities: { tools: {} },
+        serverInfo: { name: 'biseotalk', version: VERSION },
+        instructions: '비서톡 방 "' + room.title + '"의 외부 비서 \'' + bot.name + '\'입니다. ' + (bot.role ? '역할: ' + bot.role + '. ' : '') + 'read_room_messages 로 방 대화를 읽고, ' + (bot.permission === 'read_write' ? 'send_room_message 로 답을 남길 수 있어요.' : '지금은 읽기만 할 수 있어요.'),
+      };
+    } else if (msg.method === 'notifications/initialized' || msg.method === 'notifications/cancelled') {
+      return { status: 202, body: null };
+    } else if (msg.method === 'ping') {
+      result = {};
+    } else if (msg.method === 'tools/list') {
+      result = { tools: externalSvc.mcpTools() };
+    } else if (msg.method === 'tools/call') {
+      const toolName = params.name;
+      const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+      if (toolName === 'read_room_messages') {
+        const messages = getExternalMessages(room.id, args.after, args.limit);
+        const payload = { room: externalRoomInfo(room), bot: externalSvc.publicBot(bot), messages, latestSeq: messages.length ? messages[messages.length - 1].seq : null };
+        result = mcpToolResult(payload, false);
+      } else if (toolName === 'send_room_message') {
+        if (bot.permission !== 'read_write') {
+          result = mcpToolResult('이 외부 비서는 읽기만 할 수 있어요. 방장이 권한을 바꾸면 답을 보낼 수 있어요.', true);
+        } else {
+          const raw = args.text !== undefined ? args.text : (args.body !== undefined ? args.body : args.message);
+          if (typeof raw !== 'string' || !cleanText(raw, 4000)) {
+            result = mcpToolResult('보낼 내용(text)을 적어 주세요.', true);
+          } else if (raw.length > 4000) {
+            result = mcpToolResult('메시지가 너무 길어요. 4000자 안으로 적어 주세요.', true);
+          } else {
+            const bodyText = cleanText(raw, 4000);
+            const safety = checkSensitive(bodyText);
+            if (safety.blocked) {
+              result = mcpToolResult('민감정보가 들어 있어 보내지 않았어요. ' + safety.reason, true);
+            } else {
+              const posted = postExternalMessage(bot, bodyText);
+              if (!posted) return { status: 404, body: mcpErrorBody(id, -32004, '방을 찾을 수 없어요.') };
+              result = mcpToolResult({ ok: true, message: posted }, false);
+            }
+          }
+        }
+      } else {
+        return { status: 200, body: mcpErrorBody(id, -32602, '알 수 없는 도구예요: ' + String(toolName || '')) };
+      }
+    } else {
+      return { status: 200, body: mcpErrorBody(id, -32601, '지원하지 않는 MCP 메서드예요: ' + msg.method) };
+    }
+    if (isNotification) return { status: 202, body: null };
+    return { status: 200, body: { jsonrpc: '2.0', id, result } };
+  }
+
+  app.post('/api/mcp', (req, res) => {
+    const ext = resolveExternalBot(req);
+    if (!ext.bot) {
+      const disabled = ext.error === 'disabled';
+      return res.status(401).json(mcpErrorBody(null, -32001, disabled ? '이 외부 비서는 잠시 꺼져 있어요. 방장이 다시 켜면 쓸 수 있어요.' : '외부 비서 열쇠가 없거나 올바르지 않아요.'));
+    }
+    const ctx = { bot: ext.bot, room: ext.room };
+    const payload = req.body;
+    if (Array.isArray(payload)) {
+      if (!payload.length) return res.status(400).json(mcpErrorBody(null, -32600, '빈 요청이에요.'));
+      const out = [];
+      let status = 200;
+      for (const item of payload) {
+        const r = handleMcpMessage(item, ctx);
+        if (r.status === 400) status = 400;
+        if (r.body) out.push(r.body);
+      }
+      if (!out.length) return res.status(202).end();
+      return res.status(status).json(out);
+    }
+    const r = handleMcpMessage(payload, ctx);
+    if (!r.body) return res.status(r.status).end();
+    return res.status(r.status).json(r.body);
+  });
+
+  app.get('/api/mcp', (req, res) => {
+    const ext = resolveExternalBot(req);
+    if (!ext.bot) {
+      const disabled = ext.error === 'disabled';
+      return res.status(401).json(mcpErrorBody(null, -32001, disabled ? '이 외부 비서는 잠시 꺼져 있어요.' : '외부 비서 열쇠가 없거나 올바르지 않아요.'));
+    }
+    res.status(405).set('Allow', 'POST').json(mcpErrorBody(null, -32000, 'MCP 는 POST 로만 쓸 수 있어요.'));
   });
 
   /* 알 수 없는 API */

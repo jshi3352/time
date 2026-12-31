@@ -12,7 +12,7 @@
   const S = {
     templates: [], providers: [], selectedTemplate: 'travel',
     room: null, me: null, token: '', isOwner: false,
-    members: [], assistants: [], messages: [],
+    members: [], assistants: [], externalBots: [], messages: [],
     onlineIds: new Set(), pending: new Map(),
     ws: null, wsAttempts: 0, reconnectTimer: null, left: false,
     modal: null, confirm: null, join: null,
@@ -304,15 +304,35 @@
      ══════════════════════════════════════════════════════════════════ */
   function providerShort(p) {
     if (p === 'manual') return '복붙 중계';
+    if (p === 'external') return '외부 비서';
     const f = S.providers.find((x) => x.id === p);
     return f ? f.short : String(p || 'AI');
   }
-  function providerClass(p) { return ['gemini', 'openai', 'claude'].includes(p) ? p : 'manual'; }
+  function providerClass(p) { return ['gemini', 'openai', 'claude', 'external'].includes(p) ? p : 'manual'; }
   function providerGlyph(p) {
     if (p === 'gemini') return '✦';
     if (p === 'openai') return '◎';
     if (p === 'claude') return '✳';
+    if (p === 'external') return '🔌';
     return '↗';
+  }
+  /* 외부 비서(피클·뮤즈·클로드·기타) 프리셋 */
+  const EXT_PRESETS = [
+    { id: 'pickle', emoji: '🥒', name: '피클', sub: '피클 앱', defaultName: '피클' },
+    { id: 'muse', emoji: '✨', name: '뮤즈', sub: '뮤즈 앱', defaultName: '뮤즈' },
+    { id: 'claude', emoji: '🧠', name: '클로드', sub: 'MCP 연결', defaultName: '클로드' },
+    { id: 'custom', emoji: '🤖', name: '기타 비서', sub: '직접 연결', defaultName: '외부 비서' },
+  ];
+  function extPreset(id) {
+    return EXT_PRESETS.find((p) => p.id === id) || EXT_PRESETS[3];
+  }
+  function fmtAgo(ts) {
+    if (!ts) return '아직 없음';
+    const diff = Math.max(0, Date.now() - ts);
+    if (diff < 60 * 1000) return '방금 전';
+    if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + '분 전';
+    if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + '시간 전';
+    return Math.floor(diff / 86400000) + '일 전';
   }
   function onlineCount() { return S.onlineIds.size; }
   function leadAssistant() {
@@ -334,6 +354,7 @@
     if (data.me) S.me = data.me;
     if (Array.isArray(data.members)) S.members = data.members;
     if (Array.isArray(data.assistants)) S.assistants = data.assistants;
+    if (Array.isArray(data.externalBots)) S.externalBots = data.externalBots;
     if (Array.isArray(data.messages)) {
       if (opts && opts.replaceMessages) S.messages = data.messages;
       else if (!S.messages.length) S.messages = data.messages;
@@ -465,17 +486,20 @@
     }
     // AI 메시지
     const isConclusion = meta.kind === 'conclusion';
+    const isExternal = !!meta.external;
     const provider = meta.provider || 'manual';
-    const pc = providerClass(provider);
+    const pc = isExternal ? 'external' : providerClass(provider);
+    const extMeta = isExternal ? extPreset(meta.preset) : null;
     const head = el('div', { class: 'bubble-head' },
       el('span', { class: 'ai-name', text: m.authorName }),
       isConclusion ? el('span', { class: 'badge badge-lead', text: '👑 팀장 정리' }) : null,
       meta.kind === 'round' ? el('span', { class: 'badge badge-round', text: '의견' }) : null,
       meta.relay ? el('span', { class: 'badge badge-manual', text: '복붙 중계' }) : null,
-      (!meta.relay || provider !== 'manual') ? el('span', { class: 'badge badge-' + pc, text: providerShort(provider) }) : null
+      isExternal ? el('span', { class: 'badge badge-external', text: extMeta.emoji + ' ' + extMeta.name + ' · 외부' })
+        : ((!meta.relay || provider !== 'manual') ? el('span', { class: 'badge badge-' + pc, text: providerShort(provider) }) : null)
     );
     return el('div', { class: 'msg-row ai', 'data-msg-id': m.id },
-      el('div', { class: 'avatar provider-' + pc + (isConclusion ? ' lead' : ''), 'aria-hidden': 'true' }, isConclusion ? '👑' : providerGlyph(provider)),
+      el('div', { class: 'avatar provider-' + pc + (isConclusion ? ' lead' : ''), 'aria-hidden': 'true' }, isConclusion ? '👑' : (isExternal ? extMeta.emoji : providerGlyph(provider))),
       el('div', { class: 'msg-col' },
         el('div', { class: 'bubble bubble-ai' + (isConclusion ? ' bubble-conclusion' : '') },
           head,
@@ -533,6 +557,63 @@
     if (!a.connected) return '복붙 중계 · 키 없이';
     return a.providerLabel + ' · 🔒 연결됨 ' + a.keyHint;
   }
+  function extStatusText(b) {
+    const perm = b.permission === 'read_write' ? '읽고 쓰기' : '읽기만';
+    const seen = b.lastSeenAt ? '최근 확인 ' + fmtAgo(b.lastSeenAt) : '아직 확인 전';
+    return (b.role ? b.role + ' · ' : '') + perm + ' · ' + seen;
+  }
+  function sideExternalBotRow(b) {
+    const meta = extPreset(b.preset);
+    const actions = [];
+    if (S.isOwner) {
+      actions.push(el('button', {
+        class: 'mini-btn' + (b.enabled ? '' : ' active'), type: 'button',
+        title: b.enabled ? '잠시 끄기' : '다시 켜기', 'aria-label': b.name + (b.enabled ? ' 잠시 끄기' : ' 다시 켜기'),
+        onClick: () => toggleExternalBot(b),
+      }, b.enabled ? '⏸' : '▶'));
+      actions.push(el('button', {
+        class: 'mini-btn', type: 'button', title: '연결 해제', 'aria-label': b.name + ' 연결 해제',
+        onClick: () => confirmRemoveExternalBot(b),
+      }, '✕'));
+    }
+    return el('div', { class: 'side-assistant side-ext-bot' + (b.enabled ? '' : ' paused'), 'data-ext-bot-id': b.id, 'data-preset': b.preset },
+      el('span', { class: 'chip-avatar provider-external', 'aria-hidden': 'true' }, meta.emoji),
+      el('div', { class: 'side-a-info' },
+        el('div', { class: 'side-a-name' },
+          el('span', { text: b.name }),
+          el('span', { class: 'badge badge-external', text: meta.emoji + ' ' + meta.name + ' · 외부' }),
+          b.enabled ? null : el('span', { class: 'badge badge-paused', text: '일시정지' })
+        ),
+        el('div', { class: 'side-a-sub ext-sub', text: extStatusText(b) })
+      ),
+      actions.length ? el('div', { class: 'side-a-actions' }, actions) : null
+    );
+  }
+  function updateExternalBotLocal(bot) {
+    if (!bot) return;
+    const i = S.externalBots.findIndex((x) => x.id === bot.id);
+    if (i >= 0) S.externalBots[i] = bot; else S.externalBots.push(bot);
+    renderSidebar();
+  }
+  async function toggleExternalBot(b) {
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots/' + encodeURIComponent(b.id), { method: 'PATCH', body: { enabled: !b.enabled } });
+      updateExternalBotLocal(res.bot);
+      toast(res.bot.enabled ? b.name + '을(를) 다시 켰어요.' : b.name + '을(를) 잠시 껐어요.');
+    } catch (e) { toast(e.message || '바꾸지 못했어요.'); }
+  }
+  function confirmRemoveExternalBot(b) {
+    openConfirm({
+      title: b.name + ' 연결을 해제할까요?',
+      text: '이 비서의 방 열쇠는 바로 쓸 수 없게 되고 되돌릴 수 없어요.',
+      confirmLabel: '연결 해제',
+      onConfirm: async () => {
+        await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots/' + encodeURIComponent(b.id), { method: 'DELETE' });
+        await refreshState();
+        toast(b.name + ' 연결을 해제했어요.');
+      },
+    });
+  }
   function sideAssistantRow(a) {
     const info = el('div', { class: 'side-a-info' },
       el('div', { class: 'side-a-name' }, el('span', { text: a.name }), a.isTeamLead ? el('span', { class: 'badge badge-lead', text: '👑 팀장' }) : null),
@@ -583,10 +664,12 @@
     if (!sb || !S.room) return;
     clear(sb);
     const aiList = el('div', { id: 'side-assistant-list' });
-    if (!S.assistants.length) {
+    const extBots = S.externalBots || [];
+    if (!S.assistants.length && !extBots.length) {
       aiList.append(el('p', { class: 'side-empty', text: '아직 AI 비서가 없어요.\n[+ 초대]로 제미나이·챗GPT·클로드를 불러와 보세요.' }));
     } else {
       for (const a of S.assistants) aiList.append(sideAssistantRow(a));
+      for (const b of extBots) aiList.append(sideExternalBotRow(b));
     }
     sb.append(el('div', { class: 'side-card' },
       el('div', { class: 'side-head' }, el('h2', { text: 'AI 비서' }), el('button', { class: 'btn btn-soft btn-xs', id: 'side-invite-btn', type: 'button', onClick: () => openAiModal('') }, '+ 초대')),
@@ -808,6 +891,26 @@
       { id: 'openai', emoji: '🟢', name: 'ChatGPT', sub: 'OpenAI' },
       { id: 'claude', emoji: '🟠', name: 'Claude', sub: 'Anthropic' },
     ];
+    /* 공급자별 공식 API 키 발급 바로가기 (선택한 공급자에 맞춰 바뀜) */
+    const keyGuides = {
+      gemini: {
+        href: 'https://aistudio.google.com/apikey',
+        label: '구글 AI 스튜디오에서 무료 키 발급 ↗',
+        note: '무료 키는 만 18세 이상만 발급받을 수 있고, 입력한 내용이 Google 서비스 개선(학습)에 활용될 수 있어요.',
+      },
+      openai: { href: 'https://platform.openai.com/api-keys', label: 'OpenAI API 키 발급 페이지 열기 ↗', note: '' },
+      claude: { href: 'https://console.anthropic.com/settings/keys', label: 'Anthropic API 키 발급 페이지 열기 ↗', note: '' },
+    };
+    const keyGuideLink = el('a', {
+      class: 'key-guide-link', id: 'ai-key-guide', href: keyGuides.gemini.href,
+      target: '_blank', rel: 'noopener noreferrer',
+    }, keyGuides.gemini.label);
+    const keyGuideNote = el('p', { class: 'key-guide-note', id: 'ai-key-guide-note' }, keyGuides.gemini.note);
+    const keyGuide = el('div', { class: 'key-guide', id: 'ai-key-guide-box' },
+      el('span', { class: 'key-guide-kicker', text: '키가 없으신가요?' }),
+      keyGuideLink,
+      keyGuideNote
+    );
     function selectProvider(id) {
       const prevDefault = defaultNameFor(provider.value);
       provider.value = id;
@@ -817,6 +920,11 @@
       nameInput.placeholder = '예: ' + def;
       const pInfo = S.providers.find((x) => x.id === id);
       keyInput.placeholder = 'API 키를 붙여넣으세요' + (pInfo && pInfo.keyPlaceholder ? ' (' + pInfo.keyPlaceholder + ')' : '');
+      const guide = keyGuides[id] || keyGuides.gemini;
+      keyGuideLink.href = guide.href;
+      keyGuideLink.textContent = guide.label;
+      keyGuideNote.textContent = guide.note || '';
+      keyGuideNote.hidden = !guide.note;
     }
     for (const pm of providerMeta) {
       const card = el('button', {
@@ -838,7 +946,7 @@
       const roleDesc = roleInput.value.trim();
       const apiKey = keyInput.value.trim();
       if (!apiKey) {
-        errBox.textContent = 'API 키를 붙여넣어 주세요. 발급 방법은 아래 "무료 키 발급 받는 곳"을 눌러 보세요.';
+        errBox.textContent = 'API 키를 붙여넣어 주세요. 키가 없다면 위의 발급 링크를 눌러 받아 보세요.';
         errBox.hidden = false;
         keyInput.focus();
         return;
@@ -874,16 +982,9 @@
       ),
       el('div', { class: 'field' },
         el('label', { class: 'field-label', for: 'ai-key' }, 'API 키'),
+        keyGuide,
         keyInput,
-        el('div', { class: 'key-note' }, '🔒 키는 서버에서 암호화(AES-256-GCM)해 저장하고, 화면·응답에 다시 보여주지 않아요.'),
-        el('details', { class: 'help-details' },
-          el('summary', { text: '무료 키 발급 받는 곳' }),
-          el('div', { class: 'help-links' },
-            el('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener noreferrer' }, '· Gemini (Google AI Studio) — 무료 키 발급'),
-            el('a', { href: 'https://platform.openai.com/api-keys', target: '_blank', rel: 'noopener noreferrer' }, '· OpenAI (ChatGPT) API 키'),
-            el('a', { href: 'https://console.anthropic.com/settings/keys', target: '_blank', rel: 'noopener noreferrer' }, '· Claude (Anthropic) API 키')
-          )
-        )
+        el('div', { class: 'key-note' }, '🔒 키는 서버에서 암호화(AES-256-GCM)해 저장하고, 화면·응답에 다시 보여주지 않아요.')
       ),
       errBox,
       el('div', { class: 'modal-actions' }, connectBtn)
@@ -965,23 +1066,158 @@
       el('div', { class: 'key-note', style: 'margin-top:12px' }, '💡 API 키가 없어도 괜찮아요. 평소 쓰는 AI(챗GPT·제미나이·클로드)에 대화를 붙여넣고, 받은 답을 여기에 옮겨 주세요.')
     );
 
-    const tabKeyBtn = el('button', { class: 'tab-btn active', type: 'button', id: 'tab-ai-key', role: 'tab' }, '🔑 자동 응답 연결 ', el('span', { style: 'font-weight:600' }, '(내 API 키)'));
-    const tabRelayBtn = el('button', { class: 'tab-btn', type: 'button', id: 'tab-ai-relay', role: 'tab' }, '📋 복사해서 대화 옮기기 ', el('span', { style: 'font-weight:600' }, '(키 없이)'));
+    /* 탭 2: 외부 비서 초대 (피클·뮤즈·클로드·기타) */
+    const extSel = { preset: 'pickle', permission: 'read_write' };
+    const extNameInput = el('input', { class: 'input', id: 'ext-name', type: 'text', maxlength: '20', autocomplete: 'off', placeholder: '예: 피클', value: '피클' });
+    const extRoleInput = el('input', { class: 'input', id: 'ext-role', type: 'text', maxlength: '100', autocomplete: 'off', placeholder: '예: 여행 일정 정리 (선택)' });
+    const extErr = el('p', { class: 'form-error', id: 'ext-error', hidden: true });
+    const extCreateBtn = el('button', { class: 'btn btn-primary btn-xl', id: 'btn-ext-create', type: 'button' }, '연결 문구 만들기');
+    const extPresetGrid = el('div', { class: 'provider-grid ext-preset-grid', role: 'radiogroup', 'aria-label': '외부 비서 고르기' });
+    const extPresetCards = [];
+    const extPermRow = el('div', { class: 'ext-perm-row', role: 'radiogroup', 'aria-label': '권한' });
+    const extPermBtns = [];
+    const extResultCard = el('div', { class: 'ext-result-card', id: 'ext-result', hidden: true });
+    function selectExtPermission(id) {
+      extSel.permission = id;
+      extPermBtns.forEach((b) => {
+        const on = b.getAttribute('data-perm') === id;
+        b.classList.toggle('selected', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+    }
+    for (const pm of [
+      { id: 'read_write', label: '읽고 쓰기', hint: '방 대화를 읽고 답도 남겨요' },
+      { id: 'read', label: '읽기만', hint: '방 대화만 읽어요' },
+    ]) {
+      const btn = el('button', {
+        class: 'perm-btn' + (pm.id === extSel.permission ? ' selected' : ''), type: 'button', role: 'radio',
+        'data-perm': pm.id, 'aria-checked': pm.id === extSel.permission ? 'true' : 'false', onClick: () => selectExtPermission(pm.id),
+      }, el('span', { class: 'perm-title', text: pm.label }), el('span', { class: 'perm-sub', text: pm.hint }));
+      extPermBtns.push(btn);
+      extPermRow.append(btn);
+    }
+    function selectExtPreset(id) {
+      const prevDefault = extPreset(extSel.preset).defaultName;
+      extSel.preset = id;
+      extPresetCards.forEach((c) => {
+        const on = c.getAttribute('data-ext-preset') === id;
+        c.classList.toggle('selected', on);
+        c.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+      const def = extPreset(id).defaultName;
+      if (!extNameInput.value.trim() || extNameInput.value.trim() === prevDefault) extNameInput.value = def;
+      extNameInput.placeholder = '예: ' + def;
+    }
+    for (const p of EXT_PRESETS) {
+      const card = el('button', {
+        class: 'provider-card' + (p.id === extSel.preset ? ' selected' : ''), type: 'button', role: 'radio',
+        'data-ext-preset': p.id, 'aria-checked': p.id === extSel.preset ? 'true' : 'false', onClick: () => selectExtPreset(p.id),
+      },
+        el('span', { class: 'provider-emoji', 'aria-hidden': 'true' }, p.emoji),
+        el('span', { class: 'provider-name', text: p.name }),
+        el('span', { class: 'provider-sub', text: p.sub })
+      );
+      extPresetCards.push(card);
+      extPresetGrid.append(card);
+    }
+    async function createExternalBot() {
+      extErr.hidden = true;
+      const name = extNameInput.value.trim() || extPreset(extSel.preset).defaultName;
+      const role = extRoleInput.value.trim();
+      extCreateBtn.disabled = true;
+      extCreateBtn.textContent = '만드는 중…';
+      try {
+        const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots', {
+          method: 'POST', body: { name, preset: extSel.preset, role, permission: extSel.permission },
+        });
+        clear(extResultCard);
+        appendKids(extResultCard, [
+          el('div', { class: 'ext-result-title', text: '✅ ' + res.bot.name + ' 연결 문구를 만들었어요' }),
+          el('p', { class: 'ext-warning', text: '이 문구는 방 열쇠예요. 지금만 보이니 다른 사람에게 보내지 마세요!' }),
+          res.bot.preset === 'muse' ? el('p', { class: 'ext-muse-tip', id: 'ext-muse-tip', text: '✨ 뮤즈는 먼저 2~3마디 나눈 뒤 붙여 넣어 주세요.' }) : null,
+          el('pre', { class: 'ext-invite-text', id: 'ext-invite-text', text: res.inviteText }),
+          el('div', { class: 'ext-copy-row' },
+            el('button', {
+              class: 'btn btn-primary', id: 'btn-ext-copy-invite', type: 'button',
+              onClick: async () => {
+                const ok = await copyText(res.inviteText);
+                toast(ok ? '한 줄 문구를 복사했어요. 비서 앱 대화창에 붙여 넣어 보세요.' : '복사하지 못했어요. 문구를 길게 눌러 복사해 주세요.');
+              },
+            }, '📋 한 줄 문구 복사')
+          ),
+          el('div', { class: 'ext-mcp-row' },
+            el('span', { class: 'ext-mcp-label', text: '연결 주소(MCP)' }),
+            el('input', { class: 'invite-input', id: 'ext-mcp-url', type: 'text', readonly: true, value: res.endpointUrl, 'aria-label': '연결 주소(MCP)' }),
+            el('button', {
+              class: 'btn btn-soft btn-xs', id: 'btn-ext-copy-mcp', type: 'button',
+              onClick: async () => {
+                const ok = await copyText(res.endpointUrl);
+                toast(ok ? '연결 주소(MCP)를 복사했어요.' : '복사하지 못했어요.');
+              },
+            }, '복사')
+          ),
+          el('p', { class: 'field-hint', text: '창을 닫으면 이 문구는 다시 보이지 않아요. 필요하면 방장이 새로 만들 수 있어요.' })
+        ]);
+        extResultCard.hidden = false;
+        extNameInput.value = extPreset(extSel.preset).defaultName;
+        await refreshState();
+        toast(res.bot.name + '을(를) 외부 비서로 초대했어요.');
+      } catch (e) {
+        extErr.textContent = e.message || '외부 비서를 만들지 못했어요.';
+        extErr.hidden = false;
+      } finally {
+        extCreateBtn.disabled = false;
+        extCreateBtn.textContent = '연결 문구 만들기';
+      }
+    }
+    extCreateBtn.addEventListener('click', createExternalBot);
+    const panelExt = el('div', { class: 'tab-panel', id: 'panel-ai-ext', hidden: true },
+      S.isOwner ? [
+        el('div', { class: 'field' },
+          el('span', { class: 'field-label' }, '어떤 비서를 부를까요?'),
+          extPresetGrid
+        ),
+        el('div', { class: 'field' },
+          el('label', { class: 'field-label', for: 'ext-name' }, '비서 이름'),
+          extNameInput
+        ),
+        el('div', { class: 'field' },
+          el('label', { class: 'field-label', for: 'ext-role' }, '역할 설명 ', el('span', { class: 'optional' }, '(선택)')),
+          extRoleInput
+        ),
+        el('div', { class: 'field' },
+          el('span', { class: 'field-label' }, '할 수 있는 일'),
+          extPermRow
+        ),
+        extErr,
+        el('div', { class: 'modal-actions' }, extCreateBtn),
+        extResultCard,
+        el('div', { class: 'key-note', style: 'margin-top:12px' }, '💡 피클·뮤즈·클로드 같은 외부 AI 비서를 이 방에 연결해요. [연결 문구 만들기]를 누르면 그 비서 앱 대화창에 붙여 넣을 문구를 만들어 줘요.')
+      ] : el('p', { class: 'set-desc', text: '외부 비서 초대는 방장만 만들 수 있어요.' })
+    );
+
+    const tabKeyBtn = el('button', { class: 'tab-btn active', type: 'button', id: 'tab-ai-key', role: 'tab', 'aria-selected': 'true' }, '🔑 내 API 키');
+    const tabExtBtn = el('button', { class: 'tab-btn', type: 'button', id: 'tab-ai-ext', role: 'tab', 'aria-selected': 'false' }, '🔌 외부 비서 초대');
+    const tabRelayBtn = el('button', { class: 'tab-btn', type: 'button', id: 'tab-ai-relay', role: 'tab', 'aria-selected': 'false' }, '📋 복붙 중계');
     function switchTab(which) {
-      const isKey = which === 'key';
-      tabKeyBtn.classList.toggle('active', isKey);
-      tabRelayBtn.classList.toggle('active', !isKey);
-      panel1.hidden = !isKey;
-      panel2.hidden = isKey;
+      const map = [['key', tabKeyBtn, panel1], ['ext', tabExtBtn, panelExt], ['relay', tabRelayBtn, panel2]];
+      for (const [k, btn, panel] of map) {
+        const on = k === which;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        panel.hidden = !on;
+      }
     }
     tabKeyBtn.addEventListener('click', () => switchTab('key'));
+    tabExtBtn.addEventListener('click', () => switchTab('ext'));
     tabRelayBtn.addEventListener('click', () => switchTab('relay'));
 
-    modalShell('AI 비서 초대', '제미나이 · 챗GPT · 클로드를 방에 불러와 함께 이야기해요', () => el('div', { class: 'modal-body' },
-      el('div', { class: 'tabs', role: 'tablist' }, tabKeyBtn, tabRelayBtn),
-      panel1, panel2
+    modalShell('AI 비서 초대', '내 API 키로 연결하거나, 피클·뮤즈·클로드 같은 외부 비서를 불러와요', () => el('div', { class: 'modal-body' },
+      el('div', { class: 'tabs tabs-3', role: 'tablist' }, tabKeyBtn, tabExtBtn, tabRelayBtn),
+      panel1, panelExt, panel2
     ));
     selectProvider('gemini');
+    selectExtPreset('pickle');
     setTimeout(() => { try { nameInput.focus(); } catch (e) { /* ignore */ } }, 60);
   }
 
@@ -1152,7 +1388,11 @@
       mergeRoomUpdate(d.room || {});
       if (Array.isArray(d.members)) S.members = d.members;
       if (Array.isArray(d.assistants)) S.assistants = d.assistants;
+      if (Array.isArray(d.externalBots)) S.externalBots = d.externalBots;
       renderAllRoom();
+    } else if (d.type === 'ext_bot_seen') {
+      const b = (S.externalBots || []).find((x) => x.id === d.botId);
+      if (b) { b.lastSeenAt = d.lastSeenAt; renderSidebar(); }
     } else if (d.type === 'messages_expired') {
       const ids = new Set(d.ids || []);
       S.messages = S.messages.filter((m) => !ids.has(m.id));
@@ -1192,7 +1432,7 @@
     if (S.reconnectTimer) { clearTimeout(S.reconnectTimer); S.reconnectTimer = null; }
     if (S.ws) { try { S.ws.onclose = null; S.ws.close(); } catch (e) { /* ignore */ } S.ws = null; }
     S.room = null; S.me = null; S.token = ''; S.isOwner = false;
-    S.members = []; S.assistants = []; S.messages = []; S.pending.clear(); S.onlineIds = new Set();
+    S.members = []; S.assistants = []; S.externalBots = []; S.messages = []; S.pending.clear(); S.onlineIds = new Set();
     S.left = false; S.closedByOwner = false;
     document.title = '비서톡 — 친구도 내 AI 비서들도 한 방에';
     history.replaceState(null, '', '/');
