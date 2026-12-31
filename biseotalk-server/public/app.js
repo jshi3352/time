@@ -1507,7 +1507,8 @@
     const tpl = S.room.templateInfo || { emoji: '💬', name: '' };
     sb.append(el('div', { class: 'side-card' },
       el('div', { class: 'side-head' }, el('h2', { text: '방 정보' })),
-      el('p', { class: 'side-foot-note', text: tpl.emoji + ' ' + tpl.name + ' · 대화 보관 ' + S.room.expiresDays + '일\n기간이 지난 메시지는 자동으로 지워져요.' })
+      el('p', { class: 'side-foot-note', text: tpl.emoji + ' ' + tpl.name + ' · 대화 보관 ' + S.room.expiresDays + '일\n기간이 지난 메시지는 자동으로 지워져요.' }),
+      el('button', { class: 'btn btn-soft btn-xs side-guide-btn', id: 'btn-guide-side', type: 'button', title: '📖 초보자 사용 가이드 열기', onClick: () => openGuide('start') }, '📖 사용 가이드')
     ));
     if (!S.isOwner) {
       sb.append(el('div', { class: 'side-card side-leave-card' },
@@ -1686,6 +1687,184 @@
     root.addEventListener('click', (ev) => {
       if (ev.target === root && !S.closedByOwner) closeModal();
     });
+  }
+
+  /* ── 📖 초보자 사용 가이드 (쉬운 말 6개 섹션 · 아코디언 + 목차) ────── */
+  const GUIDE_SECTIONS = [
+    {
+      id: 'start', emoji: '🚀', nav: '30초 시작하기', title: '30초 시작하기',
+      steps: [
+        '**이름만 적어요.** 가입·비밀번호 없이 [내 이름] 칸에 이름만 쓰면 돼요.',
+        '**방 종류를 골라요.** 여행 계획 · 글쓰기/기획 · 찬반 토론 · 업무 회의 · 자유 방 중 하나를 고르고 **[방 만들기 →]**를 눌러요. 방 이름은 비워도 돼요.',
+        '**친구를 초대해요.** 오른쪽 [초대 링크]의 **[복사]**를 눌러 카톡으로 보내면, 받은 친구도 이름만 쓰고 바로 들어와요.',
+        '**다시 들어오기.** 채팅방 위 **[← 홈]**을 누르면 첫 화면 [내 방 목록]에 내 방이 남아 있어요. 카드를 누르면 언제든 다시 들어와요.',
+        '**방 정리하기.** 일반 멤버는 **[방 나가기]**, 방장(만든 사람)은 **[방 없애기]**로 정리해요. 방장은 나가는 대신 방을 없애요.',
+      ],
+      tips: [
+        { kind: '', text: '💡 초대 링크는 곧 방 열쇠예요. 새 링크로 바꾸려면 [재발급]을 눌러요. (예전 링크는 바로 쓸 수 없게 돼요)' },
+      ],
+    },
+    {
+      id: 'api', emoji: '🔑', nav: '칼답 AI 붙이기', title: '1~3초 칼답 AI 붙이기 (내 API 키)',
+      steps: [
+        '채팅방 위 **[🤖 AI 초대]**를 눌러요.',
+        '**[🔑 내 API 키]** 탭에서 **Gemini**(무료 키 가능) · **ChatGPT** · **Claude** 중 하나를 골라요.',
+        '입력칸 바로 위에 있는 공식 발급 링크를 눌러 키를 만든 뒤 **복사**해요.',
+        '복사한 키를 입력칸에 **붙여넣고 [연결하기]**를 누르면 끝! 이제 **@이름**으로 부르면 1~3초 만에 답해요.',
+      ],
+      tips: [
+        { kind: 'secure', text: '🔒 붙여넣은 키는 서버에서 암호화해 저장하고, 다시는 화면에 보여 주지 않아요. (••••로 가려져요)' },
+        { kind: 'warn', text: '⚠️ Gemini 무료 키는 **만 18세 이상**만 발급받을 수 있고, 입력한 내용이 구글 서비스 개선(학습)에 쓰일 수 있어요.' },
+        { kind: '', text: '💡 키가 없어도 **[📋 복붙 중계]** 탭으로 챗GPT·제미나이에 대화를 복사해 옮길 수 있어요.' },
+      ],
+    },
+    {
+      id: 'ext', emoji: '🥒', nav: '외부 비서 초대', title: '피클 · 뮤즈 · 클로드 초대하기 (외부 비서)',
+      steps: [
+        '**[🤖 AI 초대]** → **[🔌 외부 비서 초대]** 탭을 눌러요.',
+        '피클 · 뮤즈 · 클로드 · 기타 비서 중 하나를 고르고 **[연결 문구 만들기]**를 눌러요.',
+        '나온 **한 줄 문구**를 **[📋 한 줄 문구 복사]**로 복사해서, 그 비서 앱의 대화창에 붙여넣고 보내요.',
+      ],
+      tips: [
+        { kind: 'warn', text: '🙏 **솔직히 말하면**, 외부 개인 비서는 아직 1초 즉시 푸시가 안 돼요. 그래서 그 비서 앱에서 **"5~10분마다 방 확인해 줘"** 루틴을 켜 두거나, 필요할 때 **"방 확인해 줘"**라고 부르면 방을 읽고 답장해요.' },
+        { kind: 'secure', text: '🔐 연결 문구의 `b_...` 열쇠랑 주소창의 `k=...` 방장 열쇠는 다른 사람이나 캡처에 안 보이게 가려 주세요! 문구는 만드는 순간 한 번만 보여요.' },
+      ],
+    },
+    {
+      id: 'meeting', emoji: '🟢', nav: '회의 모드', title: '회의 모드 & 자동 회의록',
+      steps: [
+        '채팅방 위 **[🟢 회의 시작]**을 눌러요. (방장만 보여요)',
+        '이제 보스(방장)가 한마디 할 때마다 연결된 **내 API 키** AI들이 알아서 줄줄이 답해요. @이름을 찍으면 그 AI만 답해요.',
+        '**"회의 끝내자"**라고 말하거나 **[⏹ 회의 종료]**를 누르면 **📋 회의록**(결론 · 할 일 · 다음 안건)을 딱 정리해 줘요.',
+        'AI 옆 **👑 왕관 버튼** 한 번이면 팀장 지정 끝! 팀장이 있으면 다른 AI 의견을 모아 결론을 써 줘요.',
+      ],
+      tips: [
+        { kind: '', text: '💡 회의 중 잠시 멈추고 싶으면 **[🤖 자동 호출 OFF]**를 눌러요. 연결된 AI가 없어도 가짜 답 없이 기본 회의록(일시·참여자·발언 수)을 정리해 줘요.' },
+      ],
+    },
+    {
+      id: 'tools', emoji: '🧰', nav: '편리 기능 모음', title: '대화 편리 기능 모음',
+      rows: [
+        { label: '🔍 검색', text: '본문·작성자·파일명으로 대화를 찾아요. 결과를 누르면 그 메시지로 쏙 이동해요.' },
+        { label: '↩ 답장', text: '말풍선의 [↩ 답장]을 누르면 인용돼요. 인용 상자를 누르면 원문으로 이동해요.' },
+        { label: '📋 복사', text: 'AI 답변의 [📋 복사]를 누르면 원문 그대로 클립보드에 담겨요.' },
+        { label: '📎 사진/파일 첨부', text: '사진과 문서를 최대 10MB까지 올려요. 실행 파일(.exe 등)은 자동으로 차단돼요.' },
+        { label: '🔔 알림', text: '헤더의 [🔕]를 눌러 켜 두면 폰에서도 새 글 알림이 와요. (브라우저 알림 허용을 눌러 주세요)' },
+      ],
+      tips: [],
+    },
+    {
+      id: 'faq', emoji: '❓', nav: '자주 묻는 질문', title: '자주 묻는 질문 (FAQ)',
+      faqs: [
+        { q: '외부 비서(뮤즈·피클)를 꼭 앱 켜 둬야 하나요?', a: '외부 비서는 그 비서 앱이 방을 확인할 때 답해요. 그래서 앱에서 **"5~10분마다 방 확인해 줘"** 루틴을 켜 두거나 필요할 때 **"방 확인해 줘"**라고 불러 주세요. 1초 즉시 답장을 원하면 **[🤖 AI 초대 → 🔑 내 API 키]**로 연결하면 돼요.' },
+        { q: '열쇠를 잘못 입력했다고 나와요.', a: '연결 문구에서 `b_`로 시작하는 열쇠 **전체**를 앞뒤 공백·줄바꿈 없이 한 번에 복사했는지 확인해 주세요. 열쇠가 사라졌다면 방장이 **[연결 문구 만들기]**로 새로 만들면 돼요.' },
+        { q: '대화 기록은 언제까지 남나요?', a: '방 설정의 **보관 기간(1 · 7 · 30 · 90일, 기본 30일)**이 지나면 메시지와 첨부파일까지 자동으로 지워져요. 기간은 방장이 ⚙️ 설정에서 바꿀 수 있어요.' },
+        { q: '실시간 1초 답장은 어떻게 쓰나요?', a: '**[🤖 AI 초대 → 🔑 내 API 키]**에서 **Gemini**(무료 키 가능) · ChatGPT · Claude 키를 붙여넣어 연결하면 1~3초 만에 답해요. 키가 없으면 **[📋 복붙 중계]**로 대화를 복사해 옮길 수 있어요.' },
+      ],
+      tips: [],
+    },
+  ];
+
+  /** 가이드 본문의 **굵게** · `열쇠` 표시만 DOM 노드로 안전하게 바꾼다 (innerHTML 미사용) */
+  function guideRichNodes(text) {
+    const s = String(text || '');
+    const out = [];
+    const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(s))) {
+      if (m.index > last) out.push(s.slice(last, m.index));
+      const tok = m[0];
+      if (tok.slice(0, 2) === '**') out.push(el('strong', { text: tok.slice(2, -2) }));
+      else out.push(el('code', { class: 'guide-key', text: tok.slice(1, -1) }));
+      last = m.index + tok.length;
+    }
+    if (last < s.length) out.push(s.slice(last));
+    return out;
+  }
+
+  function guidePanelContent(sec) {
+    const kids = [];
+    if (sec.steps && sec.steps.length) {
+      kids.push(el('ol', { class: 'guide-steps' }, sec.steps.map((st, i) => el('li', { class: 'guide-step' },
+        el('span', { class: 'guide-step-num', 'aria-hidden': 'true', text: String(i + 1) }),
+        el('span', { class: 'guide-step-text' }, ...guideRichNodes(st))
+      ))));
+    }
+    if (sec.rows && sec.rows.length) {
+      kids.push(el('div', { class: 'guide-rows' }, sec.rows.map((r) => el('div', { class: 'guide-row' },
+        el('span', { class: 'guide-row-label', text: r.label }),
+        el('span', { class: 'guide-row-text' }, ...guideRichNodes(r.text))
+      ))));
+    }
+    if (sec.faqs && sec.faqs.length) {
+      kids.push(el('div', { class: 'guide-faq' }, sec.faqs.map((f, i) => el('div', { class: 'guide-faq-item', 'data-guide-faq': String(i + 1) },
+        el('div', { class: 'guide-faq-q' }, el('span', { class: 'guide-faq-mark', 'aria-hidden': 'true', text: 'Q' }), el('span', {}, ...guideRichNodes(f.q))),
+        el('div', { class: 'guide-faq-a' }, el('span', { class: 'guide-faq-mark', 'aria-hidden': 'true', text: 'A' }), el('span', {}, ...guideRichNodes(f.a)))
+      ))));
+    }
+    (sec.tips || []).forEach((t) => {
+      kids.push(el('div', { class: 'guide-tipbox' + (t.kind ? ' ' + t.kind : '') }, ...guideRichNodes(t.text)));
+    });
+    return kids;
+  }
+
+  function openGuide(startId) {
+    S.modal = { type: 'guide' };
+    let openId = startId || (GUIDE_SECTIONS[0] && GUIDE_SECTIONS[0].id) || '';
+    const navBtns = new Map();
+    const items = new Map();
+    const nav = el('div', { class: 'guide-nav', id: 'guide-nav', 'aria-label': '가이드 목차' });
+    const list = el('div', { class: 'guide-list', id: 'guide-list' });
+    GUIDE_SECTIONS.forEach((sec) => {
+      const navBtn = el('button', {
+        class: 'guide-nav-btn', type: 'button', 'data-guide-target': sec.id, 'aria-pressed': 'false',
+        title: sec.title + ' 로 이동',
+        onClick: () => { setOpen(sec.id); scrollGuideTo(items.get(sec.id).wrap); },
+      }, el('span', { class: 'guide-nav-emoji', 'aria-hidden': 'true', text: sec.emoji }),
+        el('span', { class: 'guide-nav-text', text: sec.nav || sec.title }));
+      navBtns.set(sec.id, navBtn);
+      nav.append(navBtn);
+      const head = el('button', {
+        class: 'guide-head', type: 'button', id: 'guide-head-' + sec.id, 'data-guide-head': sec.id,
+        'aria-expanded': 'false', 'aria-controls': 'guide-panel-' + sec.id,
+        onClick: () => setOpen(openId === sec.id ? '' : sec.id),
+      }, el('span', { class: 'guide-num', 'aria-hidden': 'true', text: sec.emoji }),
+        el('span', { class: 'guide-title', text: sec.title }),
+        el('span', { class: 'guide-chev', 'aria-hidden': 'true', text: '▾' }));
+      const panel = el('div', {
+        class: 'guide-panel', id: 'guide-panel-' + sec.id, role: 'region', 'aria-labelledby': 'guide-head-' + sec.id,
+      }, guidePanelContent(sec));
+      const wrap = el('div', { class: 'guide-item', id: 'guide-item-' + sec.id, 'data-guide-section': sec.id }, head, panel);
+      items.set(sec.id, { wrap, head, panel, navBtn });
+      list.append(wrap);
+    });
+    function setOpen(id) {
+      openId = id || '';
+      items.forEach((it, sid) => {
+        const on = sid === openId;
+        it.wrap.classList.toggle('open', on);
+        it.head.setAttribute('aria-expanded', on ? 'true' : 'false');
+        it.panel.hidden = !on;
+        it.navBtn.classList.toggle('active', on);
+        it.navBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+    function scrollGuideTo(node) {
+      const modal = $('#guide-modal');
+      if (!modal || !node) return;
+      const top = node.getBoundingClientRect().top - modal.getBoundingClientRect().top + modal.scrollTop - 62;
+      try { modal.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); } catch (e) { modal.scrollTop = Math.max(0, top); }
+    }
+    const modal = modalShell('📖 사용 가이드', '처음이신가요? 위에서 아래로 순서대로 따라 하면 돼요.', () => el('div', { class: 'modal-body' },
+      el('p', { class: 'guide-lead' }, '궁금한 곳을 누르면 펼쳐지고, 위 목차를 누르면 그 부분으로 바로 가요.'),
+      nav,
+      list
+    ), { wide: true });
+    modal.classList.add('modal-guide');
+    modal.setAttribute('id', 'guide-modal');
+    setOpen(openId);
+    try { modal.scrollTop = 0; } catch (e) { /* ignore */ }
   }
 
   /* ── AI 초대 모달 (2탭: 자동 응답 연결 / 복사해서 대화 옮기기) ────── */
@@ -2139,6 +2318,13 @@
     const tpl = room.templateInfo;
     const body = el('div', { class: 'modal-body' });
 
+    /* 📖 사용 가이드 (모바일에서도 ⚙ 설정 → 한 번에 열기) */
+    body.append(el('div', { class: 'set-section set-guide' },
+      el('div', { class: 'set-title' }, el('span', { text: '처음이신가요?' })),
+      el('p', { class: 'set-desc', text: '30초 시작부터 AI 붙이기, 외부 비서, 회의 모드까지 쉬운 말로 알려 드려요.' }),
+      el('button', { class: 'btn btn-soft set-guide-btn', id: 'btn-guide-settings', type: 'button', onClick: () => openGuide('start') }, '📖 사용 가이드 보기')
+    ));
+
     /* 보관 기간 */
     const expSec = el('div', { class: 'set-section' }, el('div', { class: 'set-title' }, el('span', { text: '대화 보관 기간' })));
     if (S.isOwner) {
@@ -2502,6 +2688,10 @@
 
     const homeBtn = $('#btn-home');
     if (homeBtn) homeBtn.addEventListener('click', () => { if (S.room) goHome(); });
+    const guideLandingBtn = $('#btn-guide-landing');
+    if (guideLandingBtn) guideLandingBtn.addEventListener('click', () => openGuide('start'));
+    const guideRoomBtn = $('#btn-guide');
+    if (guideRoomBtn) guideRoomBtn.addEventListener('click', () => openGuide('start'));
     const aiBtn = $('#btn-ai-invite');
     if (aiBtn) aiBtn.addEventListener('click', () => openAiModal(''));
     const setBtn = $('#btn-settings');

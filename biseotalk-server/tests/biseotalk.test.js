@@ -1444,7 +1444,11 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-4') && home.text.includes('styles.css?v=20270101-4') && home.text.includes('markdown.js?v=20270101-4'), '정적 자산 버전 쿼리 갱신(?v=20270101-4)');
+    ok(home.text.includes('app.js?v=20270101-5') && home.text.includes('styles.css?v=20270101-5') && home.text.includes('markdown.js?v=20270101-5'), '정적 자산 버전 쿼리 갱신(?v=20270101-5)');
+    // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
+    ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
+    ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
+    ok(home.text.indexOf('id="btn-guide"') < home.text.indexOf('id="btn-settings"'), 'index.html: 📖 가이드 버튼이 ⚙ 설정 옆에 배치');
     // v2 업그레이드: 안전 마크다운 · 홈 · 내 방 목록 · 검색 · 답장 · 첨부 · 알림
     const mdJs = await anon.req('GET', '/markdown.js');
     eq(mdJs.status, 200, 'GET /markdown.js 200');
@@ -2614,6 +2618,62 @@ async function serverTests(mock) {
     } finally {
       await s22.close();
     }
+  })();
+
+  // 23. 📖 초보자 사용 가이드 (초보자·비전공자용 쉬운 설명 6개 섹션)
+  (() => {
+    section('23. 📖 초보자 사용 가이드 — 홈/채팅방 버튼 · 6개 섹션 · 쉬운 말 · 보안 안내');
+    const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+
+    // 진입 버튼: 홈 헤더 오른쪽 · 채팅방 헤더(⚙ 옆) · 사이드바 방 정보 아래 · 설정 모달
+    ok(/<button id="btn-guide-landing" class="guide-btn"[^>]*>📖 <span class="guide-btn-text">사용 가이드<\/span><\/button>/.test(html), '홈 상단 헤더 오른쪽에 "📖 사용 가이드" 버튼');
+    ok(html.includes('id="btn-guide-landing"') && html.indexOf('id="btn-guide-landing"') < html.indexOf('class="brand-pill"'), '홈: 가이드 버튼이 "가입 없이 · 이름만" 옆에 배치');
+    ok(/<button id="btn-guide" class="icon-btn guide-room-btn"[^>]*aria-label="사용 가이드"[^>]*>📖<\/button>/.test(html), '채팅방 헤더: 📖 사용 가이드 아이콘 버튼');
+    ok(html.indexOf('id="btn-guide"') < html.indexOf('id="btn-settings"'), '채팅방 헤더: ⚙ 설정 바로 옆에 배치');
+    ok(jsSrc.includes("const guideLandingBtn = $('#btn-guide-landing')") && jsSrc.includes("const guideRoomBtn = $('#btn-guide')"), 'app.js: 홈·채팅방 헤더 가이드 버튼 클릭 연결');
+    ok(jsSrc.includes("id: 'btn-guide-side'") && jsSrc.includes("el('h2', { text: '방 정보' })"), 'app.js: 사이드바 "방 정보" 아래 📖 사용 가이드 버튼');
+    ok(jsSrc.includes("id: 'btn-guide-settings'") && jsSrc.includes('처음이신가요?'), 'app.js: ⚙ 설정 모달에서도 📖 사용 가이드 열기(모바일 390px)');
+
+    // 6개 섹션 데이터
+    ok((jsSrc.match(/\bid: '(start|api|ext|meeting|tools|faq)', emoji:/g) || []).length === 6, '가이드 섹션 데이터 정확히 6개');
+    for (const sid of ['start', 'api', 'ext', 'meeting', 'tools', 'faq']) ok(new RegExp("id: '" + sid + "', emoji:").test(jsSrc), '가이드 섹션: ' + sid);
+
+    // 1~6 섹션 핵심 내용 (쉬운 한국어)
+    const mustHave = [
+      '30초 시작하기', '가입·비밀번호 없이', '내 방 목록', '방 나가기', '방 없애기',
+      '1~3초 칼답 AI 붙이기 (내 API 키)', 'Gemini', '무료 키 가능', 'ChatGPT', 'Claude', '공식 발급 링크',
+      '암호화해 저장', '다시는 화면에 보여 주지 않아요', '만 18세 이상', '학습',
+      '피클 · 뮤즈 · 클로드 초대하기 (외부 비서)', '외부 비서 초대', '연결 문구 만들기', '한 줄 문구 복사',
+      '5~10분마다 방 확인해 줘', '방 확인해 줘', '1초 즉시 푸시가 안 돼요', 'b_...', 'k=...', '캡처에 안 보이게 가려 주세요',
+      '회의 모드 & 자동 회의록', '🟢 회의 시작', '⏹ 회의 종료', '회의 끝내자', '📋 회의록', '결론', '할 일', '다음 안건', '👑 왕관 버튼', '팀장 지정 끝',
+      '대화 편리 기능 모음', '본문·작성자·파일명', '인용 상자를 누르면 원문으로 이동', '원문 그대로 클립보드', '최대 10MB', '실행 파일(.exe 등)은 자동으로 차단', '폰에서도 새 글 알림',
+      '자주 묻는 질문 (FAQ)', '외부 비서(뮤즈·피클)를 꼭 앱 켜 둬야 하나요?', '열쇠를 잘못 입력했다고 나와요', '앞뒤 공백·줄바꿈 없이', '대화 기록은 언제까지 남나요?', '보관 기간(1 · 7 · 30 · 90일, 기본 30일)', '첨부파일까지 자동으로 지워져요', '실시간 1초 답장은 어떻게 쓰나요?',
+    ];
+    const guideStart = jsSrc.indexOf('const GUIDE_SECTIONS = [');
+    const guideSrc = guideStart >= 0 ? jsSrc.slice(guideStart, jsSrc.indexOf('function guideRichNodes')) : '';
+    ok(guideSrc.length > 1000, 'GUIDE_SECTIONS 데이터 블록 추출');
+    for (const t of mustHave) ok(guideSrc.includes(t), '가이드 문구: ' + t);
+    ok((guideSrc.match(/\bq: '/g) || []).length === 4, 'FAQ 질문 4개');
+    ok(!guideSrc.includes('WebSocket') && !guideSrc.includes('localhost') && !guideSrc.includes('REST') && !guideSrc.includes('MCP'), '가이드 본문에 어려운 개발 용어(WebSocket·REST·localhost·MCP) 없음');
+    ok(jsSrc.includes('**솔직히 말하면**'), '외부 비서 즉시 푸시 미지원 솔직한 안내');
+
+    // 모달 동작·접근성
+    ok(jsSrc.includes('function openGuide(') && jsSrc.includes("modalShell('📖 사용 가이드'"), 'openGuide(): "📖 사용 가이드" 모달 함수');
+    ok(jsSrc.includes("modal.classList.add('modal-guide')") && jsSrc.includes("modal.setAttribute('id', 'guide-modal')"), '가이드 모달 전용 클래스·id');
+    ok(jsSrc.includes('guide-nav-btn') && jsSrc.includes('guide-head') && jsSrc.includes('aria-expanded') && jsSrc.includes('aria-controls'), '목차 버튼 + 아코디언 헤드(aria-expanded/aria-controls)');
+    ok(jsSrc.includes('scrollGuideTo') && jsSrc.includes("behavior: 'smooth'"), '목차 클릭 → 해당 섹션 열고 부드럽게 스크롤');
+    ok(jsSrc.includes('function guideRichNodes') && jsSrc.includes("el('strong', { text: tok.slice(2, -2) })") && jsSrc.includes("el('code', { class: 'guide-key', text: tok.slice(1, -1) })"), '가이드 본문 강조는 innerHTML 없이 DOM 노드로 안전 생성');
+    const guideCode = jsSrc.slice(jsSrc.indexOf('function guideRichNodes'), jsSrc.indexOf('function openAiModal'));
+    ok(guideCode.length > 1000 && !guideCode.includes('innerHTML'), '가이드 코드에 innerHTML 사용 없음');
+    ok(jsSrc.includes("const guideRoomBtn = $('#btn-guide')"), '헤더 가이드 버튼 이벤트 연결');
+
+    // 스타일
+    for (const c of ['.guide-btn', '.modal.modal-guide', '.guide-nav', '.guide-nav-btn', '.guide-item', '.guide-head', '.guide-panel', '.guide-steps', '.guide-rows', '.guide-faq', '.guide-tipbox', '.guide-key', '.guide-room-btn', '.side-guide-btn', '.set-guide-btn']) ok(cssSrc.includes(c), 'styles.css 가이드 스타일: ' + c);
+    ok(cssSrc.includes('@media (min-width: 761px) { .guide-room-btn { display: inline-grid; } }'), '모바일 390px에서는 헤더 📖 아이콘을 숨겨 헤더가 꽉 차지 않게 함');
+    ok(cssSrc.includes('.guide-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }'), '모바일 가이드 목차 2열');
+    ok(cssSrc.includes('.guide-tipbox.secure') && cssSrc.includes('.guide-tipbox.warn'), '안심(초록)·주의(주황) 안내 상자 스타일');
   })();
 
   await serverTests(mock);
