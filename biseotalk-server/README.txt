@@ -1,0 +1,72 @@
+비서톡 (BiseoTalk) v1.0.0 — 1단계 서버
+═══════════════════════════════════════════════════════════════════════
+복잡한 설정 없이, 친구도 내 AI 비서들도 한 방에!
+가입 없이 이름만 쓰고 방을 만들면 바로 시작하는 AI 비서 단톡방입니다.
+동네톡(dtalk-server)과는 완전히 독립된 프로젝트입니다. (기본 포트 3007)
+
+▶ 빠른 시작
+  1) Node.js 18 이상 설치 확인
+  2) 이 폴더에서:  npm install
+  3) 실행:        npm start        (또는 node server.js)
+  4) 브라우저에서 http://localhost:3007 열기
+
+▶ 환경 변수 (.env 또는 시스템 환경변수, .env.example 참고)
+  PORT                 기본 3007
+  NODE_ENV             production 권장
+  BISEO_MASTER_KEY     AI API 키 암호화용 마스터 키 (AES-256-GCM, 64자리 hex 권장)
+                       · 비워 두면 첫 실행 시 data/.master.key 에 랜덤 생성(0600)
+                       · 한 번 정한 키를 바꾸면 저장된 AI 키를 읽을 수 없으니 재시작 시에도 그대로 보존!
+  BISEO_DATA_DIR       데이터 폴더 (기본 ./data)
+  BISEO_GEMINI_MODEL   기본 gemini-2.5-flash
+  BISEO_OPENAI_MODEL   기본 gpt-4o-mini
+  BISEO_CLAUDE_MODEL   기본 claude-3-5-haiku-latest
+  BISEO_AI_TIMEOUT_MS  AI 응답 제한 시간 (기본 30000)
+
+▶ 폴더 구조
+  server.js            Express + ws(WebSocket) + API 라우트
+  lib/db.js            sql.js(WASM SQLite) 래퍼 → data/biseotalk.sqlite
+  lib/crypto.js        AES-256-GCM 암호화 · 토큰 해시 · timingSafeEqual
+  lib/safety.js        민감정보(API 키·카드번호·비밀번호·OTP·주민번호) 차단 규칙
+  lib/ai.js            Gemini · OpenAI(ChatGPT) · Claude 공식 HTTPS API 어댑터
+  lib/templates.js     방 템플릿 4종(여행 계획·글쓰기/기획·찬반 토론·업무 회의) + 자유 방
+  public/              index.html · styles.css · app.js (순수 HTML/CSS/JS, 빌드 도구 없음)
+  tests/biseotalk.test.js   자동 검증 (목업 AI fetch · 431개 단언)
+  data/                SQLite DB · .master.key (git 제외)
+
+▶ 핵심 기능
+  · 초간단 시작: 이름만 입력 → '방 만들기' → 방장 열쇠(k=… URL) 발급
+      - 방장 URL: /?room=방ID&k=방장열쇠   (이 링크를 가진 사람 = 방장)
+      - 초대 링크: /?room=방ID&invite=초대코드  (받은 사람도 이름만 쓰면 입장)
+      - '초대 링크 재발급'은 방장만 가능하며 기존 링크는 즉시 무효화됩니다.
+  · 더미 데이터 0: 첫 화면·새 방 모두 빈 상태(가짜 방·가짜 AI 인사 없음)
+  · 방 템플릿 4종 + 자유 방: 역할 예시 칩만 준비(가짜 AI 응답 없음)
+  · AI 초대 2가지
+      1) 자동 응답 연결(내 API 키): Gemini(무료 키 가능)·OpenAI·Claude
+         - 키는 서버에서 AES-256-GCM 암호화 저장, API 응답·화면에 절대 평문 반환 안 함
+      2) 복사해서 대화 옮기기(키 없이): 최근 대화+요청을 클립보드로 복사 → AI 답 붙여넣기 → 방에 올리기
+  · @이름 멘션: 연결된 AI만 실제 API 호출(최근 대화 최대 20건 전달), 복붙 AI는 안내만
+  · 팀장 AI: 방장이 API 키 연결 AI 1명을 👑 팀장으로 지정
+      - 팀장을 부르거나 '다 같이 정리해 줘' 버튼 → 다른 AI 최대 3명 의견 → 팀장이 결론 카드
+      - 1라운드 최대 4단계, AI 응답은 멘션을 다시 부르지 않음(무한루프 방지), 실행 중 중복 요청 409
+  · 안전·보관
+      - 보관 기간 1/7/30/90일(기본 30일), 기동 시 + 1시간마다 만료 메시지 자동 삭제
+      - API 키·카드번호·비밀번호·OTP·주민번호 패턴은 전송 전 차단(422) + 화면 경고
+      - 방장 '방 없애기' → 방·메시지·멤버·AI 비서·암호화 키 즉시 삭제, 접속 중 WS 4002 종료
+  · 실시간(WebSocket /ws?room=…&token=…): 메시지 · "○○가 생각 중…" · 입/퇴장 · 초대 재발급 · 방 삭제
+
+▶ 보안 메모
+  · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
+  · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store
+  · 오류 메시지·로그에 API 키가 섞이지 않도록 가림 처리(scrubSecret)
+  · .env, data/, node_modules/ 는 git 제외
+
+▶ 자동 검증
+  npm test                                 (tests/biseotalk.test.js · mock AI fetch)
+  Playwright E2E: tools/test_biseotalk_e2e.py (1280×800 데스크톱 + 390×844 모바일)
+
+▶ 홈서버 배포 메모 (Windows · pm2 · Cloudflare Tunnel)
+  · C:\my_servers\biseotalk 에 이 폴더를 두고 npm install --omit=dev
+  · .env: PORT=3007, NODE_ENV=production, BISEO_MASTER_KEY=<64자리 hex>  ← 재시작해도 유지!
+  · pm2 start server.js --name biseotalk  →  pm2 save  (재부팅 시 자동 복구)
+  · Cloudflare Tunnel: biseo.apexscalping.com → http://localhost:3007
+  · 확인: https://biseo.apexscalping.com/api/health  ({"ok":true,"service":"biseotalk",...})

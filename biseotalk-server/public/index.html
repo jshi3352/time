@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>비서톡 — 친구도 내 AI 비서들도 한 방에</title>
+  <meta name="description" content="가입 없이 이름만 쓰고 시작하는 AI 비서 단톡방. 친구도, 제미나이·챗GPT·클로드도 한 방에.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css?v=20270101-1">
+</head>
+<body>
+  <div id="app">
+
+    <!-- ── 첫 화면: 이름 + 방 템플릿 + 방 만들기 ───────────────────────── -->
+    <main id="view-landing" class="view landing" hidden>
+      <header class="landing-top">
+        <div class="brand"><span class="brand-mark">💬</span><span class="brand-name">비서톡</span></div>
+        <span class="brand-pill">가입 없이 · 이름만</span>
+      </header>
+
+      <section class="hero">
+        <p class="hero-kicker">친구도, 내 AI 비서들도</p>
+        <h1 class="hero-title">복잡한 설정 없이,<br><span class="grad-text">한 방에서 같이</span> 해요</h1>
+        <p class="hero-sub">이름만 쓰고 방을 만들면 바로 시작!<br>제미나이 · 챗GPT · 클로드를 불러와 함께 정리해요.</p>
+      </section>
+
+      <section class="create-card" aria-label="방 만들기">
+        <div class="field">
+          <label class="field-label" for="landing-name"><span class="step-dot">1</span> 내 이름</label>
+          <input id="landing-name" class="input input-lg" type="text" maxlength="12" placeholder="예: 성환" autocomplete="off" enterkeyhint="next">
+        </div>
+
+        <div class="field">
+          <span class="field-label"><span class="step-dot">2</span> 어떤 방을 만들까요?</span>
+          <div id="template-grid" class="template-grid" role="radiogroup" aria-label="방 목적 템플릿"></div>
+          <div id="template-guide" class="template-guide" hidden></div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="landing-title"><span class="step-dot">3</span> 방 이름 <span class="optional">(선택)</span></label>
+          <input id="landing-title" class="input" type="text" maxlength="60" placeholder="비워 두면 템플릿 이름으로 만들어져요" autocomplete="off">
+        </div>
+
+        <button id="btn-create" class="btn btn-primary btn-xl" type="button">방 만들기 <span aria-hidden="true">→</span></button>
+        <p id="landing-error" class="form-error" hidden></p>
+        <p class="landing-note">초대는 링크 하나로 · 링크를 받은 친구도 이름만 쓰면 들어와요<br>대화는 방장이 정한 기간(기본 30일) 뒤 자동으로 지워져요</p>
+      </section>
+    </main>
+
+    <!-- ── 초대 링크로 입장 ──────────────────────────────────────────── -->
+    <main id="view-join" class="view join" hidden>
+      <div class="join-card">
+        <div class="brand center"><span class="brand-mark">💬</span><span class="brand-name">비서톡</span></div>
+        <div id="join-info" class="join-info"></div>
+        <div id="join-form">
+          <label class="field-label" for="join-name">내 이름</label>
+          <input id="join-name" class="input input-lg" type="text" maxlength="12" placeholder="예: 민수" autocomplete="off" enterkeyhint="go">
+          <button id="btn-join" class="btn btn-primary btn-xl" type="button">입장하기 <span aria-hidden="true">→</span></button>
+          <p id="join-error" class="form-error" hidden></p>
+        </div>
+        <div id="join-invalid" hidden>
+          <p class="join-invalid-text">이 초대 링크는 더 이상 쓸 수 없어요.<br>방장에게 새 초대 링크를 받아 주세요.</p>
+          <a class="btn btn-ghost" href="/">처음으로</a>
+        </div>
+      </div>
+    </main>
+
+    <!-- ── 채팅방 ───────────────────────────────────────────────────── -->
+    <main id="view-room" class="view room" hidden>
+      <div class="room-shell">
+        <section class="chat-pane">
+          <header class="room-header">
+            <div class="rh-left">
+              <div class="rh-emoji" id="room-emoji">💬</div>
+              <div class="rh-titles">
+                <h1 id="room-title" class="rh-title"></h1>
+                <p class="rh-sub"><span id="room-template-name"></span> · <span id="room-online"></span></p>
+              </div>
+            </div>
+            <div class="rh-actions">
+              <button id="btn-ai-invite" class="btn btn-primary btn-sm" type="button">🤖 AI 초대</button>
+              <button id="btn-settings" class="icon-btn" type="button" aria-label="방 설정" title="방 설정">⚙️</button>
+            </div>
+          </header>
+
+          <div id="guide-strip" class="guide-strip" hidden></div>
+          <div id="assistant-strip" class="assistant-strip" hidden></div>
+
+          <div id="messages" class="messages" role="log" aria-live="polite"></div>
+
+          <div class="composer-wrap">
+            <div id="composer-alert" class="composer-alert" hidden role="alert"></div>
+            <div id="mention-row" class="mention-row" hidden></div>
+            <div id="lead-bar" class="lead-bar" hidden>
+              <button id="btn-orchestrate" class="btn btn-gold btn-sm" type="button">🧭 다 같이 정리해 줘</button>
+              <span class="lead-bar-note">팀장 AI가 다른 비서들 의견을 모아 결론을 써요</span>
+            </div>
+            <div class="composer">
+              <textarea id="composer-input" class="composer-input" rows="1" maxlength="4000" placeholder="메시지를 입력하세요" aria-label="메시지 입력"></textarea>
+              <button id="btn-send" class="send-btn" type="button" aria-label="보내기" title="보내기">➤</button>
+            </div>
+            <p class="composer-hint">@이름 으로 AI를 부를 수 있어요 · API 키·비밀번호·카드번호는 자동으로 막아요</p>
+          </div>
+        </section>
+
+        <aside id="sidebar" class="sidebar" aria-label="방 정보"></aside>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal-root" class="modal-root" hidden></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script src="/app.js?v=20270101-1"></script>
+</body>
+</html>

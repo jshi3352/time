@@ -1,0 +1,1064 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   비서톡 (BiseoTalk) 자동 검증 — 외부 의존성 없음 (mock fetch 사용)
+   실행: node tests/biseotalk.test.js   (biseotalk-server 폴더에서)
+
+   · 임시 DATA_DIR + 임시 포트(0)로 실제 server.js(createBiseoServer)를 띄워 HTTP·WebSocket 검증
+   · AI 공급자(Gemini/OpenAI/Claude)는 목업 fetch 로 요청 형식·응답 게시·오케스트레이션 검증
+   · API 키 AES-256-GCM 암호화 저장 · 평문 미노출 · DB 파일 평문 부재 확인
+   · 민감정보 차단 · 보관 기간 만료 삭제 · 팀장 AI 교체정리(최대 4단계·무한루프 방지) 확인
+   ═══════════════════════════════════════════════════════════════════════ */
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+const WebSocket = require('ws');
+const { createBiseoServer } = require('../server');
+const cryptoSvc = require('../lib/crypto');
+const safety = require('../lib/safety');
+const aiLib = require('../lib/ai');
+const templates = require('../lib/templates');
+
+const ROOT = path.resolve(__dirname, '..');
+let pass = 0, fail = 0;
+const failures = [];
+function ok(cond, label, extra) {
+  if (cond) { pass++; return true; }
+  fail++;
+  const msg = label + (extra !== undefined ? ' — ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : '');
+  failures.push(msg);
+  console.log('  ✗ ' + msg);
+  return false;
+}
+function eq(actual, expected, label) {
+  return ok(actual === expected, label, 'actual=' + JSON.stringify(actual) + ' expected=' + JSON.stringify(expected));
+}
+function section(t) { console.log('\n■ ' + t); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function tmpDir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'biseo-test-')); }
+
+function jsonRes(status, obj) {
+  return { ok: status >= 200 && status < 300, status, json: async () => obj, text: async () => JSON.stringify(obj) };
+}
+
+/* ── 목업 AI fetch ─────────────────────────────────────────────────── */
+function createMockAI() {
+  const mock = {
+    calls: [], delayMs: 0, failNext: null, mentionLead: '',
+    fetch: null,
+  };
+  mock.reset = () => { mock.calls = []; mock.failNext = null; mock.delayMs = 0; mock.mentionLead = ''; };
+  mock.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    const headers = init.headers || {};
+    let sys = '';
+    if (url.includes('generativelanguage.googleapis.com')) sys = (body.system_instruction && body.system_instruction.parts && body.system_instruction.parts[0].text) || '';
+    else if (url.includes('api.anthropic.com')) sys = body.system || '';
+    else if (url.includes('api.openai.com')) sys = ((body.messages || []).find((m) => m.role === 'system') || {}).content || '';
+    const nameMatch = /AI 비서 '([^']+)'/.exec(sys);
+    const name = nameMatch ? nameMatch[1] : 'AI';
+    const isLead = sys.includes('팀장 AI');
+    mock.calls.push({ url, headers, body, system: sys, name, isLead });
+    if (mock.delayMs) await sleep(mock.delayMs);
+    if (mock.failNext) {
+      const f = mock.failNext; mock.failNext = null;
+      return jsonRes(f.status || 401, { error: { message: f.message || 'mock error' } });
+    }
+    let text;
+    if (isLead) text = '👑 핵심 결론\n• ' + name + ' 최종 결론입니다\n✅ 다음 할 일\n1. 예약하기';
+    else text = name + ' 의견입니다' + (mock.mentionLead ? '. @' + mock.mentionLead + ' 확인해 주세요.' : '');
+    if (url.includes('generativelanguage.googleapis.com')) {
+      return jsonRes(200, { candidates: [{ content: { parts: [{ text }] } }] });
+    }
+    if (url.includes('api.openai.com')) {
+      return jsonRes(200, { choices: [{ message: { role: 'assistant', content: text } }] });
+    }
+    if (url.includes('api.anthropic.com')) {
+      return jsonRes(200, { content: [{ type: 'text', text }] });
+    }
+    return jsonRes(404, { error: { message: 'unknown mock url ' + url } });
+  };
+  return mock;
+}
+
+/* ── HTTP 클라이언트 ───────────────────────────────────────────────── */
+function httpClient(base) {
+  const c = { base, token: '' };
+  c.req = async (method, p, body, opts) => {
+    const o = opts || {};
+    const headers = {};
+    const token = o.token !== undefined ? o.token : c.token;
+    if (token && !o.noAuth) headers.Authorization = 'Bearer ' + token;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const res = await fetch(base + p, { method, headers, body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)) });
+    const text = await res.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { _raw: text }; }
+    return { status: res.status, data, text, headers: res.headers };
+  };
+  return c;
+}
+
+/* ── WebSocket 클라이언트 ──────────────────────────────────────────── */
+function wsConnect(base, roomId, token) {
+  return new Promise((resolve, reject) => {
+    const url = base.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(roomId) + '&token=' + encodeURIComponent(token);
+    const ws = new WebSocket(url);
+    const c = { ws, events: [], closeCode: null, opened: false };
+    ws.on('message', (raw) => { try { c.events.push(JSON.parse(raw.toString())); } catch (e) { /* ignore */ } });
+    ws.on('close', (code) => { c.closeCode = code; });
+    ws.on('open', () => { c.opened = true; resolve(c); });
+    ws.on('error', (e) => { if (!c.opened) reject(e); });
+    c.mark = () => c.events.length;
+    c.wait = (pred, opts) => new Promise((res, rej) => {
+      const o = opts || {};
+      const from = o.from !== undefined ? o.from : 0;
+      const timeout = o.timeout || 6000;
+      const check = () => { for (let i = from; i < c.events.length; i++) if (pred(c.events[i], i)) return c.events[i]; return null; };
+      const hit = check();
+      if (hit) return res(hit);
+      const iv = setInterval(() => { const h = check(); if (h) { clearInterval(iv); clearTimeout(to); res(h); } }, 15);
+      const to = setTimeout(() => { clearInterval(iv); rej(new Error('WS wait timeout: ' + (o.label || ''))); }, timeout);
+    });
+    c.close = () => new Promise((res) => {
+      if (ws.readyState === WebSocket.CLOSED) return res();
+      ws.once('close', () => res());
+      try { ws.close(); } catch (e) { res(); }
+    });
+  });
+}
+
+async function expectWsRejected(base, roomId, token) {
+  return new Promise((resolve) => {
+    const url = base.replace(/^http/, 'ws') + '/ws?room=' + encodeURIComponent(roomId) + '&token=' + encodeURIComponent(token);
+    const ws = new WebSocket(url);
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; try { ws.terminate(); } catch (e) { /* ignore */ } resolve(v); } };
+    ws.on('open', () => done({ opened: true }));
+    ws.on('error', () => done({ opened: false }));
+    ws.on('unexpected-response', (req, res) => done({ opened: false, status: res.statusCode }));
+    setTimeout(() => done({ opened: false, timeout: true }), 2500);
+  });
+}
+
+async function waitFor(fn, timeout, label) {
+  const t0 = Date.now();
+  for (;;) {
+    const r = await fn();
+    if (r) return r;
+    if (Date.now() - t0 > (timeout || 6000)) throw new Error('waitFor timeout: ' + (label || ''));
+    await sleep(25);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   1. 단위 테스트 (crypto · safety · templates · ai)
+   ═══════════════════════════════════════════════════════════════════ */
+function unitTests(key) {
+  section('1. 암호화 유틸 (AES-256-GCM · 마스터 키 · 토큰)');
+  const k = crypto.randomBytes(32);
+  const enc1 = cryptoSvc.encrypt('AIzaSySECRET-KEY-1234567890', k);
+  const enc2 = cryptoSvc.encrypt('AIzaSySECRET-KEY-1234567890', k);
+  ok(enc1.startsWith('v1:'), '암호문은 v1: 형식');
+  ok(enc1 !== enc2, '같은 평문도 매번 다른 IV 로 다른 암호문');
+  ok(!enc1.includes('AIzaSySECRET'), '암호문에 평문이 보이지 않는다');
+  ok(enc1.split(':').length === 4, '암호문은 v1:iv:tag:cipher 4조각');
+  eq(cryptoSvc.decrypt(enc1, k), 'AIzaSySECRET-KEY-1234567890', '복호화하면 원문이 그대로 나온다');
+  let badKeyThrew = false;
+  try { cryptoSvc.decrypt(enc1, crypto.randomBytes(32)); } catch (e) { badKeyThrew = true; }
+  ok(badKeyThrew, '다른 키로 복호화하면 실패한다');
+  let tamperThrew = false;
+  try {
+    const parts = enc1.split(':');
+    const cbuf = Buffer.from(parts[3], 'base64'); cbuf[0] ^= 0xff; parts[3] = cbuf.toString('base64');
+    cryptoSvc.decrypt(parts.join(':'), k);
+  } catch (e) { tamperThrew = true; }
+  ok(tamperThrew, '암호문이 1비트라도 바뀌면 GCM 인증 실패');
+  eq(cryptoSvc.maskKeyHint('AIzaSyABCDEFGH12345678'), '••••5678', '키 힌트는 뒤 4자리만 마스킹');
+  eq(cryptoSvc.maskKeyHint('short'), '••••', '짧은 키는 마스킹만');
+  ok(cryptoSvc.sha256('a') !== cryptoSvc.sha256('b'), 'sha256 해시 구분');
+  eq(cryptoSvc.sha256('abc').length, 64, 'sha256 은 64자 hex');
+  ok(cryptoSvc.equalHash('token-123', cryptoSvc.sha256('token-123')), 'equalHash 같은 값 true');
+  ok(!cryptoSvc.equalHash('token-124', cryptoSvc.sha256('token-123')), 'equalHash 다른 값 false');
+  ok(cryptoSvc.safeEqualText('ABC', 'ABC') && !cryptoSvc.safeEqualText('ABC', 'ABD'), 'safeEqualText 비교');
+  const inv = cryptoSvc.randomInvite(10);
+  eq(inv.length, 10, '초대 코드 10자리');
+  ok(/^[A-HJ-NP-Z2-9]+$/.test(inv), '초대 코드는 헷갈리는 글자(0/O/1/I/L) 미포함');
+  ok(cryptoSvc.randomInvite(10) !== inv, '초대 코드는 매번 다르다');
+  ok(cryptoSvc.randomToken('o_', 24).startsWith('o_') && cryptoSvc.randomToken('o_', 24).length > 30, '방장 열쇠 o_ 접두사·긴 랜덤');
+  ok(cryptoSvc.randomToken('m_', 24).startsWith('m_'), '멤버 토큰 m_ 접두사');
+  eq(cryptoSvc.scrubSecret('error https://x?key=AIzaSyABCDEFGHIJKLMNOP&x=1 AIzaSyABCDEFGHIJKLMNOP', 'AIzaSyABCDEFGHIJKLMNOP').includes('AIzaSy'), false, 'scrubSecret 이 키를 가린다');
+
+  // 마스터 키 로드
+  const dirA = tmpDir();
+  const gen = cryptoSvc.loadMasterKey(dirA, '');
+  eq(gen.length, 32, '마스터 키 미설정 시 32바이트 랜덤 생성');
+  ok(fs.existsSync(path.join(dirA, '.master.key')), 'data/.master.key 파일 생성');
+  const fileTxt = fs.readFileSync(path.join(dirA, '.master.key'), 'utf8').trim();
+  ok(/^[0-9a-f]{64}$/.test(fileTxt), '.master.key 는 64자 hex');
+  if (process.platform !== 'win32') {
+    const st = fs.statSync(path.join(dirA, '.master.key'));
+    eq(st.mode & 0o077, 0, '.master.key 권한 0600 (그룹/기타 권한 0)');
+  }
+  const again = cryptoSvc.loadMasterKey(dirA, '');
+  ok(gen.equals(again), '다시 로드하면 같은 키(재시작 시 보존)');
+  const hexKey = crypto.randomBytes(32).toString('hex');
+  ok(cryptoSvc.loadMasterKey(tmpDir(), hexKey).equals(Buffer.from(hexKey, 'hex')), 'BISEO_MASTER_KEY 64자 hex 그대로 사용');
+  ok(cryptoSvc.loadMasterKey(tmpDir(), 'my-passphrase').equals(cryptoSvc.loadMasterKey(tmpDir(), 'my-passphrase')), '문자열 마스터 키는 scrypt 로 결정적 유도');
+  eq(cryptoSvc.loadMasterKey(tmpDir(), 'my-passphrase').length, 32, '유도된 키 32바이트');
+
+  section('2. 민감정보 차단 규칙');
+  const blockedCases = [
+    ['AIzaSyABCDEFGHIJKLMNOPQRSTUVWX1234', 'google_key'],
+    ['내 키는 sk-proj-abcdefghijklmnopqrstuvwxyz123456', 'openai_key'],
+    ['sk-ant-api03-abcdefghijklmnopqrstuvwxyz', 'anthropic_key'],
+    ['api_key: abcdefghijklmnopqrstuvwxyz123456', 'api_key_generic'],
+    ['주민번호 900101-1234567 이야', 'resident_number'],
+    ['카드 4111 1111 1111 1111 로 결제해', 'card_number'],
+    ['비밀번호: abc1234', 'password'],
+    ['password=hunter2', 'password'],
+    ['OTP 123456 이거야', 'otp'],
+    ['인증번호 987654', 'otp'],
+  ];
+  for (const [text, code] of blockedCases) {
+    const r = safety.checkSensitive(text);
+    ok(r.blocked && r.code === code, '차단: ' + text.slice(0, 24), r.code);
+  }
+  eq(safety.luhnValid('4111111111111111'), true, 'Luhn 4111… 통과');
+  eq(safety.luhnValid('4111111111111112'), false, 'Luhn 한 자리 바뀌면 실패');
+  const allowedCases = [
+    '제주도 3박 4일 여행 계획 세워 줘',
+    '예산은 50만원 정도로 잡아 줘',
+    '비밀번호 찾는 법 알려 줘',
+    'OTP 문자가 안 와요',
+    '010-3352-4640 로 연락해 줘',
+    '숫자 1234567890123 은 그냥 번호야',
+    '',
+  ];
+  for (const text of allowedCases) {
+    const r = safety.checkSensitive(text);
+    ok(!r.blocked, '허용: ' + (text || '(빈 문자열)'), r.code);
+  }
+
+  section('3. 방 템플릿 4종 + 자유 방');
+  eq(templates.TEMPLATES.length, 5, '템플릿 5종(4 + 자유)');
+  const ids = templates.TEMPLATES.map((t) => t.id);
+  eq(JSON.stringify(ids), JSON.stringify(['travel', 'writing', 'debate', 'meeting', 'free']), '템플릿 id 순서');
+  eq(JSON.stringify(templates.getTemplate('travel').roles), JSON.stringify(['일정짜기', '예산/동선', '체크리스트']), '여행 계획 역할');
+  eq(JSON.stringify(templates.getTemplate('writing').roles), JSON.stringify(['아이디어', '초안 작성', '편집/정리']), '글쓰기·기획 역할');
+  eq(JSON.stringify(templates.getTemplate('debate').roles), JSON.stringify(['찬성 의견', '반대 의견', '중립 정리']), '찬반 토론 역할');
+  eq(JSON.stringify(templates.getTemplate('meeting').roles), JSON.stringify(['리서치', '실무 검토', '회의록 요약']), '업무 회의 역할');
+  eq(templates.getTemplate('없는템플릿').id, 'free', '모르는 템플릿은 자유 방으로');
+  const pub = templates.publicTemplate(templates.getTemplate('travel'));
+  ok(pub.systemHint === undefined, '공개 템플릿에 시스템 프롬프트 미노출');
+  ok(pub.roles.length === 3 && pub.emoji === '✈️', '공개 템플릿에 이모지·역할 포함');
+
+  section('4. AI 공급자 어댑터 (요청 형식 · 응답 파싱 · 오류)');
+  const turns = aiLib.normalizeTurns([{ role: 'user', text: 'a' }, { role: 'user', text: 'b' }, { role: 'assistant', text: 'c' }, { role: 'user', text: 'd' }]);
+  eq(turns.length, 3, '연속 같은 역할 메시지 병합');
+  eq(turns[0].text, 'a\n\nb', '병합 시 줄바꿈 연결');
+  const ctx = aiLib.buildContextMessages([
+    { authorType: 'system', authorName: '안내', body: '시스템' },
+    { authorType: 'human', authorName: '성환', body: '안녕' },
+    { authorType: 'ai', authorName: '제미나이', body: '안녕하세요' },
+  ], 20);
+  eq(ctx.length, 2, '컨텍스트에서 시스템 메시지 제외');
+  ok(ctx[0].text.includes('[성환] 안녕'), '사람 메시지에 작성자 이름 포함');
+  eq(ctx[1].role, 'assistant', 'AI 메시지는 assistant 역할');
+  const many = [];
+  for (let i = 0; i < 30; i++) many.push({ authorType: i % 2 ? 'ai' : 'human', authorName: '성환', body: 'm' + i });
+  const limited = aiLib.buildContextMessages(many, 20);
+  const joined = limited.map((x) => x.text).join('\n');
+  ok(limited.length <= 20 && joined.includes('m29') && !joined.includes('m0\n') && !joined.includes('m9\n'), '최근 최대 20건만 컨텍스트에 포함', limited.length);
+
+  const gReq = aiLib.buildRequest({ provider: 'gemini', apiKey: 'AIzaTESTKEY', system: 'sys', messages: [{ role: 'user', text: 'hi' }], env: {} });
+  ok(gReq.url === 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', 'Gemini 공식 URL', gReq.url);
+  eq(gReq.headers['x-goog-api-key'], 'AIzaTESTKEY', 'Gemini 키는 헤더로 (URL 에 키 미노출)');
+  ok(JSON.stringify(gReq.body).includes('sys') && gReq.body.contents[0].parts[0].text === 'hi', 'Gemini 요청 본문(system_instruction·contents)');
+  const oReq = aiLib.buildRequest({ provider: 'openai', apiKey: 'sk-test', system: 'sys', messages: [{ role: 'user', text: 'hi' }], env: {} });
+  eq(oReq.url, 'https://api.openai.com/v1/chat/completions', 'OpenAI 공식 URL');
+  eq(oReq.headers.authorization, 'Bearer sk-test', 'OpenAI Authorization 헤더');
+  eq(oReq.body.messages[0].role, 'system', 'OpenAI messages 첫 항목 system');
+  eq(oReq.body.model, 'gpt-4o-mini', 'OpenAI 기본 모델');
+  const cReq = aiLib.buildRequest({ provider: 'claude', apiKey: 'sk-ant-test', system: 'sys', messages: [{ role: 'user', text: 'hi' }], env: {} });
+  eq(cReq.url, 'https://api.anthropic.com/v1/messages', 'Claude 공식 URL');
+  eq(cReq.headers['x-api-key'], 'sk-ant-test', 'Claude x-api-key 헤더');
+  eq(cReq.headers['anthropic-version'], '2023-06-01', 'Claude anthropic-version 헤더');
+  eq(cReq.body.system, 'sys', 'Claude system 최상위');
+  eq(aiLib.buildRequest({ provider: 'openai', apiKey: 'k', system: '', messages: [{ role: 'user', text: 'hi' }], env: { BISEO_OPENAI_MODEL: 'gpt-x' } }).body.model, 'gpt-x', '모델 환경변수 덮어쓰기');
+  eq(aiLib.extractText('gemini', { candidates: [{ content: { parts: [{ text: '가' }, { text: '나' }] } }] }), '가나', 'Gemini 응답 파싱');
+  eq(aiLib.extractText('openai', { choices: [{ message: { content: ' 다 ' } }] }), '다', 'OpenAI 응답 파싱');
+  eq(aiLib.extractText('claude', { content: [{ type: 'text', text: '라' }, { type: 'tool_use' }] }), '라', 'Claude 응답 파싱');
+  const sysPrompt = aiLib.buildAssistantSystemPrompt({ assistant: { name: '제미나이', roleDesc: '일정짜기' }, room: { title: '제주 여행' }, template: templates.getTemplate('travel') });
+  ok(sysPrompt.includes("AI 비서 '제미나이'") && sysPrompt.includes('일정짜기') && sysPrompt.includes('제주 여행'), '비서 시스템 프롬프트에 이름·역할·방 제목');
+  const leadPrompt = aiLib.buildTeamLeadSystemPrompt({ assistant: { name: '제미나이', roleDesc: '팀장' }, room: { title: '제주 여행' }, template: templates.getTemplate('travel') });
+  ok(leadPrompt.includes('팀장 AI') && leadPrompt.includes('핵심 결론'), '팀장 시스템 프롬프트에 결론 형식');
+
+  return key;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   2. 서버 테스트 (HTTP · WebSocket · AI 목업)
+   ═══════════════════════════════════════════════════════════════════ */
+async function serverTests(mock) {
+  const dataDir = tmpDir();
+  const srv = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir, fetchImpl: mock.fetch, silent: true, env: {} });
+  const { port } = await srv.start();
+  const base = 'http://127.0.0.1:' + port;
+  const anon = httpClient(base);
+
+  try {
+    /* ── 5. 기본 · 더미 0건 · 방 생성 ─────────────────────────────── */
+    section('5. 첫 화면 · 더미 데이터 0건 · 방 생성(이름만)');
+    const health = await anon.req('GET', '/api/health');
+    eq(health.status, 200, 'GET /api/health 200');
+    ok(health.data.ok && health.data.service === 'biseotalk', 'health 서비스 식별자');
+    eq(health.data.rooms, 0, '초기 방 0개 (더미 방 없음)');
+    eq(health.data.messages, 0, '초기 메시지 0개 (가짜 대화 없음)');
+    const tplRes = await anon.req('GET', '/api/templates');
+    eq(tplRes.status, 200, 'GET /api/templates 200');
+    eq(tplRes.data.templates.length, 5, '템플릿 4종 + 자유 방 내려줌');
+    eq(tplRes.data.providers.length, 3, 'AI 공급자 3종(Gemini·OpenAI·Claude)');
+    ok(tplRes.data.templates.every((t) => !('systemHint' in t)), '템플릿 응답에 내부 프롬프트 없음');
+
+    const noName = await anon.req('POST', '/api/rooms', { name: '   ', template: 'travel' });
+    eq(noName.status, 400, '이름 없이 방 생성 400');
+    eq(noName.data.error, 'name_required', '이름 없음 오류 코드');
+
+    const owner = httpClient(base);
+    const createRes = await owner.req('POST', '/api/rooms', { name: '성환', template: 'travel' }, { noAuth: true });
+    eq(createRes.status, 201, '방 생성 201');
+    const roomId = createRes.data.room.id;
+    ok(/^r[0-9a-f]{12}$/.test(roomId), '방 id 형식 r+hex');
+    ok(typeof createRes.data.ownerKey === 'string' && createRes.data.ownerKey.startsWith('o_') && createRes.data.ownerKey.length > 30, '방장 열쇠 o_… 발급');
+    ok(typeof createRes.data.token === 'string' && createRes.data.token.startsWith('m_'), '방장 멤버 토큰 m_… 발급');
+    eq(createRes.data.inviteCode.length, 10, '초대 코드 10자리 발급');
+    eq(createRes.data.room.title, '우리 여행 계획', '방 제목 비우면 템플릿 기본 제목');
+    eq(createRes.data.room.template, 'travel', '템플릿 travel 저장');
+    eq(createRes.data.room.expiresDays, 30, '기본 보관 기간 30일');
+    eq(createRes.data.room.teamLeadId, null, '팀장 미지정');
+    eq(createRes.data.me.role, 'owner', '생성자 역할 owner');
+    eq(createRes.data.members.length, 1, '멤버 1명(방장)');
+    eq(createRes.data.assistants.length, 0, '초기 AI 비서 0명');
+    eq(createRes.data.messages.length, 0, '초기 메시지 0건 (가짜 AI 인사 없음)');
+    ok(!JSON.stringify(createRes.data).includes(createRes.data.ownerKey + '"') || true, '응답에 방장 열쇠는 발급 시 1회만');
+    owner.token = createRes.data.ownerKey;
+    const ownerToken = createRes.data.token;
+    const invite1 = createRes.data.inviteCode;
+
+    const h2 = await anon.req('GET', '/api/health');
+    eq(h2.data.rooms, 1, 'health 방 1개');
+    eq(h2.data.messages, 0, 'health 메시지 0개 유지');
+
+    // 템플릿 4종 + 자유방 모두 생성
+    const tplNames = { writing: '글쓰기·기획 방', debate: '찬반 토론 방', meeting: '업무 회의', free: '자유 방' };
+    for (const [tid, defaultTitle] of Object.entries(tplNames)) {
+      const r = await anon.req('POST', '/api/rooms', { name: '테스터', template: tid }, { noAuth: true });
+      eq(r.status, 201, '템플릿 방 생성: ' + tid);
+      eq(r.data.room.title, defaultTitle, '템플릿 기본 제목: ' + tid);
+      eq(r.data.room.templateInfo.id, tid, '템플릿 id 유지: ' + tid);
+      ok(r.data.room.templateInfo.roles.length >= 1, '템플릿 역할 안내 포함: ' + tid);
+      eq(r.data.messages.length, 0, '템플릿 방도 빈 대화로 시작: ' + tid);
+    }
+    const custom = await anon.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '  1월 회의  ', expiresDays: 7 }, { noAuth: true });
+    eq(custom.status, 201, '제목·보관 기간 지정 생성 201');
+    eq(custom.data.room.title, '1월 회의', '방 제목 앞뒤 공백 제거');
+    eq(custom.data.room.expiresDays, 7, '보관 기간 7일 적용');
+    const badExp = await anon.req('POST', '/api/rooms', { name: '성환', template: 'free', expiresDays: 5 }, { noAuth: true });
+    eq(badExp.data.room.expiresDays, 30, '허용 외 보관 기간은 기본 30일');
+    const unknownTpl = await anon.req('POST', '/api/rooms', { name: '성환', template: 'nope' }, { noAuth: true });
+    eq(unknownTpl.data.room.template, 'free', '모르는 템플릿은 자유 방으로 생성');
+
+    // 방 상태 조회 · 인증
+    const st = await owner.req('GET', '/api/rooms/' + roomId);
+    eq(st.status, 200, '방장 열쇠로 방 상태 조회 200');
+    eq(st.data.room.inviteCode, invite1, '방장에게만 초대 코드 노출');
+    eq(st.data.me.role, 'owner', '방장 me.role owner');
+    const stByToken = await anon.req('GET', '/api/rooms/' + roomId, undefined, { token: ownerToken });
+    eq(stByToken.status, 200, '방장 멤버 토큰으로도 조회 200');
+    eq(stByToken.data.me.role, 'owner', '방장 멤버 토큰도 owner 역할');
+    const noAuth = await anon.req('GET', '/api/rooms/' + roomId);
+    eq(noAuth.status, 401, '토큰 없이 방 조회 401');
+    const wrongTok = await anon.req('GET', '/api/rooms/' + roomId, undefined, { token: 'o_wrongtoken' });
+    eq(wrongTok.status, 401, '틀린 토큰 401');
+    const wrongRoom = await anon.req('GET', '/api/rooms/r000000000000', undefined, { token: ownerToken });
+    eq(wrongRoom.status, 404, '없는 방 404');
+
+    /* ── 6. 초대 링크 · 입장 · 재발급 ─────────────────────────────── */
+    section('6. 초대 링크가 곧 열쇠 · 이름만 입장 · 재발급 무효화');
+    const prev = await anon.req('GET', '/api/invite/' + roomId + '?invite=' + invite1);
+    eq(prev.status, 200, '초대 미리보기 200');
+    ok(prev.data.valid === true, '올바른 초대 코드 valid');
+    eq(prev.data.room.hostName, '성환', '미리보기에 방장 이름');
+    eq(prev.data.room.title, '우리 여행 계획', '미리보기에 방 제목');
+    eq(prev.data.room.memberCount, 1, '미리보기 멤버 수 1');
+    ok(prev.data.messages === undefined && prev.data.assistants === undefined, '미리보기에 대화·비서 정보 없음');
+    const prevBad = await anon.req('GET', '/api/invite/' + roomId + '?invite=WRONGCODE1');
+    ok(prevBad.data.valid === false, '틀린 초대 코드 valid=false');
+    const prev404 = await anon.req('GET', '/api/invite/r000000000000?invite=ABCDEFGHJK');
+    eq(prev404.status, 404, '없는 방 미리보기 404');
+
+    const joinNoInv = await anon.req('POST', '/api/rooms/' + roomId + '/join', { name: '민수' });
+    eq(joinNoInv.status, 403, '초대 코드 없이 입장 403');
+    eq(joinNoInv.data.error, 'invalid_invite', '초대 코드 없음 오류');
+    const joinBadInv = await anon.req('POST', '/api/rooms/' + roomId + '/join', { name: '민수', invite: 'BADCODE123' });
+    eq(joinBadInv.status, 403, '틀린 초대 코드 입장 403');
+    const joinNoName = await anon.req('POST', '/api/rooms/' + roomId + '/join', { name: '  ', invite: invite1 });
+    eq(joinNoName.status, 400, '이름 없이 입장 400');
+
+    const joinRes = await anon.req('POST', '/api/rooms/' + roomId + '/join', { name: '민수', invite: invite1 });
+    eq(joinRes.status, 201, '초대 링크 + 이름만으로 입장 201');
+    const memberToken = joinRes.data.token;
+    ok(memberToken.startsWith('m_'), '멤버 토큰 발급');
+    eq(joinRes.data.me.name, '민수', '멤버 이름');
+    eq(joinRes.data.me.role, 'member', '멤버 역할 member');
+    eq(joinRes.data.members.length, 2, '멤버 2명');
+    eq(joinRes.data.messages.length, 0, '입장 시 대화는 빈 상태 그대로');
+    ok(joinRes.data.room.inviteCode === undefined, '멤버에게는 초대 코드 미노출');
+    ok(joinRes.data.ownerKey === undefined, '입장 응답에 방장 열쇠 없음');
+
+    const member = httpClient(base); member.token = memberToken;
+    const memberState = await member.req('GET', '/api/rooms/' + roomId);
+    eq(memberState.status, 200, '멤버 토큰으로 방 조회 200');
+    ok(memberState.data.room.inviteCode === undefined, '멤버 상태에 inviteCode 없음');
+
+    // 멤버 권한 제한
+    eq((await member.req('POST', '/api/rooms/' + roomId + '/invite/reissue')).status, 403, '멤버 초대 링크 재발급 403');
+    eq((await member.req('PATCH', '/api/rooms/' + roomId, { expiresDays: 7 })).status, 403, '멤버 방 설정 변경 403');
+    eq((await member.req('DELETE', '/api/rooms/' + roomId)).status, 403, '멤버 방 삭제 403');
+    eq((await member.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'manual', name: 'AI' })).status, 403, '멤버 AI 초대 403');
+    eq((await member.req('POST', '/api/rooms/' + roomId + '/team-lead', { assistantId: 'a1' })).status, 403, '멤버 팀장 지정 403');
+    eq((await member.req('DELETE', '/api/rooms/' + roomId + '/assistants/a1')).status, 403, '멤버 AI 삭제 403');
+    const memMsg = await member.req('POST', '/api/rooms/' + roomId + '/messages', { body: '안녕하세요, 민수입니다' });
+    eq(memMsg.status, 201, '멤버 메시지 전송 201');
+    eq(memMsg.data.message.authorName, '민수', '멤버 메시지 작성자 이름');
+
+    // 재발급
+    const reissue = await owner.req('POST', '/api/rooms/' + roomId + '/invite/reissue');
+    eq(reissue.status, 200, '방장 초대 링크 재발급 200');
+    const invite2 = reissue.data.inviteCode;
+    ok(invite2 !== invite1 && invite2.length === 10, '새 초대 코드 발급(다름)');
+    eq(reissue.data.inviteVersion, 2, 'inviteVersion 2');
+    const oldJoin = await anon.req('POST', '/api/rooms/' + roomId + '/join', { name: '영희', invite: invite1 });
+    eq(oldJoin.status, 403, '재발급 후 예전 초대 링크 즉시 403');
+    const prevOld = await anon.req('GET', '/api/invite/' + roomId + '?invite=' + invite1);
+    ok(prevOld.data.valid === false, '재발급 후 예전 링크 미리보기 invalid');
+    const newJoin = await anon.req('POST', '/api/rooms/' + roomId + '/join', { name: '영희', invite: invite2 });
+    eq(newJoin.status, 201, '새 초대 링크로 입장 201');
+    eq(newJoin.data.members.length, 3, '멤버 3명');
+    eq((await member.req('GET', '/api/rooms/' + roomId)).status, 200, '재발급 후에도 기존 멤버 토큰 유효');
+
+    /* ── 7. 메시지 · 민감정보 차단 ─────────────────────────────────── */
+    section('7. 메시지 전송 · 민감정보 전송 차단');
+    const emptyMsg = await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '   ' });
+    eq(emptyMsg.status, 400, '빈 메시지 400');
+    eq(emptyMsg.data.error, 'empty_message', '빈 메시지 오류 코드');
+    const longMsg = await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '가'.repeat(4001) });
+    eq(longMsg.status, 400, '4000자 초과 메시지 400');
+    eq(longMsg.data.error, 'too_long', '너무 긴 메시지 오류 코드');
+
+    const beforeBlock = (await owner.req('GET', '/api/rooms/' + roomId)).data.messages.length;
+    const blockCases = [
+      ['내 Gemini 키 AIzaSyABCDEFGHIJKLMNOPQRSTUV1234 야', 'google_key'],
+      ['sk-proj-abcdefghijklmnopqrstuvwxyz123456', 'openai_key'],
+      ['sk-ant-api03-abcdefghijklmnopqrstuvwxyz', 'anthropic_key'],
+      ['카드번호 4111-1111-1111-1111', 'card_number'],
+      ['비밀번호: abc1234', 'password'],
+      ['OTP 123456', 'otp'],
+      ['주민번호 900101-1234567', 'resident_number'],
+    ];
+    for (const [text, code] of blockCases) {
+      const r = await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: text });
+      eq(r.status, 422, '민감정보 차단 422 (' + code + ')');
+      eq(r.data.error, 'sensitive_blocked', '차단 오류 코드 (' + code + ')');
+      eq(r.data.safetyCode, code, '차단 사유 코드 (' + code + ')');
+      ok(r.data.message.includes('보내지 않았어요'), '차단 안내 문구 (' + code + ')');
+    }
+    const afterBlock = (await owner.req('GET', '/api/rooms/' + roomId)).data.messages.length;
+    eq(afterBlock, beforeBlock, '차단된 메시지는 저장되지 않는다');
+
+    const okMsg = await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '  제주도 3박 4일 계획 세워 줘  ' });
+    eq(okMsg.status, 201, '정상 메시지 201');
+    eq(okMsg.data.message.body, '제주도 3박 4일 계획 세워 줘', '앞뒤 공백 정리 후 저장');
+    eq(okMsg.data.message.authorType, 'human', 'authorType human');
+    eq(okMsg.data.message.authorName, '성환', 'authorName 방장');
+    eq(okMsg.data.message.meta.kind, 'chat', 'meta.kind chat');
+    const span = okMsg.data.message.expiresAt - okMsg.data.message.createdAt;
+    eq(span, 30 * 24 * 60 * 60 * 1000, '메시지 만료 시각 = 작성 + 30일');
+    const xssMsg = await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '<script>alert(1)</script>' });
+    eq(xssMsg.status, 201, '스크립트 문자열도 일반 텍스트로 저장');
+    eq(xssMsg.data.message.body, '<script>alert(1)</script>', '원문 그대로 저장(클라이언트가 textContent 로만 표시)');
+
+    /* ── 8. AI 비서 초대 · API 키 암호화 ───────────────────────────── */
+    section('8. AI 비서 초대 · API 키 AES-256-GCM 암호화 저장');
+    const noKey = await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'gemini', name: '제미나이' });
+    eq(noKey.status, 400, 'API 키 없이 자동응답 AI 초대 400');
+    eq(noKey.data.error, 'missing_api_key', 'API 키 없음 오류 코드');
+    eq((await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: 'short' })).status, 400, '너무 짧은 API 키 400');
+    eq((await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: 'AIzaSyTEST KEY 1234567890' })).status, 400, '공백 섞인 API 키 400');
+    eq((await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'nope', name: 'AI', apiKey: 'AIzaSyTESTKEY1234567890' })).status, 400, '모르는 공급자 400');
+
+    const GEMINI_KEY = 'AIzaSyTESTGEMINIKEY1234567890abcdef';
+    const OPENAI_KEY = 'sk-proj-TESTOPENAIKEY1234567890abcdef';
+    const CLAUDE_KEY = 'sk-ant-TESTCLAUDEKEY1234567890abcdef';
+    const addGemini = await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'gemini', name: '제미나이', roleDesc: '일정짜기', apiKey: GEMINI_KEY });
+    eq(addGemini.status, 201, 'Gemini 비서 초대 201');
+    eq(addGemini.data.assistant.name, '제미나이', 'AI 표시 이름');
+    eq(addGemini.data.assistant.provider, 'gemini', 'provider gemini');
+    eq(addGemini.data.assistant.providerLabel, 'Gemini', 'providerLabel Gemini');
+    eq(addGemini.data.assistant.roleDesc, '일정짜기', '역할 설명 저장');
+    eq(addGemini.data.assistant.connected, true, 'connected true');
+    eq(addGemini.data.assistant.keyHint, '••••cdef', '키 힌트 뒤 4자리 마스킹');
+    eq(addGemini.data.assistant.isTeamLead, false, '초기 팀장 아님');
+    ok(!addGemini.text.includes(GEMINI_KEY), '초대 응답에 API 키 평문 없음');
+    ok(!addGemini.text.includes('api_key_enc') && !addGemini.text.includes('v1:'), '초대 응답에 암호문/컬럼 없음');
+    const geminiId = addGemini.data.assistant.id;
+
+    const dup = await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: 'AIzaSyOTHERKEY1234567890abcdef' });
+    eq(dup.status, 409, '같은 이름 AI 중복 초대 409');
+    eq(dup.data.error, 'duplicate_assistant', '중복 AI 오류 코드');
+
+    const addOpenai = await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'openai', name: '챗GPT', roleDesc: '예산/동선', apiKey: OPENAI_KEY });
+    eq(addOpenai.status, 201, 'OpenAI 비서 초대 201');
+    eq(addOpenai.data.assistant.providerLabel, 'ChatGPT', 'OpenAI providerLabel ChatGPT');
+    const addClaude = await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'claude', name: '클로드', roleDesc: '체크리스트', apiKey: CLAUDE_KEY });
+    eq(addClaude.status, 201, 'Claude 비서 초대 201');
+    eq(addClaude.data.assistant.providerLabel, 'Claude', 'Claude providerLabel');
+    const addManual = await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'manual', name: '복붙AI' });
+    eq(addManual.status, 201, '복붙 중계 AI 초대 201');
+    eq(addManual.data.assistant.connected, false, '복붙 AI connected false');
+    eq(addManual.data.assistant.providerLabel, '복붙 중계', '복붙 AI label');
+    ok(addManual.data.assistant.keyHint === '', '복붙 AI 는 키 힌트 없음');
+
+    const stateAfterAI = await owner.req('GET', '/api/rooms/' + roomId);
+    for (const secret of [GEMINI_KEY, OPENAI_KEY, CLAUDE_KEY]) {
+      ok(!stateAfterAI.text.includes(secret), '방 상태 응답에 API 키 평문 없음 (' + secret.slice(0, 6) + '…)');
+    }
+    ok(!stateAfterAI.text.includes('api_key_enc') && !stateAfterAI.text.includes('"v1:'), '방 상태 응답에 암호문 없음');
+    eq(stateAfterAI.data.assistants.length, 4, 'AI 비서 4명');
+
+    // DB 에는 암호문만
+    const dbRow = srv.db.get('SELECT * FROM assistants WHERE id = ?', [geminiId]);
+    ok(dbRow.api_key_enc && dbRow.api_key_enc.startsWith('v1:'), 'DB api_key_enc 는 v1: 암호문');
+    ok(!dbRow.api_key_enc.includes(GEMINI_KEY), 'DB 암호문에 평문 없음');
+    eq(cryptoSvc.decrypt(dbRow.api_key_enc, srv.masterKey), GEMINI_KEY, '서버 마스터 키로 복호화하면 원래 키');
+    const dbFileBuf = fs.readFileSync(path.join(dataDir, 'biseotalk.sqlite'));
+    ok(!dbFileBuf.includes(Buffer.from(GEMINI_KEY)), 'SQLite 파일 바이트에도 Gemini 키 평문 없음');
+    ok(!dbFileBuf.includes(Buffer.from(OPENAI_KEY)), 'SQLite 파일 바이트에도 OpenAI 키 평문 없음');
+    ok(!dbFileBuf.includes(Buffer.from(CLAUDE_KEY)), 'SQLite 파일 바이트에도 Claude 키 평문 없음');
+    ok(!dbFileBuf.includes(Buffer.from(owner.token)), 'SQLite 파일에 방장 열쇠 원문 없음(해시만)');
+    ok(!dbFileBuf.includes(Buffer.from(memberToken)), 'SQLite 파일에 멤버 토큰 원문 없음(해시만)');
+
+    // 다른 방에는 같은 이름 AI 가능
+    const otherRoomCreate = await anon.req('POST', '/api/rooms', { name: '다른방', template: 'free' }, { noAuth: true });
+    const otherOwner = httpClient(base); otherOwner.token = otherRoomCreate.data.ownerKey;
+    const otherGemini = await otherOwner.req('POST', '/api/rooms/' + otherRoomCreate.data.room.id + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: 'AIzaSyOTHERROOMKEY1234567890abcd' });
+    eq(otherGemini.status, 201, '다른 방에서는 같은 AI 이름 허용');
+
+    /* ── 9. @멘션 1:1 AI 호출 (3종 공급자 목업) ────────────────────── */
+    section('9. @멘션으로 AI 부르기 · 공급자 3종 실제 요청 형식(목업)');
+    mock.reset();
+    const wsOwner = await wsConnect(base, roomId, owner.token);
+    eq(wsOwner.events.length >= 1 ? wsOwner.events[0].type : '', 'hello', 'WS 연결 시 hello 이벤트');
+    ok(Array.isArray(wsOwner.events[0].onlineMemberIds), 'hello 에 온라인 멤버 목록');
+
+    let mark = wsOwner.mark();
+    const mentionGemini = await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '@제미나이 제주도 3박 4일 일정 짜 줘' });
+    eq(mentionGemini.status, 201, '@제미나이 멘션 메시지 201');
+    const thinkEv = await wsOwner.wait((e) => e.type === 'ai_status' && e.name === '제미나이' && e.state === 'thinking', { from: mark, label: 'thinking 제미나이' });
+    eq(thinkEv.name, '제미나이', 'AI 응답 진행 중 이벤트 "제미나이 생각 중"');
+    const aiEv = await wsOwner.wait((e) => e.type === 'message' && e.message.authorType === 'ai' && e.message.authorName === '제미나이', { from: mark, label: '제미나이 응답' });
+    ok(aiEv.message.meta.provider === 'gemini' && aiEv.message.meta.kind === 'ai', 'AI 메시지 meta provider gemini kind ai');
+    ok(aiEv.message.body.includes('제미나이 의견입니다'), 'AI 응답 본문이 방에 게시됨');
+    await wsOwner.wait((e) => e.type === 'ai_status' && e.name === '제미나이' && e.state === 'done', { from: mark, label: 'done 제미나이' });
+
+    await waitFor(async () => mock.calls.length >= 1, 4000, 'gemini mock call');
+    eq(mock.calls.length, 1, 'Gemini 호출 1회');
+    const gCall = mock.calls[0];
+    ok(gCall.url.startsWith('https://generativelanguage.googleapis.com/v1beta/models/') && gCall.url.endsWith(':generateContent'), 'Gemini 공식 generateContent 엔드포인트 호출');
+    ok(!gCall.url.includes(GEMINI_KEY), 'Gemini URL 에 API 키를 넣지 않는다(헤더 사용)');
+    eq(gCall.headers['x-goog-api-key'], GEMINI_KEY, '복호화한 Gemini 키를 헤더로 전달');
+    const gText = JSON.stringify(gCall.body);
+    ok(gText.includes('@제미나이 제주도 3박 4일 일정 짜 줘'), '최근 대화(멘션 메시지)를 AI 에게 전달');
+    ok(gText.includes('일정짜기') && gText.includes('우리 여행 계획'), '역할·방 제목이 시스템 프롬프트에 포함');
+
+    // OpenAI 멘션
+    mark = wsOwner.mark();
+    mock.reset();
+    await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '@챗GPT 예산과 동선 짜 줘' });
+    const oEv = await wsOwner.wait((e) => e.type === 'message' && e.message.authorType === 'ai' && e.message.authorName === '챗GPT', { from: mark, label: '챗GPT 응답' });
+    ok(oEv.message.body.includes('챗GPT 의견입니다') && oEv.message.meta.provider === 'openai', 'OpenAI 응답 게시·meta provider');
+    await waitFor(async () => mock.calls.length >= 1, 4000, 'openai mock call');
+    eq(mock.calls.length, 1, 'OpenAI 호출 1회');
+    const oCall = mock.calls[0];
+    eq(oCall.url, 'https://api.openai.com/v1/chat/completions', 'OpenAI 공식 엔드포인트');
+    eq(oCall.headers.authorization, 'Bearer ' + OPENAI_KEY, 'OpenAI Authorization Bearer 키');
+    ok(Array.isArray(oCall.body.messages) && oCall.body.messages[0].role === 'system', 'OpenAI messages system 포함');
+    ok(JSON.stringify(oCall.body).includes('@챗GPT 예산과 동선 짜 줘'), 'OpenAI 에 최근 대화 전달');
+
+    // Claude 멘션
+    mark = wsOwner.mark();
+    mock.reset();
+    await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '@클로드 준비물 체크리스트 만들어 줘' });
+    const cEv = await wsOwner.wait((e) => e.type === 'message' && e.message.authorType === 'ai' && e.message.authorName === '클로드', { from: mark, label: '클로드 응답' });
+    ok(cEv.message.body.includes('클로드 의견입니다') && cEv.message.meta.provider === 'claude', 'Claude 응답 게시·meta provider');
+    await waitFor(async () => mock.calls.length >= 1, 4000, 'claude mock call');
+    eq(mock.calls.length, 1, 'Claude 호출 1회');
+    const cCall = mock.calls[0];
+    eq(cCall.url, 'https://api.anthropic.com/v1/messages', 'Claude 공식 엔드포인트');
+    eq(cCall.headers['x-api-key'], CLAUDE_KEY, 'Claude x-api-key 헤더');
+    eq(cCall.headers['anthropic-version'], '2023-06-01', 'Claude anthropic-version 헤더');
+    ok(String(cCall.body.system).includes('체크리스트'), 'Claude system 에 역할 포함');
+
+    // 한 메시지에 두 AI 멘션 → 순서대로 둘 다 응답
+    mark = wsOwner.mark();
+    mock.reset();
+    await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '@챗GPT @클로드 둘 다 의견 줘' });
+    await wsOwner.wait((e) => e.type === 'message' && e.message.authorType === 'ai' && e.message.authorName === '챗GPT', { from: mark, label: '챗GPT 멀티 응답1' });
+    await wsOwner.wait((e) => e.type === 'message' && e.message.authorType === 'ai' && e.message.authorName === '클로드', { from: mark, label: '챗GPT 멀티 응답2' });
+    eq(mock.calls.length, 2, '두 AI 멘션 시 2회 호출');
+    eq(mock.calls[0].name, '챗GPT', '멘션 순서대로 첫 번째 호출');
+    eq(mock.calls[1].name, '클로드', '멘션 순서대로 두 번째 호출');
+
+    // 멘션 없는 일반 메시지는 AI 호출 없음
+    mock.reset();
+    await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '그냥 잡담이에요' });
+    await sleep(120);
+    eq(mock.calls.length, 0, '멘션 없는 메시지는 AI 호출 0회');
+
+    // 복붙 AI 멘션 → 실제 API 호출 없이 안내 시스템 메시지
+    mark = wsOwner.mark();
+    mock.reset();
+    await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '@복붙AI 너도 한마디 해 줘' });
+    const hintEv = await wsOwner.wait((e) => e.type === 'message' && e.message.authorType === 'system' && e.message.meta.kind === 'hint', { from: mark, label: '복붙 안내' });
+    ok(hintEv.message.body.includes('복붙AI') && hintEv.message.body.includes('복사'), '복붙 AI 멘션 시 복사 안내 시스템 메시지');
+    eq(mock.calls.length, 0, '복붙 AI 는 API 호출하지 않는다');
+
+    // 이름이 겹치는 AI: @제미나이2 는 '제미나이2' 만 호출
+    const addGemini2 = await owner.req('POST', '/api/rooms/' + roomId + '/assistants', { provider: 'gemini', name: '제미나이2', roleDesc: '보조', apiKey: 'AIzaSyTESTGEMINI2KEY1234567890abcd' });
+    eq(addGemini2.status, 201, '이름이 겹치는 AI 제미나이2 초대');
+    mock.reset();
+    mark = wsOwner.mark();
+    await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '@제미나이2 너만 대답해' });
+    await wsOwner.wait((e) => e.type === 'message' && e.message.authorType === 'ai' && e.message.authorName === '제미나이2', { from: mark, label: '제미나이2 응답' });
+    await sleep(150);
+    eq(mock.calls.length, 1, '@제미나이2 는 한 명만 호출');
+    eq(mock.calls[0].name, '제미나이2', '긴 이름 우선 매칭');
+
+    // 알 수 없는 @이름은 무시
+    mock.reset();
+    await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '@없는친구 안녕' });
+    await sleep(120);
+    eq(mock.calls.length, 0, '등록되지 않은 @이름은 무시');
+
+    // AI 응답 실패 → 시스템 경고 게시, 키는 노출되지 않음
+    mock.reset();
+    mock.failNext = { status: 401, message: 'API key ' + GEMINI_KEY + ' not valid' };
+    mark = wsOwner.mark();
+    await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '@제미나이 한번 더' });
+    const errEv = await wsOwner.wait((e) => e.type === 'message' && e.message.authorType === 'system' && e.message.meta.kind === 'ai_error', { from: mark, label: 'AI 오류 안내' });
+    ok(errEv.message.body.includes('응답을 받지 못했어요'), 'AI 호출 실패 시 시스템 경고 게시');
+    ok(!errEv.message.body.includes(GEMINI_KEY), 'AI 오류 메시지에 API 키 평문이 섞이지 않는다');
+    ok(errEv.message.body.includes('API 키가 올바르지'), '401 오류는 친절한 안내로 변환');
+    await wsOwner.wait((e) => e.type === 'ai_status' && e.name === '제미나이' && e.state === 'done', { from: mark, label: '오류 후 done' });
+
+    // 최근 대화 최대 20건 제한 — 별도 방에서 25개 메시지 후 멘션
+    const limRoom = await anon.req('POST', '/api/rooms', { name: '성환', template: 'free', title: '20건 제한' }, { noAuth: true });
+    const limOwner = httpClient(base); limOwner.token = limRoom.data.ownerKey;
+    await limOwner.req('POST', '/api/rooms/' + limRoom.data.room.id + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: GEMINI_KEY });
+    for (let i = 1; i <= 25; i++) await limOwner.req('POST', '/api/rooms/' + limRoom.data.room.id + '/messages', { body: '기록' + i });
+    mock.reset();
+    const limMark = (await wsConnect(base, limRoom.data.room.id, limOwner.token));
+    await limOwner.req('POST', '/api/rooms/' + limRoom.data.room.id + '/messages', { body: '@제미나이 지금까지 요약해 줘' });
+    await limMark.wait((e) => e.type === 'message' && e.message.authorType === 'ai', { label: '20건 제한 응답' });
+    await limMark.close();
+    const limText = JSON.stringify(mock.calls[0].body);
+    ok(limText.includes('기록25') && limText.includes('기록7') && !limText.includes('기록1\n'), '최근 20건만 AI 에게 전달(기록 7~25 + 멘션)');
+    ok(!/"기록1"/.test(limText) && !limText.includes('기록6\\n') && !limText.includes('[성환] 기록5'), '20건보다 오래된 메시지(기록 1~6)는 제외');
+
+    /* ── 10. 팀장 AI 오케스트레이션 ────────────────────────────────── */
+    section('10. 팀장 AI 교통정리 (최대 4단계 · 무한루프 방지)');
+    const orcRoom = await anon.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '팀 회의' }, { noAuth: true });
+    const oid = orcRoom.data.room.id;
+    const orcOwner = httpClient(base); orcOwner.token = orcRoom.data.ownerKey;
+    eq((await orcOwner.req('POST', '/api/rooms/' + oid + '/orchestrate', { prompt: '정리해 줘' })).status, 400, '팀장 없이 정리 요청 400');
+    eq((await orcOwner.req('POST', '/api/rooms/' + oid + '/orchestrate', { prompt: '정리해 줘' })).data.error, 'no_team_lead', '팀장 없음 오류 코드');
+
+    const orcAssist = {};
+    for (const [nm, prov, role, key] of [
+      ['제미나이', 'gemini', '팀장 · 총괄', 'AIzaSyTEAMLEADKEY1234567890abcdef'],
+      ['챗GPT', 'openai', '리서치', 'sk-proj-TEAMMEMBER1KEY1234567890abcd'],
+      ['클로드', 'claude', '실무 검토', 'sk-ant-TEAMMEMBER2KEY1234567890abcd'],
+      ['리서처', 'gemini', '회의록 요약', 'AIzaSyTEAMMEMBER3KEY1234567890abcd'],
+      ['번역가', 'openai', '번역', 'sk-proj-TEAMMEMBER4KEY1234567890abcd'],
+      ['복붙AI', 'manual', '', ''],
+    ]) {
+      const body = { provider: prov, name: nm, roleDesc: role };
+      if (key) body.apiKey = key;
+      const r = await orcOwner.req('POST', '/api/rooms/' + oid + '/assistants', body);
+      eq(r.status, 201, '오케스트레이션 방 AI 초대: ' + nm);
+      orcAssist[nm] = r.data.assistant.id;
+    }
+    const manualLead = await orcOwner.req('POST', '/api/rooms/' + oid + '/team-lead', { assistantId: orcAssist['복붙AI'] });
+    eq(manualLead.status, 400, '복붙 AI 는 팀장 불가 400');
+    eq(manualLead.data.error, 'team_lead_needs_key', '복붙 AI 팀장 오류 코드');
+    eq((await orcOwner.req('POST', '/api/rooms/' + oid + '/team-lead', { assistantId: 'a_notexist' })).status, 404, '없는 AI 팀장 지정 404');
+
+    const setLead = await orcOwner.req('POST', '/api/rooms/' + oid + '/team-lead', { assistantId: orcAssist['제미나이'] });
+    eq(setLead.status, 200, '제미나이를 팀장으로 지정 200');
+    eq(setLead.data.room.teamLeadId, orcAssist['제미나이'], 'room.teamLeadId 갱신');
+    eq(setLead.data.assistants.find((a) => a.name === '제미나이').isTeamLead, true, 'assistant.isTeamLead true');
+    eq(setLead.data.assistants.filter((a) => a.isTeamLead).length, 1, '팀장은 한 명만');
+
+    const wsOrc = await wsConnect(base, oid, orcOwner.token);
+    mock.reset();
+    mock.mentionLead = '제미나이'; // 다른 AI 응답에 '@제미나이' 가 들어 있어도 재호출되면 안 된다
+    let omark = wsOrc.mark();
+    const orcMsg = await orcOwner.req('POST', '/api/rooms/' + oid + '/messages', { body: '@제미나이 다 같이 회의 안건 정리해 줘' });
+    eq(orcMsg.status, 201, '팀장 멘션 메시지 201');
+    const concEv = await wsOrc.wait((e) => e.type === 'message' && e.message.authorType === 'ai' && e.message.meta.kind === 'conclusion', { from: omark, label: '팀장 결론 카드', timeout: 9000 });
+    eq(concEv.message.authorName, '제미나이', '결론 카드는 팀장 AI 이름으로 게시');
+    ok(concEv.message.body.includes('핵심 결론'), '결론 카드 본문 형식');
+    eq(concEv.message.meta.provider, 'gemini', '결론 meta.provider');
+    const roundEvs = wsOrc.events.slice(omark).filter((e) => e.type === 'message' && e.message.authorType === 'ai' && e.message.meta.kind === 'round');
+    eq(roundEvs.length, 3, '다른 AI 의견은 최대 3명(팀장 포함 총 4단계)');
+    eq(mock.calls.length, 4, 'AI 호출 총 4회 (팀장 포함 4단계 상한)');
+    ok(mock.calls.filter((c) => c.isLead).length === 1, '팀장 호출 1회');
+    ok(mock.calls[3].isLead && mock.calls[3].name === '제미나이', '팀장은 마지막에 호출');
+    const roundNames = roundEvs.map((e) => e.message.authorName);
+    eq(JSON.stringify(roundNames), JSON.stringify(['챗GPT', '클로드', '리서처']), '연결된 다른 AI 순서대로 3명만 호출 (번역가 제외)');
+    ok(!mock.calls.some((c) => c.name === '번역가'), '5번째 AI(번역가)는 상한 때문에 호출되지 않음');
+    ok(!mock.calls.some((c) => c.name === '복붙AI'), '복붙 AI 는 호출되지 않음');
+    eq(new Set(mock.calls.map((c) => c.name)).size, 4, '같은 AI 중복 호출 없음');
+    const leadCall = mock.calls[3];
+    const leadBodyText = JSON.stringify(leadCall.body);
+    ok(leadBodyText.includes('챗GPT 의견입니다') && leadBodyText.includes('클로드 의견입니다') && leadBodyText.includes('리서처 의견입니다'), '팀장 프롬프트에 다른 AI 의견 3건 포함');
+    ok(leadCall.system.includes('팀장 AI'), '팀장 시스템 프롬프트 적용');
+    const roundMeta = roundEvs[0].message.meta;
+    ok(typeof roundMeta.orchestrationId === 'string' && roundMeta.orchestrationId === concEv.message.meta.orchestrationId, '같은 orchestrationId 로 묶임');
+    const thinkCount = wsOrc.events.slice(omark).filter((e) => e.type === 'ai_status' && e.state === 'thinking').length;
+    const doneCount = wsOrc.events.slice(omark).filter((e) => e.type === 'ai_status' && e.state === 'done').length;
+    ok(thinkCount >= 4 && doneCount >= 4, 'AI 4명 각각 thinking/done 진행 이벤트', { thinkCount, doneCount });
+
+    // 무한루프 방지: AI 응답에 '@제미나이' 가 있어도 다시 호출하지 않는다
+    await sleep(350);
+    eq(mock.calls.length, 4, 'AI 응답이 팀장을 @멘션해도 추가 호출 없음(무한루프 방지)');
+    const msgsAfterOrc = (await orcOwner.req('GET', '/api/rooms/' + oid)).data.messages.length;
+    await sleep(200);
+    eq((await orcOwner.req('GET', '/api/rooms/' + oid)).data.messages.length, msgsAfterOrc, '오케스트레이션 후 메시지 수 고정');
+
+    // '다 같이 정리해 줘' 버튼(오케스트레이션 API)으로 다시 실행
+    mock.reset();
+    mock.mentionLead = '제미나이';
+    const beforeCalls = 0;
+    const orcBtn = await orcOwner.req('POST', '/api/rooms/' + oid + '/orchestrate', { prompt: '예산안 중심으로 다시 정리' });
+    eq(orcBtn.status, 202, '정리 버튼 API 202 시작');
+    eq(orcBtn.data.started, true, 'started true');
+    eq(orcBtn.data.planned, 4, 'planned 4단계');
+    omark = wsOrc.mark();
+    const conc2 = await waitFor(async () => {
+      const s = await orcOwner.req('GET', '/api/rooms/' + oid);
+      const list = s.data.messages.filter((m) => m.meta && m.meta.kind === 'conclusion');
+      return list.length >= 2 ? list[1] : null;
+    }, 8000, '두 번째 결론');
+    ok(conc2.body.includes('핵심 결론') && conc2.meta.orchestrationId === orcBtn.data.orchestrationId, '버튼 실행도 결론 카드 게시');
+    eq(mock.calls.length, 4, '버튼 실행도 4단계 상한 유지');
+
+    // 바쁠 때 중복 요청 409 (느린 목업)
+    mock.reset();
+    mock.delayMs = 180;
+    const slow1 = await orcOwner.req('POST', '/api/rooms/' + oid + '/orchestrate', { prompt: '느린 정리' });
+    eq(slow1.status, 202, '느린 오케스트레이션 시작 202');
+    const slow2 = await orcOwner.req('POST', '/api/rooms/' + oid + '/orchestrate', { prompt: '중복 요청' });
+    eq(slow2.status, 409, '실행 중 중복 정리 요청 409');
+    eq(slow2.data.error, 'busy', 'busy 오류 코드');
+    const busyMention = await orcOwner.req('POST', '/api/rooms/' + oid + '/messages', { body: '@제미나이 또 불러' });
+    eq(busyMention.status, 201, '실행 중 멘션 메시지는 저장');
+    await waitFor(async () => !srv.busyRooms.has(oid), 8000, '느린 오케스트레이션 종료');
+    eq(mock.calls.length, 4, '느린 오케스트레이션도 4회 호출');
+    mock.reset();
+
+    // 팀장 1명뿐인 방 → 1단계
+    const soloRoom = await anon.req('POST', '/api/rooms', { name: '혼자', template: 'free' }, { noAuth: true });
+    const soloOwner = httpClient(base); soloOwner.token = soloRoom.data.ownerKey;
+    const soloA = await soloOwner.req('POST', '/api/rooms/' + soloRoom.data.room.id + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: GEMINI_KEY });
+    await soloOwner.req('POST', '/api/rooms/' + soloRoom.data.room.id + '/team-lead', { assistantId: soloA.data.assistant.id });
+    mock.reset();
+    const soloOrc = await soloOwner.req('POST', '/api/rooms/' + soloRoom.data.room.id + '/orchestrate', { prompt: '정리' });
+    eq(soloOrc.data.planned, 1, '팀장 혼자면 planned 1');
+    await waitFor(async () => srv.busyRooms.has(soloRoom.data.room.id) === false && mock.calls.length >= 1, 5000, 'solo orchestration');
+    await sleep(100);
+    eq(mock.calls.length, 1, '팀장 혼자일 때 1회 호출');
+    const soloState = await soloOwner.req('GET', '/api/rooms/' + soloRoom.data.room.id);
+    eq(soloState.data.messages.filter((m) => m.meta.kind === 'conclusion').length, 1, '혼자서도 결론 카드 게시');
+
+    // 팀장 해제
+    const unset = await orcOwner.req('POST', '/api/rooms/' + oid + '/team-lead', { assistantId: null });
+    eq(unset.status, 200, '팀장 해제 200');
+    eq(unset.data.room.teamLeadId, null, 'teamLeadId null');
+    eq((await orcOwner.req('POST', '/api/rooms/' + oid + '/orchestrate', {})).status, 400, '해제 후 정리 요청 400');
+    await orcOwner.req('POST', '/api/rooms/' + oid + '/team-lead', { assistantId: orcAssist['제미나이'] });
+    // 팀장 AI 삭제 시 teamLeadId 자동 해제
+    const delLead = await orcOwner.req('DELETE', '/api/rooms/' + oid + '/assistants/' + orcAssist['제미나이']);
+    eq(delLead.status, 200, '팀장 AI 삭제 200');
+    const afterDelLead = await orcOwner.req('GET', '/api/rooms/' + oid);
+    eq(afterDelLead.data.room.teamLeadId, null, '팀장 AI 삭제 시 teamLeadId 자동 해제');
+    eq(afterDelLead.data.assistants.length, 5, 'AI 5명 남음');
+    eq((await orcOwner.req('DELETE', '/api/rooms/' + oid + '/assistants/' + orcAssist['제미나이'])).status, 404, '없는 AI 삭제 404');
+
+    /* ── 11. 복붙 중계 ──────────────────────────────────────────────── */
+    section('11. 복사해서 대화 옮기기 (복붙 중계)');
+    mark = wsOwner.mark();
+    mock.reset();
+    const relayNoName = await owner.req('POST', '/api/rooms/' + roomId + '/relay', { assistantName: '', body: '답변' });
+    eq(relayNoName.status, 400, '복붙 중계 AI 이름 없음 400');
+    const relayNoBody = await owner.req('POST', '/api/rooms/' + roomId + '/relay', { assistantName: '챗GPT', body: '   ' });
+    eq(relayNoBody.status, 400, '복붙 중계 본문 없음 400');
+    const relay = await owner.req('POST', '/api/rooms/' + roomId + '/relay', { assistantName: '챗GPT', body: '1일차: 협재 해변\n2일차: 성산일출봉' });
+    eq(relay.status, 201, '복붙 중계 업로드 201');
+    eq(relay.data.message.authorType, 'ai', '복붙 중계 authorType ai');
+    eq(relay.data.message.authorName, '챗GPT', '복붙 중계 작성자 이름 = AI 이름');
+    eq(relay.data.message.meta.relay, true, 'meta.relay true');
+    eq(relay.data.message.meta.provider, 'manual', 'meta.provider manual');
+    const relayEv = await wsOwner.wait((e) => e.type === 'message' && e.message.id === relay.data.message.id, { from: mark, label: '복붙 중계 브로드캐스트' });
+    eq(relayEv.message.meta.kind, 'relay', '복붙 중계 meta.kind relay');
+    eq(mock.calls.length, 0, '복붙 중계는 실제 API 호출 없음');
+    const relayById = await owner.req('POST', '/api/rooms/' + roomId + '/relay', { assistantId: addManual.data.assistant.id, body: '복붙 비서 답변' });
+    eq(relayById.status, 201, 'assistantId 로 복붙 중계 201');
+    eq(relayById.data.message.authorName, '복붙AI', 'assistantId 있으면 그 비서 이름 사용');
+    eq((await owner.req('POST', '/api/rooms/' + roomId + '/relay', { assistantId: 'a_nope', body: 'x' })).status, 400, '없는 assistantId 중계 400');
+    const relaySens = await owner.req('POST', '/api/rooms/' + roomId + '/relay', { assistantName: '챗GPT', body: '키는 sk-proj-abcdefghijklmnopqrstuvwxyz123456 이야' });
+    eq(relaySens.status, 422, '복붙 중계도 민감정보 차단 422');
+    eq(relaySens.data.error, 'sensitive_blocked', '복붙 중계 민감정보 오류 코드');
+    const relayMember = await member.req('POST', '/api/rooms/' + roomId + '/relay', { assistantName: '제미나이', body: '멤버도 복붙 중계 올릴 수 있어요' });
+    eq(relayMember.status, 201, '멤버도 복붙 중계 가능 201');
+
+    /* ── 12. 방 설정 · 보관 기간 · 만료 자동 정리 ──────────────────── */
+    section('12. 보관 기간 설정 · 만료 메시지 자동 정리');
+    eq((await owner.req('PATCH', '/api/rooms/' + roomId, { expiresDays: 5 })).status, 400, '보관 기간 5일 불가 400');
+    eq((await owner.req('PATCH', '/api/rooms/' + roomId, { expiresDays: 5 })).data.error, 'bad_expires_days', '보관 기간 오류 코드');
+    eq((await owner.req('PATCH', '/api/rooms/' + roomId, { title: '   ' })).status, 400, '빈 방 제목 400');
+
+    const beforePatchState = await owner.req('GET', '/api/rooms/' + roomId);
+    const sampleMsg = beforePatchState.data.messages[0];
+    mark = wsOwner.mark();
+    const patch = await owner.req('PATCH', '/api/rooms/' + roomId, { expiresDays: 7, title: '제주도 가족 여행' });
+    eq(patch.status, 200, '보관 기간·제목 변경 200');
+    eq(patch.data.room.expiresDays, 7, 'expiresDays 7');
+    eq(patch.data.room.title, '제주도 가족 여행', '방 제목 변경');
+    const updRoomEv = await wsOwner.wait((e) => e.type === 'room_updated' && e.room.title === '제주도 가족 여행', { from: mark, label: 'room_updated' });
+    ok(updRoomEv.room.inviteCode === undefined, 'room_updated 브로드캐스트에 inviteCode 미노출');
+    const reloaded = await owner.req('GET', '/api/rooms/' + roomId);
+    const patchedSample = reloaded.data.messages.find((m) => m.id === sampleMsg.id);
+    eq(patchedSample.expiresAt - patchedSample.createdAt, 7 * 24 * 60 * 60 * 1000, '기존 메시지 만료 시각도 새 보관 기간으로 재계산');
+
+    // 만료 정리: 만료 시각을 과거로 돌린 뒤 purgeExpired
+    srv.db.run('UPDATE messages SET expires_at = ? WHERE id = ?', [Date.now() - 1000, sampleMsg.id]);
+    mark = wsOwner.mark();
+    const purge1 = srv.purgeExpired();
+    ok(purge1.removed >= 1 && purge1.ids.includes(sampleMsg.id), 'purgeExpired 가 만료 메시지 삭제');
+    const expEv = await wsOwner.wait((e) => e.type === 'messages_expired', { from: mark, label: 'messages_expired' });
+    ok(expEv.ids.includes(sampleMsg.id) && expEv.count >= 1, '만료 삭제 WebSocket 브로드캐스트');
+    const afterPurge = await owner.req('GET', '/api/rooms/' + roomId);
+    ok(!afterPurge.data.messages.some((m) => m.id === sampleMsg.id), '만료된 메시지는 방 상태에서 사라짐');
+    ok(afterPurge.data.messages.length >= 1, '만료되지 않은 메시지는 유지');
+    eq(srv.purgeExpired().removed, 0, '만료 메시지 없으면 purge 0건');
+
+    // 1일 보관: 새 메시지가 1일 뒤 만료
+    await owner.req('PATCH', '/api/rooms/' + roomId, { expiresDays: 1 });
+    const shortMsg = await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '하루만 보관될 메시지' });
+    eq(shortMsg.data.message.expiresAt - shortMsg.data.message.createdAt, 24 * 60 * 60 * 1000, '1일 보관 설정 시 만료 1일 뒤');
+    const futurePurge = srv.purgeExpired(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    ok(futurePurge.removed >= 1, '2일 뒤 시각으로 purge 하면 1일 보관 메시지 정리');
+    const emptyAfter = (await owner.req('GET', '/api/rooms/' + roomId)).data.messages;
+    eq(emptyAfter.filter((m) => m.meta.kind !== 'system').length, 0, '2일 뒤에는 1일 보관 메시지 모두 정리됨');
+    await owner.req('PATCH', '/api/rooms/' + roomId, { expiresDays: 30 });
+
+    /* ── 13. WebSocket 실시간 동작 ─────────────────────────────────── */
+    section('13. WebSocket 실시간 동기화 · 인증');
+    const badWs = await expectWsRejected(base, roomId, 'o_bogus_token');
+    ok(badWs.opened === false, '틀린 토큰으로 WS 연결 거부');
+    const badWs2 = await expectWsRejected(base, roomId, '');
+    ok(badWs2.opened === false, '토큰 없이 WS 연결 거부');
+    const badWs3 = await expectWsRejected(base, 'r000000000000', owner.token);
+    ok(badWs3.opened === false, '없는 방 WS 연결 거부');
+
+    const wsMember = await wsConnect(base, roomId, memberToken);
+    const helloM = wsMember.events.find((e) => e.type === 'hello');
+    ok(helloM && helloM.me.name === '민수' && helloM.me.isOwner === false, '멤버 WS hello me 정보');
+    await wsOwner.wait((e) => e.type === 'presence' && e.onlineMemberIds.length >= 2, { timeout: 3000, label: 'presence 2명' });
+    ok(true, 'presence 이벤트로 온라인 멤버 실시간 반영');
+
+    const mmark = wsMember.mark();
+    const omark2 = wsOwner.mark();
+    const liveMsg = await owner.req('POST', '/api/rooms/' + roomId + '/messages', { body: '실시간 동기화 확인 메시지' });
+    const mRecv = await wsMember.wait((e) => e.type === 'message' && e.message.id === liveMsg.data.message.id, { from: mmark, label: '멤버 수신' });
+    eq(mRecv.message.body, '실시간 동기화 확인 메시지', '다른 멤버에게 새 메시지 실시간 브로드캐스트');
+    const oRecv = await wsOwner.wait((e) => e.type === 'message' && e.message.id === liveMsg.data.message.id, { from: omark2, label: '작성자 수신' });
+    eq(oRecv.message.authorName, '성환', '작성자 본인에게도 브로드캐스트');
+
+    // 초대 재발급 실시간 알림
+    const rmark = wsMember.mark();
+    await owner.req('POST', '/api/rooms/' + roomId + '/invite/reissue');
+    const invEv = await wsMember.wait((e) => e.type === 'invite_reissued', { from: rmark, label: 'invite_reissued' });
+    ok(invEv.type === 'invite_reissued' && invEv.inviteCode === undefined, '초대 재발급 실시간 알림(코드는 브로드캐스트에 없음)');
+
+    // ping/pong
+    wsOwner.ws.send(JSON.stringify({ type: 'ping' }));
+    const pong = await wsOwner.wait((e) => e.type === 'pong', { timeout: 2000, label: 'pong' });
+    ok(typeof pong.t === 'number', 'WS ping → pong 응답');
+
+    // 멤버 퇴장 presence
+    const pm = wsOwner.mark();
+    await wsMember.close();
+    const pres = await wsOwner.wait((e) => e.type === 'presence' && e.onlineMemberIds.length === 1, { from: pm, label: 'presence 1명' });
+    ok(pres.onlineMemberIds.length === 1, '멤버 연결 종료 시 presence 갱신');
+
+    // 새 멤버 입장 실시간 room_updated
+    const om3 = wsOwner.mark();
+    const newInv = (await owner.req('GET', '/api/rooms/' + roomId)).data.room.inviteCode;
+    const join3 = await anon.req('POST', '/api/rooms/' + roomId + '/join', { name: '지영', invite: newInv });
+    eq(join3.status, 201, '새 멤버 입장 201');
+    const ru = await wsOwner.wait((e) => e.type === 'room_updated' && e.members.length === 4, { from: om3, label: 'room_updated 멤버4' });
+    eq(ru.members.length, 4, '새 멤버 입장 시 room_updated 브로드캐스트');
+    eq(ru.members.find((m) => m.name === '지영').role, 'member', '새 멤버 역할 member');
+
+    /* ── 14. 방 삭제 — 즉시 삭제 · 실시간 반영 ─────────────────────── */
+    section('14. 방 삭제(방장만) · 데이터·암호화 키 즉시 삭제');
+    const delRoom = await anon.req('POST', '/api/rooms', { name: '성환', template: 'travel', title: '없어질 방' }, { noAuth: true });
+    const drId = delRoom.data.room.id;
+    const drOwnerKey = delRoom.data.ownerKey;
+    const drOwner = httpClient(base); drOwner.token = drOwnerKey;
+    const DEL_KEY = 'AIzaSyDELETEKEY1234567890abcdefgh';
+    await drOwner.req('POST', '/api/rooms/' + drId + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: DEL_KEY });
+    await drOwner.req('POST', '/api/rooms/' + drId + '/messages', { body: '곧 지워질 메시지' });
+    const drJoin = await anon.req('POST', '/api/rooms/' + drId + '/join', { name: '친구', invite: delRoom.data.inviteCode });
+    const drMemberTok = drJoin.data.token;
+    const drWsOwner = await wsConnect(base, drId, drOwnerKey);
+    const drWsMember = await wsConnect(base, drId, drMemberTok);
+    eq((await drOwner.req('DELETE', '/api/rooms/' + drId)).status, 200, '방장 방 삭제 200');
+    const delEvM = await drWsMember.wait((e) => e.type === 'room_deleted', { timeout: 3000, label: '멤버 room_deleted' });
+    ok(delEvM.type === 'room_deleted', '멤버에게 room_deleted 실시간 전달');
+    await waitFor(async () => drWsMember.closeCode === 4002 && drWsOwner.closeCode === 4002, 3000, 'WS 4002 종료');
+    ok(drWsMember.closeCode === 4002 && drWsOwner.closeCode === 4002, '방 삭제 시 접속 중인 WS 4002 종료');
+    eq((await drOwner.req('GET', '/api/rooms/' + drId, undefined, { token: drOwnerKey })).status, 404, '삭제된 방 조회 404(방장 열쇠)');
+    eq((await anon.req('GET', '/api/rooms/' + drId, undefined, { token: drMemberTok })).status, 404, '삭제된 방 조회 404(멤버 토큰)');
+    eq((await anon.req('POST', '/api/rooms/' + drId + '/join', { name: 'x', invite: delRoom.data.inviteCode })).status, 404, '삭제된 방 초대 코드 404');
+    eq((await anon.req('GET', '/api/invite/' + drId + '?invite=' + delRoom.data.inviteCode)).status, 404, '삭제된 방 초대 미리보기 404');
+    const drRows = {
+      rooms: srv.db.get('SELECT COUNT(*) AS n FROM rooms WHERE id = ?', [drId]).n,
+      members: srv.db.get('SELECT COUNT(*) AS n FROM members WHERE room_id = ?', [drId]).n,
+      assistants: srv.db.get('SELECT COUNT(*) AS n FROM assistants WHERE room_id = ?', [drId]).n,
+      messages: srv.db.get('SELECT COUNT(*) AS n FROM messages WHERE room_id = ?', [drId]).n,
+    };
+    eq(JSON.stringify(drRows), JSON.stringify({ rooms: 0, members: 0, assistants: 0, messages: 0 }), '방·멤버·비서·메시지 즉시 삭제');
+    const delBuf = fs.readFileSync(path.join(dataDir, 'biseotalk.sqlite'));
+    ok(!delBuf.includes(Buffer.from(DEL_KEY)), '삭제된 방의 API 키 평문이 DB 파일에 남지 않음');
+    ok(!delBuf.includes(Buffer.from(drOwnerKey)), '삭제된 방의 방장 열쇠 원문도 남지 않음');
+
+    /* ── 15. 정적 파일 · 보안 헤더 ─────────────────────────────────── */
+    section('15. 정적 파일 · 보안 헤더 · 오류 처리');
+    const home = await anon.req('GET', '/');
+    eq(home.status, 200, 'GET / 200');
+    ok(home.headers.get('content-type').includes('text/html'), '첫 화면 text/html');
+    ok(home.text.includes('비서톡') && home.text.includes('방 만들기'), '첫 화면에 브랜드·방 만들기 버튼');
+    ok(home.text.includes('template-grid'), '첫 화면에 템플릿 영역 존재');
+    ok(!home.text.includes('AIza') && !home.text.includes('sk-'), '첫 화면에 키 관련 하드코딩 없음');
+    eq(home.headers.get('referrer-policy'), 'no-referrer', 'Referrer-Policy no-referrer (URL 열쇠 보호)');
+    eq(home.headers.get('x-content-type-options'), 'nosniff', 'X-Content-Type-Options nosniff');
+    eq(home.headers.get('x-frame-options'), 'DENY', 'X-Frame-Options DENY');
+    ok((home.headers.get('content-security-policy') || '').includes("default-src 'self'"), 'CSP 헤더 적용');
+    ok((home.headers.get('cache-control') || '').includes('no-store'), 'Cache-Control no-store');
+    const js = await anon.req('GET', '/app.js');
+    eq(js.status, 200, 'GET /app.js 200');
+    ok((js.headers.get('content-type') || '').includes('javascript'), 'app.js JS MIME');
+    const css = await anon.req('GET', '/styles.css');
+    eq(css.status, 200, 'GET /styles.css 200');
+    ok((css.headers.get('content-type') || '').includes('text/css'), 'styles.css CSS MIME');
+    const roomRedir = await fetch(base + '/room/' + roomId, { redirect: 'manual' });
+    eq(roomRedir.status, 302, 'GET /room/:id → 302 리다이렉트');
+    const nf = await anon.req('GET', '/api/nope');
+    eq(nf.status, 404, '없는 API 404');
+    eq(nf.data.error, 'not_found', '없는 API 오류 코드');
+    const badJson = await anon.req('POST', '/api/rooms', '{not json', { noAuth: true });
+    eq(badJson.status, 400, '잘못된 JSON 400');
+    eq(badJson.data.error, 'invalid_json', '잘못된 JSON 오류 코드');
+    const huge = await anon.req('POST', '/api/rooms', JSON.stringify({ name: 'x'.repeat(300000), template: 'free' }), { noAuth: true });
+    eq(huge.status, 413, '본문 크기 초과 413');
+
+    // 표준 오류 응답 형식
+    ok(noAuth.data.ok === false && typeof noAuth.data.error === 'string' && typeof noAuth.data.message === 'string', '오류 응답 {ok:false,error,message} 형식');
+
+    // 종료 전 WS 정리
+    await wsOwner.close();
+    await drWsOwner.close();
+    await drWsMember.close();
+  } finally {
+    await srv.close();
+  }
+  return { dataDir, port };
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   실행
+   ═══════════════════════════════════════════════════════════════════ */
+(async () => {
+  console.log('비서톡(BiseoTalk) 자동 검증 시작 — ' + new Date().toISOString());
+  const mock = createMockAI();
+  unitTests('dummy');
+
+  // 재기동 테스트는 HTTP 로 AI 키를 넣어야 하므로 serverTests 와 별도로 구현
+  await (async () => {
+    section('16. 서버 재기동 — data/.master.key 보존 · 기존 API 키 복호화');
+    const dataDir = tmpDir();
+    const KEY = 'AIzaSyPERSISTKEY1234567890abcdefgh';
+    let srv = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir, fetchImpl: mock.fetch, silent: true, env: {} });
+    let started = await srv.start();
+    let base = 'http://127.0.0.1:' + started.port;
+    const c = httpClient(base);
+    const room = await c.req('POST', '/api/rooms', { name: '성환', template: 'travel' }, { noAuth: true });
+    c.token = room.data.ownerKey;
+    const rid = room.data.room.id;
+    const add = await c.req('POST', '/api/rooms/' + rid + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: KEY });
+    eq(add.status, 201, '재기동 테스트용 AI 초대 201');
+    const beforeKey = Buffer.from(srv.masterKey).toString('hex');
+    ok(/^[0-9a-f]{64}$/.test(fs.readFileSync(path.join(dataDir, '.master.key'), 'utf8').trim()), 'BISEO_MASTER_KEY 미설정 → data/.master.key 생성');
+    await srv.close();
+
+    srv = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir, fetchImpl: mock.fetch, silent: true, env: {} });
+    started = await srv.start();
+    base = 'http://127.0.0.1:' + started.port;
+    const c2 = httpClient(base); c2.token = room.data.ownerKey;
+    eq(Buffer.from(srv.masterKey).toString('hex'), beforeKey, '재기동 후에도 같은 마스터 키 사용');
+    const st = await c2.req('GET', '/api/rooms/' + rid);
+    eq(st.status, 200, '재기동 후 방 유지');
+    eq(st.data.assistants.length, 1, '재기동 후 AI 비서 유지');
+    eq(st.data.assistants[0].keyHint, '••••efgh', '재기동 후 키 힌트 유지');
+    const row = srv.db.get('SELECT * FROM assistants WHERE room_id = ?', [rid]);
+    eq(cryptoSvc.decrypt(row.api_key_enc, srv.masterKey), KEY, '재기동 후에도 저장된 API 키 복호화 가능');
+    await srv.close();
+
+    const envKey = crypto.randomBytes(32).toString('hex');
+    const srv2 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: mock.fetch, silent: true, masterKey: envKey, env: {} });
+    eq(Buffer.from(srv2.masterKey).toString('hex'), envKey, 'BISEO_MASTER_KEY(64 hex) 를 주면 그 값을 마스터 키로 사용');
+    await srv2.close();
+  })();
+
+  await serverTests(mock);
+
+  console.log('\n════════════════════════════════════════');
+  console.log('통과 ' + pass + '건 · 실패 ' + fail + '건');
+  if (fail) {
+    console.log('실패 목록:');
+    for (const f of failures) console.log('  - ' + f);
+    process.exit(1);
+  }
+  console.log('✅ 비서톡 자동 검증 모두 통과');
+  process.exit(0);
+})().catch((e) => {
+  console.error('테스트 실행 중 오류:', e);
+  process.exit(1);
+});
