@@ -482,6 +482,7 @@ CREATE TABLE IF NOT EXISTS mes_apps (
   repo_url TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
   sort_order INTEGER NOT NULL DEFAULT 0,
+  stats_json TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL
 );
 `;
@@ -550,6 +551,8 @@ async function initDb() {
   ensureColumn('point_settings', 'signup_reward_points', 'INTEGER NOT NULL DEFAULT 0');
   ensurePointSettingsRow();
   run("UPDATE reports SET target_type = CASE WHEN message_id IS NOT NULL THEN 'message' WHEN talk_comment_id IS NOT NULL THEN 'talk_comment' WHEN talk_id IS NOT NULL THEN 'talk' ELSE 'room' END WHERE target_type IS NULL OR target_type = ''");
+  // AppMES 토스 상세 통계(일별 신규·유입 경로·리텐션·OS/성별) — 기존 DB 자동 마이그레이션(기본값 '') */
+  ensureColumn('mes_apps', 'stats_json', "TEXT NOT NULL DEFAULT ''");
   seedMesAppsIfEmpty();
   persistNow();
 }
@@ -3609,10 +3612,13 @@ async function handleApi(req, res, url) {
         const prevCount = (existing.users_count === null || existing.users_count === undefined || existing.users_count === '') ? null : Number(existing.users_count);
         const prevNote = existing.users_note || '';
         const prevReview = existing.review_status || '';
+        const prevStatsJson = existing.stats_json || '';
         const nextReview = a.reviewStatus ? a.reviewStatus : prevReview;
-        if (prevCount !== a.usersCount || prevNote !== a.usersNote || prevReview !== nextReview) {
-          run('UPDATE mes_apps SET users_count = ?, users_note = ?, review_status = ?, updated_at = ? WHERE id = ?',
-            [a.usersCount, a.usersNote, nextReview, t, a.id]);
+        /* stats 는 선택 — 안 보내면(hasStats false) 기존 값을 그대로 유지한다 */
+        const nextStatsJson = a.hasStats ? MES.statsToJson(a.stats) : prevStatsJson;
+        if (prevCount !== a.usersCount || prevNote !== a.usersNote || prevReview !== nextReview || prevStatsJson !== nextStatsJson) {
+          run('UPDATE mes_apps SET users_count = ?, users_note = ?, review_status = ?, stats_json = ?, updated_at = ? WHERE id = ?',
+            [a.usersCount, a.usersNote, nextReview, nextStatsJson, t, a.id]);
           updated++; changedIds.push(a.id);
         } else {
           unchanged++;
@@ -3624,8 +3630,8 @@ async function handleApi(req, res, url) {
       if (!a.name) { skipped.push({ id: a.id, reason: 'name_required' }); return; }
       const mx = q1('SELECT COALESCE(MAX(sort_order), 0) AS mx FROM mes_apps');
       const sortOrder = (Number(mx && mx.mx) || 0) + 1;
-      run('INSERT INTO mes_apps(id, name, category, version, platform, review_status, users_count, users_note, service_url, repo_url, note, sort_order, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [a.id, a.name, 'toss_miniapp', '', '토스', a.reviewStatus || '', a.usersCount, a.usersNote, '', '', '', sortOrder, t]);
+      run('INSERT INTO mes_apps(id, name, category, version, platform, review_status, users_count, users_note, service_url, repo_url, note, sort_order, stats_json, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [a.id, a.name, 'toss_miniapp', '', '토스', a.reviewStatus || '', a.usersCount, a.usersNote, '', '', '', sortOrder, a.hasStats ? MES.statsToJson(a.stats) : '', t]);
       created++; changedIds.push(a.id);
       touchedApps.push(MES.rowToApp(q1('SELECT * FROM mes_apps WHERE id = ?', [a.id])));
     });

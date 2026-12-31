@@ -1839,7 +1839,7 @@
   /* ═══════════════════════════════════════════════════════
      9) 🎛️ 통합 관리 (AppMES · 서버 /api/admin/mes/*)
      ═══════════════════════════════════════════════════════ */
-  var MES_UI = { loaded: false, loading: false, data: null, error: '', editingId: null, toastOnDone: false };
+  var MES_UI = { loaded: false, loading: false, data: null, error: '', editingId: null, toastOnDone: false, openStats: {} };
   var MES_CAT_LABELS = { home_app: '홈서버 앱', toss_miniapp: '토스 미니앱', android: 'Android 앱', other: '기타' };
 
   function mesSafeUrl(u) {
@@ -1969,6 +1969,98 @@
     });
   }
 
+  /* 📊 토스 상세 통계 — 요약 · OS/성별 비율 · 일별 신규 막대 · 리텐션 · 유입 경로 */
+  function mesPctText(part, total) {
+    if (!total || total <= 0) return '0%';
+    return (Math.round((part / total) * 1000) / 10) + '%';
+  }
+  function mesStatNum(v, suffix) {
+    if (v === null || v === undefined || v === '' || !isFinite(Number(v))) return '–';
+    return mesNum(v) + (suffix || '');
+  }
+  function mesSplitBar(rows) {
+    var total = 0;
+    rows.forEach(function (r) { total += Number(r.count) || 0; });
+    var segs = rows.map(function (r) {
+      var n = Number(r.count) || 0;
+      var w = total > 0 ? Math.round((n / total) * 1000) / 10 : 0;
+      return '<span class="ad-mes-sbar-seg ' + esc(r.cls || '') + '" style="width:' + w + '%"></span>';
+    }).join('');
+    var legend = rows.map(function (r) {
+      var n = Number(r.count) || 0;
+      return '<span class="ad-mes-sbar-item"><i class="ad-mes-sbar-dot ' + esc(r.cls || '') + '"></i>' + esc(r.label) +
+        ' <b>' + mesNum(n) + '명</b> <small>' + esc(mesPctText(n, total)) + '</small></span>';
+    }).join('');
+    var aria = rows.map(function (r) { return r.label + ' ' + (Number(r.count) || 0) + '명'; }).join(', ');
+    return '<div class="ad-mes-sbar" role="img" aria-label="' + esc(aria) + '">' + segs + '</div>' +
+      '<div class="ad-mes-sbar-legend">' + legend + '</div>';
+  }
+  function mesDailyChart(dailyNew) {
+    if (!dailyNew || !dailyNew.length) return '<p class="ad-mes-stats-empty">일별 신규 유저 데이터가 없어요.</p>';
+    var list = dailyNew.slice(-14);
+    var max = 0;
+    list.forEach(function (x) { max = Math.max(max, Number(x.count) || 0); });
+    var bars = list.map(function (x) {
+      var c = Number(x.count) || 0;
+      var h = max > 0 ? Math.max(2, Math.round((c / max) * 64)) : 2;
+      var lbl = String(x.date || '').slice(5).replace('-', '.');
+      return '<div class="ad-mes-spark-col" title="' + esc(x.date) + ' · ' + mesNum(c) + '명">' +
+        '<span class="ad-mes-spark-n">' + mesNum(c) + '</span>' +
+        '<span class="ad-mes-spark-bar" style="height:' + h + 'px"></span>' +
+        '<span class="ad-mes-spark-x">' + esc(lbl) + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="ad-mes-spark" role="img" aria-label="최근 일별 신규 유저 막대 차트">' + bars + '</div>';
+  }
+  function mesInflowHtml(inflow) {
+    if (!inflow) return '<p class="ad-mes-stats-empty">유입 경로 데이터 없음 · 토스 콘솔 차트 집계 미수집</p>';
+    var rows = [
+      { key: 'search', label: '검색' },
+      { key: 'allTab', label: '전체탭' },
+      { key: 'miniAppHome', label: '미니앱홈' },
+      { key: 'other', label: '기타' }
+    ];
+    var total = 0;
+    rows.forEach(function (r) { total += Number(inflow[r.key]) || 0; });
+    if (!total) return '<p class="ad-mes-stats-empty">유입 경로 집계가 모두 0이에요.</p>';
+    return '<ul class="ad-mes-inflow">' + rows.map(function (r) {
+      var c = Number(inflow[r.key]) || 0;
+      var w = Math.round((c / total) * 1000) / 10;
+      return '<li><span class="ad-mes-inflow-label">' + esc(r.label) + '</span>' +
+        '<span class="ad-mes-inflow-track"><span class="ad-mes-inflow-fill" style="width:' + w + '%"></span></span>' +
+        '<span class="ad-mes-inflow-val"><b>' + mesNum(c) + '</b>건 <small>' + esc(mesPctText(c, total)) + '</small></span></li>';
+    }).join('') + '</ul>';
+  }
+  function mesStatsHtml(s, app) {
+    if (!s) return '';
+    var os = s.os || null, gd = s.gender || null, rt = s.retention || null;
+    var totalUsers = (app && app.usersCount !== null && app.usersCount !== undefined) ? app.usersCount : null;
+    if (totalUsers === null && os) totalUsers = (Number(os.android) || 0) + (Number(os.ios) || 0);
+    var rtHtml = ['day1', 'day2', 'day4', 'day7', 'day12'].map(function (k) {
+      var v = rt ? rt[k] : null;
+      return '<div class="ad-mes-rt-item"><span>DAY ' + k.slice(3) + '</span><b>' + (v === null || v === undefined ? '–' : mesNum(v) + '%') + '</b></div>';
+    }).join('');
+    return '' +
+      '<div class="ad-mes-stats" data-stats-for="' + esc(app ? app.id : '') + '">' +
+        '<div class="ad-mes-stats-head"><b>📊 토스 콘솔 상세 통계</b><span>' + esc(s.statsDate || '기준일 미상') + ' 기준</span></div>' +
+        '<div class="ad-mes-stats-grid">' +
+          '<div class="ad-mes-sstat"><span>총 사용자</span><b>' + (totalUsers === null ? '–' : mesNum(totalUsers) + '명') + '</b></div>' +
+          '<div class="ad-mes-sstat"><span>7일 평균 AU</span><b>' + mesStatNum(s.avgAu7d, '명') + '</b></div>' +
+          '<div class="ad-mes-sstat"><span>DAY 1 리텐션</span><b>' + (rt && rt.day1 !== null && rt.day1 !== undefined ? mesNum(rt.day1) + '%' : '–') + '</b></div>' +
+          '<div class="ad-mes-sstat"><span>DAY 7 리텐션</span><b>' + (rt && rt.day7 !== null && rt.day7 !== undefined ? mesNum(rt.day7) + '%' : '–') + '</b></div>' +
+        '</div>' +
+        '<div class="ad-mes-stats-sec"><h4>OS 비율</h4>' + (os
+          ? mesSplitBar([{ label: 'Android', count: os.android, cls: 'is-a' }, { label: 'iOS', count: os.ios, cls: 'is-b' }])
+          : '<p class="ad-mes-stats-empty">OS 데이터 없음</p>') + '</div>' +
+        '<div class="ad-mes-stats-sec"><h4>성별 비율</h4>' + (gd
+          ? mesSplitBar([{ label: '남성', count: gd.male, cls: 'is-a' }, { label: '여성', count: gd.female, cls: 'is-b' }])
+          : '<p class="ad-mes-stats-empty">성별 데이터 없음</p>') + '</div>' +
+        '<div class="ad-mes-stats-sec"><h4>최근 일별 신규 유저 <small>최초 진입 날짜 기준</small></h4>' + mesDailyChart(s.dailyNew) + '</div>' +
+        '<div class="ad-mes-stats-sec"><h4>리텐션</h4><div class="ad-mes-rt-row">' + rtHtml + '</div></div>' +
+        '<div class="ad-mes-stats-sec"><h4>유입 경로 <small>기간 합계</small></h4>' + mesInflowHtml(s.inflow) + '</div>' +
+      '</div>';
+  }
+
   function mesRenderApps() {
     var el = $('#mes-apps'); if (!el) return;
     var d = MES_UI.data;
@@ -1992,6 +2084,8 @@
       var usersHtml = (a.usersCount === null || a.usersCount === undefined)
         ? '<span class="ad-mes-muted">미집계</span>'
         : '<b>' + mesNum(a.usersCount) + '명</b>' + (a.usersNote ? ' <small>' + esc(a.usersNote) + '</small>' : '');
+      var hasStats = !!(a.stats && typeof a.stats === 'object');
+      var statsOpen = !!(hasStats && MES_UI.openStats[a.id]);
       return '' +
         '<article class="ad-mes-app" data-app-id="' + esc(a.id) + '">' +
           '<div class="ad-mes-app-head">' +
@@ -2011,10 +2105,12 @@
               (!svc && !repo ? '<span class="ad-mes-muted">등록된 링크 없음</span>' : '') +
             '</div>' +
             '<div class="ad-btn-row">' +
+              (hasStats ? '<button type="button" class="ad-btn line sm" data-mes-act="stats" data-id="' + esc(a.id) + '" aria-expanded="' + (statsOpen ? 'true' : 'false') + '">📊 ' + (statsOpen ? '통계 닫기' : '통계 보기') + '</button>' : '') +
               '<button type="button" class="ad-btn line sm" data-mes-act="edit" data-id="' + esc(a.id) + '">수정</button>' +
               '<button type="button" class="ad-btn danger sm" data-mes-act="delete" data-id="' + esc(a.id) + '">삭제</button>' +
             '</div>' +
           '</div>' +
+          (statsOpen ? mesStatsHtml(a.stats, a) : '') +
           '<p class="ad-mes-app-updated">마지막 수정 · ' + esc(fullTime(a.updatedAt)) + '</p>' +
         '</article>';
     }).join('');
@@ -2223,6 +2319,9 @@
         if (app) mesOpenModal(app);
       } else if (act === 'delete') {
         mesDeleteApp(id);
+      } else if (act === 'stats') {
+        MES_UI.openStats[id] = !MES_UI.openStats[id];
+        if (tab === 'mes') mesRenderApps();
       }
     });
     var save = $('#mes-modal-save'); if (save) save.addEventListener('click', mesSaveApp);

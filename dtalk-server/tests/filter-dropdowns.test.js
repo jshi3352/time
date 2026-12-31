@@ -120,7 +120,7 @@ section('4. 버전·캐시');
 ok(sw.includes("const CACHE = 'dongnetalk-v32'"), 'sw.js 캐시 dongnetalk-v32');
 ok(html.includes('styles.css?v=20261228-6') && html.includes('app.js?v=20261228-6'), 'index.html 자산 ?v=20261228-6');
 const admin = read('admin.html');
-ok(admin.includes('styles.css?v=20261228-6') && admin.includes('admin.css?v=20261231-1') && admin.includes('admin.js?v=20261231-1'), 'admin.html 자산 ?v=20261228-6 (공유 styles.css 변경 반영)');
+ok(admin.includes('styles.css?v=20261228-6') && admin.includes('admin.css?v=20261231-2') && admin.includes('admin.js?v=20261231-2'), 'admin.html 자산 ?v=20261228-6 (공유 styles.css 변경 반영)');
 
 console.log('\n────────────────────────────────────────');
 console.log('통과 ' + pass + ' · 실패 ' + fail);

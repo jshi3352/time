@@ -606,6 +606,45 @@ a.ad-mes-commit-msg:hover{color:var(--brand-ink);text-decoration:underline;text-
 .ad-mes-note{min-height:72px}
 .ad-mes-modal-actions{margin-top:14px}
 
+/* 📊 AppMES 토스 상세 통계 패널 — 요약 · OS/성별 비율 · 일별 신규 막대 · 리텐션 · 유입 경로 */
+.ad-mes-stats{margin-top:10px;padding:12px 13px;border-radius:14px;border:1px solid #DCE1FC;background:linear-gradient(170deg,#F7F8FF 0%,#FFFFFF 70%)}
+.ad-mes-stats-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.ad-mes-stats-head b{font-size:12px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.ad-mes-stats-head span{font-size:10.5px;font-weight:700;color:var(--brand-ink);font-variant-numeric:tabular-nums}
+.ad-mes-stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.ad-mes-sstat{min-width:0;padding:8px 9px;border-radius:10px;background:#fff;border:1px solid var(--line)}
+.ad-mes-sstat span{display:block;font-size:9.5px;font-weight:700;color:var(--muted);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ad-mes-sstat b{display:block;margin-top:2px;font-size:14px;font-weight:800;color:var(--ink);letter-spacing:-.02em;font-variant-numeric:tabular-nums;word-break:keep-all}
+.ad-mes-stats-sec{margin-top:10px;min-width:0}
+.ad-mes-stats-sec h4{margin:0 0 6px;font-size:10.5px;font-weight:800;color:var(--ink-2);letter-spacing:-.01em}
+.ad-mes-stats-sec h4 small{margin-left:4px;font-size:9.5px;font-weight:600;color:var(--muted)}
+.ad-mes-stats-empty{margin:0;font-size:10.5px;font-weight:600;color:var(--muted);line-height:1.5}
+.ad-mes-sbar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:#EEF0F6}
+.ad-mes-sbar-seg{display:block;height:100%}
+.ad-mes-sbar-seg.is-a,.ad-mes-sbar-dot.is-a{background:#4C5BF0}
+.ad-mes-sbar-seg.is-b,.ad-mes-sbar-dot.is-b{background:#F5A524}
+.ad-mes-sbar-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:5px}
+.ad-mes-sbar-item{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:var(--body);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ad-mes-sbar-item b{font-weight:800;color:var(--ink)}
+.ad-mes-sbar-item small{font-size:9.5px;font-weight:600;color:var(--muted)}
+.ad-mes-sbar-dot{display:inline-block;width:7px;height:7px;border-radius:50%}
+.ad-mes-spark{display:flex;align-items:flex-end;gap:4px;width:100%;min-width:0;max-width:100%;overflow-x:auto;padding:2px 1px;box-sizing:border-box;-webkit-overflow-scrolling:touch}
+.ad-mes-spark-col{flex:0 0 auto;min-width:28px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px}
+.ad-mes-spark-n{font-size:9.5px;font-weight:800;color:var(--ink-2);line-height:1;font-variant-numeric:tabular-nums}
+.ad-mes-spark-bar{display:block;width:16px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#6E7BFF 0%,#4C5BF0 100%);min-height:2px}
+.ad-mes-spark-x{font-size:8.5px;font-weight:700;color:var(--muted);line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ad-mes-rt-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.ad-mes-rt-item{min-width:0;padding:6px 4px;border-radius:9px;background:#fff;border:1px solid var(--line);text-align:center}
+.ad-mes-rt-item span{display:block;font-size:8.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.ad-mes-rt-item b{display:block;margin-top:1px;font-size:12px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.ad-mes-inflow{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.ad-mes-inflow li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:8px}
+.ad-mes-inflow-label{font-size:10.5px;font-weight:700;color:var(--body);white-space:nowrap}
+.ad-mes-inflow-track{display:block;height:8px;border-radius:999px;background:#EEF0F6;overflow:hidden}
+.ad-mes-inflow-fill{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#6E7BFF 0%,#4C5BF0 100%)}
+.ad-mes-inflow-val{font-size:10px;font-weight:600;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ad-mes-inflow-val b{font-size:11.5px;font-weight:800;color:var(--ink)}
+
 @media (max-width:980px){
   .ad-mes-svc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ad-mes-app-grid{grid-template-columns:minmax(0,1fr)}
@@ -623,5 +662,11 @@ a.ad-mes-commit-msg:hover{color:var(--brand-ink);text-decoration:underline;text-
   .ad-mes-modal-card{padding:18px 14px 14px;border-radius:18px}
   .ad-mes-app-foot{align-items:stretch}
   .ad-mes-app-foot .ad-btn-row{justify-content:flex-end}
+  .ad-mes-stats{padding:11px}
+  .ad-mes-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ad-mes-rt-row{gap:4px}
+  .ad-mes-spark{gap:3px}
+  .ad-mes-spark-col{min-width:26px}
+  .ad-mes-spark-bar{width:14px}
   .ad-mes-app-links a{padding:4px 0}
 }

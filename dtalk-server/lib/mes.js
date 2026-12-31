@@ -31,6 +31,15 @@ const MES_LIMITS = {
 const MES_SYNC_ID_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const MES_SYNC_MAX_APPS = 50;
 
+/* 📊 토스 상세 통계(stats_json) — 키 허용 목록 · 숫자 범위 · 크기 제한 */
+const MES_STATS_LIMITS = { maxBytes: 8000, maxDailyNew: 31, maxCount: 100000000, maxAvgAu: 1000000 };
+const MES_STATS_KEYS = ['statsDate', 'avgAu7d', 'os', 'gender', 'retention', 'dailyNew', 'inflow'];
+const MES_STATS_OS_KEYS = ['android', 'ios'];
+const MES_STATS_GENDER_KEYS = ['male', 'female'];
+const MES_STATS_RETENTION_KEYS = ['day1', 'day2', 'day4', 'day7', 'day12'];
+const MES_STATS_INFLOW_KEYS = ['search', 'allTab', 'miniAppHome', 'other'];
+const MES_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 /* 초기 시드 — 2026-12-30 기준 실제 확인된 운영 현황.
    mes_apps 테이블이 비어 있을 때만 한 번 넣는다(관리자가 수정·삭제한 값은 건드리지 않는다). */
 const MES_SEED_APPS = [
@@ -98,6 +107,131 @@ const MES_HEALTH_TIMEOUT_MS = 4000;
 const MES_GITHUB_TIMEOUT_MS = 3500;
 const MES_GITHUB_CACHE_MS = 60 * 1000;
 
+/* ── 📊 stats_json 파싱 · 검증 ──────────────────────────────────── */
+function isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+function isIntInRange(v, min, max) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= min && v <= max; }
+function isValidStatsDate(s) {
+  if (typeof s !== 'string' || !MES_DATE_RE.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+/* DB 의 stats_json(TEXT) → 객체 또는 null (깨진 값은 null 로 안전 처리) */
+function parseStatsRow(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  if (raw.length > MES_STATS_LIMITS.maxBytes) return null;
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch (e) { return null; }
+  if (!isPlainObject(parsed)) return null;
+  return parsed;
+}
+function statsToJson(value) { return value ? JSON.stringify(value) : ''; }
+
+/* stats 입력 검증 — 허용된 키만 · 숫자 범위 · 날짜 형식 · 크기 제한
+   raw === null → 통계 지우기(value: null). object → { errors:[], value: 정규화 객체 } */
+function validateStatsInput(raw, basePath) {
+  const base = basePath || 'stats';
+  const errors = [];
+  const push = (field, message) => { if (errors.length < 20) errors.push({ field, message }); };
+  if (raw === null) return { errors, value: null };
+  if (!isPlainObject(raw)) { push(base, 'stats 는 객체 또는 null 이어야 해요'); return { errors, value: null }; }
+
+  Object.keys(raw).forEach((k) => {
+    if (MES_STATS_KEYS.indexOf(k) === -1) push(base + '.' + String(k).slice(0, 30), '알 수 없는 통계 항목이에요: ' + String(k).slice(0, 40));
+  });
+
+  let statsDate = '';
+  if (raw.statsDate !== undefined && raw.statsDate !== null && raw.statsDate !== '') {
+    const sd = typeof raw.statsDate === 'string' ? raw.statsDate.trim() : '';
+    if (!isValidStatsDate(sd)) push(base + '.statsDate', 'statsDate 는 YYYY-MM-DD 형식의 날짜여야 해요');
+    else statsDate = sd;
+  }
+
+  let avgAu7d = null;
+  if (raw.avgAu7d !== undefined && raw.avgAu7d !== null) {
+    if (typeof raw.avgAu7d !== 'number' || !isFinite(raw.avgAu7d) || raw.avgAu7d < 0 || raw.avgAu7d > MES_STATS_LIMITS.maxAvgAu) {
+      push(base + '.avgAu7d', 'avgAu7d 는 0 이상 ' + MES_STATS_LIMITS.maxAvgAu + ' 이하 숫자 또는 null 이어야 해요');
+    } else {
+      avgAu7d = Math.round(raw.avgAu7d * 100) / 100;
+    }
+  }
+
+  function intMap(field, keys, label) {
+    const v = raw[field];
+    if (v === undefined || v === null) return null;
+    if (!isPlainObject(v)) { push(base + '.' + field, label + ' 는 { ' + keys.join(', ') + ' } 객체 또는 null 이어야 해요'); return null; }
+    Object.keys(v).forEach((k) => {
+      if (keys.indexOf(k) === -1) push(base + '.' + field + '.' + String(k).slice(0, 30), '알 수 없는 항목이에요: ' + String(k).slice(0, 40));
+    });
+    const o = {};
+    let okAll = true;
+    keys.forEach((k) => {
+      const n = v[k] === undefined ? 0 : v[k];
+      if (!isIntInRange(n, 0, MES_STATS_LIMITS.maxCount)) { push(base + '.' + field + '.' + k, label + '.' + k + ' 는 0 이상 정수여야 해요'); okAll = false; }
+      else o[k] = n;
+    });
+    return okAll ? o : null;
+  }
+  const os = intMap('os', MES_STATS_OS_KEYS, 'os');
+  const gender = intMap('gender', MES_STATS_GENDER_KEYS, 'gender');
+
+  let retention = null;
+  if (raw.retention !== undefined && raw.retention !== null) {
+    if (!isPlainObject(raw.retention)) {
+      push(base + '.retention', 'retention 은 { ' + MES_STATS_RETENTION_KEYS.join(', ') + ' } 객체 또는 null 이어야 해요');
+    } else {
+      Object.keys(raw.retention).forEach((k) => {
+        if (MES_STATS_RETENTION_KEYS.indexOf(k) === -1) push(base + '.retention.' + String(k).slice(0, 30), '알 수 없는 항목이에요: ' + String(k).slice(0, 40));
+      });
+      const o = {};
+      let okAll = true;
+      MES_STATS_RETENTION_KEYS.forEach((k) => {
+        const n = raw.retention[k] === undefined ? null : raw.retention[k];
+        if (n === null) { o[k] = null; return; }
+        if (!isIntInRange(n, 0, 100)) { push(base + '.retention.' + k, '리텐션(%)은 0~100 정수 또는 null 이어야 해요'); okAll = false; return; }
+        o[k] = n;
+      });
+      if (okAll) retention = o;
+    }
+  }
+
+  let dailyNew = [];
+  if (raw.dailyNew !== undefined && raw.dailyNew !== null) {
+    if (!Array.isArray(raw.dailyNew)) {
+      push(base + '.dailyNew', 'dailyNew 는 배열이어야 해요');
+    } else if (raw.dailyNew.length > MES_STATS_LIMITS.maxDailyNew) {
+      push(base + '.dailyNew', 'dailyNew 는 최대 ' + MES_STATS_LIMITS.maxDailyNew + '개까지 저장할 수 있어요');
+    } else {
+      const seen = {};
+      let okAll = true;
+      const arr = [];
+      raw.dailyNew.forEach((it, i) => {
+        const p = base + '.dailyNew[' + i + ']';
+        if (!isPlainObject(it)) { push(p, 'dailyNew 항목은 { date, count } 객체여야 해요'); okAll = false; return; }
+        Object.keys(it).forEach((k) => {
+          if (k !== 'date' && k !== 'count') push(p + '.' + String(k).slice(0, 30), '알 수 없는 항목이에요: ' + String(k).slice(0, 40));
+        });
+        const date = typeof it.date === 'string' ? it.date.trim() : '';
+        if (!isValidStatsDate(date)) { push(p + '.date', 'date 는 YYYY-MM-DD 형식의 날짜여야 해요'); okAll = false; return; }
+        if (seen[date]) { push(p + '.date', '날짜가 중복됐어요: ' + date); okAll = false; return; }
+        if (!isIntInRange(it.count, 0, MES_STATS_LIMITS.maxCount)) { push(p + '.count', 'count 는 0 이상 정수여야 해요'); okAll = false; return; }
+        seen[date] = true;
+        arr.push({ date, count: it.count });
+      });
+      if (okAll) { arr.sort((a, b) => (a.date < b.date ? -1 : 1)); dailyNew = arr; }
+    }
+  }
+
+  const inflow = intMap('inflow', MES_STATS_INFLOW_KEYS, 'inflow');
+
+  if (errors.length) return { errors, value: null };
+  const value = { statsDate, avgAu7d, os, gender, retention, dailyNew, inflow };
+  if (JSON.stringify(value).length > MES_STATS_LIMITS.maxBytes) {
+    push(base, '통계 데이터가 너무 커요(최대 ' + MES_STATS_LIMITS.maxBytes + '바이트)');
+    return { errors, value: null };
+  }
+  return { errors: [], value };
+}
+
 /* ── DB 행 → API 응답 (camelCase) ─────────────────────────────────── */
 function rowToApp(row) {
   if (!row) return null;
@@ -115,7 +249,8 @@ function rowToApp(row) {
     repoUrl: row.repo_url || '',
     note: row.note || '',
     sortOrder: Number(row.sort_order) || 0,
-    updatedAt: Number(row.updated_at) || 0
+    updatedAt: Number(row.updated_at) || 0,
+    stats: parseStatsRow(row.stats_json)
   };
 }
 
@@ -281,7 +416,17 @@ function validateSyncPayload(b) {
       if (name.length > MES_LIMITS.name) { push(p + '.name', '앱 이름은 ' + MES_LIMITS.name + '자까지 입력할 수 있어요'); return; }
     }
 
-    out.apps.push({ id, usersCount: uc.value, usersNote, reviewStatus, name });
+    /* 📊 상세 통계(선택) — 없으면 기존 저장값 유지, null 이면 지움 */
+    let hasStats = false;
+    let stats = undefined;
+    if (Object.prototype.hasOwnProperty.call(a, 'stats') && a.stats !== undefined) {
+      const sv = validateStatsInput(a.stats, p + '.stats');
+      if (sv.errors.length) { sv.errors.forEach((e) => push(e.field, e.message)); return; }
+      hasStats = true;
+      stats = sv.value;
+    }
+
+    out.apps.push({ id, usersCount: uc.value, usersNote, reviewStatus, name, hasStats, stats });
   });
 
   return out;
@@ -400,6 +545,15 @@ module.exports = {
   MES_GITHUB_TIMEOUT_MS,
   MES_SYNC_ID_RE,
   MES_SYNC_MAX_APPS,
+  MES_STATS_LIMITS,
+  MES_STATS_KEYS,
+  MES_STATS_OS_KEYS,
+  MES_STATS_GENDER_KEYS,
+  MES_STATS_RETENTION_KEYS,
+  MES_STATS_INFLOW_KEYS,
+  parseStatsRow,
+  statsToJson,
+  validateStatsInput,
   rowToApp,
   validateAppInput,
   parseUsersCount,
