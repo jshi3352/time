@@ -33,6 +33,7 @@
     shares: [], shareLinks: {}, expandedSummaries: {},
     search: { open: false, q: '', ids: null, results: [] }, searchTimer: null,
     replyTo: null, pendingAttachment: null, uploading: false, notify: false,
+    voice: { rec: null, listening: false, finalText: '', interim: '' },
     fileCache: new Map(),
     meetingSummarizing: false,
     push: { subscribed: false, triedFor: '' },
@@ -850,6 +851,7 @@
   }
 
   function enterRoomView() {
+    stopVoice();
     showView('room');
     renderAllRoom();
     if (S.room) {
@@ -2348,6 +2350,131 @@
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 132) + 'px';
   }
+
+  /* ── 🎤 음성 받아적기 (무료 브라우저 내장 한국어 STT · Web Speech API) ── */
+  function voiceRecognitionCtor() {
+    try {
+      return (typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
+    } catch (e) { return null; }
+  }
+  function voiceChipText(v) {
+    if (v.interim && v.interim.trim()) return '🎤 듣는 중: "' + v.interim.trim() + '"';
+    if (v.finalText && v.finalText.trim()) return '🎤 듣는 중: "' + v.finalText.trim() + '"';
+    return '🎤 듣는 중…';
+  }
+  function setVoiceStatus(text) {
+    const chip = $('#voice-status');
+    if (!chip) return;
+    if (!text) { chip.hidden = true; chip.textContent = ''; return; }
+    chip.hidden = false;
+    chip.textContent = text;
+  }
+  function syncVoiceBtn() {
+    const btn = $('#btn-voice');
+    if (!btn) return;
+    const on = !!S.voice.listening;
+    if (btn.classList) btn.classList.toggle('listening', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.setAttribute('title', on ? '듣는 중… 눌러서 중지' : '음성으로 입력 (한국어)');
+  }
+  /** 확정된 음성 글자만 입력칸 끝에 붙인다 (기존 글자 보존 · 자동 전송 없음) */
+  function appendVoiceText(text) {
+    const input = $('#composer-input');
+    if (!input) return;
+    const piece = String(text || '').trim();
+    if (!piece) return;
+    const cur = String(input.value || '');
+    const needsSpace = cur && !/\s$/.test(cur);
+    input.value = cur + (needsSpace ? ' ' : '') + piece;
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) { /* ignore */ }
+    autoGrow();
+  }
+  /** 듣기 상태·UI·인식 객체를 깨끗이 정리한다 (인식 중지 포함, 오류 없음) */
+  function stopVoice() {
+    const v = S.voice;
+    const rec = v.rec;
+    v.rec = null;
+    v.listening = false;
+    v.interim = '';
+    v.finalText = '';
+    if (rec) {
+      try { rec.onresult = null; rec.onerror = null; rec.onend = null; } catch (e) { /* ignore */ }
+      try { rec.stop(); } catch (e1) {
+        try { rec.abort(); } catch (e2) { /* ignore */ }
+      }
+    }
+    setVoiceStatus('');
+    syncVoiceBtn();
+  }
+  function toggleVoice() {
+    if (S.voice.listening) { stopVoice(); return; }
+    const Rec = voiceRecognitionCtor();
+    if (!Rec) {
+      toast('이 브라우저는 음성 받아적기를 지원하지 않아요. Chrome·Edge나 휴대폰 브라우저를 이용해 주세요.');
+      return;
+    }
+    let rec;
+    try { rec = new Rec(); } catch (e) {
+      toast('이 브라우저는 음성 받아적기를 지원하지 않아요. Chrome·Edge나 휴대폰 브라우저를 이용해 주세요.');
+      return;
+    }
+    const v = S.voice;
+    v.rec = rec;
+    v.listening = true;
+    v.finalText = '';
+    v.interim = '';
+    try {
+      rec.lang = 'ko-KR';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+    } catch (e) { /* ignore */ }
+    rec.onresult = (ev) => {
+      if (S.voice.rec !== rec) return;
+      const results = (ev && ev.results) || [];
+      const start = (ev && typeof ev.resultIndex === 'number') ? ev.resultIndex : 0;
+      let interim = '';
+      let newFinal = '';
+      for (let i = start; i < results.length; i++) {
+        const r = results[i];
+        const txt = r && r[0] ? String(r[0].transcript || '') : '';
+        if (r && r.isFinal) newFinal += txt; else interim += txt;
+      }
+      if (newFinal.trim()) {
+        v.finalText = (v.finalText ? v.finalText + ' ' : '') + newFinal.trim();
+        v.interim = '';
+        appendVoiceText(newFinal);
+      } else {
+        v.interim = interim;
+      }
+      setVoiceStatus(voiceChipText(v));
+    };
+    rec.onerror = (ev) => {
+      if (S.voice.rec !== rec) return;
+      const code = (ev && ev.error) || '';
+      stopVoice();
+      if (code === 'not-allowed' || code === 'service-not-allowed') toast('마이크 권한을 허용해 주세요.');
+      else if (code === 'no-speech') toast('말소리가 들리지 않았어요. 다시 눌러 보세요.');
+      else if (code === 'audio-capture') toast('마이크를 찾을 수 없어요. 연결을 확인해 주세요.');
+      else if (code === 'network') toast('음성 인식에 연결하지 못했어요. 잠시 후 다시 눌러 보세요.');
+      else if (code !== 'aborted') toast('음성 인식을 잠시 멈췄어요. 다시 눌러 보세요.');
+    };
+    rec.onend = () => {
+      if (S.voice.rec !== rec) return;
+      S.voice.rec = null;
+      S.voice.listening = false;
+      S.voice.interim = '';
+      S.voice.finalText = '';
+      setVoiceStatus('');
+      syncVoiceBtn();
+    };
+    setVoiceStatus('🎤 듣는 중…');
+    syncVoiceBtn();
+    try { rec.start(); } catch (e) {
+      stopVoice();
+      toast('음성 인식을 시작하지 못했어요. 잠시 후 다시 눌러 보세요.');
+    }
+  }
   function showComposerAlert(msg) {
     const box = $('#composer-alert');
     if (!box) return;
@@ -2362,6 +2489,7 @@
     const text = raw.trim();
     const att = S.pendingAttachment;
     if (!text && !att) return;
+    stopVoice();
     if (S.uploading) { toast('파일을 올리는 중이에요. 잠시만 기다려 주세요.'); return; }
     showComposerAlert('');
     if (text.length > 4000) { showComposerAlert('메시지가 너무 길어요. 4000자 안으로 적어 주세요.'); return; }
@@ -2583,6 +2711,7 @@
         { label: '↩ 답장', text: '말풍선의 [↩ 답장]을 누르면 인용돼요. 인용 상자를 누르면 원문으로 이동해요.' },
         { label: '📋 복사 · 마크다운', text: 'AI 답변의 [📋 복사]를 누르면 원문 그대로 클립보드에 담겨요. AI 답변은 제목·목록·굵게 같은 **마크다운** 서식으로 보기 쉽게 표시돼요.' },
         { label: '📎 사진/파일 첨부', text: '사진(png·jpg·webp·gif)과 문서(pdf·txt·md·csv·json·xlsx·docx·hwp)를 **최대 10MB**까지 올려요. 실행 파일(.exe 등)은 자동으로 차단돼요.' },
+        { label: '🎤 음성 받아적기', text: '입력창 옆 **🎤** 버튼을 누르고 말하면 한국어 음성이 글자로 입력돼요. **보내기 전에 확인·수정**할 수 있고, 무료예요. (Chrome·Edge나 휴대폰 브라우저 권장)' },
         { label: '🔔 알림', text: '헤더의 [🔕]를 눌러 켜 두면 폰에서도 새 글 알림(웹 푸시)이 와요. (브라우저 알림 허용을 눌러 주세요)' },
       ],
       tips: [
@@ -3478,6 +3607,7 @@
   }
   function onRoomDeletedByOwner() {
     if (S.closedByOwner) return;
+    stopVoice();
     S.closedByOwner = true;
     const id = S.room ? S.room.id : '';
     if (id) {
@@ -3499,6 +3629,7 @@
     ));
   }
   function goHome() {
+    stopVoice();
     S.left = true;
     if (S.reconnectTimer) { clearTimeout(S.reconnectTimer); S.reconnectTimer = null; }
     if (S.ws) { try { S.ws.onclose = null; S.ws.close(); } catch (e) { /* ignore */ } S.ws = null; }
@@ -3673,6 +3804,8 @@
     }
     const sendBtn = $('#btn-send');
     if (sendBtn) sendBtn.addEventListener('click', sendMessage);
+    const voiceBtn = $('#btn-voice');
+    if (voiceBtn) voiceBtn.addEventListener('click', toggleVoice);
     const orchBtn = $('#btn-orchestrate');
     if (orchBtn) orchBtn.addEventListener('click', orchestrate);
     const composer = $('#composer-input');
@@ -3686,6 +3819,8 @@
       if (ev.key === 'Escape' && S.modal) closeModal();
     });
     window.addEventListener('resize', syncAppHeight);
+    window.addEventListener('beforeunload', () => { stopVoice(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && S.voice && S.voice.listening) stopVoice(); });
     if (window.visualViewport) {
       try { window.visualViewport.addEventListener('resize', syncAppHeight); } catch (e) { /* ignore */ }
     }

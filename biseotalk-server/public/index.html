@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#07080F">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
   <!-- 첫 페인트 전에 저장된 테마 적용 (CSP script-src 'self' 유지 · 외부 동기 스크립트) -->
-  <script src="/theme.js?v=20270101-13"></script>
-  <link rel="stylesheet" href="/styles.css?v=20270101-13">
+  <script src="/theme.js?v=20270101-14"></script>
+  <link rel="stylesheet" href="/styles.css?v=20270101-14">
 </head>
 <body>
   <div id="app">
@@ -267,6 +267,7 @@
 
           <div class="composer-wrap">
             <div id="composer-alert" class="composer-alert" hidden role="alert"></div>
+            <div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>
             <div id="reply-bar" class="reply-bar" hidden></div>
             <div id="attach-preview" class="attach-preview" hidden></div>
             <div id="mention-row" class="mention-row" hidden></div>
@@ -277,6 +278,7 @@
             <div class="composer">
               <button id="btn-attach" class="attach-btn" type="button" aria-label="사진·파일 첨부" title="사진·파일 첨부 (최대 10MB)">📎</button>
               <textarea id="composer-input" class="composer-input" rows="1" maxlength="4000" placeholder="메시지를 입력하세요" aria-label="메시지 입력"></textarea>
+              <button id="btn-voice" class="voice-btn" type="button" aria-label="음성으로 입력" title="음성으로 입력 (한국어)" aria-pressed="false">🎤</button>
               <button id="btn-send" class="send-btn" type="button" aria-label="보내기" title="보내기">➤</button>
             </div>
             <p class="composer-hint">@이름 으로 AI를 부를 수 있어요 · 📎 사진(png·jpg·webp·gif)·문서(pdf·txt·md·csv·json·xlsx·docx·hwp) 최대 10MB</p>
@@ -292,7 +294,7 @@
   <div id="modal-root" class="modal-root" hidden></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
-  <script src="/markdown.js?v=20270101-13"></script>
-  <script src="/app.js?v=20270101-13"></script>
+  <script src="/markdown.js?v=20270101-14"></script>
+  <script src="/app.js?v=20270101-14"></script>
 </body>
 </html>

@@ -1448,7 +1448,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-13') && home.text.includes('styles.css?v=20270101-13') && home.text.includes('markdown.js?v=20270101-13') && home.text.includes('theme.js?v=20270101-13'), '정적 자산 버전 쿼리 갱신(?v=20270101-13)');
+    ok(home.text.includes('app.js?v=20270101-14') && home.text.includes('styles.css?v=20270101-14') && home.text.includes('markdown.js?v=20270101-14') && home.text.includes('theme.js?v=20270101-14'), '정적 자산 버전 쿼리 갱신(?v=20270101-14)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -2417,7 +2417,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270101-13') && pageHtml.includes('/theme.js?v=20270101-13') && pageHtml.includes('/share.js?v=20270101-13'), '공유 페이지 정적 자산 ?v=20270101-13');
+    ok(pageHtml.includes('/share.css?v=20270101-14') && pageHtml.includes('/theme.js?v=20270101-14') && pageHtml.includes('/share.js?v=20270101-14'), '공유 페이지 정적 자산 ?v=20270101-14');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -4302,7 +4302,7 @@ async function abTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270101-13"></script>'), 'index.html: theme.js?v=20270101-13 로드');
+    ok(html.includes('<script src="/theme.js?v=20270101-14"></script>'), 'index.html: theme.js?v=20270101-14 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -4606,6 +4606,187 @@ async function abTests() {
     ok(jsSrc.includes("id: 'btn-admin-link', href: '/admin.html'") && jsSrc.includes("if (S.loginUser.isAdmin === true)"), 'app.js: isAdmin === true 일 때만 /admin.html 링크 생성');
     for (const sel of ['.admin-link {', '#view-landing .admin-link {', 'html[data-theme="light"] #view-landing .admin-link {', '.admin-link-text { display: none; }', '.auth-slot:has(.admin-link) .auth-email { display: none; }', '.auth-slot:has(.admin-link) .auth-sync { display: none; }']) ok(cssSrc.includes(sel), 'styles.css 관리자 버튼 스타일(다크/라이트/모바일): ' + sel);
     for (const sel of ['.my-rooms-resume-row {', '.my-rooms-resume-row-solo {', '.my-rooms-resume-remove {', '.my-rooms-other-label {', 'html[data-theme="light"] #view-landing .my-rooms-resume-remove {', 'html[data-theme="light"] #view-landing .my-rooms-other-label {', '.my-rooms-resume-row-solo { margin-bottom: 0; }']) ok(cssSrc.includes(sel), 'styles.css 내 방 목록 중복 제거 레이아웃: ' + sel);
+  })();
+
+  // 32. 🎤 음성 받아적기 (무료 Web Speech API 한국어 STT) — 버튼·상태 칩·안전 동작·테마 CSS·가이드
+  (() => {
+    section('32. 🎤 음성 받아적기 — #btn-voice · #voice-status · Web Speech API(ko-KR) · 자동 전송 없음 · 정리·오류 처리 · 다크/라이트 CSS · 가이드');
+    const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+
+    /* ── 32-A. 마크업 ── */
+    ok(/<button id="btn-voice" class="voice-btn" type="button" aria-label="음성으로 입력" title="음성으로 입력 \(한국어\)" aria-pressed="false">🎤<\/button>/.test(html), 'index.html: #btn-voice (type=button·aria-label=음성으로 입력·title·aria-pressed=false·🎤)');
+    eq((html.match(/id="btn-voice"/g) || []).length, 1, 'index.html: #btn-voice 버튼은 정확히 1개');
+    const iComp = html.indexOf('<div class="composer">');
+    const iAttach = html.indexOf('id="btn-attach"');
+    const iInput = html.indexOf('id="composer-input"');
+    const iVoice = html.indexOf('id="btn-voice"');
+    const iSend = html.indexOf('id="btn-send"');
+    ok(iComp > 0 && iComp < iAttach && iAttach < iInput && iInput < iVoice && iVoice < iSend, 'index.html: composer 안 순서 📎 → 입력칸 → 🎤 → ➤');
+    ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
+    ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
+    ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
+    ok(html.includes('app.js?v=20270101-14') && html.includes('styles.css?v=20270101-14') && html.includes('theme.js?v=20270101-14') && html.includes('markdown.js?v=20270101-14'), 'index.html: 정적 자산 ?v=20270101-14');
+
+    /* ── 32-B. app.js 소스 ── */
+    const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
+    const voiceEnd = jsSrc.indexOf('function showComposerAlert(');
+    const voiceSrc = voiceStart >= 0 && voiceEnd > voiceStart ? jsSrc.slice(voiceStart, voiceEnd) : '';
+    ok(voiceSrc.length > 1500 && voiceSrc.includes('function toggleVoice()'), 'app.js: 음성 받아적기 함수 블록 추출');
+    ok(voiceSrc.includes('window.SpeechRecognition || window.webkitSpeechRecognition'), 'app.js: window.SpeechRecognition || window.webkitSpeechRecognition 사용');
+    ok(voiceSrc.includes("rec.lang = 'ko-KR'") && voiceSrc.includes('rec.interimResults = true') && voiceSrc.includes('rec.continuous = false'), 'app.js: ko-KR · interimResults=true · continuous=false');
+    ok(!voiceSrc.includes('sendMessage(') && !voiceSrc.includes('api(') && !voiceSrc.includes('fetch('), 'app.js: 음성 확정 글자는 절대 자동 전송하지 않음(전송·API 호출 없음)');
+    ok(jsSrc.includes("const voiceBtn = $('#btn-voice');") && jsSrc.includes("voiceBtn.addEventListener('click', toggleVoice)"), 'app.js: 🎤 버튼 클릭 → toggleVoice 연결');
+    ok(jsSrc.includes("window.addEventListener('beforeunload', () => { stopVoice(); })"), 'app.js: beforeunload 에서 음성 인식 정리');
+    ok(jsSrc.includes("document.addEventListener('visibilitychange', () => { if (document.hidden && S.voice && S.voice.listening) stopVoice(); })"), 'app.js: visibilitychange(숨김) 에서 음성 인식 정리');
+    const sendStart = jsSrc.indexOf('async function sendMessage()');
+    const sendEnd = jsSrc.indexOf('async function orchestrate()');
+    const sendSrc = sendStart >= 0 && sendEnd > sendStart ? jsSrc.slice(sendStart, sendEnd) : '';
+    ok(sendSrc.includes('stopVoice();') && sendSrc.indexOf('stopVoice();') < sendSrc.indexOf("method: 'POST'"), 'app.js: 메시지 전송 시 듣기 중지(stopVoice) 후 전송');
+    for (const fnName of ['goHome', 'enterRoomView', 'onRoomDeletedByOwner']) {
+      const a = jsSrc.indexOf('function ' + fnName + '(');
+      const body = a >= 0 ? jsSrc.slice(a, a + 400) : '';
+      ok(a > 0 && body.includes('stopVoice();'), 'app.js: ' + fnName + '() 진입 시 음성 인식 정리(stopVoice)');
+    }
+    ok(jsSrc.includes('voice: { rec: null, listening: false, finalText: \'\', interim: \'\' }'), 'app.js: S.voice 상태 초기값');
+
+    /* ── 32-C. 스타일 (다크·라이트·모바일·모션 줄이기) ── */
+    for (const sel of ['.voice-btn {', '.voice-btn:hover', '.voice-btn:focus-visible', '.voice-btn.listening {', '.voice-status {', '.voice-status[hidden] { display: none; }', 'html[data-theme="dark"] .voice-btn {', 'html[data-theme="dark"] .voice-btn.listening {', 'html[data-theme="dark"] .voice-status {']) ok(cssSrc.includes(sel), 'styles.css 음성 받아적기 스타일: ' + sel);
+    ok(cssSrc.includes('@keyframes voicePulse') && cssSrc.includes('animation: voicePulse 1.25s ease-out infinite'), 'styles.css: 듣는 중 펄스(glow ring) 애니메이션');
+    ok(cssSrc.includes('background: linear-gradient(135deg, #ef4444, #e11d48)'), 'styles.css: 듣는 중 빨간(레드) 강조(라이트·다크 공통)');
+    ok(cssSrc.includes('@media (max-width: 420px) {\n  .voice-btn { width: 34px; height: 34px; font-size: 15px; }'), 'styles.css: 모바일 390px 🎤 버튼 컴팩트(34px)');
+    ok(cssSrc.includes('@media (prefers-reduced-motion: reduce) {\n  .voice-btn.listening { animation: none; }'), 'styles.css: prefers-reduced-motion 존중');
+
+    /* ── 32-D. 사용 가이드 1줄 ── */
+    const guideStart = jsSrc.indexOf('const GUIDE_SECTIONS = [');
+    const guideSrc = guideStart >= 0 ? jsSrc.slice(guideStart, jsSrc.indexOf('function guideRichNodes')) : '';
+    ok(guideSrc.includes('🎤 음성 받아적기'), '가이드: 🎤 음성 받아적기 항목');
+    ok(guideSrc.includes('말하면 한국어 음성이 글자로 입력돼요') && guideSrc.includes('보내기 전에 확인·수정') && guideSrc.includes('Chrome·Edge') && guideSrc.includes('무료'), '가이드: 말하면 글자로 입력 · 보내기 전 확인 · Chrome/Edge/모바일 권장 · 무료');
+
+    /* ── 32-E. 실제 실행 — 가짜 DOM + 가짜 SpeechRecognition ── */
+    function fakeEl() {
+      const cls = new Set();
+      return {
+        hidden: true, textContent: '', value: '', style: {}, attrs: {}, classes: cls,
+        classList: { toggle(c, on) { if (on) cls.add(c); else cls.delete(c); }, contains(c) { return cls.has(c); } },
+        setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k]; },
+        setSelectionRange() {},
+      };
+    }
+    const nodes = { '#voice-status': fakeEl(), '#btn-voice': fakeEl(), '#composer-input': fakeEl() };
+    const toasts = [];
+    let growCalls = 0;
+    const Sv = { voice: { rec: null, listening: false, finalText: '', interim: '' } };
+    class FakeRec {
+      constructor() {
+        this.lang = ''; this.interimResults = false; this.continuous = true; this.started = 0; this.stopped = 0; this.aborted = 0;
+        FakeRec.instances.push(this);
+      }
+      start() { this.started++; if (FakeRec.throwOnStart) throw new Error('start failed'); }
+      stop() { this.stopped++; }
+      abort() { this.aborted++; }
+    }
+    FakeRec.instances = []; FakeRec.throwOnStart = false;
+    const win = {};
+    const V = new Function('window', '$', 'S', 'toast', 'autoGrow', voiceSrc + '\nreturn { toggleVoice, stopVoice, voiceChipText, appendVoiceText, setVoiceStatus, syncVoiceBtn };')(
+      win, (sel) => nodes[sel] || null, Sv, (m) => toasts.push(m), () => { growCalls++; }
+    );
+    function resultList(entries, startIndex) {
+      const arr = entries.map((e) => { const r = [{ transcript: e.text }]; r.isFinal = !!e.final; return r; });
+      return { resultIndex: startIndex === undefined ? 0 : startIndex, results: arr };
+    }
+
+    // 미지원 브라우저 — 친절한 안내만, 오류 없음
+    V.toggleVoice();
+    eq(toasts.pop(), '이 브라우저는 음성 받아적기를 지원하지 않아요. Chrome·Edge나 휴대폰 브라우저를 이용해 주세요.', '미지원 브라우저: 친절한 안내 토스트');
+    eq(Sv.voice.listening, false, '미지원 브라우저: 듣기 상태 아님(오류 없음)');
+    eq(nodes['#btn-voice'].classes.has('listening'), false, '미지원 브라우저: 버튼 .listening 없음');
+
+    // 지원 브라우저 — 클릭 1번으로 듣기 시작
+    win.webkitSpeechRecognition = FakeRec;
+    nodes['#composer-input'].value = '기존에 쓰던 글';
+    V.toggleVoice();
+    const rec1 = FakeRec.instances[FakeRec.instances.length - 1];
+    ok(!!rec1 && rec1.started === 1, '클릭 1번: SpeechRecognition.start() 호출');
+    eq(rec1.lang, 'ko-KR', '인식 언어 ko-KR');
+    eq(rec1.interimResults, true, 'interimResults = true (중간 결과 미리보기)');
+    eq(rec1.continuous, false, 'continuous = false (한 문장씩 듣기)');
+    eq(Sv.voice.listening, true, '듣는 중 상태');
+    eq(nodes['#btn-voice'].classes.has('listening'), true, '듣는 중: 🎤 버튼 .listening 펄스');
+    eq(nodes['#btn-voice'].attrs['aria-pressed'], 'true', '듣는 중: aria-pressed="true"');
+    eq(nodes['#btn-voice'].attrs.title, '듣는 중… 눌러서 중지', '듣는 중: title 안내');
+    eq(nodes['#voice-status'].hidden, false, '듣는 중: #voice-status 표시');
+    ok(nodes['#voice-status'].textContent.includes('🎤 듣는 중'), '듣는 중: 상태 칩 문구');
+
+    // 중간 결과 — 칩에만 보이고 입력칸 글자는 그대로
+    rec1.onresult(resultList([{ text: '안녕하세요 오늘', final: false }]));
+    eq(nodes['#voice-status'].textContent, '🎤 듣는 중: "안녕하세요 오늘"', '중간 결과: 상태 칩에 실시간 미리보기');
+    eq(nodes['#composer-input'].value, '기존에 쓰던 글', '중간 결과: 입력칸 기존 글자는 그대로(미리보기로 덮어쓰지 않음)');
+
+    // 확정 결과 — 기존 글자 보존 + 공백 한 칸 + 끝에 추가, 자동 전송 없음
+    rec1.onresult(resultList([{ text: '안녕하세요 오늘 회의를 시작해요', final: true }]));
+    eq(nodes['#composer-input'].value, '기존에 쓰던 글 안녕하세요 오늘 회의를 시작해요', '확정 결과: 기존 글자 뒤에 공백 두고 추가');
+    ok(growCalls >= 1, '확정 결과: textarea 자동 높이 조절(autoGrow)');
+    eq(Sv.voice.listening, true, '확정 뒤에도 아직 듣는 중(자동 전송 없음)');
+    eq(toasts.length, 0, '확정 결과: 토스트·전송 없음');
+
+    // 두 번째 확정 조각(resultIndex=1) — 중복 없이 이어 붙임
+    rec1.onresult(resultList([{ text: '안녕하세요 오늘 회의를 시작해요', final: true }, { text: '다음 안건은 예산이에요', final: true }], 1));
+    eq(nodes['#composer-input'].value, '기존에 쓰던 글 안녕하세요 오늘 회의를 시작해요 다음 안건은 예산이에요', '두 번째 확정: 앞 내용 중복 없이 이어 붙임');
+
+    // 인식이 스스로 끝남 — 상태·버튼 정리, 입력칸 글자는 남음, 전송 안 됨
+    rec1.onend();
+    eq(Sv.voice.listening, false, 'onend: 듣기 상태 해제');
+    eq(nodes['#btn-voice'].classes.has('listening'), false, 'onend: .listening 제거');
+    eq(nodes['#btn-voice'].attrs['aria-pressed'], 'false', 'onend: aria-pressed="false"');
+    eq(nodes['#btn-voice'].attrs.title, '음성으로 입력 (한국어)', 'onend: title 원래대로');
+    eq(nodes['#voice-status'].hidden, true, 'onend: 상태 칩 숨김');
+    eq(nodes['#voice-status'].textContent, '', 'onend: 상태 칩 비움');
+    eq(nodes['#composer-input'].value, '기존에 쓰던 글 안녕하세요 오늘 회의를 시작해요 다음 안건은 예산이에요', 'onend: 확정 글자는 입력칸에 그대로 남음(직접 검토 후 보내기)');
+
+    // 다시 눌러 시작 → 듣는 중에 한 번 더 누르면 즉시 중지·정리
+    V.toggleVoice();
+    const rec2 = FakeRec.instances[FakeRec.instances.length - 1];
+    V.toggleVoice();
+    eq(Sv.voice.listening, false, '다시 클릭: 즉시 중지');
+    ok(rec2.stopped >= 1, '다시 클릭: rec.stop() 호출');
+    eq(nodes['#btn-voice'].classes.has('listening'), false, '다시 클릭: .listening 제거');
+    eq(nodes['#voice-status'].hidden, true, '다시 클릭: #voice-status 숨김');
+    ok(rec2.onresult === null && rec2.onerror === null && rec2.onend === null, '다시 클릭: 인식 핸들러 정리');
+
+    // 마이크 권한 거부 — 안내 토스트 + 정리
+    V.toggleVoice();
+    FakeRec.instances[FakeRec.instances.length - 1].onerror({ error: 'not-allowed' });
+    eq(toasts.pop(), '마이크 권한을 허용해 주세요.', 'not-allowed: 마이크 권한 안내');
+    eq(Sv.voice.listening, false, 'not-allowed: 듣기 상태 정리');
+    eq(nodes['#btn-voice'].classes.has('listening'), false, 'not-allowed: .listening 제거');
+    eq(nodes['#voice-status'].hidden, true, 'not-allowed: 상태 칩 숨김');
+
+    V.toggleVoice();
+    FakeRec.instances[FakeRec.instances.length - 1].onerror({ error: 'service-not-allowed' });
+    eq(toasts.pop(), '마이크 권한을 허용해 주세요.', 'service-not-allowed: 마이크 권한 안내');
+
+    V.toggleVoice();
+    FakeRec.instances[FakeRec.instances.length - 1].onerror({ error: 'no-speech' });
+    eq(toasts.pop(), '말소리가 들리지 않았어요. 다시 눌러 보세요.', 'no-speech: 조용한 안내');
+
+    V.toggleVoice();
+    FakeRec.instances[FakeRec.instances.length - 1].onerror({ error: 'aborted' });
+    eq(toasts.length, 0, 'aborted: 토스트 없음(조용히 정리)');
+    eq(Sv.voice.listening, false, 'aborted: 듣기 상태 정리');
+
+    // start() 예외 — 오류 없이 안내 + 정리
+    FakeRec.throwOnStart = true;
+    V.toggleVoice();
+    ok((toasts.pop() || '').includes('음성 인식을 시작하지 못했어요'), 'start() 예외: 오류 없이 안내 토스트');
+    eq(Sv.voice.listening, false, 'start() 예외: 듣기 상태 정리');
+    FakeRec.throwOnStart = false;
+
+    // 빈 입력칸 — 앞 공백 없이 추가
+    nodes['#composer-input'].value = '';
+    V.appendVoiceText('새 문장이에요');
+    eq(nodes['#composer-input'].value, '새 문장이에요', '빈 입력칸: 앞 공백 없이 추가');
   })();
 
   await serverTests(mock);
