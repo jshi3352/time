@@ -33,7 +33,7 @@
     shares: [], shareLinks: {}, expandedSummaries: {},
     search: { open: false, q: '', ids: null, results: [] }, searchTimer: null,
     replyTo: null, pendingAttachment: null, uploading: false, notify: false,
-    voice: { rec: null, listening: false, finalText: '', interim: '' },
+    voice: { rec: null, listening: false, finalText: '', interim: '', requesting: false, reqSeq: 0 },
     fileCache: new Map(),
     meetingSummarizing: false,
     push: { subscribed: false, triedFor: '' },
@@ -2389,12 +2389,29 @@
     try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) { /* ignore */ }
     autoGrow();
   }
+  /** 마이크 권한 상태('granted' | 'prompt' | 'denied') — 지원 안 하거나 실패하면 '' */
+  async function voicePermissionState() {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.permissions || typeof navigator.permissions.query !== 'function') return '';
+      const st = await navigator.permissions.query({ name: 'microphone' });
+      return (st && st.state) || '';
+    } catch (e) { return ''; }
+  }
+  /** 권한 확인용으로 잠깐 연 마이크 스트림을 바로 놓아준다 (녹음하지 않음) */
+  function voiceReleaseStream(stream) {
+    try {
+      const tracks = (stream && typeof stream.getTracks === 'function' && stream.getTracks()) || [];
+      for (const t of tracks) { try { if (t && typeof t.stop === 'function') t.stop(); } catch (e) { /* ignore */ } }
+    } catch (e) { /* ignore */ }
+  }
   /** 듣기 상태·UI·인식 객체를 깨끗이 정리한다 (인식 중지 포함, 오류 없음) */
   function stopVoice() {
     const v = S.voice;
     const rec = v.rec;
     v.rec = null;
     v.listening = false;
+    v.requesting = false;
+    v.reqSeq = (v.reqSeq || 0) + 1;
     v.interim = '';
     v.finalText = '';
     if (rec) {
@@ -2406,19 +2423,54 @@
     setVoiceStatus('');
     syncVoiceBtn();
   }
-  function toggleVoice() {
-    if (S.voice.listening) { stopVoice(); return; }
+  async function toggleVoice() {
+    const v = S.voice;
+    if (v.listening) { stopVoice(); return; }
+    // voiceRequesting 가드 — 권한 팝업을 기다리는 동안 두 번 눌러도 한 번만 요청한다
+    if (v.requesting) return;
     const Rec = voiceRecognitionCtor();
     if (!Rec) {
       toast('이 브라우저는 음성 받아적기를 지원하지 않아요. Chrome·Edge나 휴대폰 브라우저를 이용해 주세요.');
       return;
     }
+    const mySeq = (v.reqSeq = (v.reqSeq || 0) + 1);
+    // 1) 권한 상태 확인 — 'prompt' 이거나 알 수 없으면 아래에서 브라우저 기본 마이크 허용 팝업을 띄운다
+    const perm = await voicePermissionState();
+    if (v.reqSeq !== mySeq) return;
+    if (perm === 'denied') {
+      toast('마이크가 차단돼 있어요. 주소창 왼쪽 아이콘 → 마이크 → 허용으로 바꾼 뒤 새로고침해 주세요.');
+      return;
+    }
+    // 2) 'prompt' — getUserMedia 로 브라우저 기본 "마이크 허용" 팝업을 바로 띄우고, 받은 마이크는 즉시 놓아준다
+    if (perm !== 'granted') {
+      const md = (typeof navigator !== 'undefined' && navigator.mediaDevices) || null;
+      if (md && typeof md.getUserMedia === 'function') {
+        v.requesting = true;
+        setVoiceStatus('🎤 마이크 권한을 확인하고 있어요…');
+        let stream = null;
+        let gerr = null;
+        try { stream = await md.getUserMedia({ audio: true }); } catch (e) { gerr = e || {}; }
+        v.requesting = false;
+        voiceReleaseStream(stream);
+        // 팝업을 기다리는 사이 방을 나갔거나 멈췄으면 인식을 시작하지 않는다
+        if (v.reqSeq !== mySeq) { setVoiceStatus(''); return; }
+        setVoiceStatus('');
+        if (gerr) {
+          const name = String(gerr.name || '');
+          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') toast('마이크 권한을 허용해 주세요. 이미 차단됐다면 주소창 왼쪽 아이콘 → 마이크 → 허용을 눌러 주세요.');
+          else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') toast('연결된 마이크가 없어요. 마이크 연결을 확인해 주세요.');
+          else if (name === 'AbortError') toast('마이크 권한 확인이 취소됐어요. 다시 눌러 보세요.');
+          else toast('마이크를 켜지 못했어요. 다른 앱이 마이크를 쓰고 있다면 닫고 다시 눌러 보세요.');
+          return;
+        }
+      }
+    }
+    if (v.reqSeq !== mySeq) return;
     let rec;
     try { rec = new Rec(); } catch (e) {
       toast('이 브라우저는 음성 받아적기를 지원하지 않아요. Chrome·Edge나 휴대폰 브라우저를 이용해 주세요.');
       return;
     }
-    const v = S.voice;
     v.rec = rec;
     v.listening = true;
     v.finalText = '';

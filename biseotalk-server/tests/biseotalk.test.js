@@ -1425,6 +1425,7 @@ async function serverTests(mock) {
     eq(home.headers.get('x-content-type-options'), 'nosniff', 'X-Content-Type-Options nosniff');
     eq(home.headers.get('x-frame-options'), 'DENY', 'X-Frame-Options DENY');
     ok((home.headers.get('content-security-policy') || '').includes("default-src 'self'"), 'CSP 헤더 적용');
+    ok((home.headers.get('permissions-policy') || '') === 'camera=(), microphone=(self), geolocation=()', 'Permissions-Policy: 같은 출처 마이크 허용(microphone=(self)) · camera/geolocation 차단(🎤 음성 받아적기 필수)');
     ok((home.headers.get('cache-control') || '').includes('no-store'), 'Cache-Control no-store');
     const js = await anon.req('GET', '/app.js');
     eq(js.status, 200, 'GET /app.js 200');
@@ -1448,7 +1449,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-14') && home.text.includes('styles.css?v=20270101-14') && home.text.includes('markdown.js?v=20270101-14') && home.text.includes('theme.js?v=20270101-14'), '정적 자산 버전 쿼리 갱신(?v=20270101-14)');
+    ok(home.text.includes('app.js?v=20270101-15') && home.text.includes('styles.css?v=20270101-15') && home.text.includes('markdown.js?v=20270101-15') && home.text.includes('theme.js?v=20270101-15'), '정적 자산 버전 쿼리 갱신(?v=20270101-15)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -2417,7 +2418,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270101-14') && pageHtml.includes('/theme.js?v=20270101-14') && pageHtml.includes('/share.js?v=20270101-14'), '공유 페이지 정적 자산 ?v=20270101-14');
+    ok(pageHtml.includes('/share.css?v=20270101-15') && pageHtml.includes('/theme.js?v=20270101-15') && pageHtml.includes('/share.js?v=20270101-15'), '공유 페이지 정적 자산 ?v=20270101-15');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -4302,7 +4303,7 @@ async function abTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270101-14"></script>'), 'index.html: theme.js?v=20270101-14 로드');
+    ok(html.includes('<script src="/theme.js?v=20270101-15"></script>'), 'index.html: theme.js?v=20270101-15 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -4608,9 +4609,9 @@ async function abTests() {
     for (const sel of ['.my-rooms-resume-row {', '.my-rooms-resume-row-solo {', '.my-rooms-resume-remove {', '.my-rooms-other-label {', 'html[data-theme="light"] #view-landing .my-rooms-resume-remove {', 'html[data-theme="light"] #view-landing .my-rooms-other-label {', '.my-rooms-resume-row-solo { margin-bottom: 0; }']) ok(cssSrc.includes(sel), 'styles.css 내 방 목록 중복 제거 레이아웃: ' + sel);
   })();
 
-  // 32. 🎤 음성 받아적기 (무료 Web Speech API 한국어 STT) — 버튼·상태 칩·안전 동작·테마 CSS·가이드
-  (() => {
-    section('32. 🎤 음성 받아적기 — #btn-voice · #voice-status · Web Speech API(ko-KR) · 자동 전송 없음 · 정리·오류 처리 · 다크/라이트 CSS · 가이드');
+  // 32. 🎤 음성 받아적기 (무료 Web Speech API 한국어 STT) — 버튼·상태 칩·안전 동작·테마 CSS·가이드·마이크 권한 자동 팝업
+  await (async () => {
+    section('32. 🎤 음성 받아적기 — #btn-voice · #voice-status · Web Speech API(ko-KR) · 마이크 권한 자동 팝업(getUserMedia) · 자동 전송 없음 · 정리·오류 처리 · 다크/라이트 CSS · 가이드');
     const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
     const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
@@ -4627,7 +4628,7 @@ async function abTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270101-14') && html.includes('styles.css?v=20270101-14') && html.includes('theme.js?v=20270101-14') && html.includes('markdown.js?v=20270101-14'), 'index.html: 정적 자산 ?v=20270101-14');
+    ok(html.includes('app.js?v=20270101-15') && html.includes('styles.css?v=20270101-15') && html.includes('theme.js?v=20270101-15') && html.includes('markdown.js?v=20270101-15'), 'index.html: 정적 자산 ?v=20270101-15');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -4649,7 +4650,19 @@ async function abTests() {
       const body = a >= 0 ? jsSrc.slice(a, a + 400) : '';
       ok(a > 0 && body.includes('stopVoice();'), 'app.js: ' + fnName + '() 진입 시 음성 인식 정리(stopVoice)');
     }
-    ok(jsSrc.includes('voice: { rec: null, listening: false, finalText: \'\', interim: \'\' }'), 'app.js: S.voice 상태 초기값');
+    ok(jsSrc.includes('voice: { rec: null, listening: false, finalText: \'\', interim: \'\', requesting: false, reqSeq: 0 }'), 'app.js: S.voice 상태 초기값(requesting·reqSeq 포함)');
+
+    /* ── 32-B2. 마이크 권한 자동 팝업(getUserMedia) 흐름 — 소스 ── */
+    ok(voiceSrc.includes("navigator.permissions.query({ name: 'microphone' })"), 'app.js: navigator.permissions.query({ name: \'microphone\' }) 로 권한 상태 확인');
+    ok(voiceSrc.includes('if (perm === \'denied\')') && voiceSrc.includes('마이크가 차단돼 있어요. 주소창 왼쪽 아이콘 → 마이크 → 허용으로 바꾼 뒤 새로고침해 주세요.'), 'app.js: denied — 차단 해제 방법을 바로 안내하는 토스트');
+    ok(voiceSrc.includes('if (perm !== \'granted\')') && voiceSrc.includes('navigator.mediaDevices') && voiceSrc.includes('md.getUserMedia({ audio: true })'), 'app.js: granted 는 건너뛰고 prompt(또는 알 수 없음)에서 getUserMedia({ audio: true })');
+    ok(voiceSrc.includes('voiceReleaseStream(stream)') && voiceSrc.includes('stream.getTracks()') && voiceSrc.includes('t.stop()'), 'app.js: 받은 마이크 스트림은 getTracks().forEach(t => t.stop()) 로 즉시 해제');
+    ok(voiceSrc.includes('if (v.requesting) return;') && voiceSrc.includes('v.requesting = true;') && voiceSrc.includes('v.requesting = false;'), 'app.js: voiceRequesting 가드(팝업 대기 중 두 번 누르기 방지)');
+    ok(voiceSrc.includes('if (v.reqSeq !== mySeq) return;') && voiceSrc.includes('if (v.reqSeq !== mySeq) { setVoiceStatus(\'\'); return; }'), 'app.js: 팝업 대기 중 방을 나갔거나 멈췄으면 rec.start() 를 건너뛰는 seq 검사');
+    ok(voiceSrc.includes("name === 'NotAllowedError' || name === 'PermissionDeniedError'") && voiceSrc.includes('마이크 권한을 허용해 주세요. 이미 차단됐다면 주소창 왼쪽 아이콘 → 마이크 → 허용을 눌러 주세요.'), 'app.js: NotAllowedError/PermissionDeniedError — 허용 안내 토스트');
+    ok(voiceSrc.includes("name === 'NotFoundError' || name === 'DevicesNotFoundError'") && voiceSrc.includes('연결된 마이크가 없어요. 마이크 연결을 확인해 주세요.'), 'app.js: NotFoundError — 마이크 연결 확인 토스트');
+    ok(voiceSrc.includes("name === 'AbortError'") && voiceSrc.includes('마이크를 켜지 못했어요.'), 'app.js: 그 외 오류(AbortError/NotReadableError 등) — 친절한 안내 토스트로 부드럽게 넘어감');
+    ok(!/async function toggleVoice\(\)[\s\S]*?throw /.test(voiceSrc), 'app.js: toggleVoice 에서 예외를 밖으로 던지지 않음');
 
     /* ── 32-C. 스타일 (다크·라이트·모바일·모션 줄이기) ── */
     for (const sel of ['.voice-btn {', '.voice-btn:hover', '.voice-btn:focus-visible', '.voice-btn.listening {', '.voice-status {', '.voice-status[hidden] { display: none; }', 'html[data-theme="dark"] .voice-btn {', 'html[data-theme="dark"] .voice-btn.listening {', 'html[data-theme="dark"] .voice-status {']) ok(cssSrc.includes(sel), 'styles.css 음성 받아적기 스타일: ' + sel);
@@ -4664,7 +4677,7 @@ async function abTests() {
     ok(guideSrc.includes('🎤 음성 받아적기'), '가이드: 🎤 음성 받아적기 항목');
     ok(guideSrc.includes('말하면 한국어 음성이 글자로 입력돼요') && guideSrc.includes('보내기 전에 확인·수정') && guideSrc.includes('Chrome·Edge') && guideSrc.includes('무료'), '가이드: 말하면 글자로 입력 · 보내기 전 확인 · Chrome/Edge/모바일 권장 · 무료');
 
-    /* ── 32-E. 실제 실행 — 가짜 DOM + 가짜 SpeechRecognition ── */
+    /* ── 32-E. 실제 실행 — 가짜 DOM + 가짜 SpeechRecognition + 가짜 navigator(권한 granted) ── */
     function fakeEl() {
       const cls = new Set();
       return {
@@ -4677,7 +4690,7 @@ async function abTests() {
     const nodes = { '#voice-status': fakeEl(), '#btn-voice': fakeEl(), '#composer-input': fakeEl() };
     const toasts = [];
     let growCalls = 0;
-    const Sv = { voice: { rec: null, listening: false, finalText: '', interim: '' } };
+    const Sv = { voice: { rec: null, listening: false, finalText: '', interim: '', requesting: false, reqSeq: 0 } };
     class FakeRec {
       constructor() {
         this.lang = ''; this.interimResults = false; this.continuous = true; this.started = 0; this.stopped = 0; this.aborted = 0;
@@ -4689,8 +4702,10 @@ async function abTests() {
     }
     FakeRec.instances = []; FakeRec.throwOnStart = false;
     const win = {};
-    const V = new Function('window', '$', 'S', 'toast', 'autoGrow', voiceSrc + '\nreturn { toggleVoice, stopVoice, voiceChipText, appendVoiceText, setVoiceStatus, syncVoiceBtn };')(
-      win, (sel) => nodes[sel] || null, Sv, (m) => toasts.push(m), () => { growCalls++; }
+    let gumCallsDefault = 0;
+    const navGranted = { permissions: { query: async () => ({ state: 'granted' }) }, mediaDevices: { getUserMedia: () => { gumCallsDefault++; return Promise.reject(new Error('granted 에서는 호출되면 안 됨')); } } };
+    const V = new Function('window', 'navigator', '$', 'S', 'toast', 'autoGrow', voiceSrc + '\nreturn { toggleVoice, stopVoice, voiceChipText, appendVoiceText, setVoiceStatus, syncVoiceBtn };')(
+      win, navGranted, (sel) => nodes[sel] || null, Sv, (m) => toasts.push(m), () => { growCalls++; }
     );
     function resultList(entries, startIndex) {
       const arr = entries.map((e) => { const r = [{ transcript: e.text }]; r.isFinal = !!e.final; return r; });
@@ -4698,7 +4713,7 @@ async function abTests() {
     }
 
     // 미지원 브라우저 — 친절한 안내만, 오류 없음
-    V.toggleVoice();
+    await V.toggleVoice();
     eq(toasts.pop(), '이 브라우저는 음성 받아적기를 지원하지 않아요. Chrome·Edge나 휴대폰 브라우저를 이용해 주세요.', '미지원 브라우저: 친절한 안내 토스트');
     eq(Sv.voice.listening, false, '미지원 브라우저: 듣기 상태 아님(오류 없음)');
     eq(nodes['#btn-voice'].classes.has('listening'), false, '미지원 브라우저: 버튼 .listening 없음');
@@ -4706,7 +4721,7 @@ async function abTests() {
     // 지원 브라우저 — 클릭 1번으로 듣기 시작
     win.webkitSpeechRecognition = FakeRec;
     nodes['#composer-input'].value = '기존에 쓰던 글';
-    V.toggleVoice();
+    await V.toggleVoice();
     const rec1 = FakeRec.instances[FakeRec.instances.length - 1];
     ok(!!rec1 && rec1.started === 1, '클릭 1번: SpeechRecognition.start() 호출');
     eq(rec1.lang, 'ko-KR', '인식 언어 ko-KR');
@@ -4746,9 +4761,9 @@ async function abTests() {
     eq(nodes['#composer-input'].value, '기존에 쓰던 글 안녕하세요 오늘 회의를 시작해요 다음 안건은 예산이에요', 'onend: 확정 글자는 입력칸에 그대로 남음(직접 검토 후 보내기)');
 
     // 다시 눌러 시작 → 듣는 중에 한 번 더 누르면 즉시 중지·정리
-    V.toggleVoice();
+    await V.toggleVoice();
     const rec2 = FakeRec.instances[FakeRec.instances.length - 1];
-    V.toggleVoice();
+    await V.toggleVoice();
     eq(Sv.voice.listening, false, '다시 클릭: 즉시 중지');
     ok(rec2.stopped >= 1, '다시 클릭: rec.stop() 호출');
     eq(nodes['#btn-voice'].classes.has('listening'), false, '다시 클릭: .listening 제거');
@@ -4756,29 +4771,29 @@ async function abTests() {
     ok(rec2.onresult === null && rec2.onerror === null && rec2.onend === null, '다시 클릭: 인식 핸들러 정리');
 
     // 마이크 권한 거부 — 안내 토스트 + 정리
-    V.toggleVoice();
+    await V.toggleVoice();
     FakeRec.instances[FakeRec.instances.length - 1].onerror({ error: 'not-allowed' });
     eq(toasts.pop(), '마이크 권한을 허용해 주세요.', 'not-allowed: 마이크 권한 안내');
     eq(Sv.voice.listening, false, 'not-allowed: 듣기 상태 정리');
     eq(nodes['#btn-voice'].classes.has('listening'), false, 'not-allowed: .listening 제거');
     eq(nodes['#voice-status'].hidden, true, 'not-allowed: 상태 칩 숨김');
 
-    V.toggleVoice();
+    await V.toggleVoice();
     FakeRec.instances[FakeRec.instances.length - 1].onerror({ error: 'service-not-allowed' });
     eq(toasts.pop(), '마이크 권한을 허용해 주세요.', 'service-not-allowed: 마이크 권한 안내');
 
-    V.toggleVoice();
+    await V.toggleVoice();
     FakeRec.instances[FakeRec.instances.length - 1].onerror({ error: 'no-speech' });
     eq(toasts.pop(), '말소리가 들리지 않았어요. 다시 눌러 보세요.', 'no-speech: 조용한 안내');
 
-    V.toggleVoice();
+    await V.toggleVoice();
     FakeRec.instances[FakeRec.instances.length - 1].onerror({ error: 'aborted' });
     eq(toasts.length, 0, 'aborted: 토스트 없음(조용히 정리)');
     eq(Sv.voice.listening, false, 'aborted: 듣기 상태 정리');
 
     // start() 예외 — 오류 없이 안내 + 정리
     FakeRec.throwOnStart = true;
-    V.toggleVoice();
+    await V.toggleVoice();
     ok((toasts.pop() || '').includes('음성 인식을 시작하지 못했어요'), 'start() 예외: 오류 없이 안내 토스트');
     eq(Sv.voice.listening, false, 'start() 예외: 듣기 상태 정리');
     FakeRec.throwOnStart = false;
@@ -4787,6 +4802,247 @@ async function abTests() {
     nodes['#composer-input'].value = '';
     V.appendVoiceText('새 문장이에요');
     eq(nodes['#composer-input'].value, '새 문장이에요', '빈 입력칸: 앞 공백 없이 추가');
+
+    /* ── 32-F. 마이크 권한 자동 팝업 흐름 — 가짜 navigator·permissions·mediaDevices 로 실제 실행 ── */
+    eq(gumCallsDefault, 0, '32-E: granted 상태에서는 getUserMedia 를 한 번도 호출하지 않음');
+
+    function makeVoiceRunner(navObj) {
+      const nd = { '#voice-status': fakeEl(), '#btn-voice': fakeEl(), '#composer-input': fakeEl() };
+      const tst = [];
+      const st = { voice: { rec: null, listening: false, finalText: '', interim: '', requesting: false, reqSeq: 0 } };
+      const w = {};
+      const Rec = class {
+        constructor() {
+          this.lang = ''; this.interimResults = false; this.continuous = true; this.started = 0; this.stopped = 0; this.aborted = 0;
+          Rec.instances.push(this);
+          Rec.log.push('new');
+        }
+        start() { this.started++; Rec.log.push('start'); }
+        stop() { this.stopped++; }
+        abort() { this.aborted++; }
+      };
+      Rec.instances = []; Rec.log = [];
+      w.webkitSpeechRecognition = Rec;
+      const api = new Function('window', 'navigator', '$', 'S', 'toast', 'autoGrow', voiceSrc + '\nreturn { toggleVoice, stopVoice, setVoiceStatus };')(
+        w, navObj, (sel) => nd[sel] || null, st, (m) => tst.push(m), () => {}
+      );
+      return { api, nd, tst, st, Rec };
+    }
+    function deferred() {
+      let resolve, reject;
+      const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+      return { promise, resolve, reject };
+    }
+    function makeTracks(log) {
+      return [
+        { stops: 0, stop() { this.stops++; log.push('stop'); } },
+        { stops: 0, stop() { this.stops++; log.push('stop'); } },
+      ];
+    }
+    function streamOf(tracks) { return { getTracks() { return tracks; } }; }
+    function tick() { return new Promise((r) => setTimeout(r, 0)); }
+
+    // 1) granted → getUserMedia 없이 SpeechRecognition 바로 시작
+    {
+      let qDesc = null, gum = 0;
+      const nav = {
+        permissions: { query: async (d) => { qDesc = d; return { state: 'granted' }; } },
+        mediaDevices: { getUserMedia: () => { gum++; return Promise.resolve(null); } },
+      };
+      const R = makeVoiceRunner(nav);
+      await R.api.toggleVoice();
+      eq(qDesc && qDesc.name, 'microphone', 'granted: permissions.query({ name: \'microphone\' }) 로 확인');
+      eq(gum, 0, 'granted: getUserMedia 건너뜀(팝업 없음)');
+      eq(R.Rec.instances.length, 1, 'granted: SpeechRecognition 객체 1개 생성');
+      eq(R.Rec.instances[0].started, 1, 'granted: 곧바로 rec.start()');
+      eq(R.st.voice.listening, true, 'granted: 듣는 중 상태');
+      eq(R.tst.length, 0, 'granted: 토스트 없음');
+    }
+
+    // 2) prompt → getUserMedia 로 기본 팝업 → 허용 → 트랙 즉시 정지 → 전사 시작 (+ 대기 중 더블클릭 가드)
+    {
+      const log = [], tracks = makeTracks(log);
+      const d = deferred();
+      let qDesc = null, gumArgs = null, gum = 0;
+      const nav = {
+        permissions: { query: async (dd) => { qDesc = dd; return { state: 'prompt' }; } },
+        mediaDevices: { getUserMedia: (c) => { gum++; gumArgs = c; log.push('gum'); return d.promise; } },
+      };
+      const R = makeVoiceRunner(nav);
+      R.Rec.log = log; // getUserMedia·트랙 정지·인식 시작을 한 타임라인으로 기록
+      const p = R.api.toggleVoice();
+      await tick();
+      eq(qDesc && qDesc.name, 'microphone', 'prompt: permissions.query({ name: \'microphone\' })');
+      eq(gum, 1, 'prompt: getUserMedia 호출됨(브라우저 기본 허용 팝업)');
+      eq(JSON.stringify(gumArgs), JSON.stringify({ audio: true }), 'prompt: getUserMedia({ audio: true }) 인자');
+      eq(R.st.voice.requesting, true, 'prompt: 팝업 대기 중 requesting=true');
+      eq(R.nd['#voice-status'].hidden, false, 'prompt: 대기 중 상태 칩 표시');
+      eq(R.nd['#voice-status'].textContent, '🎤 마이크 권한을 확인하고 있어요…', 'prompt: 대기 중 안내 문구');
+      eq(R.Rec.instances.length, 0, 'prompt: 권한 답 전에는 SpeechRecognition 생성·시작 안 함');
+      // 팝업 대기 중 두 번 눌러도 한 번만 요청
+      await R.api.toggleVoice();
+      await R.api.toggleVoice();
+      eq(gum, 1, 'prompt: 팝업 대기 중 두 번 눌러도 getUserMedia 1회만(voiceRequesting 가드)');
+      eq(R.Rec.instances.length, 0, 'prompt: 두 번 눌러도 인식 시작 안 함');
+      eq(R.tst.length, 0, 'prompt: 중복 클릭 토스트 없음');
+      // 허용 → 스트림 도착
+      d.resolve(streamOf(tracks));
+      await p;
+      eq(tracks[0].stops, 1, 'prompt: 허용 직후 트랙 1 stop()');
+      eq(tracks[1].stops, 1, 'prompt: 허용 직후 트랙 2 stop()');
+      ok(log.indexOf('gum') > -1 && log.indexOf('gum') < log.indexOf('stop') && log.lastIndexOf('stop') < log.indexOf('start'), 'prompt: getUserMedia → 트랙 정지 → SpeechRecognition.start() 순서', log.join(','));
+      eq(R.st.voice.requesting, false, 'prompt: 허용 뒤 requesting=false');
+      eq(R.st.voice.listening, true, 'prompt: 허용 뒤 듣는 중 상태');
+      eq(R.Rec.instances.length, 1, 'prompt: SpeechRecognition 객체 1개');
+      eq(R.Rec.instances[0].started, 1, 'prompt: 허용 뒤 rec.start() 호출');
+      eq(R.Rec.instances[0].lang, 'ko-KR', 'prompt: 인식 언어 ko-KR');
+      eq(R.nd['#voice-status'].textContent, '🎤 듣는 중…', 'prompt: 허용 뒤 상태 칩 "🎤 듣는 중…"');
+      eq(R.tst.length, 0, 'prompt: 허용 뒤 토스트 없음');
+      R.Rec.instances[0].onresult(resultList([{ text: '권한 허용 후 받아적기', final: true }]));
+      eq(R.nd['#composer-input'].value, '권한 허용 후 받아적기', 'prompt: 허용 뒤 전사 결과가 입력칸에 추가');
+      eq(R.st.voice.listening, true, 'prompt: 전사 뒤에도 듣는 중(자동 전송 없음)');
+    }
+
+    // 3) denied → 차단 해제 안내 토스트, getUserMedia·start 호출 없음
+    {
+      let gum = 0;
+      const nav = {
+        permissions: { query: async () => ({ state: 'denied' }) },
+        mediaDevices: { getUserMedia: () => { gum++; return Promise.resolve(null); } },
+      };
+      const R = makeVoiceRunner(nav);
+      await R.api.toggleVoice();
+      eq(R.tst.pop(), '마이크가 차단돼 있어요. 주소창 왼쪽 아이콘 → 마이크 → 허용으로 바꾼 뒤 새로고침해 주세요.', 'denied: 차단 해제 안내 토스트');
+      eq(gum, 0, 'denied: getUserMedia 호출 안 함(팝업 없음)');
+      eq(R.Rec.instances.length, 0, 'denied: SpeechRecognition 생성 안 함');
+      eq(R.st.voice.listening, false, 'denied: 듣는 중 아님');
+      eq(R.st.voice.requesting, false, 'denied: requesting=false');
+      eq(R.nd['#voice-status'].hidden, true, 'denied: 상태 칩 숨김');
+      eq(R.tst.length, 0, 'denied: 토스트는 정확히 1개');
+    }
+
+    // 4) NotAllowedError / PermissionDeniedError → 허용 안내 토스트 + 가드 해제(다시 시도 가능)
+    for (const errName of ['NotAllowedError', 'PermissionDeniedError']) {
+      let gum = 0;
+      const nav = {
+        permissions: { query: async () => ({ state: 'prompt' }) },
+        mediaDevices: { getUserMedia: async () => { gum++; const e = new Error('denied'); e.name = errName; throw e; } },
+      };
+      const R = makeVoiceRunner(nav);
+      await R.api.toggleVoice();
+      eq(R.tst.pop(), '마이크 권한을 허용해 주세요. 이미 차단됐다면 주소창 왼쪽 아이콘 → 마이크 → 허용을 눌러 주세요.', errName + ': 허용 안내 토스트');
+      eq(R.st.voice.listening, false, errName + ': 듣는 중 아님');
+      eq(R.st.voice.requesting, false, errName + ': requesting=false');
+      eq(R.Rec.instances.length, 0, errName + ': rec 생성 안 함');
+      eq(R.nd['#voice-status'].hidden, true, errName + ': 상태 칩 숨김');
+      await R.api.toggleVoice();
+      eq(gum, 2, errName + ': 다시 누르면 다시 시도(가드 해제)');
+    }
+
+    // 5) NotFoundError / 기타 오류 → 각각 친절한 토스트, 밖으로 던지지 않음
+    for (const [errName, expected] of [
+      ['NotFoundError', '연결된 마이크가 없어요. 마이크 연결을 확인해 주세요.'],
+      ['DevicesNotFoundError', '연결된 마이크가 없어요. 마이크 연결을 확인해 주세요.'],
+      ['NotReadableError', '마이크를 켜지 못했어요. 다른 앱이 마이크를 쓰고 있다면 닫고 다시 눌러 보세요.'],
+      ['AbortError', '마이크 권한 확인이 취소됐어요. 다시 눌러 보세요.'],
+    ]) {
+      const nav = {
+        permissions: { query: async () => ({ state: 'prompt' }) },
+        mediaDevices: { getUserMedia: async () => { const e = new Error('x'); e.name = errName; throw e; } },
+      };
+      const R = makeVoiceRunner(nav);
+      let threw = null;
+      try { await R.api.toggleVoice(); } catch (e) { threw = e; }
+      eq(threw, null, errName + ': 미처리 예외 없음');
+      eq(R.tst.pop(), expected, errName + ': 친절한 안내 토스트');
+      eq(R.st.voice.requesting, false, errName + ': requesting=false');
+      eq(R.st.voice.listening, false, errName + ': 듣는 중 아님');
+      eq(R.Rec.instances.length, 0, errName + ': rec 생성 안 함');
+      eq(R.nd['#voice-status'].hidden, true, errName + ': 상태 칩 숨김');
+    }
+
+    // 6) permissions.query 가 예외(지원 안 함) → getUserMedia 로 폴백
+    {
+      const log = [], tracks = makeTracks(log);
+      let gum = 0;
+      const nav = {
+        permissions: { query: () => { throw new TypeError('unsupported'); } },
+        mediaDevices: { getUserMedia: async () => { gum++; return streamOf(tracks); } },
+      };
+      const R = makeVoiceRunner(nav);
+      await R.api.toggleVoice();
+      eq(gum, 1, 'permissions.query 예외: getUserMedia 로 폴백');
+      eq(tracks[0].stops + tracks[1].stops, 2, 'permissions.query 예외: 도착한 트랙 즉시 정지');
+      eq(R.Rec.instances[0].started, 1, 'permissions.query 예외: 인식 시작');
+    }
+
+    // 7) navigator.permissions 자체가 없는 브라우저 → getUserMedia → 시작
+    {
+      const log = [], tracks = makeTracks(log);
+      let gum = 0;
+      const nav = { mediaDevices: { getUserMedia: async () => { gum++; return streamOf(tracks); } } };
+      const R = makeVoiceRunner(nav);
+      await R.api.toggleVoice();
+      eq(gum, 1, 'permissions 없음: getUserMedia 로 권한 요청');
+      eq(R.Rec.instances[0].started, 1, 'permissions 없음: 인식 시작');
+    }
+
+    // 8) getUserMedia 도 없는 환경 → SpeechRecognition 바로 시작(오류 없음)
+    {
+      const R = makeVoiceRunner({ mediaDevices: {} });
+      let threw = null;
+      try { await R.api.toggleVoice(); } catch (e) { threw = e; }
+      eq(threw, null, 'getUserMedia 없음: 미처리 예외 없음');
+      eq(R.Rec.instances[0].started, 1, 'getUserMedia 없음: SpeechRecognition 바로 시작');
+    }
+
+    // 9) 팝업을 기다리는 사이 방을 나갔거나 멈췄으면 → 트랙 정리, rec.start() 하지 않음
+    {
+      const log = [], tracks = makeTracks(log);
+      const d = deferred();
+      let gum = 0;
+      const nav = {
+        permissions: { query: async () => ({ state: 'prompt' }) },
+        mediaDevices: { getUserMedia: () => { gum++; return d.promise; } },
+      };
+      const R = makeVoiceRunner(nav);
+      const p = R.api.toggleVoice();
+      await tick();
+      eq(gum, 1, '취소: 팝업 대기 진입');
+      eq(R.st.voice.requesting, true, '취소 전: requesting=true');
+      R.api.stopVoice();
+      eq(R.st.voice.requesting, false, '취소: stopVoice 즉시 requesting=false');
+      eq(R.st.voice.listening, false, '취소: 듣는 중 아님');
+      eq(R.nd['#voice-status'].hidden, true, '취소: 상태 칩 숨김');
+      d.resolve(streamOf(tracks));
+      await p;
+      eq(tracks[0].stops, 1, '취소: 팝업 뒤 도착한 스트림 트랙 1 정지');
+      eq(tracks[1].stops, 1, '취소: 팝업 뒤 도착한 스트림 트랙 2 정지');
+      eq(R.Rec.instances.length, 0, '취소: SpeechRecognition 생성 안 함');
+      eq(R.Rec.log.indexOf('start'), -1, '취소: rec.start() 호출 안 함');
+      eq(R.st.voice.listening, false, '취소: 끝까지 듣는 중 아님');
+      eq(R.nd['#voice-status'].hidden, true, '취소: 상태 칩 숨김 유지');
+      eq(R.tst.length, 0, '취소: 토스트 없음');
+    }
+
+    // 10) 권한 확인을 기다리는 같은 틱에 두 번 클릭 → getUserMedia·start 모두 1회만
+    {
+      const d = deferred();
+      let gum = 0;
+      const nav = {
+        permissions: { query: () => d.promise },
+        mediaDevices: { getUserMedia: async () => { gum++; return streamOf([]); } },
+      };
+      const R = makeVoiceRunner(nav);
+      const p1 = R.api.toggleVoice();
+      const p2 = R.api.toggleVoice();
+      d.resolve({ state: 'prompt' });
+      await Promise.all([p1, p2]);
+      eq(gum, 1, '연속 두 번 클릭: getUserMedia 1회만');
+      eq(R.Rec.instances.length, 1, '연속 두 번 클릭: SpeechRecognition 1개만');
+      eq(R.Rec.instances[0].started, 1, '연속 두 번 클릭: rec.start() 1회만');
+      eq(R.st.voice.listening, true, '연속 두 번 클릭: 듣는 중 상태');
+    }
   })();
 
   await serverTests(mock);

@@ -1319,7 +1319,8 @@ async function createBiseoServer(options) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    // 🎤 음성 받아적기(Web Speech API·getUserMedia)를 쓰려면 같은 출처(self)에 마이크를 허용해야 한다 (camera·geolocation 은 계속 차단)
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     next();
   });
   app.use(express.json({ limit: '256kb' }));
