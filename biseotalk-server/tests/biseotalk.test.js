@@ -1455,14 +1455,14 @@ async function serverTests(mock) {
     {
       const robots = await anon.req('GET', '/robots.txt');
       eq(robots.status, 200, 'GET /robots.txt 200');
-      ok((robots.headers.get('content-type') || '').includes('text/plain'), 'robots.txt Content-Type text/plain');
+      ok((robots.headers.get('content-type') || '') === 'text/plain; charset=utf-8', 'robots.txt Content-Type text/plain; charset=utf-8');
       ok(robots.text.includes('User-agent: *') && robots.text.includes('Allow: /'), 'robots.txt User-agent * · Allow /');
       for (const dis of ['Disallow: /api/', 'Disallow: /admin.html', 'Disallow: /s/']) ok(robots.text.includes(dis), 'robots.txt ' + dis);
       ok(robots.text.includes('Sitemap: https://biseotalk.com/sitemap.xml'), 'robots.txt Sitemap 절대 주소');
 
       const sitemap = await anon.req('GET', '/sitemap.xml');
       eq(sitemap.status, 200, 'GET /sitemap.xml 200');
-      ok((sitemap.headers.get('content-type') || '').includes('xml'), 'sitemap.xml XML Content-Type');
+      ok((sitemap.headers.get('content-type') || '') === 'application/xml; charset=utf-8', 'sitemap.xml Content-Type application/xml; charset=utf-8');
       const sm = sitemap.text.trim();
       ok(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>') && sm.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">') && sm.endsWith('</urlset>'), 'sitemap.xml 올바른 XML 골격');
       ok((sm.match(/<url>/g) || []).length === 1 && (sm.match(/<\/url>/g) || []).length === 1, 'sitemap.xml <url> 항목 1개·태그 균형');

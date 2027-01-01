@@ -2651,6 +2651,19 @@ async function createBiseoServer(options) {
     res.setHeader('Content-Security-Policy', CSP);
     res.sendFile(path.join(publicDir, 'admin.html'));
   });
+  /* ── 🌐 SEO 크롤러 안내 파일 — 문자셋(UTF-8)을 명시해 내려준다 ── */
+  app.get('/robots.txt', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.sendFile(path.join(publicDir, 'robots.txt'));
+  });
+  app.get('/sitemap.xml', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.sendFile(path.join(publicDir, 'sitemap.xml'));
+  });
   app.use(express.static(publicDir, {
     index: false, etag: true, lastModified: false,
     setHeaders(res) {
