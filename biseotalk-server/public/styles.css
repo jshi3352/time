@@ -2220,3 +2220,69 @@ html[data-theme="light"] #view-landing .landing-nav a:hover { color: var(--prima
 @media (max-width: 380px) {
   #view-landing .landing-nav a { padding: 0 9px; font-size: 11.5px; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   🌐 KO/EN 언어 전환 토글 (2027-01-02) — 테마 토글 옆 소형 필 버튼
+   · 랜딩 헤더: 다크 글래스 필(라이트 테마에선 흰 필) · 채팅방 헤더: 아이콘 버튼과 같은 원형 필
+   · 390px 모바일에서도 겹침·가로 넘침 0px
+   ═══════════════════════════════════════════════════════════════════════ */
+.lang-toggle {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: 34px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid #cfd4f5; background: #fff; color: #353d63;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.01em; cursor: pointer;
+  white-space: nowrap; flex-shrink: 0; box-shadow: var(--shadow-sm);
+  font-family: inherit;
+  transition: border-color .15s ease, color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.lang-toggle:hover { border-color: var(--primary); color: var(--primary); background: #f6f5ff; }
+.lang-toggle:focus-visible { outline: 3px solid rgba(79, 70, 229, .35); outline-offset: 2px; }
+.lang-toggle-icon { font-size: 13px; line-height: 1; display: inline-block; }
+.lang-toggle-text { line-height: 1; }
+#view-landing .lang-toggle {
+  background: rgba(17, 20, 34, .62); border-color: rgba(255, 255, 255, .13); color: #C9D0EA;
+  box-shadow: none; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+#view-landing .lang-toggle:hover { background: rgba(34, 211, 238, .09); border-color: rgba(34, 211, 238, .5); color: #E7FBFF; }
+html[data-theme="light"] #view-landing .lang-toggle {
+  background: #fff; border-color: #cfd4f5; color: #353d63; box-shadow: var(--shadow-sm);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+html[data-theme="light"] #view-landing .lang-toggle:hover { background: #f6f5ff; border-color: var(--primary); color: var(--primary); }
+@media (max-width: 620px) {
+  #view-landing .lang-toggle { height: 32px; padding: 0 8px; gap: 3px; font-size: 11px; }
+}
+@media (max-width: 420px) {
+  #view-landing .landing-top-right { gap: 4px; }
+  #view-landing .lang-toggle { padding: 0 7px; }
+}
+
+.icon-btn.lang-room-btn,
+.rh-actions .icon-btn.lang-room-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  width: auto; min-width: 40px; height: 40px; padding: 0 8px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 800; letter-spacing: 0.01em;
+}
+.icon-btn.lang-room-btn .lang-toggle-icon { font-size: 12px; }
+@media (max-width: 760px) {
+  .rh-actions .icon-btn.lang-room-btn { min-width: 34px; height: 34px; padding: 0 6px; font-size: 10.5px; }
+  .icon-btn.lang-room-btn .lang-toggle-icon { font-size: 11px; }
+}
+@media (max-width: 420px) {
+  .rh-actions .icon-btn.lang-room-btn { min-width: 32px; height: 32px; padding: 0 5px; font-size: 10px; }
+}
+html[data-theme="dark"] .landing-top .lang-toggle { background: rgba(17, 20, 34, .62); border-color: rgba(255, 255, 255, .13); color: #C9D0EA; box-shadow: none; }
+html[data-theme="light"] .lang-room-btn { background: #fff; border-color: var(--line-strong); color: #353d63; }
+html[data-theme="light"] .lang-room-btn:hover { background: #f6f5ff; border-color: var(--primary); color: var(--primary); }
+
+
+/* ── 📱 390px 채팅방 헤더 컴팩트 — AI 초대 버튼은 🤖 아이콘만(aria-label 유지) · 토글 32px ── */
+.ai-invite-text { display: inline; }
+@media (max-width: 420px) {
+  .rh-actions { gap: 4px; }
+  #btn-ai-invite { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 999px; }
+  #btn-ai-invite .ai-invite-text { display: none; }
+  .rh-actions .icon-btn { width: 32px; height: 32px; font-size: 13px; }
+  .rh-actions .icon-btn.lang-room-btn { min-width: 30px; height: 32px; padding: 0 4px; font-size: 9.5px; }
+  .rh-actions .icon-btn.lang-room-btn .lang-toggle-icon { font-size: 10px; }
+}

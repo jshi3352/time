@@ -12,6 +12,11 @@
   var BANNER_ID = 'cookie-banner';
   var SETTINGS_SELECTOR = '#btn-cookie-settings, .js-cookie-settings';
 
+  /* 🌐 KO/EN — i18n.js 가 있으면 문구를 tr() 로 번역 (사용자 입력 없음) */
+  function T(s) {
+    try { return (window.BiseoI18n && typeof window.BiseoI18n.tr === 'function') ? window.BiseoI18n.tr(s) : s; } catch (e) { return s; }
+  }
+
   function readConsent() {
     try {
       var raw = window.localStorage.getItem(KEY);
@@ -69,15 +74,15 @@
   function buildBanner() {
     var existing = document.getElementById(BANNER_ID);
     if (existing) return existing;
-    var bar = make('div', { id: BANNER_ID, class: 'cookie-banner', role: 'region', 'aria-label': '쿠키 동의' });
+    var bar = make('div', { id: BANNER_ID, class: 'cookie-banner', role: 'region', 'aria-label': T('쿠키 동의') });
     var inner = make('div', { class: 'cookie-banner-inner' });
     var text = make('p', { class: 'cookie-banner-text' });
-    text.appendChild(document.createTextNode('비서톡은 필수 저장소를 쓰며, ‘모두 허용’을 고르면 Google 광고 쿠키(AdSense)도 사용해요. '));
-    var link = make('a', { class: 'cookie-banner-link', href: '/cookies.html' }, '쿠키 안내');
+    text.appendChild(document.createTextNode(T('비서톡은 필수 저장소를 쓰며, ‘모두 허용’을 고르면 Google 광고 쿠키(AdSense)도 사용해요. ')));
+    var link = make('a', { class: 'cookie-banner-link', href: '/cookies.html' }, T('쿠키 안내'));
     text.appendChild(link);
     var actions = make('div', { class: 'cookie-banner-actions' });
-    var btnEss = make('button', { id: 'cookie-btn-essential', class: 'cookie-btn cookie-btn-ghost', type: 'button' }, '필수만 허용');
-    var btnAll = make('button', { id: 'cookie-btn-all', class: 'cookie-btn cookie-btn-primary', type: 'button' }, '모두 허용');
+    var btnEss = make('button', { id: 'cookie-btn-essential', class: 'cookie-btn cookie-btn-ghost', type: 'button' }, T('필수만 허용'));
+    var btnAll = make('button', { id: 'cookie-btn-all', class: 'cookie-btn cookie-btn-primary', type: 'button' }, T('모두 허용'));
     btnEss.addEventListener('click', function () { save('essential'); });
     btnAll.addEventListener('click', function () { save('all'); });
     actions.appendChild(btnEss);
@@ -103,7 +108,7 @@
       var textEl = bar.querySelector('.cookie-banner-text');
       if (textEl && textEl.parentNode) textEl.parentNode.insertBefore(state, textEl.nextSibling);
     }
-    state.textContent = cur === 'all' ? '현재 설정: 모두 허용' : (cur === 'essential' ? '현재 설정: 필수만 허용' : '아직 선택하지 않았어요');
+    state.textContent = cur === 'all' ? T('현재 설정: 모두 허용') : (cur === 'essential' ? T('현재 설정: 필수만 허용') : T('아직 선택하지 않았어요'));
   }
 
   function setOpenClass(open, h) {
@@ -158,7 +163,7 @@
     var btns = document.querySelectorAll(SETTINGS_SELECTOR);
     for (var i = 0; i < btns.length; i++) {
       var cur = choice();
-      btns[i].setAttribute('title', cur === 'all' ? '쿠키 설정: 모두 허용' : (cur === 'essential' ? '쿠키 설정: 필수만 허용' : '쿠키 설정'));
+      btns[i].setAttribute('title', cur === 'all' ? T('쿠키 설정: 모두 허용') : (cur === 'essential' ? T('쿠키 설정: 필수만 허용') : T('쿠키 설정')));
     }
   }
 
@@ -168,6 +173,20 @@
     if (choice()) hideBanner();
     else showBanner();
     syncSettingsButtons();
+    try {
+      document.addEventListener('biseotalk:langchange', function () {
+        var had = !!document.getElementById(BANNER_ID);
+        var wasHidden = had && document.getElementById(BANNER_ID).hidden;
+        if (had) {
+          var old = document.getElementById(BANNER_ID);
+          if (old && old.parentNode) old.parentNode.removeChild(old);
+        }
+        if (choice()) { hideBanner(); }
+        else if (had && wasHidden) { buildBanner(); hideBanner(); }
+        else { showBanner(); }
+        syncSettingsButtons();
+      });
+    } catch (e) { /* ignore */ }
   }
 
   window.BiseoCookieConsent = {

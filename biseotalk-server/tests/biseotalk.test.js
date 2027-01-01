@@ -1450,7 +1450,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270102-4') && home.text.includes('styles.css?v=20270102-4') && home.text.includes('markdown.js?v=20270102-4') && home.text.includes('theme.js?v=20270102-4'), '정적 자산 버전 쿼리 갱신(?v=20270102-4)');
+    ok(home.text.includes('app.js?v=20270102-5') && home.text.includes('styles.css?v=20270102-5') && home.text.includes('markdown.js?v=20270102-5') && home.text.includes('theme.js?v=20270102-5'), '정적 자산 버전 쿼리 갱신(?v=20270102-5)');
 
     /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
     {
@@ -1508,7 +1508,7 @@ async function serverTests(mock) {
     for (const idForHtml of ['id="my-rooms"', 'id="btn-home"', 'id="search-bar"', 'id="search-input"', 'id="search-results"', 'id="btn-search"', 'id="btn-notify"', 'id="reply-bar"', 'id="attach-preview"', 'id="btn-attach"', 'id="file-input"', 'id="auth-slot"']) {
       ok(home.text.includes(idForHtml), 'index.html 에 v2 요소 ' + idForHtml);
     }
-    ok(home.text.includes('← <span class="home-label">홈</span>'), 'index.html 상단 ← 홈 버튼');
+    ok(/← <span class="home-label"[^>]*>홈<\/span>/.test(home.text), 'index.html 상단 ← 홈 버튼');
     for (const tokenOfJs of ['biseotalk_my_rooms_v1', 'btn-home', '내 방 목록', '/leave', '방 나가기', '📋 복사', '↩ 답장', '📎', '🔍', '🔔', 'Notification', '/messages/search', '/upload', '/api/auth/status', 'googleEnabled', 'defaultAiEnabled', '설정 대기', 'BiseoMarkdown', 'replyToId', 'attachmentId', 'member_left', 'btn-copy', 'btn-reply']) {
       ok(js.text.includes(tokenOfJs), 'app.js 에 v2 코드/문구: ' + tokenOfJs);
     }
@@ -2465,7 +2465,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270102-4') && pageHtml.includes('/theme.js?v=20270102-4') && pageHtml.includes('/share.js?v=20270102-4'), '공유 페이지 정적 자산 ?v=20270102-4');
+    ok(pageHtml.includes('/share.css?v=20270102-5') && pageHtml.includes('/theme.js?v=20270102-5') && pageHtml.includes('/share.js?v=20270102-5'), '공유 페이지 정적 자산 ?v=20270102-5');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -2771,7 +2771,7 @@ async function adsPwaTests() {
 
     // 9) 정적 마커 — 관리자 카드 · ads.js · cookie.js · PWA · 약관 페이지
     const ah = await c.req('GET', '/admin.html', undefined, { noAuth: true });
-    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-4', '/admin.js?v=20270102-4']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
+    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-5', '/admin.js?v=20270102-5']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
     ok(ah.text.indexOf('ads-panel') > ah.text.indexOf('links-panel') && ah.text.indexOf('ads-panel') < ah.text.indexOf('전역 상단 공지 배너'), 'admin.html: 애드센스 카드가 바로가기 카드 아래·공지 배너 위');
     const aj = (await c.req('GET', '/admin.js', undefined, { noAuth: true })).text;
     for (const tok of ['/api/admin/ads', '/api/admin/ads/parse', 'saveAds', 'extractSnippet', 'updateAdsUI', 'applyAdsForm', 'AD_SLOT_KEYS', 'ads-slot-', 'btn-save-ads', 'btn-ads-extract', 'defaultAds']) ok(aj.includes(tok), 'admin.js 애드센스 마커: ' + tok);
@@ -2811,7 +2811,7 @@ async function adsPwaTests() {
     ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<loc>https://biseotalk.com/privacy.html</loc>') && sm.includes('<loc>https://biseotalk.com/terms.html</loc>') && sm.includes('<loc>https://biseotalk.com/cookies.html</loc>'), 'sitemap.xml 에 / + 정책 3장 포함');
 
     // index.html — 푸터·쿠키 설정 버튼·광고 자리·PWA 메타
-    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-4', '/ads.js?v=20270102-4', '/pwa.js?v=20270102-4', '/cookie.css?v=20270102-4']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
+    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-5', '/ads.js?v=20270102-5', '/pwa.js?v=20270102-5', '/cookie.css?v=20270102-5']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
     ok(home.text.indexOf('id="ad-slot-home-footer"') > home.text.indexOf('class="bento"') && home.text.indexOf('id="ad-slot-home-footer"') < home.text.indexOf('landing-footer'), 'index.html: 첫 화면 하단 광고 자리가 Bento 아래·푸터 위');
     ok(home.text.indexOf('id="ad-slot-room-top"') > home.text.indexOf('room-header') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('id="messages"') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('class="composer-wrap"'), 'index.html: 채팅방 상단 광고 자리가 헤더 아래·입력창 멀리 위');
     ok(!/<script(?![^>]*\bsrc=)/i.test(home.text) && !/\son[a-z]+="/i.test(home.text), 'index.html 인라인 스크립트/핸들러 없음 유지');
@@ -2820,7 +2820,7 @@ async function adsPwaTests() {
 
     // 공유 카드 렌더에 약관 푸터·광고 자리·외부 스크립트
     const shareHtml = sharecardLib.renderShareHtml({ roomTitle: '테스트 회의', body: '**결론**\n- 하나', createdAt: Date.now(), shareId: 'abcDEF1234567890', baseUrl: 'https://biseotalk.com' });
-    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-4', '/ads.js?v=20270102-4', '/cookie.css?v=20270102-4', '/share.css?v=20270102-4', '/share.js?v=20270102-4']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
+    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-5', '/ads.js?v=20270102-5', '/cookie.css?v=20270102-5', '/share.css?v=20270102-5', '/share.js?v=20270102-5']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
     ok(!/<script(?![^>]*\bsrc=)/i.test(shareHtml) && !/\son[a-z]+="/i.test(shareHtml), '공유 카드 페이지 인라인 스크립트/핸들러 없음');
     ok(!shareHtml.includes('k=') && !shareHtml.includes('token_hash'), '공유 카드 페이지에 금지값(k=·token_hash) 없음');
 
@@ -2869,7 +2869,7 @@ async function adsPwaTests() {
    34. 📚 애드센스 승인 보강 — 가이드 허브·실전 8편·소개·FAQ·내비·사이트맵
    ═══════════════════════════════════════════════════════════════════ */
 async function guidesContentTests() {
-  const V4 = '20270102-4';
+  const V4 = '20270102-5';
   const ARTICLES = [
     ['/guides/ai-assistant-group-chat.html', 2800, ['여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법', '역할 분담', '핵심 메모', '할 일 보드', '공유 카드', '실패 패턴']],
     ['/guides/mcp-external-ai-guide.html', 2800, ['MCP', '우체통', 'POST /api/mcp', 'read_room_messages', 'send_room_message', '/api/ext/stream', '방 열쇠', 'SHA-256']],
@@ -3031,8 +3031,8 @@ async function guidesContentTests() {
 
     const home = (await get('/')).text;
     ok(home.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />'), 'index.html GSC 소유권 메타 유지');
-    ok(home.includes('<nav class="landing-nav" aria-label="사이트 안내">'), 'index.html 상단 landing-nav');
-    for (const tok of ['<a href="/guides/">가이드</a>', '<a href="/about.html">소개</a>', '<a href="/faq.html">FAQ</a>']) ok(home.includes(tok), 'index.html 상단 내비 링크: ' + tok);
+    ok(/<nav class="landing-nav" aria-label="사이트 안내"[^>]*>/.test(home), 'index.html 상단 landing-nav');
+    for (const tok of ['<a href="/guides/" data-i18n="가이드">가이드</a>', '<a href="/about.html" data-i18n="소개">소개</a>', '<a href="/faq.html" data-i18n="FAQ">FAQ</a>']) ok(home.includes(tok), 'index.html 상단 내비 링크: ' + tok);
     ok(home.indexOf('class="landing-nav"') > home.indexOf('<div class="brand">') && home.indexOf('class="landing-nav"') < home.indexOf('class="landing-top-right"'), 'index.html 내비 위치: 브랜드 뒤 · 우측 버튼(Google 로그인) 앞');
     ok(home.indexOf('id="auth-slot"') < home.indexOf('id="btn-guide-landing"') && home.indexOf('id="btn-guide-landing"') < home.indexOf('class="brand-pill"'), 'index.html 기존 헤더 순서(auth-slot → 가이드 → 가입 없이) 유지');
     ok(home.indexOf('id="btn-cookie-settings"') > home.indexOf('<footer class="landing-footer"'), 'index.html 쿠키 설정 버튼이 푸터 안');
@@ -4198,12 +4198,12 @@ async function guidesContentTests() {
     const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
 
     // 진입 버튼: 홈 헤더 오른쪽 · 채팅방 헤더(⚙ 옆) · 사이드바 방 정보 아래 · 설정 모달
-    ok(/<button id="btn-guide-landing" class="guide-btn"[^>]*>📖 <span class="guide-btn-text">사용 가이드<\/span><\/button>/.test(html), '홈 상단 헤더 오른쪽에 "📖 사용 가이드" 버튼');
+    ok(/<button id="btn-guide-landing" class="guide-btn"[^>]*>📖 <span class="guide-btn-text"[^>]*>사용 가이드<\/span><\/button>/.test(html), '홈 상단 헤더 오른쪽에 "📖 사용 가이드" 버튼');
     ok(html.includes('id="btn-guide-landing"') && html.indexOf('id="btn-guide-landing"') < html.indexOf('class="brand-pill"'), '홈: 가이드 버튼이 "가입 없이 · 이름만" 옆에 배치');
     ok(/<button id="btn-guide" class="icon-btn guide-room-btn"[^>]*aria-label="사용 가이드"[^>]*>📖<\/button>/.test(html), '채팅방 헤더: 📖 사용 가이드 아이콘 버튼');
     ok(html.indexOf('id="btn-guide"') < html.indexOf('id="btn-settings"'), '채팅방 헤더: ⚙ 설정 바로 옆에 배치');
     ok(jsSrc.includes("const guideLandingBtn = $('#btn-guide-landing')") && jsSrc.includes("const guideRoomBtn = $('#btn-guide')"), 'app.js: 홈·채팅방 헤더 가이드 버튼 클릭 연결');
-    ok(jsSrc.includes("id: 'btn-guide-side'") && jsSrc.includes("el('h2', { text: '방 정보' })"), 'app.js: 사이드바 "방 정보" 아래 📖 사용 가이드 버튼');
+    ok(jsSrc.includes("id: 'btn-guide-side'") && jsSrc.includes("el('h2', { text: tr('방 정보') })"), 'app.js: 사이드바 "방 정보" 아래 📖 사용 가이드 버튼');
     ok(jsSrc.includes("id: 'btn-guide-settings'") && jsSrc.includes('처음이신가요?'), 'app.js: ⚙ 설정 모달에서도 📖 사용 가이드 열기(모바일 390px)');
 
     // 6개 섹션 데이터 — 2027-01-01 기준 최신 구성 (start · theme · api · meeting · tools · faq)
@@ -4245,7 +4245,7 @@ async function guidesContentTests() {
     ok(guideSrc.includes('웹훅은 직접 서버를 운영하는 개발자를 위한 선택 기능') || guideSrc.includes('**개발자용 선택 기능**이에요'), '가이드: 웹훅은 개발자용 선택 기능 안내');
 
     // 모달 동작·접근성
-    ok(jsSrc.includes('function openGuide(') && jsSrc.includes("modalShell('📖 사용 가이드'"), 'openGuide(): "📖 사용 가이드" 모달 함수');
+    ok(jsSrc.includes('function openGuide(') && jsSrc.includes("modalShell(tr('📖 사용 가이드')"), 'openGuide(): "📖 사용 가이드" 모달 함수');
     ok(jsSrc.includes("modal.classList.add('modal-guide')") && jsSrc.includes("modal.setAttribute('id', 'guide-modal')"), '가이드 모달 전용 클래스·id');
     ok(jsSrc.includes('guide-nav-btn') && jsSrc.includes('guide-head') && jsSrc.includes('aria-expanded') && jsSrc.includes('aria-controls'), '목차 버튼 + 아코디언 헤드(aria-expanded/aria-controls)');
     ok(jsSrc.includes('scrollGuideTo') && jsSrc.includes("behavior: 'smooth'"), '목차 클릭 → 해당 섹션 열고 부드럽게 스크롤');
@@ -4255,11 +4255,11 @@ async function guidesContentTests() {
     ok(jsSrc.includes("const guideRoomBtn = $('#btn-guide')"), '헤더 가이드 버튼 이벤트 연결');
 
     // 🔔 웹훅 알림 설정 모달 — 초보자 안내 상자 + 접히는 개발자용 안내 (기능 100% 유지)
-    ok(jsSrc.includes("openWebhookModal(b)") && jsSrc.includes("modalShell('웹훅 알림 설정 · ' + bot.name"), '웹훅 알림 설정 모달 유지');
+    ok(jsSrc.includes("openWebhookModal(b)") && jsSrc.includes("modalShell(tr('웹훅 알림 설정 · {name}', { name: bot.name })"), '웹훅 알림 설정 모달 유지');
     ok(jsSrc.includes('💡 일반 사용자·피클/뮤즈 연결 시에는 비워 두세요!'), '웹훅 모달 초보자 안내 제목');
     ok(jsSrc.includes('웹훅은 직접 서버를 운영하는 개발자를 위한 선택 기능이에요. 비워 두셔도 방 대화·회의록·외부 비서 연결은 정상적으로 작동해요.'), '웹훅 모달 초보자 안내 본문');
     ok(jsSrc.includes("class: 'webhook-beginner-callout', id: 'webhook-beginner-callout'"), '웹훅 모달 상단 초보자 안내 상자');
-    ok(jsSrc.includes("el('details', { class: 'webhook-dev-details', id: 'webhook-dev-details' }") && jsSrc.includes("el('summary', {}, '개발자용 안내 보기 (서명 비밀값 · 서명 확인 방법)')"), '기술 안내는 접히는 <details> 개발자용 안내 보기 안에');
+    ok(jsSrc.includes("el('details', { class: 'webhook-dev-details', id: 'webhook-dev-details' }") && jsSrc.includes("el('summary', {}, tr('개발자용 안내 보기 (서명 비밀값 · 서명 확인 방법)')"), '기술 안내는 접히는 <details> 개발자용 안내 보기 안에');
     ok(jsSrc.includes('X-Biseo-Signature(HMAC-SHA256)') && jsSrc.includes('localhost·사설 IP·http 불가'), '서명·SSRF 기술 안내는 개발자용 접기 안에 유지');
     ok(jsSrc.includes("id: 'webhook-url'") && jsSrc.includes("id: 'webhook-secret'") && jsSrc.includes("id: 'btn-webhook-save'") && jsSrc.includes("id: 'btn-webhook-clear'"), '웹훅 주소·비밀값 입력과 저장·해제 버튼 100% 유지');
     ok(jsSrc.includes("api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots/' + encodeURIComponent(bot.id), { method: 'PATCH', body })") && jsSrc.includes("{ method: 'PATCH', body: { webhookUrl: '' } }"), '웹훅 저장·해제 PATCH API 호출 그대로 유지');
@@ -4287,7 +4287,7 @@ async function guidesContentTests() {
     ok(!html.includes('id="login-chip"'), 'index.html: 옛 헤더 login-chip 제거(프로필 칩으로 통합)');
 
     ok(jsSrc.includes('function googleGlyph') && jsSrc.includes("document.createElementNS(NS, 'svg')") && jsSrc.includes('#4285F4'), 'app.js: Google G 4색 마크 인라인 SVG(외부 이미지 0)');
-    ok(jsSrc.includes("class: 'google-btn', id: 'btn-google-login', href: '/api/auth/google/start'") && jsSrc.includes("text: 'Google 로그인'"), 'app.js: 상단 Google 로그인 버튼(/api/auth/google/start)');
+    ok(jsSrc.includes("class: 'google-btn', id: 'btn-google-login', href: '/api/auth/google/start'") && jsSrc.includes("text: tr('Google 로그인')"), 'app.js: 상단 Google 로그인 버튼(/api/auth/google/start)');
     ok(jsSrc.includes("class: 'auth-chip', id: 'auth-chip'") && jsSrc.includes("id: 'auth-user-name'") && jsSrc.includes("id: 'auth-user-email'") && jsSrc.includes("id: 'btn-logout'"), 'app.js: 로그인 후 프로필·이메일·로그아웃 칩');
     ok(jsSrc.includes("class: 'auth-sync'") && jsSrc.includes('내 방 목록이 기기끼리 동기화돼요'), 'app.js: 칩에 내 방 목록 동기화 표시');
     ok(jsSrc.includes('function logoutGoogle') && jsSrc.includes("api('/api/me/rooms'") && jsSrc.includes("api('/api/me'"), 'app.js: /api/me · /api/me/rooms 동기화·로그아웃 로직 유지');
@@ -4306,12 +4306,12 @@ async function guidesContentTests() {
     const html24 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
     const js24 = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
     const css24 = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
-    ok(html24.includes('id="landing-expires"') && /<option value="0">♾ 계속 보관 \(삭제 안 함\)<\/option>/.test(html24), '방 생성 화면 보관 기간 선택지에 "♾ 계속 보관 (삭제 안 함)" 옵션');
-    ok(html24.includes('<option value="30" selected>30일 (기본)</option>') && html24.includes('<option value="1">1일</option>') && html24.includes('<option value="7">7일</option>') && html24.includes('<option value="90">90일</option>'), '방 생성 화면 보관 기간 1·7·30(기본)·90일 유지');
+    ok(html24.includes('id="landing-expires"') && /<option value="0"[^>]*>♾ 계속 보관 \(삭제 안 함\)<\/option>/.test(html24), '방 생성 화면 보관 기간 선택지에 "♾ 계속 보관 (삭제 안 함)" 옵션');
+    ok(html24.includes('<option value="30" selected') && html24.includes('>30일 (기본)</option>') && html24.includes('>1일</option>') && html24.includes('>7일</option>') && html24.includes('>90일</option>'), '방 생성 화면 보관 기간 1·7·30(기본)·90일 유지');
     ok(js24.includes("Number($('#landing-expires').value)"), 'app.js: 방 생성 시 고른 보관 기간(expiresDays) 서버로 전송');
-    ok(js24.includes("value: '0', selected: Number(room.expiresDays) === 0 }, '♾ 계속 보관 (삭제 안 함)'"), '방 설정 모달 보관 기간 선택지에 ♾ 계속 보관 추가');
+    ok(js24.includes("value: '0', selected: Number(room.expiresDays) === 0 }, tr('♾ 계속 보관 (삭제 안 함)')"), '방 설정 모달 보관 기간 선택지에 ♾ 계속 보관 추가');
     ok(js24.includes('function expiresLabel(') && js24.includes("'♾ 계속 보관'"), 'expiresLabel: 0 이면 ♾ 계속 보관으로 표시');
-    ok(js24.includes("toast(v === 0 ? '♾ 이제 대화를 자동으로 지우지 않아요. (계속 보관)'"), '계속 보관 선택 시 안내 토스트');
+    ok(js24.includes("toast(v === 0 ? tr('♾ 이제 대화를 자동으로 지우지 않아요. (계속 보관)')"), '계속 보관 선택 시 안내 토스트');
     ok(js24.includes('async function downloadExport(') && js24.includes("'/export?format='") && js24.includes("filename\\*=UTF-8''"), 'app.js: 대화 내보내기 다운로드 함수(인증 헤더 · 파일명 파싱)');
     for (const idOfExport of ['btn-export-md-side', 'btn-export-txt-side', 'btn-export-md-settings', 'btn-export-txt-settings']) ok(js24.includes("id: '" + idOfExport + "'"), '내보내기 버튼: ' + idOfExport);
     ok(js24.includes('대화 내보내기 (백업)') && js24.includes('📥 대화 백업 (.md)') && js24.includes('📥 대화 백업 (.txt)'), '내보내기 버튼 문구 "📥 대화 백업 (.md)/(.txt)"');
@@ -4584,7 +4584,7 @@ async function guidesContentTests() {
         const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
         ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
       }
-      ok(ah.text.includes('/admin.css?v=20270102-4'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-4)');
+      ok(ah.text.includes('/admin.css?v=20270102-5'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-5)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
@@ -4837,11 +4837,11 @@ async function guidesContentTests() {
     ok(html.includes('class="hero-copy"') && html.indexOf('class="hero-copy"') < html.indexOf('class="create-card"'), '히어로 좌측 카피/미리보기 → 우측 방 만들기 카드 순서');
 
     // 라이브 단톡방 미리보기 (순수 UI 연출 · 실제 방/데이터 아님)
-    ok(html.includes('id="live-preview"') && html.includes('class="lp-demo-badge">미리보기 데모<'), '라이브 미리보기에 "미리보기 데모" 뱃지');
+    ok(html.includes('id="live-preview"') && /class="lp-demo-badge"[^>]*>미리보기 데모</.test(html), '라이브 미리보기에 "미리보기 데모" 뱃지');
     ok(html.includes('예시 화면 · 실제 대화가 아니에요'), '미리보기 하단 "예시 화면" 라벨(실제 대화 아님 표시)');
     ok((html.match(/data-lp-step="/g) || []).length === 4, '미리보기 메시지 4단계(성환 → 피클 → 뮤즈 → 제미나이)');
-    ok(html.includes('class="lp-me-name">성환<') && html.includes('<strong>피클</strong>') && html.includes('<strong>뮤즈</strong>') && html.includes('<strong>제미나이</strong>'), '미리보기 등장 인물: 성환 · 피클 · 뮤즈 · 제미나이');
-    ok(html.includes('class="lp-conclusion">[결론]<') && html.includes('class="lp-saved">📋 회의록 자동 저장<'), '미리보기 [결론] 배지 + 회의록 자동 저장');
+    ok(/class="lp-me-name"[^>]*>성환</.test(html) && /<strong[^>]*>피클</.test(html) && /<strong[^>]*>뮤즈</.test(html) && /<strong[^>]*>제미나이</.test(html), '미리보기 등장 인물: 성환 · 피클 · 뮤즈 · 제미나이');
+    ok(/class="lp-conclusion"[^>]*>\[결론\]</.test(html) && /class="lp-saved"[^>]*>📋 회의록 자동 저장</.test(html), '미리보기 [결론] 배지 + 회의록 자동 저장');
     ok(html.includes('class="lp-dots" aria-hidden="true"><i></i><i></i><i></i></span>'), '미리보기 타이핑 점(···) 요소');
     ok(!/<section id="my-rooms"[^>]*>[\s\S]*?data-room-id/.test(html), 'index.html: 더미 방/메시지 0건 (내 방 목록은 숨김 빈 섹션)');
 
@@ -4857,8 +4857,8 @@ async function guidesContentTests() {
     // 방 만들기 4단계 흐름 100% 보존
     const iName = html.indexOf('id="landing-name"'), iTpl = html.indexOf('id="template-grid"'), iTitle = html.indexOf('id="landing-title"'), iExp = html.indexOf('id="landing-expires"'), iBtn = html.indexOf('id="btn-create"');
     ok(iName > 0 && iName < iTpl && iTpl < iTitle && iTitle < iExp && iExp < iBtn, '방 만들기 흐름 순서 보존(이름 → 템플릿 → 방 이름 → 보관 기간 → 버튼)');
-    ok(html.includes('<span class="step-dot">1</span>') && html.includes('<span class="step-dot">4</span>') && html.includes('class="cc-title">방 만들기<'), '방 만들기 카드 헤더 + 1~4 단계 표시');
-    ok(html.includes('id="my-rooms" class="my-rooms" aria-label="내 방 목록" hidden'), '내 방 목록 섹션 유지(빈 섹션 · 숨김)');
+    ok(html.includes('<span class="step-dot">1</span>') && html.includes('<span class="step-dot">4</span>') && /class="cc-title"[^>]*>방 만들기</.test(html), '방 만들기 카드 헤더 + 1~4 단계 표시');
+    ok(/id="my-rooms" class="my-rooms" aria-label="내 방 목록"[^>]*\bhidden\b/.test(html), '내 방 목록 섹션 유지(빈 섹션 · 숨김)');
 
     // CSS 다크 네온 토큰 · 글래스 · 스코프 격리
     for (const tok of ['--dn-bg: #07080F', '--dn-ink: #F4F6FF', '--dn-sub: #9BA4C0', '#7C5CFF', '#22D3EE', '#EC4899', 'rgba(17, 20, 34, 0.72)', 'backdrop-filter: blur(18px)', 'body[data-view="landing"]']) ok(cssSrc.includes(tok), 'styles.css 다크 네온 토큰: ' + tok);
@@ -4893,7 +4893,7 @@ async function guidesContentTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270102-4"></script>'), 'index.html: theme.js?v=20270102-4 로드');
+    ok(html.includes('<script src="/theme.js?v=20270102-5"></script>'), 'index.html: theme.js?v=20270102-5 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -4909,13 +4909,13 @@ async function guidesContentTests() {
     ok(themeSrc.includes('window.localStorage.getItem(THEME_KEY)') && themeSrc.includes('try {') && themeSrc.includes('} catch (e)'), 'theme.js: localStorage 예외 안전 처리');
 
     // 랜딩 헤더 토글 버튼 — Google 로그인 바로 옆 · 가이드 버튼 앞
-    ok(/<button id="btn-theme-landing" class="theme-toggle theme-landing-btn" type="button" aria-label="다크 모드 토글" title="라이트 모드로 전환" aria-pressed="true">/.test(html), 'index.html: 랜딩 헤더 토글 버튼(aria-label·title·aria-pressed)');
-    ok(html.includes('<span class="theme-toggle-icon" aria-hidden="true">☀️</span><span class="theme-toggle-text">라이트</span>'), 'index.html: 랜딩 토글 아이콘 ☀️ + 라벨 "라이트"');
+    ok(/<button id="btn-theme-landing" class="theme-toggle theme-landing-btn" type="button" aria-label="다크 모드 토글"[^>]*title="라이트 모드로 전환"[^>]*aria-pressed="true">/.test(html), 'index.html: 랜딩 헤더 토글 버튼(aria-label·title·aria-pressed)');
+    ok(/<span class="theme-toggle-icon" aria-hidden="true">☀️<\/span><span class="theme-toggle-text"[^>]*>라이트<\/span>/.test(html), 'index.html: 랜딩 토글 아이콘 ☀️ + 라벨 "라이트"');
     ok(html.indexOf('id="auth-slot"') < html.indexOf('id="btn-theme-landing"') && html.indexOf('id="btn-theme-landing"') < html.indexOf('id="btn-guide-landing"'), 'index.html: 랜딩 헤더 Google 로그인 → 테마 토글 → 가이드 순서');
     ok(html.indexOf('id="btn-theme-landing"') > html.indexOf('<header class="landing-top">') && html.indexOf('id="btn-theme-landing"') < html.indexOf('</header>'), 'index.html: 랜딩 토글이 header.landing-top 안');
 
     // 채팅방 헤더 토글 버튼
-    ok(/<button id="btn-theme-room" class="icon-btn theme-room-btn" type="button" aria-label="다크 모드 토글" title="라이트 모드로 전환" aria-pressed="true">/.test(html), 'index.html: 채팅방 헤더 토글 버튼(aria-label·title·aria-pressed)');
+    ok(/<button id="btn-theme-room" class="icon-btn theme-room-btn" type="button" aria-label="다크 모드 토글"[^>]*title="라이트 모드로 전환"[^>]*aria-pressed="true">/.test(html), 'index.html: 채팅방 헤더 토글 버튼(aria-label·title·aria-pressed)');
     ok(html.indexOf('class="rh-actions"') < html.indexOf('id="btn-theme-room"') && html.indexOf('id="btn-theme-room"') < html.indexOf('id="btn-search"'), 'index.html: 채팅방 토글이 rh-actions 안 · 검색 버튼 앞');
     ok((html.match(/id="btn-theme-room"/g) || []).length === 1 && (html.match(/id="btn-theme-landing"/g) || []).length === 1, 'index.html: 토글 버튼은 랜딩·채팅방 각 1개');
 
@@ -4925,7 +4925,7 @@ async function guidesContentTests() {
     ok(jsSrc.includes('function applyTheme(theme, opts)') && jsSrc.includes("opts.persist !== false"), 'app.js: applyTheme(저장 여부 옵션)');
     ok(jsSrc.includes('function toggleTheme()') && jsSrc.includes("currentTheme() === 'dark' ? 'light' : 'dark'"), 'app.js: toggleTheme — 다크↔라이트');
     ok(jsSrc.includes('function syncThemeButtons()') && jsSrc.includes("btn.setAttribute('aria-pressed', dark ? 'true' : 'false')") && jsSrc.includes("btn.setAttribute('title', action)"), 'app.js: 토글 버튼 aria-pressed·title 동기화');
-    ok(jsSrc.includes("const icon = dark ? '☀️' : '🌙'") && jsSrc.includes("const text = dark ? '라이트' : '다크'"), 'app.js: 아이콘 ☀️/🌙 · 라벨 라이트/다크 전환');
+    ok(jsSrc.includes("const icon = dark ? '☀️' : '🌙'") && jsSrc.includes("const text = dark ? tr('라이트') : tr('다크')"), 'app.js: 아이콘 ☀️/🌙 · 라벨 라이트/다크 전환');
     ok(jsSrc.includes("for (const sel of ['#btn-theme-landing', '#btn-theme-room'])") && jsSrc.includes("themeBtn.addEventListener('click', toggleTheme)"), 'app.js: 랜딩·채팅방 토글 클릭 연결');
     ok(jsSrc.includes("meta.setAttribute('content', t === 'light' ? '#EEF1F8' : '#07080F')") && jsSrc.includes("document.documentElement.dataset.theme = t"), 'app.js: dataset.theme·meta theme-color 갱신');
     ok(jsSrc.includes('applyTheme(currentTheme(), { persist: false });\n    bindEvents();'), 'app.js: DOMContentLoaded 에서 저장값 없이 현재 테마 동기화');
@@ -4996,7 +4996,7 @@ async function guidesContentTests() {
     /* 1) 첫 화면 내 방 목록 상단 + 마지막 방 이어하기 */
     ok(html.indexOf('id="my-rooms"') > html.indexOf('</header>') && html.indexOf('id="my-rooms"') < html.indexOf('class="hero"'), 'index.html: #my-rooms 가 헤더 바로 아래 · 히어로보다 위(첫 화면 상단)');
     ok(html.indexOf('id="my-rooms"') < html.indexOf('class="ai-marquee"') && html.indexOf('id="my-rooms"') < html.indexOf('class="bento"'), 'index.html: 내 방 목록이 마퀴·Bento 보다 위');
-    ok(html.includes('id="my-rooms" class="my-rooms" aria-label="내 방 목록" hidden'), 'index.html: 빈 내 방 목록은 숨김 유지(더미 0)');
+    ok(/id="my-rooms" class="my-rooms" aria-label="내 방 목록"[^>]*\bhidden\b/.test(html), 'index.html: 빈 내 방 목록은 숨김 유지(더미 0)');
     for (const tok of ['my-rooms-resume', '▶ 마지막 방 이어하기', 'lastVisitedAt', 'sortedMyRooms', 'key-backup-tip']) ok(jsSrc.includes(tok), 'app.js: 내 방 목록/이어하기 마커 ' + tok);
     ok(cssSrc.includes('#view-landing .my-rooms { margin: 12px 0 4px') && cssSrc.includes('.my-rooms-resume {') && cssSrc.includes('html[data-theme="light"] #view-landing .my-rooms-resume'), 'styles.css: 상단 내 방 목록 + 이어하기 CTA (다크/라이트)');
 
@@ -5071,14 +5071,18 @@ async function guidesContentTests() {
     function countText(root, text) { return all(root).filter((n) => n.props && n.props.text === text).length; }
     function makeBox() { return { hidden: true, children: [], append(...n) { this.children.push(...n); } }; }
 
+    /* 🌐 i18n 스텁 — ko 기본이면 원문 그대로, {변수} 치환만 재현 */
+    const trStub = (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null) ? String(vars[k]) : m) : s);
+    const tplStub = (t) => t;
+
     /* ── 31-A. renderMyRooms ── */
     const box = makeBox();
     const s1 = { S: { myRooms: [], templates: [{ id: 'meeting', name: '업무 회의' }, { id: 'travel', name: '여행' }], loginUser: null } };
-    const renderMyRooms = new Function('S', 'el', 'clear', 'fmtAgo', 'sortedMyRooms', 'openMyRoom', 'removeMyRoom', 'keyBackupTipNode', '$',
+    const renderMyRooms = new Function('S', 'el', 'clear', 'fmtAgo', 'sortedMyRooms', 'openMyRoom', 'removeMyRoom', 'keyBackupTipNode', '$', 'tr', 'tplL10n',
       myRoomsFnSrc + '\nreturn renderMyRooms;')(
       s1.S, makeEl, (b) => { b.children = []; }, () => '방금 전',
       () => [...s1.S.myRooms].sort((a, b) => (b.lastVisitedAt || 0) - (a.lastVisitedAt || 0)),
-      () => {}, () => {}, (id) => makeEl('p', { class: 'key-backup-tip', id }), (sel) => (sel === '#my-rooms' ? box : null)
+      () => {}, () => {}, (id) => makeEl('p', { class: 'key-backup-tip', id }), (sel) => (sel === '#my-rooms' ? box : null), trStub, tplStub
     );
 
     /* 0개 — 숨김(빈 상자 없음) */
@@ -5137,10 +5141,10 @@ async function guidesContentTests() {
     /* ── 31-B. renderAuthSlot — isAdmin === true 일 때만 #btn-admin-link ── */
     const slot = makeBox();
     const s2 = { S: { loginUser: null, authStatus: { googleEnabled: true } } };
-    const renderAuthSlot = new Function('S', '$', 'el', 'clear', 'googleGlyph', 'logoutGoogle',
+    const renderAuthSlot = new Function('S', '$', 'el', 'clear', 'googleGlyph', 'logoutGoogle', 'tr',
       authSlotFnSrc + '\nreturn renderAuthSlot;')(
       s2.S, (sel) => (sel === '#auth-slot' ? slot : null), makeEl, (b) => { b.children = []; },
-      () => makeEl('svg', { class: 'google-g' }), () => {}
+      () => makeEl('svg', { class: 'google-g' }), () => {}, trStub
     );
 
     /* 비로그인 — 버튼 없음 */
@@ -5207,7 +5211,7 @@ async function guidesContentTests() {
     const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
 
     /* ── 32-A. 마크업 ── */
-    ok(/<button id="btn-voice" class="voice-btn" type="button" aria-label="음성으로 입력" title="음성으로 입력 \(한국어\)" aria-pressed="false">🎤<\/button>/.test(html), 'index.html: #btn-voice (type=button·aria-label=음성으로 입력·title·aria-pressed=false·🎤)');
+    ok(/<button id="btn-voice" class="voice-btn" type="button" aria-label="음성으로 입력"[^>]*title="음성으로 입력 \(한국어\)"[^>]*aria-pressed="false">🎤<\/button>/.test(html), 'index.html: #btn-voice (type=button·aria-label=음성으로 입력·title·aria-pressed=false·🎤)');
     eq((html.match(/id="btn-voice"/g) || []).length, 1, 'index.html: #btn-voice 버튼은 정확히 1개');
     const iComp = html.indexOf('<div class="composer">');
     const iAttach = html.indexOf('id="btn-attach"');
@@ -5218,7 +5222,7 @@ async function guidesContentTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270102-4') && html.includes('styles.css?v=20270102-4') && html.includes('theme.js?v=20270102-4') && html.includes('markdown.js?v=20270102-4'), 'index.html: 정적 자산 ?v=20270102-4');
+    ok(html.includes('app.js?v=20270102-5') && html.includes('styles.css?v=20270102-5') && html.includes('theme.js?v=20270102-5') && html.includes('markdown.js?v=20270102-5'), 'index.html: 정적 자산 ?v=20270102-5');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -5294,8 +5298,9 @@ async function guidesContentTests() {
     const win = {};
     let gumCallsDefault = 0;
     const navGranted = { permissions: { query: async () => ({ state: 'granted' }) }, mediaDevices: { getUserMedia: () => { gumCallsDefault++; return Promise.reject(new Error('granted 에서는 호출되면 안 됨')); } } };
-    const V = new Function('window', 'navigator', '$', 'S', 'toast', 'autoGrow', voiceSrc + '\nreturn { toggleVoice, stopVoice, voiceChipText, appendVoiceText, setVoiceStatus, syncVoiceBtn };')(
-      win, navGranted, (sel) => nodes[sel] || null, Sv, (m) => toasts.push(m), () => { growCalls++; }
+    const trV = (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null) ? String(vars[k]) : m) : s);
+    const V = new Function('window', 'navigator', '$', 'S', 'toast', 'autoGrow', 'tr', voiceSrc + '\nreturn { toggleVoice, stopVoice, voiceChipText, appendVoiceText, setVoiceStatus, syncVoiceBtn };')(
+      win, navGranted, (sel) => nodes[sel] || null, Sv, (m) => toasts.push(m), () => { growCalls++; }, trV
     );
     function resultList(entries, startIndex) {
       const arr = entries.map((e) => { const r = [{ transcript: e.text }]; r.isFinal = !!e.final; return r; });
@@ -5413,8 +5418,9 @@ async function guidesContentTests() {
       };
       Rec.instances = []; Rec.log = [];
       w.webkitSpeechRecognition = Rec;
-      const api = new Function('window', 'navigator', '$', 'S', 'toast', 'autoGrow', voiceSrc + '\nreturn { toggleVoice, stopVoice, setVoiceStatus };')(
-        w, navObj, (sel) => nd[sel] || null, st, (m) => tst.push(m), () => {}
+      const trP = (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null) ? String(vars[k]) : m) : s);
+      const api = new Function('window', 'navigator', '$', 'S', 'toast', 'autoGrow', 'tr', voiceSrc + '\nreturn { toggleVoice, stopVoice, setVoiceStatus };')(
+        w, navObj, (sel) => nd[sel] || null, st, (m) => tst.push(m), () => {}, trP
       );
       return { api, nd, tst, st, Rec };
     }
@@ -5633,6 +5639,214 @@ async function guidesContentTests() {
       eq(R.Rec.instances[0].started, 1, '연속 두 번 클릭: rec.start() 1회만');
       eq(R.st.voice.listening, true, '연속 두 번 클릭: 듣는 중 상태');
     }
+  })();
+
+
+  // 35. 🌐 KO/EN 정적 다국어 — 자동 감지 · 상단 토글 · 번역 키 완전성 · 사용자 콘텐츠 불변 · CSP 유지
+  await (async () => {
+    section('35. 🌐 KO/EN 정적 다국어 — i18n.js 자동 감지(localStorage→navigator) · 상단 토글 · data-i18n 키 완전성 · 사용자 콘텐츠 불변 · CSP 유지');
+    const vm = require('vm');
+    const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const i18nSrc = fs.readFileSync(path.join(ROOT, 'public/i18n.js'), 'utf8');
+    const cookieSrc = fs.readFileSync(path.join(ROOT, 'public/cookie.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+    const swSrc = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+    const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+    const i18nMod = require('../public/i18n.js');
+    const EN = i18nMod.EN;
+
+    /* ── 35-A. i18n.js 로드 · 기본 html lang="ko" · SEO 메타 그대로 ── */
+    ok(html.includes('<html lang="ko">'), 'index.html 기본 <html lang="ko"> 유지(서버 SEO 원문 그대로)');
+    ok(html.includes('<script src="/i18n.js?v=20270102-5"></script>'), 'index.html: i18n.js?v=20270102-5 동기 로드');
+    ok(html.indexOf('/theme.js') < html.indexOf('/i18n.js') && html.indexOf('/i18n.js') < html.indexOf('/styles.css') && html.indexOf('/i18n.js') < html.indexOf('</head>'), 'index.html: theme.js → i18n.js → styles.css 순서 · <head> 안 동기 로드');
+    ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=\s*"/i.test(html), 'index.html: 인라인 <script>·인라인 핸들러 0 (CSP script-src self 유지)');
+    ok(html.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />') && html.includes('<link rel="canonical" href="https://biseotalk.com/">'), 'index.html: 서치콘솔 인증 메타 · canonical 보존');
+    ok(html.includes('<meta name="description" content="결론·담당자·할 일이 남는 초간단 AI 회의방. 가입 없이 이름만 쓰고 제미나이·챗GPT·클로드·피클·뮤즈를 한 방에 모아 대화하고 자동 회의록과 할 일 보드까지 정리하세요.">'), 'index.html: 메타 description 보존');
+    ok(!html.includes('셋톡') && !i18nSrc.includes('셋톡') && !jsSrc.includes('셋톡'), '"셋톡" 문구 0 (HTML · i18n.js · app.js)');
+    ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js CSP script-src: self + 공식 도메인만 · unsafe-inline 없음(그대로)');
+    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-5'"), 'sw.js 캐시 버전 20270102-5 갱신');
+    ok(html.includes('/styles.css?v=20270102-5') && html.includes('/app.js?v=20270102-5') && html.includes('/cookie.js?v=20270102-5'), 'index.html 정적 자산 ?v=20270102-5 갱신');
+
+    /* ── 35-B. 언어 토글 버튼 — 랜딩·채팅방 헤더 테마 토글 옆 ── */
+    ok(/<button id="btn-lang-landing" class="lang-toggle lang-landing-btn" type="button"[^>]*data-lang-toggle>/.test(html), 'index.html: 랜딩 헤더 #btn-lang-landing (data-lang-toggle)');
+    ok(/<button id="btn-lang-room" class="icon-btn lang-toggle lang-room-btn" type="button"[^>]*data-lang-toggle>/.test(html), 'index.html: 채팅방 헤더 #btn-lang-room (data-lang-toggle)');
+    ok(html.indexOf('id="btn-theme-landing"') < html.indexOf('id="btn-lang-landing"') && html.indexOf('id="btn-lang-landing"') < html.indexOf('id="btn-guide-landing"'), 'index.html: 랜딩 테마 토글 바로 옆(바로 다음)에 언어 토글');
+    ok(html.indexOf('id="btn-theme-room"') < html.indexOf('id="btn-lang-room"') && html.indexOf('id="btn-lang-room"') < html.indexOf('id="btn-search"'), 'index.html: 채팅방 테마 토글 바로 옆(바로 다음)에 언어 토글');
+    ok(html.indexOf('id="btn-lang-landing"') > html.indexOf('<header class="landing-top">') && html.indexOf('id="btn-lang-landing"') < html.indexOf('</header>'), 'index.html: 랜딩 언어 토글이 landing-top 헤더 안');
+    ok(html.indexOf('id="btn-lang-room"') > html.indexOf('class="rh-actions"') && html.indexOf('id="btn-lang-room"') < html.indexOf('</header>', html.indexOf('class="room-header"')), 'index.html: 채팅방 언어 토글이 rh-actions 헤더 안');
+    ok((html.match(/id="btn-lang-landing"/g) || []).length === 1 && (html.match(/id="btn-lang-room"/g) || []).length === 1, 'index.html: 언어 토글은 랜딩·채팅방 각 1개');
+    ok(html.includes('id="btn-google-login"') || jsSrc.includes("id: 'btn-google-login'"), 'Google 로그인 버튼 상단 우측 유지');
+    ok(html.indexOf('id="auth-slot"') < html.indexOf('id="btn-guide-landing"') && html.indexOf('id="btn-guide-landing"') < html.indexOf('class="brand-pill"'), '기존 헤더 순서(auth-slot → guide → 가입 없이) 유지');
+    for (const sel of ['.lang-toggle {', '#view-landing .lang-toggle {', 'html[data-theme="light"] #view-landing .lang-toggle {', '.icon-btn.lang-room-btn', '.ai-invite-text']) ok(cssSrc.includes(sel), 'styles.css 언어 토글 스타일: ' + sel);
+    ok(cssSrc.includes('#view-landing .lang-toggle-text') === false && cssSrc.includes('@media (max-width: 620px) {\n  #view-landing .lang-toggle {'), 'styles.css: 620px 이하 랜딩 언어 토글 컴팩트');
+    ok(cssSrc.includes('@media (max-width: 420px) {\n  .rh-actions { gap: 4px; }\n  #btn-ai-invite {'), 'styles.css: 420px 이하 채팅방 헤더 컴팩트(AI 초대 아이콘 · 토글 32px)');
+
+    /* ── 35-C. i18n.js 소스 계약 ── */
+    ok(i18nSrc.includes("var STORAGE_KEY = 'biseotalk_lang'"), 'i18n.js: 저장 키 biseotalk_lang');
+    ok(i18nSrc.includes('navigator.languages') && i18nSrc.includes('nav.language') && i18nSrc.includes("l.indexOf('ko') === 0 ? 'ko' : 'en'"), 'i18n.js: navigator.languages/language 우선 감지(ko* → ko, 그 외 → en)');
+    ok(i18nSrc.includes("de.setAttribute('lang', lang === 'en' ? 'en' : 'ko')"), 'i18n.js: <html lang> 을 en/ko 로 전환');
+    ok(i18nSrc.includes("document.dispatchEvent(new CustomEvent('biseotalk:langchange'") && jsSrc.includes("document.addEventListener('biseotalk:langchange', applyLanguageChange)"), 'i18n.js ↔ app.js 언어 변경 이벤트 연결');
+    ok(i18nSrc.includes('[data-i18n]') && i18nSrc.includes('data-i18n-placeholder') && i18nSrc.includes('data-i18n-title') && i18nSrc.includes('data-i18n-aria-label'), 'i18n.js: data-i18n · placeholder · title · aria-label 적용');
+    ok(i18nSrc.includes('try {') && i18nSrc.includes('localStorage'), 'i18n.js: localStorage 예외 안전 처리');
+
+    /* ── 35-D. EN 사전 완전성 — 중복 0 · 빈 값 0 · 한글 잔존 0 ── */
+    const enKeys = Object.keys(EN);
+    ok(enKeys.length > 600, 'EN 사전 규모 (' + enKeys.length + '개)');
+    ok(Object.values(EN).every((v) => typeof v === 'string' && v.trim().length > 0), 'EN 사전 빈 값 0');
+    ok(Object.values(EN).every((v) => !/[\uac00-\ud7a3]/.test(v)), 'EN 값에 한글 잔존 0');
+    const enRaw = i18nSrc.slice(i18nSrc.indexOf('var EN = {'), i18nSrc.indexOf('function detectLang'));
+    const enRawKeys = [];
+    for (const line of enRaw.split('\n')) {
+      const m = /^\s*("(?:[^"\\]|\\.)*")\s*:/.exec(line);
+      if (m) { try { enRawKeys.push(JSON.parse(m[1])); } catch (e) { /* skip */ } }
+    }
+    eq(new Set(enRawKeys).size, enRawKeys.length, 'EN 사전 키 중복 0 (선언 ' + enRawKeys.length + '개)');
+
+    /* ── 35-E. index.html data-i18n 키 전부 EN 에 존재 + 원문 텍스트 일치 ── */
+    function unesc(s) {
+      return String(s).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    }
+    const attrs = html.match(/data-i18n(?:-[a-z-]+)?="[^"]*"/g) || [];
+    ok(attrs.length > 120, 'index.html data-i18n 속성 수 (' + attrs.length + '개)');
+    let missAttr = 0;
+    for (const a of attrs) {
+      const key = unesc(a.slice(a.indexOf('="') + 2, -1));
+      if (!Object.prototype.hasOwnProperty.call(EN, key)) { missAttr++; ok(false, 'data-i18n 키 누락: ' + key); }
+    }
+    if (!missAttr) ok(true, 'index.html 모든 data-i18n 키(' + attrs.length + ')가 EN 사전에 존재');
+    let mismatch = 0;
+    const leafRe = /<(\w+)([^>]*\bdata-i18n="([^"]*)"[^>]*)>([^<]*)<\/\1>/g;
+    let lm;
+    while ((lm = leafRe.exec(html))) {
+      const key = unesc(lm[3]);
+      const txt = unesc(lm[4]);
+      if (lm[4].includes('&') || lm[3].includes('&amp;')) { if (key !== txt) { mismatch++; ok(false, 'data-i18n 원문 불일치: ' + key + ' ≠ ' + txt); } continue; }
+      if (key !== txt) { mismatch++; ok(false, 'data-i18n 원문 불일치: ' + key + ' ≠ ' + txt); }
+    }
+    if (!mismatch) ok(true, 'index.html data-i18n 값 = 원문 한국어 텍스트 100% 일치');
+
+    /* ── 35-F. app.js · cookie.js 의 tr('…') 키 전부 EN 에 존재 ── */
+    function unescapeJsSingle(raw) {
+      let out = '';
+      for (let i = 0; i < raw.length; i++) {
+        const c = raw[i];
+        if (c === '\\') {
+          const n = raw[++i];
+          if (n === 'n') out += '\n';
+          else if (n === 't') out += '\t';
+          else if (n === 'r') out += '\r';
+          else if (n === 'u') { out += String.fromCharCode(parseInt(raw.slice(i + 1, i + 5), 16)); i += 4; }
+          else out += n;
+        } else out += c;
+      }
+      return out;
+    }
+    function trKeysIn(src, fnName) {
+      const re = new RegExp('(?:^|[^A-Za-z0-9_$])' + fnName + '\\(\\s*\'((?:[^\'\\\\]|\\\\.)*)\'', 'g');
+      const out = new Set();
+      let m;
+      while ((m = re.exec(src))) out.add(unescapeJsSingle(m[1]));
+      return out;
+    }
+    const jsTrKeys = trKeysIn(jsSrc, 'tr');
+    ok(jsTrKeys.size > 400, 'app.js tr() 리터럴 키 수 (' + jsTrKeys.size + '개)');
+    let missTr = 0;
+    for (const k of jsTrKeys) {
+      if (!Object.prototype.hasOwnProperty.call(EN, k)) { missTr++; ok(false, 'app.js tr() 키 누락: ' + k.slice(0, 60)); }
+    }
+    if (!missTr) ok(true, 'app.js 모든 tr() 키(' + jsTrKeys.size + ')가 EN 사전에 존재');
+    const cookieTrKeys = trKeysIn(cookieSrc, 'T');
+    ok(cookieTrKeys.size >= 8, 'cookie.js T() 리터럴 키 수 (' + cookieTrKeys.size + '개)');
+    let missCookie = 0;
+    for (const k of cookieTrKeys) if (!Object.prototype.hasOwnProperty.call(EN, k)) { missCookie++; ok(false, 'cookie.js T() 키 누락: ' + k.slice(0, 60)); }
+    if (!missCookie) ok(true, 'cookie.js 모든 T() 키가 EN 사전에 존재');
+    ok(cookieSrc.includes('biseotalk:langchange') && cookieSrc.includes("typeof window.BiseoI18n.tr === 'function'"), 'cookie.js: 쿠키 배너 번역 + 언어 전환 시 다시 그림');
+    for (const k of ['30초 시작하기', '화면 테마 & 모바일 편의 (라이트 / 다크 모드)', 'AI 비서 초대 & 응답 상태 배지', '회의 모드 · 할 일 보드 · 핵심 메모 · 공유 카드', '보관 · 백업 · 대화 편의 기능', '보안 · 자주 묻는 질문 (FAQ)', '피클·뮤즈 원래 채팅방으로 자동 전송되나요?']) ok(Object.prototype.hasOwnProperty.call(EN, k), '가이드 EN 번역 키: ' + k.slice(0, 30));
+    ok(EN['가이드'] === 'Guides' && EN['방 만들기'] === 'Create a room' && EN['메시지를 입력하세요'] === 'Type a message' && EN['프리뷰'] === undefined, '핵심 EN 번역값 확인');
+
+    /* ── 35-G. 사용자 생성 콘텐츠는 절대 tr() 를 거치지 않는다 ── */
+    ok(jsSrc.includes("$('#room-title').textContent = S.room.title;") && !jsSrc.includes("tr(S.room.title") && !jsSrc.includes("tr(m.body"), '방 제목·메시지 본문은 tr() 미사용');
+    ok(jsSrc.includes("wrap.textContent = body;") && jsSrc.includes("wrap.innerHTML = md.render(body);"), '메시지·AI 응답 본문은 원문 그대로(textContent/마크다운 렌더)');
+    ok(!jsSrc.includes("tr(t.title") && jsSrc.includes("class: 'todo-title', text: t.title"), '할 일 텍스트 tr() 미사용');
+    ok(!jsSrc.includes("tr(memo") && jsSrc.includes("id: 'core-memo-text', text: memo"), '핵심 메모 원문 tr() 미사용');
+    ok(jsSrc.includes('const tr = (s, vars) =>') && jsSrc.includes("window.BiseoI18n.tr(s, vars)"), 'app.js tr() 는 i18n.js tr 위임(언어 ko 면 원문 그대로)');
+
+    /* ── 35-H. i18n.js 실제 동작 (vm 샌드박스) ── */
+    function loadI18n(opts) {
+      const store = Object.assign({}, opts.store || {});
+      const attrs = {};
+      const listeners = {};
+      const events = [];
+      const doc = {
+        readyState: 'complete',
+        documentElement: { setAttribute(k, v) { attrs[k] = v; }, getAttribute(k) { return attrs[k]; } },
+        querySelectorAll() { return []; },
+        addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+        dispatchEvent(ev) { events.push(ev); (listeners[ev.type] || []).forEach((fn) => fn(ev)); return true; },
+      };
+      const navObj = opts.navigator || {};
+      const win = {
+        localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+        navigator: navObj,
+        addEventListener() {},
+      };
+      const sandbox = {
+        window: win, document: doc, navigator: navObj, localStorage: win.localStorage,
+        CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; }, console,
+      };
+      vm.createContext(sandbox);
+      vm.runInContext(i18nSrc, sandbox);
+      return { api: win.BiseoI18n, attrs, events, store };
+    }
+    const enCtx = loadI18n({ navigator: { language: 'en-US', languages: ['en-US', 'en'] } });
+    eq(enCtx.api.lang(), 'en', 'i18n.js vm: en-US 브라우저 → en');
+    eq(enCtx.attrs.lang, 'en', 'i18n.js vm: en 일 때 <html lang="en">');
+    eq(enCtx.api.tr('가이드'), 'Guides', 'i18n.js vm: tr(가이드) → Guides');
+    eq(enCtx.api.tr('멤버 {m}명 · 온라인 {o}명', { m: 2, o: 1 }), '2 members · 1 online', 'i18n.js vm: 변수 치환 {m} · {o}');
+    eq(enCtx.api.tr('정의되지 않은 문장'), '정의되지 않은 문장', 'i18n.js vm: 사전에 없으면 한국어 원문 그대로');
+    const koCtx = loadI18n({ navigator: { language: 'ko-KR', languages: ['ko-KR'] } });
+    eq(koCtx.api.lang(), 'ko', 'i18n.js vm: ko-KR 브라우저 → ko');
+    eq(koCtx.attrs.lang, 'ko', 'i18n.js vm: ko 일 때 <html lang="ko">');
+    eq(koCtx.api.tr('가이드'), '가이드', 'i18n.js vm: ko 에서는 원문 그대로');
+    eq(koCtx.api.tr('멤버 {m}명 · 온라인 {o}명', { m: 2, o: 1 }), '멤버 2명 · 온라인 1명', 'i18n.js vm: ko 변수 치환');
+    const savedKo = loadI18n({ navigator: { language: 'en-US', languages: ['en-US'] }, store: { biseotalk_lang: 'ko' } });
+    eq(savedKo.api.lang(), 'ko', 'i18n.js vm: 저장값 ko 가 브라우저 언어(en-US)보다 우선');
+    const savedEn = loadI18n({ navigator: { language: 'ko-KR', languages: ['ko-KR'] }, store: { biseotalk_lang: 'en' } });
+    eq(savedEn.api.lang(), 'en', 'i18n.js vm: 저장값 en 이 브라우저 언어(ko-KR)보다 우선');
+    const frCtx = loadI18n({ navigator: { language: 'fr-FR', languages: ['fr-FR'] } });
+    eq(frCtx.api.lang(), 'en', 'i18n.js vm: 해외 브라우저(fr-FR) → en 자동');
+    eq(frCtx.store.biseotalk_lang, undefined, 'i18n.js vm: 자동 감지는 저장하지 않음');
+    const tog = loadI18n({ navigator: { language: 'ko-KR', languages: ['ko-KR'] } });
+    tog.api.setLang('en');
+    eq(tog.api.lang(), 'en', 'i18n.js vm: setLang(en) 즉시 전환');
+    eq(tog.store.biseotalk_lang, 'en', 'i18n.js vm: setLang(en) localStorage 저장');
+    eq(tog.attrs.lang, 'en', 'i18n.js vm: setLang(en) <html lang="en">');
+    ok(tog.events.some((e) => e.type === 'biseotalk:langchange' && e.detail && e.detail.lang === 'en'), 'i18n.js vm: biseotalk:langchange 이벤트 발행');
+    tog.api.toggleLang();
+    eq(tog.api.lang(), 'ko', 'i18n.js vm: toggleLang() en → ko');
+    eq(tog.store.biseotalk_lang, 'ko', 'i18n.js vm: toggleLang() ko 저장');
+    tog.api.toggleLang();
+    eq(tog.api.lang(), 'en', 'i18n.js vm: toggleLang() ko → en');
+
+    /* ── 35-I. i18n.js HTTP 제공 · CSP 헤더 그대로 ── */
+    const s35 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: createMockAI().fetch, silent: true, env: {} });
+    const { port: p35 } = await s35.start();
+    try {
+      const base = 'http://127.0.0.1:' + p35;
+      const rj = await fetch(base + '/i18n.js?v=20270102-5');
+      const body = await rj.text();
+      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-5 → 200');
+      ok((rj.headers.get('content-type') || '').includes('javascript') && body.includes('window.BiseoI18n'), '/i18n.js: JS Content-Type + BiseoI18n 노출');
+      const rh = await fetch(base + '/');
+      const hb = await rh.text();
+      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-5'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
+      const rc = (await fetch(base + '/cookie.js?v=20270102-5'));
+      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-5 → 200');
+      const ra = await fetch(base + '/api/ads/config');
+      const aj = await ra.json();
+      eq(aj.enabled, false, '/api/ads/config {"enabled":false} 유지');
+    } finally { try { await s35.close(); } catch (e) { /* ignore */ } }
   })();
 
   await serverTests(mock);
