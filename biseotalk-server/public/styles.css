@@ -102,6 +102,26 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   border: 1px solid #dfe4ff; padding: 6px 11px; border-radius: 999px; white-space: nowrap;
 }
 
+/* ── 전역 상단 공지 배너 (관리자 페이지에서 켰을 때만 · 기본 숨김) ─── */
+.global-banner {
+  position: sticky; top: 0; z-index: 70;
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  padding: 9px 16px;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 58%, #9333ea 100%);
+  color: #fff; font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.45;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, .26);
+  text-align: center;
+}
+.global-banner-badge {
+  flex-shrink: 0; background: rgba(255, 255, 255, .22); border-radius: 999px;
+  padding: 2px 9px; font-size: 11.5px; font-weight: 800; white-space: nowrap;
+}
+.global-banner-text { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .global-banner { font-size: 12.5px; padding: 8px 12px; gap: 6px; }
+  .global-banner-badge { padding: 2px 7px; font-size: 11px; }
+}
+
 /* ── 첫 화면 (랜딩) ───────────────────────────────────────────────── */
 .view { min-height: 100dvh; }
 .landing {

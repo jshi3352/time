@@ -39,6 +39,8 @@ const MAX_TODO_TITLE = 120;
 const MAX_TODO_ASSIGNEE = 20;
 const MAX_TODO_DUE = 20;
 const MAX_TODOS_PER_ROOM = 200;
+/* 🛡️ 전용 관리자 — 전역 상단 공지 배너 문구 최대 길이 */
+const MAX_BANNER_TEXT = 200;
 /* 첨부 허용: 이미지 5종 + 문서 8종 (화이트리스트에 없는 확장자는 모두 거부) */
 const FILE_TYPES = {
   png: { mime: 'image/png', kind: 'image' },
@@ -127,6 +129,10 @@ async function createBiseoServer(options) {
   const defaultAiProviderRaw = String(modelEnv.DEFAULT_AI_PROVIDER || 'gemini').trim().toLowerCase();
   const defaultAiProvider = ai.PROVIDERS[defaultAiProviderRaw] ? defaultAiProviderRaw : 'gemini';
   const defaultAiDailyLimit = Math.max(1, Math.min(500, Math.floor(Number(modelEnv.DEFAULT_AI_DAILY_LIMIT) || 20)));
+
+  /* ── 🛡️ 전용 관리자 잠금 (ADMIN_EMAIL 의 Google 로그인 계정만 · 코드에 이메일 하드코딩 없음) ── */
+  const adminEmail = String(modelEnv.ADMIN_EMAIL || '').trim().toLowerCase();
+  const adminEnabled = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail);
 
   /* ── 직렬화 ─────────────────────────────────────────────────────── */
   function publicRoom(room, isOwner) {
@@ -283,6 +289,45 @@ async function createBiseoServer(options) {
     const rows = db.all('SELECT id FROM files WHERE room_id = ?', [roomId]);
     for (const f of rows) deleteFileById(f.id);
     return rows.length;
+  }
+
+  /** 방 완전 삭제 (방장 삭제 · 관리자 강제 삭제 공통) — 메시지·할 일·비서·구독·첨부·기기 동기화 목록까지 정리 + WS 4002 종료 */
+  function deleteRoomCompletely(roomId) {
+    const filesRemoved = deleteFilesForRoom(roomId);
+    db.run('DELETE FROM messages WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM room_todos WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM external_bots WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM push_subscriptions WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM assistants WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM members WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM user_rooms WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM rooms WHERE id = ?', [roomId]);
+    busyRooms.delete(roomId);
+    broadcast(roomId, { type: 'room_deleted' });
+    const set = clients.get(roomId);
+    if (set) {
+      for (const ws of [...set]) {
+        try { ws.close(4002, 'room_deleted'); } catch (e) { /* ignore */ }
+      }
+    }
+    return { filesRemoved };
+  }
+
+  /* ── 🛡️ 전역 상단 공지 배너 설정 (app_settings 테이블 · 기본 OFF) ─────── */
+  function readBannerSettings() {
+    let stored = null;
+    try {
+      const row = db.get("SELECT value FROM app_settings WHERE key = 'global_banner'");
+      if (row && row.value) stored = jsonSafeParse(row.value, null);
+    } catch (e) { stored = null; }
+    const enabled = !!(stored && stored.enabled === true);
+    const text = stored && typeof stored.text === 'string' ? stored.text.slice(0, MAX_BANNER_TEXT) : '';
+    return { enabled, text };
+  }
+  function writeBannerSettings(next) {
+    const clean = { enabled: !!(next && next.enabled === true), text: cleanText(String((next && next.text) || ''), MAX_BANNER_TEXT) };
+    db.run("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('global_banner', ?, ?)", [JSON.stringify(clean), now()]);
+    return clean;
   }
 
   /* ── 2단계: 외부 비서 도우미 ─────────────────────────────────────── */
@@ -1291,7 +1336,10 @@ async function createBiseoServer(options) {
   app.get('/api/auth/google/start', (req, res) => {
     if (!googleEnabled) return sendError(res, 503, 'google_not_configured', '구글 로그인은 아직 설정 대기 중이에요.');
     const redirectUri = publicBaseUrl(req) + '/api/auth/google/callback';
-    const state = signState({ n: cryptoSvc.randomId('', 8), exp: now() + 10 * 60 * 1000 });
+    const statePayload = { n: cryptoSvc.randomId('', 8), exp: now() + 10 * 60 * 1000 };
+    // 🛡️ 관리자 페이지에서 시작한 로그인은 콜백 후 /admin.html 로 돌려보낸다
+    if (String(req.query.next || '') === 'admin') statePayload.next = 'admin';
+    const state = signState(statePayload);
     const url = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=' + encodeURIComponent(googleClientId)
       + '&redirect_uri=' + encodeURIComponent(redirectUri) + '&response_type=code&scope=' + encodeURIComponent('openid email profile')
       + '&state=' + encodeURIComponent(state) + '&prompt=select_account';
@@ -1330,7 +1378,8 @@ async function createBiseoServer(options) {
         user = db.get('SELECT * FROM users WHERE id = ?', [uid]);
       }
       const session = issueSession(user.id);
-      return res.redirect(302, '/?login=' + encodeURIComponent(session));
+      const loginPath = st.next === 'admin' ? '/admin.html?login=' : '/?login=';
+      return res.redirect(302, loginPath + encodeURIComponent(session));
     } catch (e) {
       if (!silent) console.error('[biseotalk] google callback error:', e && e.message);
       return authFailPage(res, '구글 로그인 처리 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.');
@@ -1340,6 +1389,12 @@ async function createBiseoServer(options) {
     const s = resolveSession(req);
     if (!s) return sendError(res, 401, 'login_required', '로그인이 필요해요.');
     res.json({ ok: true, user: { id: s.user.id, name: s.user.name, email: s.user.email, picture: s.user.picture } });
+  });
+
+  /* 공개 전역 공지 배너 — 켜져 있을 때만 문구를 내려준다 (기본 OFF) */
+  app.get('/api/banner', (req, res) => {
+    const b = readBannerSettings();
+    res.json({ ok: true, banner: b.enabled ? { enabled: true, text: b.text } : { enabled: false, text: '' } });
   });
   app.post('/api/auth/logout', (req, res) => {
     const s = resolveSession(req);
@@ -1536,23 +1591,7 @@ async function createBiseoServer(options) {
     const auth = requireAuth(req, res);
     if (!auth) return;
     if (!auth.isOwner) return sendError(res, 403, 'owner_only', '방은 방장만 없앨 수 있어요.');
-    const roomId = req.params.id;
-    const filesRemoved = deleteFilesForRoom(roomId);
-    db.run('DELETE FROM messages WHERE room_id = ?', [roomId]);
-    db.run('DELETE FROM room_todos WHERE room_id = ?', [roomId]);
-    db.run('DELETE FROM external_bots WHERE room_id = ?', [roomId]);
-    db.run('DELETE FROM push_subscriptions WHERE room_id = ?', [roomId]);
-    db.run('DELETE FROM assistants WHERE room_id = ?', [roomId]);
-    db.run('DELETE FROM members WHERE room_id = ?', [roomId]);
-    db.run('DELETE FROM rooms WHERE id = ?', [roomId]);
-    busyRooms.delete(roomId);
-    broadcast(roomId, { type: 'room_deleted' });
-    const set = clients.get(roomId);
-    if (set) {
-      for (const ws of [...set]) {
-        try { ws.close(4002, 'room_deleted'); } catch (e) { /* ignore */ }
-      }
-    }
+    const { filesRemoved } = deleteRoomCompletely(req.params.id);
     res.json({ ok: true, deleted: true, filesRemoved });
   });
 
@@ -2278,10 +2317,135 @@ async function createBiseoServer(options) {
     res.json({ ok: true, removed: rows.length });
   });
 
+  /* ── 🛡️ 전용 관리자 API (/api/admin/* · ADMIN_EMAIL 의 Google 로그인만) ── */
+  function requireAdmin(req, res, next) {
+    if (!adminEnabled) return sendError(res, 503, 'admin_not_configured', '관리자 기능이 아직 설정되지 않았어요. 서버 .env 에 ADMIN_EMAIL 을 넣어 주세요.');
+    const s = resolveSession(req);
+    if (!s) return sendError(res, 401, 'unauthorized', '관리자 Google 로그인이 필요해요.');
+    const email = String(s.user.email || '').trim().toLowerCase();
+    if (!email || email !== adminEmail) return sendError(res, 403, 'forbidden', '관리자 계정이 아니에요.');
+    req.adminUser = s.user;
+    next();
+  }
+
+  function dirStats(dir) {
+    let bytes = 0; let files = 0;
+    try {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          const sub = dirStats(full);
+          bytes += sub.bytes; files += sub.files;
+        } else if (ent.isFile()) {
+          try { bytes += fs.statSync(full).size; files++; } catch (e) { /* skip */ }
+        }
+      }
+    } catch (e) { /* 폴더 없음 */ }
+    return { bytes, files };
+  }
+
+  function adminOverviewPayload() {
+    const count = (sql) => { const r = db.get(sql); return r ? Number(r.n) || 0 : 0; };
+    let dbBytes = 0;
+    try { dbBytes = fs.statSync(path.join(dataDir, 'biseotalk.sqlite')).size; } catch (e) { dbBytes = 0; }
+    const up = dirStats(uploadsDir);
+    return {
+      ok: true,
+      version: VERSION,
+      uptimeSec: Math.round(process.uptime()),
+      rooms: count('SELECT COUNT(*) AS n FROM rooms'),
+      messages: count('SELECT COUNT(*) AS n FROM messages'),
+      externalBots: count('SELECT COUNT(*) AS n FROM external_bots'),
+      assistants: count('SELECT COUNT(*) AS n FROM assistants'),
+      todos: count('SELECT COUNT(*) AS n FROM room_todos'),
+      keepRooms: count('SELECT COUNT(*) AS n FROM rooms WHERE expires_days = 0'),
+      googleUsers: count('SELECT COUNT(*) AS n FROM users'),
+      storage: { dbBytes, uploadsBytes: up.bytes, uploadsFiles: up.files, totalBytes: dbBytes + up.bytes },
+      googleLoginEnabled: googleEnabled,
+      banner: readBannerSettings(),
+    };
+  }
+  app.get('/api/admin/overview', requireAdmin, (req, res) => {
+    const payload = adminOverviewPayload();
+    payload.admin = { email: String(req.adminUser.email || ''), name: String(req.adminUser.name || '') };
+    res.json(payload);
+  });
+
+  /* 방 목록 — 비밀키·방장 열쇠·초대코드·토큰 해시·API 키는 절대 내리지 않는다 */
+  app.get('/api/admin/rooms', requireAdmin, (req, res) => {
+    const rows = db.all(
+      'SELECT r.id, r.title, r.template, r.created_at, r.expires_days, r.meeting_active, ' +
+      '  (SELECT COUNT(*) FROM members m WHERE m.room_id = r.id) AS member_count, ' +
+      '  (SELECT COUNT(*) FROM messages msg WHERE msg.room_id = r.id) AS message_count, ' +
+      '  (SELECT COUNT(*) FROM assistants a WHERE a.room_id = r.id) AS ai_count, ' +
+      '  (SELECT COUNT(*) FROM external_bots b WHERE b.room_id = r.id) AS ext_count, ' +
+      '  (SELECT MAX(created_at) FROM messages msg WHERE msg.room_id = r.id) AS last_message_at ' +
+      'FROM rooms r ORDER BY r.created_at DESC'
+    );
+    const rooms = rows.map((r) => {
+      const tpl = getTemplate(r.template);
+      const lastMsg = Number(r.last_message_at) || 0;
+      return {
+        id: r.id,
+        title: r.title,
+        template: tpl.id,
+        templateName: tpl.name,
+        emoji: tpl.emoji,
+        createdAt: r.created_at,
+        lastActivityAt: Math.max(Number(r.created_at) || 0, lastMsg),
+        memberCount: Number(r.member_count) || 0,
+        messageCount: Number(r.message_count) || 0,
+        aiCount: Number(r.ai_count) || 0,
+        externalBotCount: Number(r.ext_count) || 0,
+        expiresDays: r.expires_days,
+        keepForever: r.expires_days === 0,
+        meetingActive: !!r.meeting_active,
+      };
+    });
+    res.json({ ok: true, total: rooms.length, rooms });
+  });
+
+  /* 방 강제 삭제 — 관련 메시지·첨부파일·비서·할 일 정리 + WebSocket 4002 종료 */
+  app.delete('/api/admin/rooms/:id', requireAdmin, (req, res) => {
+    const room = db.get('SELECT id, title FROM rooms WHERE id = ?', [req.params.id]);
+    if (!room) return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요.');
+    const { filesRemoved } = deleteRoomCompletely(room.id);
+    res.json({ ok: true, deleted: true, id: room.id, title: room.title, filesRemoved });
+  });
+
+  app.get('/api/admin/settings', requireAdmin, (req, res) => {
+    res.json({ ok: true, banner: readBannerSettings() });
+  });
+
+  app.patch('/api/admin/settings', requireAdmin, (req, res) => {
+    const body = req.body || {};
+    const cur = readBannerSettings();
+    let enabled = cur.enabled;
+    let text = cur.text;
+    if (body.enabled !== undefined) {
+      if (typeof body.enabled !== 'boolean') return sendError(res, 400, 'bad_enabled', '공지 배너 켜기/끄기는 true 또는 false 로 보내 주세요.');
+      enabled = body.enabled;
+    }
+    if (body.text !== undefined) {
+      if (typeof body.text !== 'string') return sendError(res, 400, 'bad_text', '공지 문구는 글자로 적어 주세요.');
+      if (body.text.length > MAX_BANNER_TEXT) return sendError(res, 400, 'too_long', '공지 문구는 ' + MAX_BANNER_TEXT + '자 안으로 적어 주세요.');
+      text = cleanText(body.text, MAX_BANNER_TEXT);
+    }
+    if (enabled && !text) return sendError(res, 400, 'text_required', '공지 배너를 켜려면 문구를 적어 주세요.');
+    const saved = writeBannerSettings({ enabled, text });
+    res.json({ ok: true, banner: saved });
+  });
+
   /* 알 수 없는 API */
   app.use('/api', (req, res) => sendError(res, 404, 'not_found', '없는 주소예요.'));
 
   /* 정적 파일 · SPA 첫 화면 */
+  app.get('/admin.html', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Content-Security-Policy', CSP);
+    res.sendFile(path.join(publicDir, 'admin.html'));
+  });
   app.use(express.static(publicDir, {
     index: false, etag: true, lastModified: false,
     setHeaders(res) {

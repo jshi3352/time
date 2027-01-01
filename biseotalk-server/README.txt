@@ -188,6 +188,27 @@
    · 📥 대화 내보내기(.md/.txt)에 "📌 방 핵심 메모" · "✅ 할 일 보드(총 n개 · 완료 m개, 완료 여부/담당자/기한)" 섹션 포함
   · v5 P1 자동 검증: tests/biseotalk.test.js (1406건 → 1667건 · 신규 261건) · Playwright E2E tools/test_biseotalk_e2e.py 464건 + tools/test_biseotalk_p1_e2e.py 79건
 
+
+▶ 🛡️ 전용 관리자 페이지 (/admin.html) — 단일 관리자 인증 잠금 · 2027-01-01 추가
+  [인증 — 회원가입 없음 · Google 로그인 계정 일치만 허용]
+   · 서버 .env 의 ADMIN_EMAIL (코드에 하드코딩 없음 · 비어 있으면 모든 관리자 API 가 503 admin_not_configured)
+   · 기존 Google OAuth 세션 재사용: /api/auth/google/start?next=admin → 콜백 후 /admin.html?login=세션토큰
+   · 미인증 401 unauthorized · 다른 Google 이메일 403 forbidden · ADMIN_EMAIL 미설정 503 admin_not_configured
+   · GOOGLE_CLIENT_ID/SECRET 이 없으면 /admin.html 에 설정 안내만 표시 (우회·무인증 개방 없음)
+  [관리자 API — 전부 requireAdmin 보호]
+   · GET  /api/admin/overview   서버 가동 시간·총 방/메시지/외부 비서/AI 비서/할 일/계속 보관 방/구글 회원 수·저장 용량(DB+첨부)
+   · GET  /api/admin/rooms      방 목록(ID·제목·템플릿·생성일·마지막 활동·멤버·메시지·AI·외부 비서·보관 기간·회의 진행 여부)
+                                ※ 방장 열쇠 k= · 초대코드 · API 키 · 외부 봇 토큰 원문/해시/암호문 절대 미반환
+   · DELETE /api/admin/rooms/:id  방 강제 삭제 — 메시지·첨부파일·할 일·비서·구독·기기 동기화 목록 정리 + WebSocket 4002 종료
+   · GET/PATCH /api/admin/settings  전역 상단 공지 배너 { enabled: boolean, text: 최대 200자 } — app_settings SQLite 테이블 · 기본 OFF
+   · GET  /api/banner (공개)    켜져 있을 때만 { enabled: true, text } 반환 — 첫 화면·채팅방 상단에 textContent 로만 표시(XSS 차단)
+  [관리자 UI — public/admin.html · admin.js · admin.css]
+   · 로그인 전: 'Google 계정으로 관리자 로그인' 버튼 또는 Google OAuth/ADMIN_EMAIL 설정 안내
+   · 로그인 후: 요약 카드 8개 + 공지 배너 ON/OFF·문구 저장·미리보기 + 방 목록(검색·새로고침·강제 삭제 확인 모달)
+   · 상단 바로가기: ← 비서톡 홈(/) · AppMES 통합 관리(https://dtalk.apexscalping.com/admin.html)
+   · 1280×800 데스크톱 · 390×844 모바일(테이블 → 카드 목록) 가로 넘침 0 · 모든 동적 문자열 textContent 렌더
+  · 검증: tests/biseotalk.test.js 1667 → 1816건(신규 149) · Playwright tools/test_biseotalk_admin_e2e.py 90건
+
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
   · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store
@@ -201,6 +222,7 @@
 ▶ 홈서버 배포 메모 (Windows · pm2 · Cloudflare Tunnel)
   · C:\my_servers\biseotalk 에 이 폴더를 두고 npm install --omit=dev
   · .env: PORT=3007, NODE_ENV=production, BISEO_MASTER_KEY=<64자리 hex>  ← 재시작해도 유지!
+          ADMIN_EMAIL=<관리자 Google 이메일> (관리자 페이지 /admin.html 잠금 · 비우면 503)
   · pm2 start server.js --name biseotalk  →  pm2 save  (재부팅 시 자동 복구)
   · Cloudflare Tunnel: biseo.apexscalping.com → http://localhost:3007
   · 확인: https://biseo.apexscalping.com/api/health  ({"ok":true,"service":"biseotalk",...})

@@ -145,6 +145,11 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_push_room_endpoint ON push_subscriptions(room_id, endpoint);
 CREATE INDEX IF NOT EXISTS idx_push_room ON push_subscriptions(room_id);
 CREATE INDEX IF NOT EXISTS idx_push_member ON push_subscriptions(member_id);
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 /** 구버전 DB 파일에 빠진 컬럼을 안전하게 추가한다 (데이터 손실 0) */

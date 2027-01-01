@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>비서톡 관리자</title>
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9B%A1%EF%B8%8F%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/admin.css?v=20270101-1">
+</head>
+<body class="admin-body">
+  <div id="admin-app">
+
+    <!-- ── 확인 중 ─────────────────────────────────────────────────── -->
+    <main id="admin-loading" class="admin-screen">
+      <div class="login-card center">
+        <div class="admin-spinner" aria-hidden="true"></div>
+        <p class="screen-desc">관리자 페이지를 확인하는 중이에요…</p>
+      </div>
+    </main>
+
+    <!-- ── 로그인 전 ───────────────────────────────────────────────── -->
+    <main id="admin-login" class="admin-screen" hidden>
+      <div class="login-card">
+        <div class="brand center">
+          <span class="brand-mark">🛡️</span>
+          <span class="brand-name">비서톡 관리자</span>
+        </div>
+        <h1 class="screen-title">관리자 전용 페이지</h1>
+        <p id="login-desc" class="screen-desc">등록된 관리자 Google 계정으로만 들어올 수 있어요.<br>회원가입은 없으며, 다른 계정으로 로그인하면 바로 거부돼요.</p>
+
+        <div id="login-action">
+          <a id="btn-google-login" class="btn btn-primary btn-xl" href="/api/auth/google/start?next=admin">Google 계정으로 관리자 로그인</a>
+          <p class="login-note">🔒 Google 로그인 후 관리자 이메일이 일치할 때만 열려요.</p>
+        </div>
+
+        <!-- Google OAuth(클라이언트 ID/SECRET) 미설정 안내 -->
+        <div id="setup-google" class="setup-guide" hidden>
+          <h2 class="setup-title">🔧 Google 로그인이 아직 설정되지 않았어요</h2>
+          <p class="setup-text">관리자 페이지는 <strong>Google 로그인 계정 확인</strong> 없이는 절대 열리지 않아요.<br>서버의 <code>.env</code> 파일에 아래 값을 넣고 서버를 다시 시작한 뒤 열어 주세요.</p>
+          <pre class="setup-code">GOOGLE_CLIENT_ID=...apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=...
+ADMIN_EMAIL=관리자_구글_이메일@gmail.com</pre>
+          <p class="setup-text">Google Cloud Console → OAuth 2.0 클라이언트(웹)의 <strong>승인된 리디렉션 URI</strong>에 아래 주소를 추가해야 해요.</p>
+          <pre class="setup-code">https://biseo.apexscalping.com/api/auth/google/callback</pre>
+        </div>
+
+        <div id="setup-admin" class="setup-guide" hidden>
+          <h2 class="setup-title">🔧 관리자 이메일이 아직 설정되지 않았어요</h2>
+          <p class="setup-text">서버의 <code>.env</code> 파일에 관리자 Google 이메일을 추가하고 서버를 다시 시작해 주세요.</p>
+          <pre class="setup-code">ADMIN_EMAIL=관리자_구글_이메일@gmail.com</pre>
+        </div>
+      </div>
+      <p class="screen-foot"><a class="home-link" href="/">← 비서톡 홈으로</a></p>
+    </main>
+
+    <!-- ── 다른 Google 계정(403) ───────────────────────────────────── -->
+    <main id="admin-forbidden" class="admin-screen" hidden>
+      <div class="login-card">
+        <div class="brand center"><span class="brand-mark">🚫</span><span class="brand-name">비서톡 관리자</span></div>
+        <h1 class="screen-title">관리자 계정이 아니에요</h1>
+        <p class="screen-desc">지금 로그인한 Google 계정은 관리자로 등록되어 있지 않아요.<br>등록된 관리자 계정으로 다시 로그인해 주세요.</p>
+        <p id="forbidden-email" class="forbidden-email"></p>
+        <div class="screen-actions">
+          <button id="btn-switch-account" class="btn btn-primary btn-xl" type="button">다른 Google 계정으로 로그인</button>
+          <a class="btn btn-ghost btn-xl" href="/">← 비서톡 홈으로</a>
+        </div>
+      </div>
+    </main>
+
+    <!-- ── 대시보드 ────────────────────────────────────────────────── -->
+    <div id="admin-dashboard" hidden>
+      <header class="admin-top">
+        <div class="admin-top-left">
+          <div class="brand"><span class="brand-mark">🛡️</span><span class="brand-name">비서톡 관리자</span></div>
+          <span class="admin-badge">ADMIN</span>
+        </div>
+        <div class="admin-top-right">
+          <span id="admin-user-email" class="admin-user-chip"></span>
+          <a class="btn btn-ghost btn-sm" href="/">← 비서톡 홈</a>
+          <a class="btn btn-soft btn-sm" href="https://dtalk.apexscalping.com/admin.html" target="_blank" rel="noopener">AppMES 통합 관리 ↗</a>
+          <button id="btn-logout" class="btn btn-ghost btn-sm" type="button">로그아웃</button>
+        </div>
+      </header>
+
+      <main class="admin-main">
+        <!-- 요약 카드 -->
+        <section aria-label="운영 요약">
+          <div class="sec-head">
+            <h2 class="sec-title">운영 요약</h2>
+            <button id="btn-refresh" class="btn btn-ghost btn-sm" type="button">↻ 새로고침</button>
+          </div>
+          <div id="overview-grid" class="overview-grid"></div>
+        </section>
+
+        <!-- 전역 공지 배너 -->
+        <section class="panel" aria-label="전역 상단 공지 배너">
+          <div class="sec-head">
+            <h2 class="sec-title">전역 상단 공지 배너</h2>
+            <span id="banner-state" class="state-pill off">OFF</span>
+          </div>
+          <p class="panel-desc">켜 두면 비서톡 첫 화면과 모든 채팅방 맨 위에 공지가 표시돼요. 기본값은 꺼짐(OFF)이에요.</p>
+
+          <label class="switch-row" for="banner-enabled">
+            <input id="banner-enabled" class="switch-input" type="checkbox">
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+            <span class="switch-label">공개 화면에 공지 배너 표시</span>
+          </label>
+
+          <div class="banner-editor">
+            <label class="field-label" for="banner-text">공지 문구 <span class="optional">(최대 200자)</span></label>
+            <textarea id="banner-text" class="input admin-textarea" rows="2" maxlength="200" placeholder="예: 1월 5일 새벽 2시~3시 서버 점검이 있어요."></textarea>
+            <div class="banner-editor-foot">
+              <span id="banner-count" class="char-count">0 / 200</span>
+              <span id="banner-msg" class="save-msg" role="status" aria-live="polite"></span>
+              <button id="btn-save-banner" class="btn btn-primary btn-sm" type="button">공지 저장</button>
+            </div>
+          </div>
+
+          <div class="banner-preview-wrap">
+            <span class="preview-label">미리보기</span>
+            <div id="banner-preview" class="banner-preview off">
+              <span class="banner-preview-badge">📢 공지</span>
+              <span id="banner-preview-text" class="banner-preview-text">공지 문구가 여기에 표시돼요.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 방 목록 -->
+        <section class="panel" aria-label="방 목록">
+          <div class="sec-head rooms-head">
+            <div class="rooms-head-left">
+              <h2 class="sec-title">방 목록</h2>
+              <span id="rooms-count" class="rooms-count"></span>
+            </div>
+            <div class="rooms-tools">
+              <div class="search-box">
+                <span class="search-ico" aria-hidden="true">🔍</span>
+                <input id="room-search" class="input search-input" type="search" maxlength="60" placeholder="방 제목 · ID 검색" autocomplete="off" aria-label="방 검색">
+              </div>
+              <button id="btn-refresh-rooms" class="btn btn-ghost btn-sm" type="button">↻ 새로고침</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="rooms-table">
+              <thead>
+                <tr>
+                  <th>방</th>
+                  <th>템플릿</th>
+                  <th>생성일</th>
+                  <th>마지막 활동</th>
+                  <th>멤버</th>
+                  <th>메시지</th>
+                  <th>AI</th>
+                  <th>외부</th>
+                  <th>보관</th>
+                  <th>회의</th>
+                  <th>관리</th>
+                </tr>
+              </thead>
+              <tbody id="rooms-tbody"></tbody>
+            </table>
+          </div>
+          <p id="rooms-empty" class="rooms-empty" hidden>표시할 방이 없어요.</p>
+          <p id="rooms-error" class="rooms-error" hidden></p>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 강제 삭제 확인 모달 -->
+  <div id="admin-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-icon">⚠️</div>
+      <h2 id="modal-title" class="modal-title">방을 강제 삭제할까요?</h2>
+      <p id="modal-desc" class="modal-desc"></p>
+      <div id="modal-target" class="modal-target"></div>
+      <p class="modal-warn">메시지·첨부파일·AI 비서·외부 비서·할 일이 모두 지워지고, 접속 중인 사람은 즉시 나가게 돼요. 되돌릴 수 없어요.</p>
+      <p id="modal-error" class="form-error" hidden></p>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn btn-ghost btn-xl" type="button">취소</button>
+        <button id="modal-confirm" class="btn btn-danger btn-xl" type="button">강제 삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="admin-toast" class="toast-root" aria-live="polite"></div>
+  <script src="/admin.js?v=20270101-1"></script>
+</body>
+</html>

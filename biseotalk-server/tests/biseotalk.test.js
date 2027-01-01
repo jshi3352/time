@@ -1445,7 +1445,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-6') && home.text.includes('styles.css?v=20270101-6') && home.text.includes('markdown.js?v=20270101-6'), '정적 자산 버전 쿼리 갱신(?v=20270101-6)');
+    ok(home.text.includes('app.js?v=20270101-7') && home.text.includes('styles.css?v=20270101-7') && home.text.includes('markdown.js?v=20270101-7'), '정적 자산 버전 쿼리 갱신(?v=20270101-7)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -3555,6 +3555,275 @@ async function p1Tests() {
       ok(false, '24 계속 보관·내보내기·비서 수정 예외: ' + (e && e.stack ? e.stack.split('\n').slice(0, 2).join(' | ') : e));
     } finally {
       await s24.close();
+    }
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     26. 🛡️ 전용 관리자 페이지 — 단일 관리자 인증 · API · 공지 배너 · 강제 삭제 · WS 4002
+     ═══════════════════════════════════════════════════════════════════ */
+  await (async () => {
+    section('26-A. ADMIN_EMAIL 미설정 → 전부 503 (무인증 우회 절대 없음) · 정적 자산 점검');
+    const sA = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: createMockAI().fetch, silent: true, env: {} });
+    const stA = await sA.start();
+    const bA = 'http://127.0.0.1:' + stA.port;
+    const cA = httpClient(bA);
+    try {
+      const ovA = await cA.req('GET', '/api/admin/overview');
+      eq(ovA.status, 503, 'ADMIN_EMAIL 없음: overview 503');
+      eq(ovA.data.error, 'admin_not_configured', '503 오류 코드 admin_not_configured');
+      eq((await cA.req('GET', '/api/admin/rooms')).status, 503, 'ADMIN_EMAIL 없음: rooms 503');
+      eq((await cA.req('DELETE', '/api/admin/rooms/rany')).status, 503, 'ADMIN_EMAIL 없음: 강제 삭제 503');
+      eq((await cA.req('GET', '/api/admin/settings')).status, 503, 'ADMIN_EMAIL 없음: settings GET 503');
+      eq((await cA.req('PATCH', '/api/admin/settings', { enabled: true, text: 'x' })).status, 503, 'ADMIN_EMAIL 없음: settings PATCH 503');
+      const bnA = await cA.req('GET', '/api/banner');
+      eq(bnA.status, 200, '공개 /api/banner 200');
+      ok(bnA.data.banner && bnA.data.banner.enabled === false && bnA.data.banner.text === '', '기본 공지 배너 OFF');
+      const asA = await cA.req('GET', '/api/auth/status');
+      eq(asA.data.googleEnabled, false, '구글 로그인 미설정 상태');
+      ok(!JSON.stringify(asA.data).toLowerCase().includes('admin_email') && !JSON.stringify(asA.data).includes('ADMIN_EMAIL'), 'auth/status 에 ADMIN_EMAIL 관련 비밀 노출 없음');
+
+      /* 정적 자산: 관리자 페이지 · 공개 배너 */
+      const ah = await cA.req('GET', '/admin.html');
+      eq(ah.status, 200, '/admin.html 200');
+      ok(ah.text.includes('/admin.js') && ah.text.includes('/admin.css'), 'admin.html 이 admin.js·admin.css 를 불러옴');
+      ok(ah.text.includes('/api/auth/google/start?next=admin') && ah.text.includes('Google 계정으로 관리자 로그인'), 'admin.html 에 Google 관리자 로그인 버튼');
+      ok(ah.text.includes('https://dtalk.apexscalping.com/admin.html') && ah.text.includes('AppMES 통합 관리'), 'admin.html 에 AppMES 통합 관리 바로가기');
+      ok(ah.text.includes('href="/"') && ah.text.includes('비서톡 홈'), 'admin.html 에 ← 비서톡 홈 링크');
+      ok(!ah.text.includes('jshi516@gmail.com'), 'admin.html 에 관리자 이메일 하드코딩 없음');
+      ok(String(ah.headers.get('content-security-policy') || '').includes("default-src 'self'"), 'admin.html 응답에 CSP 헤더');
+      ok(String(ah.headers.get('cache-control') || '').includes('no-store'), 'admin.html no-store 캐시');
+      const aj = await cA.req('GET', '/admin.js');
+      eq(aj.status, 200, '/admin.js 200');
+      ok(!aj.text.includes('innerHTML'), 'admin.js 는 innerHTML 을 쓰지 않음 (textContent 만)');
+      for (const tok of ['textContent', '/api/admin/overview', '/api/admin/rooms', '/api/admin/settings', '/api/auth/google/start?next=admin', 'force-delete', 'biseo.admin.session', 'banner-enabled', 'room-search']) {
+        ok(aj.text.includes(tok), 'admin.js 토큰: ' + tok);
+      }
+      const ac = await cA.req('GET', '/admin.css');
+      eq(ac.status, 200, '/admin.css 200');
+      ok(ac.text.includes('@media (max-width: 760px)') && ac.text.includes('.rooms-table'), 'admin.css 모바일 대응(테이블 → 카드)');
+      const ih = await cA.req('GET', '/');
+      ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
+      const ap = await cA.req('GET', '/app.js');
+      ok(ap.text.includes('renderGlobalBanner') && ap.text.includes('/api/banner'), 'app.js 가 /api/banner 로 전역 배너 표시');
+      ok(ap.text.includes("txt.textContent = S.banner.text"), '공지 문구는 textContent 로만 표시 (XSS 차단)');
+      const sc = await cA.req('GET', '/styles.css');
+      ok(sc.text.includes('.global-banner') && sc.text.includes('.global-banner-text'), 'styles.css 전역 배너 스타일');
+    } finally { await sA.close(); }
+
+    section('26-B. ADMIN_EMAIL 잠금 — 미인증 401 · 타인 이메일 403 · 관리자만 200');
+    const mockB = createMockAI();
+    const current = { email: 'admin@example.com', sub: 'sub-admin', name: '관리자' };
+    const gfetch = async (url, init) => {
+      if (String(url).startsWith('https://oauth2.googleapis.com/token')) {
+        const payload = { iss: 'https://accounts.google.com', aud: 'cid.apps.googleusercontent.com', sub: current.sub, email: current.email, name: current.name, picture: '', exp: Math.floor(Date.now() / 1000) + 3600 };
+        const idt = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify(payload)).toString('base64url') + '.sig';
+        return jsonRes(200, { id_token: idt });
+      }
+      return mockB.fetch(url, init);
+    };
+    const envB = { ADMIN_EMAIL: ' Admin@Example.com ', GOOGLE_CLIENT_ID: 'cid.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'csecret', BISEO_MASTER_KEY: crypto.randomBytes(32).toString('hex') };
+    const dirB = tmpDir();
+    let sB = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dirB, fetchImpl: gfetch, silent: true, env: envB });
+    let stB = await sB.start();
+    let baseB = 'http://127.0.0.1:' + stB.port;
+    const cB = httpClient(baseB);
+    async function loginAs(email, sub, next) {
+      current.email = email; current.sub = sub; current.name = String(email).split('@')[0];
+      const sr = await fetch(baseB + '/api/auth/google/start' + (next === 'admin' ? '?next=admin' : ''), { redirect: 'manual' });
+      const loc = sr.headers.get('location') || '';
+      const state = new URL(loc).searchParams.get('state');
+      const cb = await fetch(baseB + '/api/auth/google/callback?code=mock-code&state=' + encodeURIComponent(state), { redirect: 'manual' });
+      const cbLoc = cb.headers.get('location') || '';
+      const tok = decodeURIComponent(cbLoc.split('login=')[1] || '');
+      return { startStatus: sr.status, cbStatus: cb.status, cbLoc, token: tok };
+    }
+    async function uploadB(roomId, token, name, mime, buf) {
+      const res = await fetch(baseB + '/api/rooms/' + roomId + '/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name), 'X-File-Mime': encodeURIComponent(mime) }, body: buf });
+      const text = await res.text();
+      let data = {}; try { data = JSON.parse(text); } catch (e) { data = { _raw: text }; }
+      return { status: res.status, data };
+    }
+    const pngB = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f6e0000000049454e44ae426082', 'hex');
+    try {
+      const asB = await cB.req('GET', '/api/auth/status');
+      eq(asB.data.googleEnabled, true, 'GOOGLE 키 있으면 googleEnabled true');
+      ok(!JSON.stringify(asB.data).toLowerCase().includes('admin@example.com'), 'auth/status 에 관리자 이메일 미노출');
+
+      /* 미인증 401 */
+      const ovNo = await cB.req('GET', '/api/admin/overview');
+      eq(ovNo.status, 401, '무인증 overview 401');
+      eq(ovNo.data.error, 'unauthorized', '401 오류 코드 unauthorized');
+      eq((await cB.req('GET', '/api/admin/rooms')).status, 401, '무인증 rooms 401');
+      eq((await cB.req('DELETE', '/api/admin/rooms/rany')).status, 401, '무인증 강제 삭제 401');
+      eq((await cB.req('GET', '/api/admin/settings')).status, 401, '무인증 settings GET 401');
+      eq((await cB.req('PATCH', '/api/admin/settings', { enabled: true, text: 'x' })).status, 401, '무인증 settings PATCH 401');
+      eq((await cB.req('GET', '/api/admin/overview', undefined, { token: 's_bogus_token_value' })).status, 401, '틀린 세션 토큰 401');
+
+      /* 방·비밀값 준비 (방장 열쇠·초대코드·멤버 토큰·API 키·외부 토큰·첨부) */
+      const r1 = await cB.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '업무 회의 <b>테스트</b>', expiresDays: 0 }, { noAuth: true });
+      eq(r1.status, 201, '방1 생성 201');
+      const rid1 = r1.data.room.id; const okey1 = r1.data.ownerKey; const inv1 = r1.data.inviteCode;
+      const j1 = await cB.req('POST', '/api/rooms/' + rid1 + '/join', { name: '민수', invite: inv1 }, { noAuth: true });
+      eq(j1.status, 201, '방1 멤버 입장 201');
+      const mtoken1 = j1.data.token;
+      cB.token = okey1;
+      eq((await cB.req('POST', '/api/rooms/' + rid1 + '/messages', { body: '안녕하세요 관리자 테스트' })).status, 201, '방1 메시지 1');
+      eq((await cB.req('POST', '/api/rooms/' + rid1 + '/messages', { body: '두 번째 메시지' })).status, 201, '방1 메시지 2');
+      const KEYB = 'AIzaSyADMINTESTKEY1234567890abcd';
+      const addA = await cB.req('POST', '/api/rooms/' + rid1 + '/assistants', { provider: 'gemini', name: '제미나이', apiKey: KEYB });
+      eq(addA.status, 201, '방1 AI 비서 추가 201');
+      eq((await cB.req('POST', '/api/rooms/' + rid1 + '/todos', { title: '회의록 정리', assignee: '성환' })).status, 201, '방1 할 일 추가 201');
+      const addBot = await cB.req('POST', '/api/rooms/' + rid1 + '/external-bots', { name: '피클', preset: 'pickle' });
+      eq(addBot.status, 201, '방1 외부 비서 추가 201');
+      const botToken = addBot.data.token;
+      const upB = await uploadB(rid1, okey1, '회의자료.png', 'image/png', pngB);
+      eq(upB.status, 201, '방1 첨부 업로드 201');
+      const fileRow = sB.db.get('SELECT * FROM files WHERE room_id = ?', [rid1]);
+      const fileDisk = fileRow ? path.join(dirB, 'uploads', fileRow.disk_name) : '';
+      ok(fileRow && fs.existsSync(fileDisk), '업로드 파일 디스크 존재');
+      const r2 = await cB.req('POST', '/api/rooms', { name: '성환', template: 'travel', title: '여행 계획', expiresDays: 7 }, { noAuth: true });
+      eq(r2.status, 201, '방2 생성 201');
+      const rid2 = r2.data.room.id; const okey2 = r2.data.ownerKey;
+      const ms2 = await cB.req('POST', '/api/rooms/' + rid2 + '/meeting/start', {}, { token: okey2 });
+      eq(ms2.status, 200, '방2 회의 시작 200');
+
+      /* 타인 이메일 → 403 (모든 관리자 API) */
+      const otherLogin = await loginAs('other@gmail.com', 'sub-other');
+      ok(otherLogin.cbLoc.startsWith('/?login=s_'), '일반 로그인은 /?login= 으로 이동');
+      const otherTok = otherLogin.token;
+      eq((await cB.req('GET', '/api/me', undefined, { token: otherTok })).status, 200, '타인 세션 /api/me 200 (로그인 자체는 정상)');
+      const ovOther = await cB.req('GET', '/api/admin/overview', undefined, { token: otherTok });
+      eq(ovOther.status, 403, '타인 이메일 overview 403');
+      eq(ovOther.data.error, 'forbidden', '403 오류 코드 forbidden');
+      eq((await cB.req('GET', '/api/admin/rooms', undefined, { token: otherTok })).status, 403, '타인 rooms 403');
+      eq((await cB.req('DELETE', '/api/admin/rooms/' + rid1, undefined, { token: otherTok })).status, 403, '타인 강제 삭제 403');
+      eq((await cB.req('GET', '/api/admin/settings', undefined, { token: otherTok })).status, 403, '타인 settings GET 403');
+      eq((await cB.req('PATCH', '/api/admin/settings', { enabled: true, text: '해킹' }, { token: otherTok })).status, 403, '타인 settings PATCH 403');
+      eq((await cB.req('GET', '/api/rooms/' + rid1, undefined, { token: otherTok })).status, 401, '타인 세션 토큰은 방 열쇠가 아님 401');
+      ok(!!sB.db.get('SELECT id FROM rooms WHERE id = ?', [rid1]), '타인 403 시도 후에도 방1 유지');
+      eq((await cB.req('GET', '/api/banner')).data.banner.enabled, false, '타인 시도 후 공지 배너 여전히 OFF');
+
+      /* 관리자 로그인(next=admin) → /admin.html?login=... */
+      const adminLogin = await loginAs('admin@example.com', 'sub-admin', 'admin');
+      eq(adminLogin.cbStatus, 302, '관리자 구글 콜백 302');
+      ok(adminLogin.cbLoc.startsWith('/admin.html?login=s_'), 'next=admin 로그인은 /admin.html?login=세션 으로 이동');
+      const adminTok = adminLogin.token;
+      ok(adminTok.startsWith('s_') && adminTok.length > 30, '관리자 세션 토큰 발급');
+      // 관리자 이메일 대소문자·공백 정규화 (ADMIN_EMAIL=' Admin@Example.com ' ↔ 로그인 'admin@example.com')
+      const ov = await cB.req('GET', '/api/admin/overview', undefined, { token: adminTok });
+      eq(ov.status, 200, '관리자 overview 200');
+      ok(ov.data.ok === true && ov.data.admin && ov.data.admin.email === 'admin@example.com', 'overview admin.email 반환');
+      ok(typeof ov.data.uptimeSec === 'number' && ov.data.uptimeSec >= 0, 'overview uptimeSec 숫자');
+      eq(ov.data.rooms, 2, 'overview 총 방 수 2');
+      ok(ov.data.messages >= 3, 'overview 총 메시지 수(방1 2 + 방2 회의 시작 안내)');
+      eq(ov.data.externalBots, 1, 'overview 총 외부 비서 1');
+      eq(ov.data.assistants, 1, 'overview 총 AI 비서 1');
+      eq(ov.data.todos, 1, 'overview 총 할 일 1');
+      eq(ov.data.keepRooms, 1, 'overview ♾ 계속 보관 방 1');
+      eq(ov.data.googleUsers, 2, 'overview 구글 로그인 회원 2');
+      ok(ov.data.storage && ov.data.storage.dbBytes > 0 && ov.data.storage.uploadsBytes === pngB.length && ov.data.storage.uploadsFiles === 1, 'overview 저장 용량(DB·첨부) 집계');
+      ok(ov.data.storage.totalBytes === ov.data.storage.dbBytes + ov.data.storage.uploadsBytes, 'overview totalBytes = DB + 첨부');
+      eq(ov.data.googleLoginEnabled, true, 'overview googleLoginEnabled true');
+      ok(!ov.text.includes(okey1) && !ov.text.includes(KEYB) && !ov.text.includes(botToken), 'overview 응답에 비밀값 없음');
+
+      /* 방 목록 — 필수 필드 · 비밀값·해시 절대 금지 */
+      const rm = await cB.req('GET', '/api/admin/rooms', undefined, { token: adminTok });
+      eq(rm.status, 200, '관리자 rooms 200');
+      eq(rm.data.total, 2, '관리자 rooms 총 2');
+      const list1 = rm.data.rooms.find((x) => x.id === rid1);
+      const list2 = rm.data.rooms.find((x) => x.id === rid2);
+      ok(!!list1 && !!list2, '방1·방2 모두 목록에 있음');
+      ok(['id', 'title', 'template', 'templateName', 'createdAt', 'lastActivityAt', 'memberCount', 'messageCount', 'aiCount', 'externalBotCount', 'expiresDays', 'keepForever', 'meetingActive'].every((k) => Object.prototype.hasOwnProperty.call(list1, k)), 'rooms 항목 필수 필드 포함');
+      eq(list1.title, '업무 회의 <b>테스트</b>', '방 제목 원문 그대로(서버는 이스케이프 없이 데이터만 반환)');
+      eq(list1.template, 'meeting', '방1 템플릿 meeting');
+      eq(list1.memberCount, 2, '방1 멤버 수 2');
+      eq(list1.messageCount, 2, '방1 메시지 수 2');
+      eq(list1.aiCount, 1, '방1 AI 비서 수 1');
+      eq(list1.externalBotCount, 1, '방1 외부 비서 수 1');
+      eq(list1.expiresDays, 0, '방1 보관 기간 0(계속 보관)');
+      eq(list1.keepForever, true, '방1 keepForever true');
+      eq(list1.meetingActive, false, '방1 회의 진행 여부 false');
+      ok(list1.lastActivityAt >= list1.createdAt, '방1 마지막 활동 >= 생성일');
+      eq(list2.meetingActive, true, '방2 회의 진행 여부 true');
+      eq(list2.expiresDays, 7, '방2 보관 기간 7일');
+      eq(list2.keepForever, false, '방2 keepForever false');
+      const roomRows = sB.db.all('SELECT owner_key_hash FROM rooms');
+      const memRows = sB.db.all('SELECT token_hash FROM members');
+      const astRows = sB.db.all('SELECT api_key_enc, key_hint FROM assistants');
+      const botRows = sB.db.all('SELECT token_hash, webhook_secret_enc FROM external_bots');
+      const secretStrings = [okey1, okey2, mtoken1, inv1, KEYB, botToken, r2.data.inviteCode]
+        .concat(roomRows.map((x) => x.owner_key_hash), memRows.map((x) => x.token_hash), astRows.map((x) => x.api_key_enc), botRows.map((x) => x.token_hash));
+      ok(secretStrings.every((s) => s && !rm.text.includes(s)), 'rooms 응답에 방장 열쇠·멤버 토큰·초대코드·API 키·외부 토큰·해시·암호문 미포함');
+      ok(secretStrings.every((s) => s && !ov.text.includes(s)), 'overview 응답에도 비밀값·해시 미포함');
+      for (const banned of ['owner_key_hash', 'invite_code', 'inviteCode', 'ownerKey', 'token_hash', 'api_key_enc', 'key_hint', 'keyHint', 'webhook_secret_enc', 'owner_member_id']) {
+        ok(!rm.text.includes(banned), 'rooms 응답에 금지 필드 없음: ' + banned);
+      }
+      ok(!rm.text.includes('AIzaSy') && !rm.text.includes('b_') && !rm.text.includes('o_'), 'rooms 응답에 키 조각(o_·b_·AIzaSy) 없음');
+
+      /* 전역 공지 배너 설정 */
+      const set0 = await cB.req('GET', '/api/admin/settings', undefined, { token: adminTok });
+      eq(set0.status, 200, 'settings GET 200');
+      ok(set0.data.banner && set0.data.banner.enabled === false && set0.data.banner.text === '', 'settings 기본 OFF · 빈 문구');
+      eq((await cB.req('PATCH', '/api/admin/settings', { enabled: true }, { token: adminTok })).status, 400, '문구 없이 켜기 400');
+      eq((await cB.req('PATCH', '/api/admin/settings', { enabled: 'yes', text: 'x' }, { token: adminTok })).status, 400, 'enabled 문자열 400');
+      eq((await cB.req('PATCH', '/api/admin/settings', { text: 123 }, { token: adminTok })).status, 400, 'text 숫자 400');
+      eq((await cB.req('PATCH', '/api/admin/settings', { text: '가'.repeat(201) }, { token: adminTok })).status, 400, '201자 문구 400');
+      const XSS_BANNER = '서버 점검 안내 <img src=x onerror=alert(1)>';
+      const set1 = await cB.req('PATCH', '/api/admin/settings', { enabled: true, text: '  ' + XSS_BANNER + '  ' }, { token: adminTok });
+      eq(set1.status, 200, '배너 ON 저장 200');
+      ok(set1.data.banner.enabled === true && set1.data.banner.text === XSS_BANNER, '배너 문구 트리밍 후 그대로 저장(XSS 문자열은 데이터로만)');
+      const bn1 = await cB.req('GET', '/api/banner');
+      eq(bn1.status, 200, '공개 /api/banner 200');
+      ok(bn1.data.banner.enabled === true && bn1.data.banner.text === XSS_BANNER, '공개 배너에 켜진 문구 반영');
+      const set2 = await cB.req('PATCH', '/api/admin/settings', { enabled: false }, { token: adminTok });
+      eq(set2.status, 200, '배너 OFF 200');
+      ok(set2.data.banner.enabled === false && set2.data.banner.text === XSS_BANNER, 'OFF 해도 문구는 보관');
+      const bn2 = await cB.req('GET', '/api/banner');
+      ok(bn2.data.banner.enabled === false && bn2.data.banner.text === '', 'OFF 이면 공개 배너는 꺼짐·문구 미노출');
+      const set3 = await cB.req('PATCH', '/api/admin/settings', { enabled: true }, { token: adminTok });
+      ok(set3.status === 200 && set3.data.banner.enabled === true && set3.data.banner.text === XSS_BANNER, '보관된 문구로 다시 ON');
+
+      /* 26-C. 관리자 강제 삭제 — 정리·WS 4002 */
+      section('26-C. 관리자 방 강제 삭제 — 메시지·첨부·비서·할 일 정리 · WebSocket 4002 종료');
+      const wsDel = await wsConnect(baseB, rid1, okey1);
+      await wsDel.wait((e) => e.type === 'hello', { label: 'hello' });
+      const markDel = wsDel.mark();
+      const delRes = await cB.req('DELETE', '/api/admin/rooms/' + rid1, undefined, { token: adminTok });
+      eq(delRes.status, 200, '관리자 강제 삭제 200');
+      ok(delRes.data.deleted === true && delRes.data.id === rid1 && delRes.data.filesRemoved === 1, '강제 삭제 응답 · filesRemoved 1');
+      await wsDel.wait((e) => e.type === 'room_deleted', { from: markDel, label: 'room_deleted' });
+      await waitFor(() => wsDel.closeCode === 4002, 4000, 'WS 4002 종료');
+      eq(wsDel.closeCode, 4002, '접속 중 WebSocket 이 4002 로 종료');
+      for (const tbl of ['messages', 'room_todos', 'external_bots', 'push_subscriptions', 'assistants', 'members', 'files', 'user_rooms']) {
+        eq((sB.db.get('SELECT COUNT(*) AS n FROM ' + tbl + ' WHERE room_id = ?', [rid1]) || {}).n, 0, '강제 삭제 후 ' + tbl + ' 정리 0건');
+      }
+      eq((sB.db.get('SELECT COUNT(*) AS n FROM rooms WHERE id = ?', [rid1]) || {}).n, 0, '강제 삭제 후 rooms 0건');
+      ok(fileDisk && !fs.existsSync(fileDisk), '강제 삭제 후 첨부파일 디스크에서 삭제');
+      const ov2 = await cB.req('GET', '/api/admin/overview', undefined, { token: adminTok });
+      eq(ov2.data.rooms, 1, '삭제 후 overview 방 1');
+      ok(ov2.data.storage.uploadsFiles === 0 && ov2.data.storage.uploadsBytes === 0, '삭제 후 첨부 저장 용량 0');
+      eq((await cB.req('DELETE', '/api/admin/rooms/' + rid1, undefined, { token: adminTok })).status, 404, '이미 지운 방 다시 삭제 404');
+      eq((await cB.req('DELETE', '/api/admin/rooms/rnope123', undefined, { token: adminTok })).status, 404, '없는 방 삭제 404');
+      const still2 = await cB.req('GET', '/api/rooms/' + rid2, undefined, { token: okey2 });
+      eq(still2.status, 200, '강제 삭제 후에도 다른 방2 는 그대로');
+
+      /* 26-D. 재기동 후에도 설정·세션 유지 */
+      section('26-D. 재기동 후 관리자 설정(공지 배너)·세션 유지');
+      await sB.close();
+      sB = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dirB, fetchImpl: gfetch, silent: true, env: envB });
+      stB = await sB.start();
+      baseB = 'http://127.0.0.1:' + stB.port;
+      const setR = await (httpClient(baseB)).req('GET', '/api/admin/settings', undefined, { token: adminTok });
+      eq(setR.status, 200, '재기동 후 같은 관리자 세션 유효 200');
+      ok(setR.data.banner.enabled === true && setR.data.banner.text === XSS_BANNER, '재기동 후 공지 배너 설정 유지');
+      const bnR = await (httpClient(baseB)).req('GET', '/api/banner');
+      ok(bnR.data.banner.enabled === true && bnR.data.banner.text === XSS_BANNER, '재기동 후 공개 배너 유지');
+      const ovR = await (httpClient(baseB)).req('GET', '/api/admin/overview', undefined, { token: adminTok });
+      ok(ovR.status === 200 && ovR.data.rooms === 1, '재기동 후 DB 보존(방 1)');
+    } catch (e) {
+      ok(false, '26 관리자 예외: ' + (e && e.stack ? e.stack.split('\n').slice(0, 2).join(' | ') : e));
+    } finally {
+      try { await sB.close(); } catch (e) { /* ignore */ }
     }
   })();
 

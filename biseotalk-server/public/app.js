@@ -26,6 +26,7 @@
     modal: null, confirm: null, join: null,
     closedByOwner: false,
     authStatus: { googleEnabled: false, defaultAiEnabled: false, defaultAiDailyLimit: null },
+    banner: { enabled: false, text: '' },
     myRooms: [], session: '', loginUser: null,
     search: { open: false, q: '', ids: null, results: [] }, searchTimer: null,
     replyTo: null, pendingAttachment: null, uploading: false, notify: false,
@@ -308,6 +309,18 @@
     try { await api('/api/me/rooms', { method: 'PUT', token: S.session, body: { rooms: S.myRooms } }); } catch (e) { /* ignore */ }
   }
   function syncRoomsToServer() { if (S.session && S.loginUser) pushRoomsToServer(); }
+  /* 전역 상단 공지 배너 — 관리자 페이지에서 켰을 때만 표시 (문구는 textContent 로만) */
+  function renderGlobalBanner(b) {
+    const wrap = $('#global-banner');
+    const txt = $('#global-banner-text');
+    if (!wrap || !txt) return;
+    const enabled = !!(b && b.enabled === true) && typeof b.text === 'string' && b.text.trim() !== '';
+    S.banner = { enabled: enabled, text: enabled ? String(b.text) : '' };
+    if (!enabled) { wrap.hidden = true; txt.textContent = ''; return; }
+    txt.textContent = S.banner.text;
+    wrap.hidden = false;
+  }
+
   function renderAuthSlot() {
     const slot = $('#auth-slot');
     const chip = $('#login-chip');
@@ -3126,6 +3139,10 @@
         defaultAiDailyLimit: st.defaultAiDailyLimit || null,
       };
     } catch (e) { /* 기본 비활성 유지 */ }
+    try {
+      const bn = await api('/api/banner', { auth: false });
+      renderGlobalBanner(bn && bn.banner);
+    } catch (e) { renderGlobalBanner(null); }
     renderTemplateGrid();
     selectTemplate(S.selectedTemplate);
     renderMyRooms();
