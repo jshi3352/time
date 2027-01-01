@@ -29,6 +29,7 @@ const webpushLib = require('../lib/webpush');
 const netguard = require('../lib/netguard');
 const webhookLib = require('../lib/webhook');
 const meetingLib = require('../lib/meeting');
+const adsLib = require('../lib/ads');
 
 const ROOT = path.resolve(__dirname, '..');
 let pass = 0, fail = 0;
@@ -1449,7 +1450,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270102-1') && home.text.includes('styles.css?v=20270102-1') && home.text.includes('markdown.js?v=20270102-1') && home.text.includes('theme.js?v=20270102-1'), '정적 자산 버전 쿼리 갱신(?v=20270102-1)');
+    ok(home.text.includes('app.js?v=20270102-3') && home.text.includes('styles.css?v=20270102-3') && home.text.includes('markdown.js?v=20270102-3') && home.text.includes('theme.js?v=20270102-3'), '정적 자산 버전 쿼리 갱신(?v=20270102-3)');
 
     /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
     {
@@ -1465,8 +1466,9 @@ async function serverTests(mock) {
       ok((sitemap.headers.get('content-type') || '') === 'application/xml; charset=utf-8', 'sitemap.xml Content-Type application/xml; charset=utf-8');
       const sm = sitemap.text.trim();
       ok(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>') && sm.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">') && sm.endsWith('</urlset>'), 'sitemap.xml 올바른 XML 골격');
-      ok((sm.match(/<url>/g) || []).length === 1 && (sm.match(/<\/url>/g) || []).length === 1, 'sitemap.xml <url> 항목 1개·태그 균형');
+      ok((sm.match(/<url>/g) || []).length === 4 && (sm.match(/<\/url>/g) || []).length === 4, 'sitemap.xml <url> 항목 4개(첫 화면+정책 3장)·태그 균형');
       ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<lastmod>2027-01-02</lastmod>') && sm.includes('<changefreq>weekly</changefreq>') && sm.includes('<priority>1.0</priority>'), 'sitemap.xml https://biseotalk.com/ · lastmod 2027-01-02 · weekly · 1.0');
+      for (const loc of ['https://biseotalk.com/privacy.html', 'https://biseotalk.com/terms.html', 'https://biseotalk.com/cookies.html']) ok(sm.includes('<loc>' + loc + '</loc>'), 'sitemap.xml 정책 페이지 포함: ' + loc);
 
       const html = home.text;
       ok(html.includes('<link rel="canonical" href="https://biseotalk.com/">'), 'index.html canonical https://biseotalk.com/');
@@ -2463,7 +2465,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270102-1') && pageHtml.includes('/theme.js?v=20270102-1') && pageHtml.includes('/share.js?v=20270102-1'), '공유 페이지 정적 자산 ?v=20270102-1');
+    ok(pageHtml.includes('/share.css?v=20270102-3') && pageHtml.includes('/theme.js?v=20270102-3') && pageHtml.includes('/share.js?v=20270102-3'), '공유 페이지 정적 자산 ?v=20270102-3');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -2542,6 +2544,324 @@ async function abTests() {
     ok(false, '30 A+B 예외: ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
   } finally {
     try { await s.close(); } catch (e) { /* ignore */ }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   33. 💰 애드센스 관리자·안전 슬롯·ads.txt · 🍪 정책 3장·쿠키 동의 · 📲 PWA
+   ═══════════════════════════════════════════════════════════════════════ */
+async function adsPwaTests() {
+  const PUB = 'ca-pub-1234567890123456';
+  const SLOT_A = '1234567890';
+  const SLOT_B = '9876543210';
+
+  /* ── 33-A. lib/ads.js 단위 검증 ───────────────────────────────────── */
+  section('33-A. 💰 lib/ads.js — 기본 전부 OFF · 엄격 검증 · ads.txt 자동/덮어쓰기 · 스니펫 안전 파서');
+  {
+    const d = adsLib.defaultSettings();
+    eq(d.enabled, false, '기본값 enabled=false');
+    eq(d.publisherId, '', '기본값 publisherId 빈 값');
+    eq(d.autoAdsEnabled, false, '기본값 autoAdsEnabled=false');
+    eq(d.adsTxt, '', '기본값 adsTxt 빈 값');
+    eq(d.slots.homeFooter.enabled, false, '기본값 homeFooter OFF');
+    eq(d.slots.roomTop.enabled, false, '기본값 roomTop OFF');
+    eq(d.slots.shareFooter.enabled, false, '기본값 shareFooter OFF');
+    eq(adsLib.buildAdsTxt(d), '', '설정 전 ads.txt 빈 문자열');
+    eq(adsLib.buildAdsTxt({ publisherId: PUB, adsTxt: '' }), 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n', '게시자 ID만 있으면 ads.txt 자동 생성');
+    eq(adsLib.buildAdsTxt({ publisherId: PUB, adsTxt: 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\nexample.com, pub-1234567890123456, RESELLER, 0123456789abcdef' }), 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\nexample.com, pub-1234567890123456, RESELLER, 0123456789abcdef\n', 'ads.txt 덮어쓰기 우선');
+    eq(adsLib.buildAdsTxt({ publisherId: 'ca-pub-abc', adsTxt: '' }), '', '잘못된 게시자 ID 는 자동 생성 안 함');
+    eq(adsLib.autoAdsTxtLine(PUB), 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0', 'autoAdsTxtLine');
+
+    // publicConfig: 마스터 OFF 면 enabled:false 뿐
+    eq(JSON.stringify(adsLib.publicConfig({ enabled: false, publisherId: PUB, slots: { homeFooter: { enabled: true, slotId: SLOT_A } } })), JSON.stringify({ enabled: false }), 'publicConfig: OFF 면 {enabled:false} 만 노출');
+    const pc = adsLib.publicConfig({ enabled: true, publisherId: PUB, autoAdsEnabled: true, slots: { homeFooter: { enabled: true, slotId: SLOT_A }, roomTop: { enabled: false, slotId: '' }, shareFooter: { enabled: true, slotId: 'bad' } } });
+    eq(pc.enabled, true, 'publicConfig: ON 이면 enabled=true');
+    eq(pc.publisherId, PUB, 'publicConfig: publisherId 포함');
+    eq(pc.autoAdsEnabled, true, 'publicConfig: autoAdsEnabled 포함');
+    eq(pc.slots.homeFooter.enabled, true, 'publicConfig: homeFooter 켬');
+    eq(pc.slots.homeFooter.slotId, SLOT_A, 'publicConfig: homeFooter slotId');
+    eq(pc.slots.shareFooter.enabled, false, 'publicConfig: 잘못된 slotId 슬롯은 OFF 로 정규화');
+    ok(!JSON.stringify(pc).includes('adsTxt'), 'publicConfig 에 adsTxt 미포함');
+
+    // applyPatch 검증 — 잘못된 값은 전부 400 코드
+    const badPatches = [
+      [{ enabled: 'yes' }, 'bad_enabled', 'enabled 문자열'],
+      [{ autoAdsEnabled: 1 }, 'bad_auto_ads', 'autoAdsEnabled 숫자'],
+      [{ publisherId: 'ca-pub-123' }, 'bad_publisher_id', 'ca-pub 자리수 부족'],
+      [{ publisherId: 'pub-1234567890123456' }, 'bad_publisher_id', 'ca-pub 접두사 없음'],
+      [{ publisherId: 'ca-pub-abcdefghij' }, 'bad_publisher_id', '숫자 아님'],
+      [{ publisherId: PUB + '"><script>alert(1)</script>' }, 'bad_publisher_id', '원시 스크립트 주입'],
+      [{ publisherId: 12345 }, 'bad_publisher_id', '문자열 아님'],
+      [{ slots: { homeFooter: { slotId: '12345' } } }, 'bad_slot_id', '슬롯 5자리'],
+      [{ slots: { homeFooter: { slotId: 'abc123456' } } }, 'bad_slot_id', '슬롯 문자 포함'],
+      [{ slots: { homeFooter: { slotId: '<script>alert(1)</script>' } } }, 'bad_slot_id', '슬롯 원시 스크립트'],
+      [{ slots: { homeFooter: { enabled: 'on', slotId: SLOT_A } } }, 'bad_slot', '슬롯 enabled 문자열'],
+      [{ slots: { unknownSlot: { enabled: true, slotId: SLOT_A } } }, 'bad_slot_key', '알 수 없는 슬롯 키'],
+      [{ slots: [] }, 'bad_slots', 'slots 배열'],
+      [{ adsTxt: '<script>alert(1)</script>' }, 'bad_ads_txt', 'ads.txt 원시 스크립트'],
+      [{ adsTxt: 'google.com, pub-123, DIRECT, f08c47fec0942fa0' }, 'bad_ads_txt', 'ads.txt pub 자리수 부족'],
+      [{ adsTxt: 'ev_il.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0' }, 'bad_ads_txt', '허용 안 된 문자(_) 도메인'],
+      [{ adsTxt: 'evil.c, pub-1234567890123456, DIRECT, f08c47fec0942fa0' }, 'bad_ads_txt', 'TLD 2자 미만 도메인'],
+      [{ adsTxt: 'google.com, pub-1234567890123456, HACK, f08c47fec0942fa0' }, 'bad_ads_txt', 'DIRECT/RESELLER 아님'],
+      [{ adsTxt: 'javascript:alert(1)' }, 'bad_ads_txt', 'javascript: 스킴'],
+      [{ adsTxt: 123 }, 'bad_ads_txt', 'adsTxt 숫자'],
+    ];
+    for (const [patch, code, label] of badPatches) {
+      const r = adsLib.applyPatch(d, patch);
+      ok(r.ok === false && r.code === code && typeof r.message === 'string' && r.message.length > 0, 'applyPatch 거부: ' + label + ' → ' + code, r.ok ? 'allowed!' : r.code);
+    }
+    const good = adsLib.applyPatch(d, { enabled: true, publisherId: '  ' + PUB + '  ', autoAdsEnabled: true, slots: { homeFooter: { enabled: true, slotId: ' ' + SLOT_A + ' ' }, roomTop: { enabled: true, slotId: '' }, shareFooter: { enabled: true, slotId: SLOT_B } } });
+    ok(good.ok === true, 'applyPatch 정상 저장 통과');
+    eq(good.settings.publisherId, PUB, 'applyPatch publisherId trim');
+    eq(good.settings.slots.homeFooter.slotId, SLOT_A, 'applyPatch slotId trim');
+    eq(good.settings.slots.roomTop.enabled, false, 'applyPatch: slotId 없는 roomTop 는 OFF 로 정규화');
+    eq(good.settings.slots.shareFooter.enabled, true, 'applyPatch: shareFooter ON');
+
+    // 스니펫 안전 파서 — 정규식으로 ID만 추출, 원시 HTML 미반환
+    const snip = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1111222233334444" crossorigin="anonymous"></script>\n<ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-1111222233334444" data-ad-slot="5555666677" data-ad-format="auto"></ins>\n<script>(adsbygoogle = window.adsbygoogle || []).push({});</script>';
+    const ps = adsLib.parseSnippet(snip);
+    ok(ps.ok === true && ps.publisherId === 'ca-pub-1111222233334444' && ps.slotId === '5555666677', 'parseSnippet: 게시자 ID·슬롯 추출');
+    ok(!JSON.stringify(ps).includes('<') && !JSON.stringify(ps).includes('script'), 'parseSnippet 응답에 원시 HTML 없음');
+    eq(adsLib.parseSnippet('<script>alert(1)</script>').publisherId, '', 'parseSnippet: XSS 코드에서 게시자 ID 없음');
+    eq(adsLib.parseSnippet('<script>alert(1)</script>').slotId, '', 'parseSnippet: XSS 코드에서 슬롯 없음');
+    eq(adsLib.parseSnippet(12345).ok, false, 'parseSnippet: 문자열 아님 거부');
+    eq(adsLib.parseSnippet('x'.repeat(adsLib.MAX_SNIPPET + 1)).code, 'snippet_too_long', 'parseSnippet: 길이 초과 거부');
+  }
+
+  /* ── 33-B. 서버 API · ads.txt · 인증 · 정적 파일 ─────────────────── */
+  section('33-B. 💰 서버 — /api/ads/config · /ads.txt · /api/admin/ads(인증/검증) · 정적 마커');
+  const mock = createMockAI();
+  const current = { email: 'admin@example.com', sub: 'sub-admin', name: '관리자' };
+  const gfetch = async (url, init) => {
+    if (String(url).startsWith('https://oauth2.googleapis.com/token')) {
+      const payload = { iss: 'https://accounts.google.com', aud: 'cid.apps.googleusercontent.com', sub: current.sub, email: current.email, name: current.name, picture: '', exp: Math.floor(Date.now() / 1000) + 3600 };
+      const idt = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify(payload)).toString('base64url') + '.sig';
+      return jsonRes(200, { id_token: idt });
+    }
+    return mock.fetch(url, init);
+  };
+  const env = { ADMIN_EMAIL: 'admin@example.com', GOOGLE_CLIENT_ID: 'cid.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'csecret', BISEO_MASTER_KEY: crypto.randomBytes(32).toString('hex') };
+  const s = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: gfetch, silent: true, env });
+  const st = await s.start();
+  const base = 'http://127.0.0.1:' + st.port;
+  const c = httpClient(base);
+  async function loginAs(email, sub, next) {
+    current.email = email; current.sub = sub; current.name = String(email).split('@')[0];
+    const sr = await fetch(base + '/api/auth/google/start' + (next === 'admin' ? '?next=admin' : ''), { redirect: 'manual' });
+    const loc = sr.headers.get('location') || '';
+    const state = new URL(loc).searchParams.get('state');
+    const cb = await fetch(base + '/api/auth/google/callback?code=mock-code&state=' + encodeURIComponent(state), { redirect: 'manual' });
+    const cbLoc = cb.headers.get('location') || '';
+    return { cbStatus: cb.status, cbLoc, token: decodeURIComponent(cbLoc.split('login=')[1] || '') };
+  }
+  try {
+    // 1) 기본 상태 — 전부 OFF
+    const cfg0 = await c.req('GET', '/api/ads/config', undefined, { noAuth: true });
+    eq(cfg0.status, 200, 'GET /api/ads/config 200');
+    eq(JSON.stringify(cfg0.data), JSON.stringify({ enabled: false }), '기본 /api/ads/config = {enabled:false} 만');
+    const ads0 = await c.req('GET', '/ads.txt', undefined, { noAuth: true });
+    eq(ads0.status, 404, '설정 전 GET /ads.txt 404');
+    eq(ads0.text, '', '설정 전 ads.txt 빈 본문');
+    ok((ads0.headers.get('content-type') || '') === 'text/plain; charset=utf-8', 'ads.txt Content-Type text/plain; charset=utf-8');
+
+    // 2) 인증 — 무인증 401 · 타인 403
+    for (const [m, p, b] of [['GET', '/api/admin/ads'], ['PATCH', '/api/admin/ads', { enabled: true }], ['POST', '/api/admin/ads/parse', { snippet: snap() }]]) {
+      eq((await c.req(m, p, b, { noAuth: true })).status, 401, '무인증 ' + m + ' ' + p + ' 401');
+    }
+    function snap() { return '<ins data-ad-client="ca-pub-1111222233334444" data-ad-slot="5555666677"></ins>'; }
+    const other = await loginAs('other@gmail.com', 'sub-other');
+    eq((await c.req('GET', '/api/admin/ads', undefined, { token: other.token })).status, 403, '타인 GET /api/admin/ads 403');
+    eq((await c.req('PATCH', '/api/admin/ads', { enabled: true }, { token: other.token })).status, 403, '타인 PATCH /api/admin/ads 403');
+    eq((await c.req('POST', '/api/admin/ads/parse', { snippet: snap() }, { token: other.token })).status, 403, '타인 POST /api/admin/ads/parse 403');
+
+    const adm = await loginAs('admin@example.com', 'sub-admin', 'admin');
+    ok(adm.token.startsWith('s_'), '관리자 세션 발급');
+    const adminTok = adm.token;
+    const g0 = await c.req('GET', '/api/admin/ads', undefined, { token: adminTok });
+    eq(g0.status, 200, '관리자 GET /api/admin/ads 200');
+    ok(g0.data.ok === true && g0.data.ads && g0.data.ads.enabled === false && g0.data.ads.publisherId === '' && g0.data.adsTxtPreview === '', '관리자 기본 설정: 전부 OFF·빈 값');
+    eq(g0.data.adsTxtUrl, 'https://biseotalk.com/ads.txt', '관리자 응답 adsTxtUrl');
+    ok(g0.data.ads.slots && g0.data.ads.slots.homeFooter && g0.data.ads.slots.roomTop && g0.data.ads.slots.shareFooter, '관리자 응답에 3개 슬롯');
+
+    // 3) PATCH 검증 — 400 + 한국어 메시지
+    const bad1 = await c.req('PATCH', '/api/admin/ads', { publisherId: 'ca-pub-12' }, { token: adminTok });
+    eq(bad1.status, 400, '잘못된 publisherId 400');
+    eq(bad1.data.error, 'bad_publisher_id', '잘못된 publisherId 오류 코드');
+    ok(typeof bad1.data.message === 'string' && bad1.data.message.includes('ca-pub-'), '잘못된 publisherId 한국어 안내');
+    eq((await c.req('PATCH', '/api/admin/ads', { publisherId: '<script>alert(1)</script>' }, { token: adminTok })).status, 400, 'publisherId 원시 <script> 400');
+    const bad2 = await c.req('PATCH', '/api/admin/ads', { slots: { homeFooter: { enabled: true, slotId: '<script>' } } }, { token: adminTok });
+    eq(bad2.status, 400, '잘못된 slotId 400');
+    eq(bad2.data.error, 'bad_slot_id', '잘못된 slotId 오류 코드');
+    ok(bad2.data.message.includes('data-ad-slot'), '잘못된 slotId 한국어 안내');
+    eq((await c.req('PATCH', '/api/admin/ads', { slots: { roomTop: { enabled: true, slotId: '12345' } } }, { token: adminTok })).status, 400, '5자리 slotId 400');
+    const bad3 = await c.req('PATCH', '/api/admin/ads', { adsTxt: 'evil<script>, pub-1, DIRECT, x' }, { token: adminTok });
+    eq(bad3.status, 400, '잘못된 adsTxt(위험 문자) 400');
+    eq(bad3.data.error, 'bad_ads_txt', '잘못된 adsTxt 오류 코드');
+    eq((await c.req('PATCH', '/api/admin/ads', { adsTxt: 'not a valid line' }, { token: adminTok })).status, 400, '형식 안 맞는 adsTxt 400');
+    eq((await c.req('PATCH', '/api/admin/ads', { enabled: 'true' }, { token: adminTok })).status, 400, 'enabled 문자열 400');
+    eq((await c.req('PATCH', '/api/admin/ads', { autoAdsEnabled: 'yes' }, { token: adminTok })).status, 400, 'autoAdsEnabled 문자열 400');
+    // 거부된 요청은 설정을 바꾸지 않는다
+    const still0 = await c.req('GET', '/api/admin/ads', undefined, { token: adminTok });
+    ok(still0.data.ads.enabled === false && still0.data.ads.publisherId === '', '검증 실패 요청은 저장되지 않음');
+
+    // 4) 정상 저장 + ads.txt 자동 생성 + 공개 config
+    const save1 = await c.req('PATCH', '/api/admin/ads', {
+      enabled: true, publisherId: PUB, autoAdsEnabled: true,
+      slots: { homeFooter: { enabled: true, slotId: SLOT_A }, roomTop: { enabled: false, slotId: '' }, shareFooter: { enabled: true, slotId: SLOT_B } },
+    }, { token: adminTok });
+    eq(save1.status, 200, '정상 PATCH /api/admin/ads 200');
+    ok(save1.data.ads.enabled === true && save1.data.ads.publisherId === PUB && save1.data.ads.autoAdsEnabled === true, '저장된 설정 반영');
+    eq(save1.data.adsTxtPreview, 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n', '게시자 ID 로 ads.txt 미리보기 자동 생성');
+    const cfg1 = await c.req('GET', '/api/ads/config', undefined, { noAuth: true });
+    eq(cfg1.status, 200, '저장 후 공개 /api/ads/config 200');
+    eq(cfg1.data.enabled, true, '공개 config enabled=true');
+    eq(cfg1.data.publisherId, PUB, '공개 config publisherId');
+    eq(cfg1.data.autoAdsEnabled, true, '공개 config autoAdsEnabled');
+    eq(cfg1.data.slots.homeFooter.enabled, true, '공개 config homeFooter ON');
+    eq(cfg1.data.slots.homeFooter.slotId, SLOT_A, '공개 config homeFooter slotId');
+    eq(cfg1.data.slots.roomTop.enabled, false, '공개 config roomTop OFF');
+    eq(cfg1.data.slots.shareFooter.enabled, true, '공개 config shareFooter ON');
+    ok(!JSON.stringify(cfg1.data).includes('adsTxt'), '공개 config 에 adsTxt 미노출');
+    const txt1 = await c.req('GET', '/ads.txt', undefined, { noAuth: true });
+    eq(txt1.status, 200, '게시자 ID 설정 후 GET /ads.txt 200');
+    eq(txt1.text, 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n', 'ads.txt 자동 생성 본문');
+    ok((txt1.headers.get('content-type') || '') === 'text/plain; charset=utf-8', 'ads.txt 200 Content-Type');
+    ok((txt1.headers.get('cache-control') || '').includes('no-store'), 'ads.txt no-store');
+
+    // 5) ads.txt 덮어쓰기 + 검증
+    const override = 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\nexample.com, pub-1234567890123456, RESELLER, 0123456789abcdef';
+    const save2 = await c.req('PATCH', '/api/admin/ads', { adsTxt: override }, { token: adminTok });
+    eq(save2.status, 200, 'adsTxt 덮어쓰기 PATCH 200');
+    const txt2 = await c.req('GET', '/ads.txt', undefined, { noAuth: true });
+    eq(txt2.text, override + '\n', 'ads.txt 덮어쓰기 반영');
+    const save3 = await c.req('PATCH', '/api/admin/ads', { adsTxt: '' }, { token: adminTok });
+    eq(save3.status, 200, 'adsTxt 비우기 200');
+    eq((await c.req('GET', '/ads.txt', undefined, { noAuth: true })).text, 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n', 'adsTxt 비우면 자동 생성으로 복귀');
+
+    // 6) 마스터 스위치 OFF → 공개 config {enabled:false}, ads.txt 는 유지
+    const save4 = await c.req('PATCH', '/api/admin/ads', { enabled: false }, { token: adminTok });
+    eq(save4.status, 200, '마스터 스위치 OFF 200');
+    eq(JSON.stringify((await c.req('GET', '/api/ads/config', undefined, { noAuth: true })).data), JSON.stringify({ enabled: false }), 'OFF 면 공개 config {enabled:false} 만');
+    eq((await c.req('GET', '/ads.txt', undefined, { noAuth: true })).status, 200, 'OFF 여도 ads.txt 는 게시자 ID 있으면 200 유지');
+    await c.req('PATCH', '/api/admin/ads', { enabled: true }, { token: adminTok });
+
+    // 7) 스니펫 파서 API — ID만 반환, 원시 HTML 미저장
+    const pr = await c.req('POST', '/api/admin/ads/parse', { snippet: snap() }, { token: adminTok });
+    eq(pr.status, 200, 'POST /api/admin/ads/parse 200');
+    eq(pr.data.publisherId, 'ca-pub-1111222233334444', 'parse API publisherId');
+    eq(pr.data.slotId, '5555666677', 'parse API slotId');
+    ok(!pr.text.includes('<ins') && !pr.text.includes('script'), 'parse API 응답에 원시 HTML 없음');
+    const pr2 = await c.req('POST', '/api/admin/ads/parse', { snippet: '<script>alert(1)</script>' }, { token: adminTok });
+    eq(pr2.status, 400, 'ID 없는 스니펫 400');
+    eq(pr2.data.error, 'snippet_not_found', 'ID 없는 스니펫 오류 코드');
+    eq((await c.req('POST', '/api/admin/ads/parse', { snippet: 123 }, { token: adminTok })).status, 400, '스니펫 문자열 아님 400');
+    eq((await c.req('POST', '/api/admin/ads/parse', { snippet: 'x'.repeat(adsLib.MAX_SNIPPET + 1) }, { token: adminTok })).status, 400, '스니펫 길이 초과 400');
+    // 저장소에 원시 스니펫 HTML 이 남지 않았는지 DB 확인
+    const dbRow = s.db.get("SELECT value FROM app_settings WHERE key = 'adsense'");
+    ok(dbRow && !String(dbRow.value).includes('<script') && !String(dbRow.value).includes('<ins'), 'app_settings adsense 에 원시 HTML/<script> 없음');
+
+    // 8) CSP — 공식 AdSense 도메인만 추가, unsafe-inline 없음
+    const home = await c.req('GET', '/', undefined, { noAuth: true });
+    const csp = home.headers.get('content-security-policy') || '';
+    ok(csp.includes("script-src 'self' https://static.cloudflareinsights.com https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com"), 'CSP script-src: 공식 AdSense 도메인만 허용');
+    ok(!/script-src[^;]*'unsafe-inline'/.test(csp), 'CSP script-src 에 unsafe-inline 없음');
+    ok(csp.includes('frame-src \'self\' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com'), 'CSP frame-src: 공식 광고 프레임만');
+    ok(csp.includes('https://ep1.adtrafficquality.google') && csp.includes('https://ep2.adtrafficquality.google') && csp.includes('connect-src'), 'CSP connect-src: adtrafficquality 추가');
+    ok(csp.includes('https://cloudflareinsights.com') && csp.includes("default-src 'self'"), 'CSP 기존 가드 유지');
+
+    // 9) 정적 마커 — 관리자 카드 · ads.js · cookie.js · PWA · 약관 페이지
+    const ah = await c.req('GET', '/admin.html', undefined, { noAuth: true });
+    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-3', '/admin.js?v=20270102-3']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
+    ok(ah.text.indexOf('ads-panel') > ah.text.indexOf('links-panel') && ah.text.indexOf('ads-panel') < ah.text.indexOf('전역 상단 공지 배너'), 'admin.html: 애드센스 카드가 바로가기 카드 아래·공지 배너 위');
+    const aj = (await c.req('GET', '/admin.js', undefined, { noAuth: true })).text;
+    for (const tok of ['/api/admin/ads', '/api/admin/ads/parse', 'saveAds', 'extractSnippet', 'updateAdsUI', 'applyAdsForm', 'AD_SLOT_KEYS', 'ads-slot-', 'btn-save-ads', 'btn-ads-extract', 'defaultAds']) ok(aj.includes(tok), 'admin.js 애드센스 마커: ' + tok);
+    ok(!aj.includes('innerHTML'), 'admin.js 는 여전히 innerHTML 미사용');
+    const ac = (await c.req('GET', '/admin.css', undefined, { noAuth: true })).text;
+    for (const sel of ['.ads-panel', '.ads-grid', '.ads-slot-row', '.ads-slot-row.active', '.ads-policy-note', '.ads-txt-pre', '.ads-foot', '.ads-snippet-target']) ok(ac.includes(sel), 'admin.css 애드센스 스타일: ' + sel);
+    ok(ac.slice(ac.indexOf('@media (max-width: 760px)')).includes('.ads-slot-row { grid-template-columns: minmax(0, 1fr) auto; }'), 'admin.css 모바일 애드센스 카드 1열');
+
+    const adsJs = (await c.req('GET', '/ads.js', undefined, { noAuth: true })).text;
+    for (const tok of ['pagead2.googlesyndication.com/pagead/js/adsbygoogle.js', '/api/ads/config', 'biseotalk_cookie_consent_v1', "choice !== 'all'", 'adsbygoogle', 'data-ad-slot', 'data-ad-client', 'homeFooter', 'roomTop', 'shareFooter', "biseo:cookie-consent", '/^\\/admin', "isAdminPath"]) ok(adsJs.includes(tok), 'ads.js 마커: ' + tok);
+    const cookieJs = (await c.req('GET', '/cookie.js', undefined, { noAuth: true })).text;
+    for (const tok of ['biseotalk_cookie_consent_v1', "'essential'", "'all'", 'cookie-btn-essential', 'cookie-btn-all', '필수만 허용', '모두 허용', '쿠키 안내', '/cookies.html', 'btn-cookie-settings', 'biseo:cookie-consent', 'BiseoCookieConsent', 'BiseoAds']) ok(cookieJs.includes(tok), 'cookie.js 마커: ' + tok);
+    for (const f of ['styles.css', 'share.css', 'cookie.css']) {
+      const css = (await c.req('GET', '/' + f, undefined, { noAuth: true })).text;
+      if (f === 'styles.css') ok(css.includes('.ad-slot') && css.includes('.install-btn') && css.includes('.landing-legal') && css.includes('.footer-link-btn'), 'styles.css: 광고 자리·설치 칩·약관 푸터 스타일');
+      if (f === 'share.css') ok(css.includes('.ad-slot-share-footer') && css.includes('.share-legal') && css.includes('.share-footer-link-btn'), 'share.css: 공유 카드 광고 자리·약관 푸터 스타일');
+      if (f === 'cookie.css') ok(css.includes('.cookie-banner') && css.includes('.cookie-btn-primary') && css.includes('html[data-theme="light"] .cookie-banner') && css.includes('.biseo-cookie-open'), 'cookie.css: 쿠키 배너 스타일(다크·라이트·자리 비켜주기)');
+    }
+
+    // 10) 정책 페이지 3장 + 푸터/공유카드 링크 + sitemap
+    const priv = await c.req('GET', '/privacy.html', undefined, { noAuth: true });
+    eq(priv.status, 200, 'GET /privacy.html 200');
+    ok((priv.headers.get('content-type') || '').includes('text/html'), 'privacy.html text/html');
+    ok(String(priv.headers.get('content-security-policy') || '').includes("script-src 'self'"), 'privacy.html CSP 헤더');
+    for (const tok of ['개인정보처리방침', 'Google 로그인', '이름, 이메일 주소, 프로필 사진', '30일', '계속 보관', 'MCP', 'REST', 'AES-256-GCM', 'Google AdSense', 'DART', 'https://myadcenter.google.com/', 'jshi516@gmail.com', '2027-01-02', '/terms.html', '/cookies.html']) ok(priv.text.includes(tok), 'privacy.html 문구: ' + tok);
+    ok(!/<script(?![^>]*\bsrc=)/i.test(priv.text) && !/\son[a-z]+="/i.test(priv.text), 'privacy.html 인라인 스크립트/핸들러 없음');
+    const terms = await c.req('GET', '/terms.html', undefined, { noAuth: true });
+    eq(terms.status, 200, 'GET /terms.html 200');
+    for (const tok of ['이용약관', '무료', 'API 키', '비용', '본인', '금지 행위', '참고용', '변경', '중단', '2027-01-02', 'jshi516@gmail.com']) ok(terms.text.includes(tok), 'terms.html 문구: ' + tok);
+    ok(!/<script(?![^>]*\bsrc=)/i.test(terms.text) && !/\son[a-z]+="/i.test(terms.text), 'terms.html 인라인 스크립트/핸들러 없음');
+    const ck = await c.req('GET', '/cookies.html', undefined, { noAuth: true });
+    eq(ck.status, 200, 'GET /cookies.html 200');
+    for (const tok of ['쿠키 안내', 'biseotalk_theme', 'biseotalk_my_rooms_v1', 'biseo.session', 'biseotalk_cookie_consent_v1', 'Google AdSense', 'DART', '차단', '삭제', 'Safari', 'Chrome', 'myadcenter.google.com', 'btn-cookie-settings', 'js-cookie-settings']) ok(ck.text.includes(tok), 'cookies.html 문구: ' + tok);
+    ok(!/<script(?![^>]*\bsrc=)/i.test(ck.text) && !/\son[a-z]+="/i.test(ck.text), 'cookies.html 인라인 스크립트/핸들러 없음');
+    ok((ck.text.match(/id="btn-cookie-settings"/g) || []).length === 1, 'cookies.html: id="btn-cookie-settings" 중복 없음(1개)');
+    const sm = (await c.req('GET', '/sitemap.xml', undefined, { noAuth: true })).text;
+    ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<loc>https://biseotalk.com/privacy.html</loc>') && sm.includes('<loc>https://biseotalk.com/terms.html</loc>') && sm.includes('<loc>https://biseotalk.com/cookies.html</loc>'), 'sitemap.xml 에 / + 정책 3장 포함');
+
+    // index.html — 푸터·쿠키 설정 버튼·광고 자리·PWA 메타
+    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-3', '/ads.js?v=20270102-3', '/pwa.js?v=20270102-3', '/cookie.css?v=20270102-3']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
+    ok(home.text.indexOf('id="ad-slot-home-footer"') > home.text.indexOf('class="bento"') && home.text.indexOf('id="ad-slot-home-footer"') < home.text.indexOf('landing-footer'), 'index.html: 첫 화면 하단 광고 자리가 Bento 아래·푸터 위');
+    ok(home.text.indexOf('id="ad-slot-room-top"') > home.text.indexOf('room-header') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('id="messages"') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('class="composer-wrap"'), 'index.html: 채팅방 상단 광고 자리가 헤더 아래·입력창 멀리 위');
+    ok(!/<script(?![^>]*\bsrc=)/i.test(home.text) && !/\son[a-z]+="/i.test(home.text), 'index.html 인라인 스크립트/핸들러 없음 유지');
+    ok(home.text.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />'), 'index.html Google Search Console 소유권 확인 메타 태그 유지');
+    ok(home.text.indexOf('id="btn-cookie-settings"') > home.text.indexOf('<footer class="landing-footer"'), 'index.html: 쿠키 설정 변경 버튼이 랜딩 푸터 안');
+
+    // 공유 카드 렌더에 약관 푸터·광고 자리·외부 스크립트
+    const shareHtml = sharecardLib.renderShareHtml({ roomTitle: '테스트 회의', body: '**결론**\n- 하나', createdAt: Date.now(), shareId: 'abcDEF1234567890', baseUrl: 'https://biseotalk.com' });
+    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-3', '/ads.js?v=20270102-3', '/cookie.css?v=20270102-3', '/share.css?v=20270102-3', '/share.js?v=20270102-3']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
+    ok(!/<script(?![^>]*\bsrc=)/i.test(shareHtml) && !/\son[a-z]+="/i.test(shareHtml), '공유 카드 페이지 인라인 스크립트/핸들러 없음');
+    ok(!shareHtml.includes('k=') && !shareHtml.includes('token_hash'), '공유 카드 페이지에 금지값(k=·token_hash) 없음');
+
+    // 11) PWA — 매니페스트 · 아이콘 4종 · index 메타 · sw.js · pwa.js · offline
+    const mf = await c.req('GET', '/manifest.webmanifest', undefined, { noAuth: true });
+    eq(mf.status, 200, 'GET /manifest.webmanifest 200');
+    eq(mf.headers.get('content-type'), 'application/manifest+json; charset=utf-8', 'manifest Content-Type application/manifest+json; charset=utf-8');
+    let mj = null; try { mj = JSON.parse(mf.text); } catch (e) { mj = null; }
+    ok(mj && mj.name === '비서톡 — AI 비서 팀 회의실', 'manifest name');
+    ok(mj && mj.short_name === '비서톡', 'manifest short_name');
+    ok(mj && mj.start_url === '/' && mj.scope === '/', 'manifest start_url·scope = /');
+    ok(mj && mj.display === 'standalone', 'manifest display standalone');
+    ok(mj && mj.background_color === '#0b0f1a' && mj.theme_color === '#4f46e5', 'manifest background_color·theme_color');
+    ok(mj && Array.isArray(mj.icons) && mj.icons.length === 3, 'manifest icons 3개');
+    const iconBy = (src) => (mj.icons || []).find((i) => i.src === src) || {};
+    ok(iconBy('/icons/icon-192.png').sizes === '192x192' && iconBy('/icons/icon-192.png').type === 'image/png', 'manifest icon 192');
+    ok(iconBy('/icons/icon-512.png').sizes === '512x512' && iconBy('/icons/icon-512.png').type === 'image/png', 'manifest icon 512');
+    ok(iconBy('/icons/icon-maskable-512.png').sizes === '512x512' && iconBy('/icons/icon-maskable-512.png').purpose === 'maskable', 'manifest icon maskable 512');
+    const iconSpecs = [['/icons/icon-192.png', 192], ['/icons/icon-512.png', 512], ['/icons/icon-maskable-512.png', 512], ['/icons/apple-touch-icon.png', 180]];
+    for (const [p, size] of iconSpecs) {
+      const r = await fetch(base + p);
+      const buf = Buffer.from(await r.arrayBuffer());
+      eq(r.status, 200, 'GET ' + p + ' 200');
+      ok((r.headers.get('content-type') || '').includes('image/png'), p + ' image/png');
+      ok(buf.length > 1000 && buf.slice(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')), p + ' PNG 시그니처');
+      eq(buf.readUInt32BE(16), size, p + ' 너비 ' + size);
+      eq(buf.readUInt32BE(20), size, p + ' 높이 ' + size);
+    }
+    for (const tok of ['<link rel="manifest" href="/manifest.webmanifest">', '<meta name="theme-color" content="#4f46e5">', '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">', '<meta name="apple-mobile-web-app-capable" content="yes">', '<meta name="apple-mobile-web-app-title" content="비서톡">']) ok(home.text.includes(tok), 'index.html PWA 메타: ' + tok);
+    const sw = (await c.req('GET', '/sw.js', undefined, { noAuth: true })).text;
+    for (const tok of ["addEventListener('push'", "addEventListener('notificationclick'", 'showNotification', 'skipWaiting', 'clients.claim', "addEventListener('fetch'", "req.method !== 'GET'", "pathname.startsWith('/api/')", "pathname.startsWith('/admin')", "pathname.startsWith('/s/')", "pathname === '/ads.txt'", '/offline.html', 'Network-First', 'Cache-First', "url.origin !== self.location.origin", 'isStaticAsset', 'isNeverCachedPath']) ok(sw.includes(tok), 'sw.js 마커: ' + tok);
+    ok(sw.includes("const SW_CACHE = 'biseotalk-static-"), 'sw.js 캐시 이름 버전');
+    const off = await c.req('GET', '/offline.html', undefined, { noAuth: true });
+    eq(off.status, 200, 'GET /offline.html 200');
+    ok(off.text.includes('오프라인') && off.text.includes('다시 시도'), 'offline.html 안내 문구');
+    const pwaJs = (await c.req('GET', '/pwa.js', undefined, { noAuth: true })).text;
+    for (const tok of ['beforeinstallprompt', 'appinstalled', "serviceWorker.register('/sw.js'", 'btn-install-app', 'standalone']) ok(pwaJs.includes(tok), 'pwa.js 마커: ' + tok);
+    eq((home.text.match(/id="btn-install-app"/g) || []).length, 1, 'index.html: #btn-install-app 1개');
+    ok(/<button id="btn-install-app"[^>]*\bhidden\b/.test(home.text), 'index.html: 앱 설치 칩은 기본 숨김(hidden)');
+  } finally {
+    await s.close();
   }
 }
 
@@ -4068,7 +4388,7 @@ async function abTests() {
         const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
         ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
       }
-      ok(ah.text.includes('/admin.css?v=20270102-2'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-2)');
+      ok(ah.text.includes('/admin.css?v=20270102-3'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-3)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
@@ -4313,7 +4633,7 @@ async function abTests() {
     // 배경 레이어: 오로라 3겹 + 도트/그리드
     ok(html.includes('class="landing-bg" aria-hidden="true"'), 'index.html: 랜딩 배경 레이어(.landing-bg)');
     ok(['aurora aurora-a', 'aurora aurora-b', 'aurora aurora-c', 'landing-grid'].every((c) => html.includes('class="' + c + '"')), 'index.html: 오로라 3겹 + 도트/그리드 텍스처');
-    ok(html.includes('<meta name="theme-color" content="#07080F">'), 'index.html: theme-color 다크(#07080F)');
+    ok(html.includes('<meta name="theme-color" content="#4f46e5">'), 'index.html: theme-color PWA 브랜드 컬러(#4f46e5 · 첫 페인트 전 theme.js 가 테마별로 다시 맞춤)');
 
     // 히어로 2단: 좌측 배지·카피·라이브 미리보기 / 우측 create-card
     ok(html.includes('class="hero-badge"') && html.includes('Multi-AI Collaboration Workspace'), '히어로 배지 "Multi-AI Collaboration Workspace"');
@@ -4377,7 +4697,7 @@ async function abTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270102-1"></script>'), 'index.html: theme.js?v=20270102-1 로드');
+    ok(html.includes('<script src="/theme.js?v=20270102-3"></script>'), 'index.html: theme.js?v=20270102-3 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -4702,7 +5022,7 @@ async function abTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270102-1') && html.includes('styles.css?v=20270102-1') && html.includes('theme.js?v=20270102-1') && html.includes('markdown.js?v=20270102-1'), 'index.html: 정적 자산 ?v=20270102-1');
+    ok(html.includes('app.js?v=20270102-3') && html.includes('styles.css?v=20270102-3') && html.includes('theme.js?v=20270102-3') && html.includes('markdown.js?v=20270102-3'), 'index.html: 정적 자산 ?v=20270102-3');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -5122,6 +5442,7 @@ async function abTests() {
   await serverTests(mock);
   await p1Tests();
   await abTests();
+  await adsPwaTests();
 
   console.log('\n════════════════════════════════════════');
   console.log('통과 ' + pass + '건 · 실패 ' + fail + '건');

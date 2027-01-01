@@ -141,7 +141,7 @@ function renderShareHtml(share) {
   const bodyHtml = markdownLib.render(body);
   const title = String(s.roomTitle || '회의록');
   const desc = excerptOf(highlights.conclusion[0] || body, 150) || '비서톡 회의록 공유 카드';
-  const v = '20270102-1';
+  const v = '20270102-3';
   // 공유 카드 주소(og:url·canonical) — 요청이 들어온 실제 도메인 기준(로컬 개발 http://localhost:포트 도 그대로 동작).
   // · baseUrl 검증: http/https 절대 주소만 허용하고 끝 슬래시는 제거. shareId 는 base64url 문자만 허용.
   const base = typeof s.baseUrl === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(s.baseUrl) ? s.baseUrl.replace(/\/+$/, '') : '';
@@ -168,6 +168,7 @@ function renderShareHtml(share) {
     + '  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 100 100\'%3E%3Ctext y=\'.9em\' font-size=\'90\'%3E%F0%9F%93%8B%3C/text%3E%3C/svg%3E">\n'
     + '  <script src="/theme.js?v=' + v + '"></script>\n'
     + '  <link rel="stylesheet" href="/share.css?v=' + v + '">\n'
+    + '  <link rel="stylesheet" href="/cookie.css?v=' + v + '">\n'
     + '</head>\n<body>\n'
     + '  <div class="share-bg" aria-hidden="true"><span class="share-aurora share-aurora-a"></span><span class="share-aurora share-aurora-b"></span></div>\n'
     + '  <main class="share-wrap" id="share-card">\n'
@@ -186,20 +187,31 @@ function renderShareHtml(share) {
     + '      </section>\n'
     + '    </article>\n'
     + '    <a class="share-cta" id="share-cta" href="/">비서톡에서 나만의 AI 회의방 만들기 →</a>\n'
+    + '    <div id="ad-slot-share-footer" class="ad-slot ad-slot-share-footer" hidden aria-label="광고"></div>\n'
     + '    <p class="share-foot">비서톡 · 친구도 내 AI 비서들도 한 방에</p>\n'
+    + '    <footer class="share-legal" aria-label="약관 및 정책">\n'
+    + '      <a href="/privacy.html">개인정보처리방침</a><span aria-hidden="true"> · </span>\n'
+    + '      <a href="/terms.html">이용약관</a><span aria-hidden="true"> · </span>\n'
+    + '      <a href="/cookies.html">쿠키 안내</a><span aria-hidden="true"> · </span>\n'
+    + '      <button id="btn-cookie-settings" class="share-footer-link-btn" type="button">쿠키 설정 변경</button>\n'
+    + '    </footer>\n'
     + '  </main>\n'
     + '  <script src="/share.js?v=' + v + '"></script>\n'
+    + '  <script src="/cookie.js?v=' + v + '"></script>\n'
+    + '  <script src="/ads.js?v=' + v + '"></script>\n'
     + '</body>\n</html>\n';
 }
 
 function renderShareNotFoundHtml() {
   return '<!DOCTYPE html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<meta name="robots" content="noindex"><title>공유 카드를 찾을 수 없어요 · 비서톡</title>'
-    + '<script src="/theme.js?v=20270102-1"></script><link rel="stylesheet" href="/share.css?v=20270102-1"></head>'
+    + '<script src="/theme.js?v=20270102-3"></script><link rel="stylesheet" href="/share.css?v=20270102-3"></head>'
     + '<body><main class="share-wrap share-missing"><div class="share-card"><div class="share-missing-emoji" aria-hidden="true">🔒</div>'
     + '<h1 class="share-title">공유 카드를 찾을 수 없어요</h1>'
     + '<p class="share-meta">방장이 공유를 취소했거나 주소가 올바르지 않아요.</p>'
-    + '<a class="share-cta" href="/">비서톡에서 나만의 AI 회의방 만들기 →</a></div></main></body></html>\n';
+    + '<a class="share-cta" href="/">비서톡에서 나만의 AI 회의방 만들기 →</a></div>'
+    + '<footer class="share-legal" aria-label="약관 및 정책"><a href="/privacy.html">개인정보처리방침</a><span aria-hidden="true"> · </span><a href="/terms.html">이용약관</a><span aria-hidden="true"> · </span><a href="/cookies.html">쿠키 안내</a></footer>'
+    + '</main></body></html>\n';
 }
 
 module.exports = { parseSummaryHighlights, hasHighlights, renderShareHtml, renderShareNotFoundHtml, escapeHtml };

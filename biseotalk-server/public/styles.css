@@ -2139,3 +2139,58 @@ html[data-theme="dark"] .voice-status {
   .voice-btn.listening { animation: none; }
   .voice-btn { transition: none; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   2027-01-02 💰 애드센스 광고 자리 · 📜 랜딩 푸터 약관 링크 · 📲 앱 설치 칩
+   ※ 광고 자리(.ad-slot)는 관리자에서 켜고 광고 단위 ID가 있을 때만 ads.js 가 보여 준다.
+     hidden 상태에서는 어떤 빈 칸도 차지하지 않는다.
+   ═══════════════════════════════════════════════════════════════════════ */
+.ad-slot { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; }
+.ad-slot[hidden] { display: none !important; }
+.ad-slot-home-footer {
+  margin: 28px auto 0; max-width: 728px; min-height: 0; border-radius: 16px;
+}
+.ad-slot-room-top {
+  flex-shrink: 0; margin: 6px 14px 0; padding: 0; max-width: none; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+}
+html[data-theme="dark"] .ad-slot-room-top { background: rgba(17, 20, 34, 0.55); }
+
+/* 📜 랜딩 하단 푸터 + 약관 링크 */
+#view-landing .landing-footer { margin-top: 6px; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+#view-landing .landing-legal {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 9px;
+  font-size: 11.5px; color: #6B7494;
+}
+#view-landing .landing-legal a, #view-landing .footer-link-btn {
+  color: #8A93B8; font-weight: 700; text-decoration: none; font-size: 11.5px;
+  background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit;
+}
+#view-landing .landing-legal a:hover, #view-landing .footer-link-btn:hover { color: #C4B5FD; text-decoration: underline; }
+#view-landing .landing-legal span { color: #4B5473; }
+html[data-theme="light"] #view-landing .landing-legal { color: var(--muted); }
+html[data-theme="light"] #view-landing .landing-legal a, html[data-theme="light"] #view-landing .footer-link-btn { color: #5c6484; }
+html[data-theme="light"] #view-landing .landing-legal a:hover, html[data-theme="light"] #view-landing .footer-link-btn:hover { color: var(--primary); }
+html[data-theme="light"] #view-landing .landing-legal span { color: var(--muted-2); }
+
+/* 📲 앱 설치 칩 (beforeinstallprompt 가 왔을 때만 보임 · 기본 hidden) */
+.install-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 11px;
+  border-radius: 999px; border: 1px solid #cfd4f5; background: #fff; color: #353d63;
+  font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  box-shadow: var(--shadow-sm); transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.install-btn:hover { border-color: var(--primary); color: var(--primary); background: #f6f5ff; }
+.install-btn[hidden] { display: none !important; }
+#view-landing .install-btn { background: rgba(17, 20, 34, .62); border-color: rgba(255, 255, 255, .13); color: #C9D0EA; box-shadow: none; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+#view-landing .install-btn:hover { background: rgba(34, 211, 238, .09); border-color: rgba(34, 211, 238, .5); color: #E7FBFF; }
+html[data-theme="light"] #view-landing .install-btn { background: #fff; border-color: #cfd4f5; color: #353d63; box-shadow: var(--shadow-sm); }
+html[data-theme="light"] #view-landing .install-btn:hover { background: #f6f5ff; border-color: var(--primary); color: var(--primary); }
+@media (max-width: 760px) {
+  .landing-top-right .install-btn { width: 32px; padding: 0; justify-content: center; font-size: 15px; }
+  .landing-top-right .install-btn-text { display: none; }
+}
+@media (max-width: 640px) {
+  .ad-slot-room-top { margin: 4px 10px 0; }
+  #view-landing .landing-legal { font-size: 11px; gap: 3px 7px; }
+}

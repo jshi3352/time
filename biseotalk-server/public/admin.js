@@ -9,6 +9,9 @@
   const $ = (sel, root) => (root || document).querySelector(sel);
   const SESSION_KEY = 'biseo.admin.session';
   const MAX_BANNER = 200;
+  const AD_SLOT_KEYS = ['homeFooter', 'roomTop', 'shareFooter'];
+  const AD_PUBLISHER_RE = /^ca-pub-\d{10,20}$/;
+  const AD_SLOT_RE = /^\d{6,20}$/;
 
   const S = {
     token: '',
@@ -17,9 +20,12 @@
     overview: null,
     rooms: [],
     settings: { enabled: false, text: '' },
+    ads: null,
     search: '',
     pendingDelete: null,
     savingBanner: false,
+    savingAds: false,
+    extractingSnippet: false,
     deleting: false,
     loading: false,
     screen: 'loading',
@@ -198,7 +204,7 @@
     if (chip) chip.textContent = '👤 ' + ((S.user && S.user.email) || '관리자');
     showScreen('admin-dashboard');
     renderOverview();
-    await Promise.all([loadSettings(), loadRooms()]);
+    await Promise.all([loadSettings(), loadAds(), loadRooms()]);
   }
 
   /* ── 운영 요약 카드 ──────────────────────────────────────────────── */
@@ -293,6 +299,162 @@
       else setBannerMsg(e.message || '저장하지 못했어요.', true);
     } finally {
       S.savingBanner = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  /* ── 💰 구글 애드센스 광고 설정 ──────────────────────────────────── */
+  function defaultAds() {
+    return {
+      enabled: false, publisherId: '', autoAdsEnabled: false, adsTxt: '',
+      slots: {
+        homeFooter: { enabled: false, slotId: '' },
+        roomTop: { enabled: false, slotId: '' },
+        shareFooter: { enabled: false, slotId: '' },
+      },
+    };
+  }
+  function setAdsMsg(msg, isErr) {
+    const m = $('#ads-msg');
+    if (!m) return;
+    m.textContent = msg || '';
+    m.className = 'save-msg' + (isErr ? ' err' : '');
+  }
+  function setSnippetMsg(msg, isErr) {
+    const m = $('#ads-snippet-msg');
+    if (!m) return;
+    m.textContent = msg || '';
+    m.className = 'save-msg' + (isErr ? ' err' : '');
+  }
+  function adsPreviewText() {
+    const txtEl = $('#ads-txt-input');
+    const pubEl = $('#ads-publisher');
+    const custom = (txtEl ? txtEl.value : '').replace(/\r\n?/g, '\n').trim();
+    if (custom) return custom;
+    const pub = (pubEl ? pubEl.value : '').trim();
+    if (AD_PUBLISHER_RE.test(pub)) return 'google.com, pub-' + pub.slice('ca-pub-'.length) + ', DIRECT, f08c47fec0942fa0';
+    return '';
+  }
+  function updateAdsUI() {
+    const enabledEl = $('#ads-enabled');
+    const stateEl = $('#ads-state');
+    const on = !!(enabledEl && enabledEl.checked);
+    if (stateEl) {
+      stateEl.textContent = on ? 'ON' : 'OFF';
+      stateEl.className = 'state-pill ' + (on ? 'on' : 'off');
+    }
+    const prev = $('#ads-txt-preview');
+    if (prev) {
+      const t = adsPreviewText();
+      prev.textContent = t || '아직 설정되지 않았어요 — 게시자 ID를 입력하면 자동으로 만들어져요.';
+    }
+    for (const key of AD_SLOT_KEYS) {
+      const row = document.querySelector('.ads-slot-row[data-slot="' + key + '"]');
+      if (!row) continue;
+      const toggle = $('#ads-slot-' + key + '-enabled');
+      const idEl = $('#ads-slot-' + key + '-id');
+      const hasId = !!(idEl && AD_SLOT_RE.test(idEl.value.trim()));
+      row.classList.toggle('active', !!(toggle && toggle.checked && hasId));
+    }
+  }
+  function applyAdsForm() {
+    const a = S.ads || defaultAds();
+    const setChk = (sel, v) => { const n = $(sel); if (n) n.checked = !!v; };
+    const setVal = (sel, v) => { const n = $(sel); if (n) n.value = v || ''; };
+    setChk('#ads-enabled', a.enabled);
+    setVal('#ads-publisher', a.publisherId);
+    setChk('#ads-auto-ads', a.autoAdsEnabled);
+    setVal('#ads-txt-input', a.adsTxt);
+    for (const key of AD_SLOT_KEYS) {
+      const slot = (a.slots && a.slots[key]) || { enabled: false, slotId: '' };
+      setChk('#ads-slot-' + key + '-enabled', slot.enabled);
+      setVal('#ads-slot-' + key + '-id', slot.slotId);
+    }
+    setAdsMsg('');
+    setSnippetMsg('');
+    updateAdsUI();
+  }
+  async function loadAds() {
+    try {
+      const res = await api('/api/admin/ads');
+      S.ads = res.ads || defaultAds();
+      applyAdsForm();
+    } catch (e) { handleAdminError(e); }
+  }
+  async function saveAds() {
+    if (S.savingAds) return;
+    const btn = $('#btn-save-ads');
+    const body = {
+      enabled: !!($('#ads-enabled') && $('#ads-enabled').checked),
+      publisherId: ($('#ads-publisher') ? $('#ads-publisher').value : '').trim(),
+      autoAdsEnabled: !!($('#ads-auto-ads') && $('#ads-auto-ads').checked),
+      adsTxt: ($('#ads-txt-input') ? $('#ads-txt-input').value : ''),
+      slots: {},
+    };
+    for (const key of AD_SLOT_KEYS) {
+      const on = $('#ads-slot-' + key + '-enabled');
+      const idEl = $('#ads-slot-' + key + '-id');
+      body.slots[key] = { enabled: !!(on && on.checked), slotId: (idEl ? idEl.value : '').trim() };
+    }
+    if (body.publisherId && !AD_PUBLISHER_RE.test(body.publisherId)) { setAdsMsg('게시자 ID는 ca-pub- 뒤에 숫자 10~20자리여야 해요. 예: ca-pub-1234567890123456', true); return; }
+    for (const key of AD_SLOT_KEYS) {
+      const s = body.slots[key];
+      if (s.slotId && !AD_SLOT_RE.test(s.slotId)) { setAdsMsg('광고 단위 ID(data-ad-slot)는 숫자 6~20자리여야 해요.', true); return; }
+      if (s.enabled && !s.slotId) { setAdsMsg('광고를 표시하려면 그 위치의 광고 단위 ID(data-ad-slot)를 입력해 주세요.', true); return; }
+    }
+    if (body.enabled && !body.publisherId) { setAdsMsg('애드센스를 켜려면 게시자 ID(ca-pub-…)를 입력해 주세요.', true); return; }
+    S.savingAds = true;
+    if (btn) btn.disabled = true;
+    setAdsMsg('');
+    try {
+      const res = await api('/api/admin/ads', { method: 'PATCH', body: body });
+      S.ads = res.ads || defaultAds();
+      applyAdsForm();
+      setAdsMsg(res.ads && res.ads.enabled
+        ? '저장됐어요 — 쿠키 ‘모두 허용’ 방문자에게만 광고 자리가 보여요.'
+        : '저장됐어요 — 애드센스 광고를 껐어요(빈 광고 칸 없음).');
+      toast('애드센스 설정을 저장했어요.');
+    } catch (e) {
+      if (e.status === 401 || e.status === 403 || e.status === 503) handleAdminError(e);
+      else setAdsMsg(e.message || '저장하지 못했어요.', true);
+    } finally {
+      S.savingAds = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+  async function extractSnippet() {
+    if (S.extractingSnippet) return;
+    const ta = $('#ads-snippet');
+    const btn = $('#btn-ads-extract');
+    const snippet = ta ? ta.value : '';
+    if (!snippet.trim()) { setSnippetMsg('붙여넣은 코드가 비어 있어요.', true); return; }
+    S.extractingSnippet = true;
+    if (btn) btn.disabled = true;
+    setSnippetMsg('');
+    try {
+      const res = await api('/api/admin/ads/parse', { method: 'POST', body: { snippet: snippet } });
+      const parts = [];
+      if (res.publisherId) {
+        const p = $('#ads-publisher');
+        if (p) p.value = res.publisherId;
+        parts.push('게시자 ID ' + res.publisherId);
+      }
+      const targetSel = $('#ads-snippet-target');
+      const target = targetSel ? targetSel.value : 'homeFooter';
+      if (res.slotId && AD_SLOT_KEYS.indexOf(target) >= 0) {
+        const idEl = $('#ads-slot-' + target + '-id');
+        if (idEl) idEl.value = res.slotId;
+        parts.push('광고 단위 ID ' + res.slotId);
+      }
+      if (ta) ta.value = '';
+      updateAdsUI();
+      if (parts.length) setSnippetMsg(parts.join(' · ') + ' 를 뽑았어요 — 위치 스위치를 켜고 ‘애드센스 설정 저장’을 누르세요.');
+      else setSnippetMsg('코드에서 게시자 ID·광고 단위 ID를 찾지 못했어요.', true);
+    } catch (e) {
+      if (e.status === 401 || e.status === 403 || e.status === 503) handleAdminError(e);
+      else setSnippetMsg(e.message || '코드를 읽지 못했어요.', true);
+    } finally {
+      S.extractingSnippet = false;
       if (btn) btn.disabled = false;
     }
   }
@@ -420,13 +582,15 @@
     const btns = [$('#btn-refresh'), $('#btn-refresh-rooms')].filter(Boolean);
     for (const b of btns) b.disabled = true;
     try {
-      const [ov, st, rm] = await Promise.all([api('/api/admin/overview'), api('/api/admin/settings'), api('/api/admin/rooms')]);
+      const [ov, st, rm, ad] = await Promise.all([api('/api/admin/overview'), api('/api/admin/settings'), api('/api/admin/rooms'), api('/api/admin/ads')]);
       S.overview = ov;
       S.user = ov.admin || S.user;
       S.settings = { enabled: !!(st.banner && st.banner.enabled), text: (st.banner && st.banner.text) || '' };
       S.rooms = Array.isArray(rm.rooms) ? rm.rooms : [];
+      S.ads = ad.ads || defaultAds();
       renderOverview();
       applySettingsToForm();
+      applyAdsForm();
       renderRooms();
       if (!silent) toast('최신 상태로 새로고침했어요.');
     } catch (e) {
@@ -461,6 +625,26 @@
     if (textEl) textEl.addEventListener('input', () => { setBannerMsg(''); updateBannerUI(); });
     const saveBtn = $('#btn-save-banner');
     if (saveBtn) saveBtn.addEventListener('click', saveBanner);
+
+    /* 💰 애드센스 설정 이벤트 */
+    const adsEnabled = $('#ads-enabled');
+    if (adsEnabled) adsEnabled.addEventListener('change', () => { setAdsMsg(''); updateAdsUI(); });
+    const adsPublisher = $('#ads-publisher');
+    if (adsPublisher) adsPublisher.addEventListener('input', () => { setAdsMsg(''); updateAdsUI(); });
+    const adsAuto = $('#ads-auto-ads');
+    if (adsAuto) adsAuto.addEventListener('change', () => { setAdsMsg(''); });
+    const adsTxtInput = $('#ads-txt-input');
+    if (adsTxtInput) adsTxtInput.addEventListener('input', () => { setAdsMsg(''); updateAdsUI(); });
+    for (const key of AD_SLOT_KEYS) {
+      const t = $('#ads-slot-' + key + '-enabled');
+      if (t) t.addEventListener('change', () => { setAdsMsg(''); updateAdsUI(); });
+      const i = $('#ads-slot-' + key + '-id');
+      if (i) i.addEventListener('input', () => { setAdsMsg(''); updateAdsUI(); });
+    }
+    const adsExtractBtn = $('#btn-ads-extract');
+    if (adsExtractBtn) adsExtractBtn.addEventListener('click', extractSnippet);
+    const adsSaveBtn = $('#btn-save-ads');
+    if (adsSaveBtn) adsSaveBtn.addEventListener('click', saveAds);
 
     const searchEl = $('#room-search');
     if (searchEl) searchEl.addEventListener('input', () => { S.search = searchEl.value; renderRooms(); });

@@ -7,7 +7,7 @@
   <title>비서톡 관리자</title>
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9B%A1%EF%B8%8F%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/admin.css?v=20270102-2">
+  <link rel="stylesheet" href="/admin.css?v=20270102-3">
 </head>
 <body class="admin-body">
   <div id="admin-app">
@@ -124,6 +124,108 @@ ADMIN_EMAIL=관리자_구글_이메일@gmail.com</pre>
           </p>
         </section>
 
+        <!-- 💰 구글 애드센스 광고 설정 (기본 전부 OFF — 승인 전 빈 광고 칸 0개) -->
+        <section class="panel ads-panel" id="ads-panel" aria-label="구글 애드센스 광고 설정">
+          <div class="sec-head">
+            <h2 class="sec-title">💰 구글 애드센스 광고 설정</h2>
+            <span id="ads-state" class="state-pill off">OFF</span>
+          </div>
+          <p class="panel-desc">기본값은 모두 꺼짐(OFF)이라 승인 전에는 빈 광고 칸이 보이지 않아요. 게시자 ID(<code>ca-pub-…</code>)와 숫자 광고 단위 ID(<code>data-ad-slot</code>)만 안전하게 검증해 저장하며, <strong>임의의 HTML·&lt;script&gt; 코드는 저장하지 않아요</strong>. 애드센스에서 받은 코드를 그대로 붙여넣으면 게시자 ID와 광고 단위 ID만 자동으로 뽑아요.</p>
+
+          <label class="switch-row" for="ads-enabled">
+            <input id="ads-enabled" class="switch-input" type="checkbox">
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+            <span class="switch-label">애드센스 광고 켜기 (마스터 스위치)</span>
+          </label>
+
+          <div class="ads-grid">
+            <div class="ads-field">
+              <label class="field-label" for="ads-publisher">게시자 ID (Publisher ID)</label>
+              <input id="ads-publisher" class="input" type="text" maxlength="40" placeholder="ca-pub-1234567890123456" autocomplete="off" spellcheck="false">
+              <span class="ads-hint">형식: <code>ca-pub-</code> + 숫자 10~20자리 (비우면 광고 없음)</span>
+            </div>
+            <label class="switch-row ads-auto-row" for="ads-auto-ads">
+              <input id="ads-auto-ads" class="switch-input" type="checkbox">
+              <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              <span class="switch-label">자동 광고 (공식 adsbygoogle.js 로드)</span>
+            </label>
+          </div>
+
+          <div class="ads-snippet">
+            <label class="field-label" for="ads-snippet">애드센스 코드 붙여넣기 <span class="optional">(선택 — 게시자 ID·광고 단위 ID 자동 추출)</span></label>
+            <textarea id="ads-snippet" class="input admin-textarea" rows="3" maxlength="6000" placeholder="애드센스에서 복사한 광고 코드를 그대로 붙여넣으세요 — ca-pub-… 와 data-ad-slot 숫자만 안전하게 추출해요" spellcheck="false"></textarea>
+            <div class="ads-snippet-foot">
+              <label class="ads-snippet-target-wrap" for="ads-snippet-target">
+                <span class="ads-hint">넣을 위치</span>
+                <select id="ads-snippet-target" class="input ads-snippet-target" aria-label="광고 단위 ID를 넣을 위치">
+                  <option value="homeFooter">첫 화면 하단</option>
+                  <option value="roomTop">채팅방 상단 슬림</option>
+                  <option value="shareFooter">공유 회의록 카드 하단</option>
+                </select>
+              </label>
+              <span id="ads-snippet-msg" class="save-msg" role="status" aria-live="polite"></span>
+              <button id="btn-ads-extract" class="btn btn-ghost btn-sm" type="button">ID 추출</button>
+            </div>
+          </div>
+
+          <div class="ads-slots" aria-label="광고 위치 3곳">
+            <div class="ads-slot-row" data-slot="homeFooter">
+              <div class="ads-slot-info">
+                <span class="ads-slot-name">🏠 첫 화면 하단</span>
+                <span class="ads-slot-desc">Bento·푸터 아래 — 히어로·방 만들기 버튼을 가리지 않아요</span>
+              </div>
+              <label class="switch-row ads-slot-switch" for="ads-slot-homeFooter-enabled">
+                <input id="ads-slot-homeFooter-enabled" class="switch-input ads-slot-toggle" type="checkbox" data-slot="homeFooter">
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-label">표시</span>
+              </label>
+              <input id="ads-slot-homeFooter-id" class="input ads-slot-input" type="text" inputmode="numeric" maxlength="20" placeholder="data-ad-slot 숫자" autocomplete="off" spellcheck="false" aria-label="첫 화면 하단 광고 단위 ID">
+            </div>
+            <div class="ads-slot-row" data-slot="roomTop">
+              <div class="ads-slot-info">
+                <span class="ads-slot-name">💬 채팅방 상단 슬림</span>
+                <span class="ads-slot-desc">방 헤더 바로 아래 — 입력창 근처에는 절대 배치하지 않아요</span>
+              </div>
+              <label class="switch-row ads-slot-switch" for="ads-slot-roomTop-enabled">
+                <input id="ads-slot-roomTop-enabled" class="switch-input ads-slot-toggle" type="checkbox" data-slot="roomTop">
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-label">표시</span>
+              </label>
+              <input id="ads-slot-roomTop-id" class="input ads-slot-input" type="text" inputmode="numeric" maxlength="20" placeholder="data-ad-slot 숫자" autocomplete="off" spellcheck="false" aria-label="채팅방 상단 광고 단위 ID">
+            </div>
+            <div class="ads-slot-row" data-slot="shareFooter">
+              <div class="ads-slot-info">
+                <span class="ads-slot-name">📋 공유 회의록 카드 하단</span>
+                <span class="ads-slot-desc">읽기 전용 공유 카드(/s/:shareId) 하단 배너</span>
+              </div>
+              <label class="switch-row ads-slot-switch" for="ads-slot-shareFooter-enabled">
+                <input id="ads-slot-shareFooter-enabled" class="switch-input ads-slot-toggle" type="checkbox" data-slot="shareFooter">
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-label">표시</span>
+              </label>
+              <input id="ads-slot-shareFooter-id" class="input ads-slot-input" type="text" inputmode="numeric" maxlength="20" placeholder="data-ad-slot 숫자" autocomplete="off" spellcheck="false" aria-label="공유 회의록 카드 하단 광고 단위 ID">
+            </div>
+          </div>
+          <p class="ads-policy-note">⚠️ 구글 정책상 입력창 근처·팝업·콘텐츠를 가리는 광고는 금지돼 있어요. 채팅 입력창(.composer) 근처에는 배치하지 않았고, 광고 자리는 <strong>‘모두 허용’ 쿠키 동의 + 마스터 스위치 ON + 광고 단위 ID 입력</strong>일 때만 나타나요.</p>
+
+          <div class="ads-txt">
+            <div class="ads-txt-head">
+              <label class="field-label" for="ads-txt-input">ads.txt 내용 <span class="optional">(비워 두면 게시자 ID로 자동 생성)</span></label>
+              <a class="ads-txt-link" href="https://biseotalk.com/ads.txt" target="_blank" rel="noopener noreferrer">https://biseotalk.com/ads.txt ↗</a>
+            </div>
+            <textarea id="ads-txt-input" class="input admin-textarea ads-txt-input" rows="3" maxlength="4000" placeholder="google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0" spellcheck="false"></textarea>
+            <div class="ads-txt-preview">
+              <span class="preview-label">ads.txt 미리보기</span>
+              <pre id="ads-txt-preview" class="ads-txt-pre">아직 설정되지 않았어요 — 게시자 ID를 입력하면 자동으로 만들어져요.</pre>
+            </div>
+          </div>
+
+          <div class="ads-foot">
+            <span id="ads-msg" class="save-msg" role="status" aria-live="polite"></span>
+            <button id="btn-save-ads" class="btn btn-primary btn-sm" type="button">애드센스 설정 저장</button>
+          </div>
+        </section>
+
         <!-- 전역 공지 배너 -->
         <section class="panel" aria-label="전역 상단 공지 배너">
           <div class="sec-head">
@@ -217,6 +319,6 @@ ADMIN_EMAIL=관리자_구글_이메일@gmail.com</pre>
   </div>
 
   <div id="admin-toast" class="toast-root" aria-live="polite"></div>
-  <script src="/admin.js?v=20270101-1"></script>
+  <script src="/admin.js?v=20270102-3"></script>
 </body>
 </html>

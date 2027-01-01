@@ -25,6 +25,7 @@ const webpush = require('./lib/webpush');
 const webhookSvc = require('./lib/webhook');
 const meetingSvc = require('./lib/meeting');
 const sharecard = require('./lib/sharecard');
+const adsSvc = require('./lib/ads');
 
 const VERSION = '3.0.0';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -62,7 +63,8 @@ const FILE_TYPES = {
   hwp: { mime: 'application/x-hwp', kind: 'file' },
 };
 const BLOCKED_FILE_EXTS = ['exe', 'bat', 'sh', 'js', 'mjs', 'cjs', 'html', 'htm', 'svg', 'com', 'cmd', 'msi', 'ps1', 'vbs', 'scr', 'jar', 'php', 'jsp', 'asp', 'dll', 'pif', 'reg'];
-const CSP = "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss: https://cloudflareinsights.com; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+/* CSP — 2027-01-02: Google AdSense 공식 도메인만 최소 허용(인라인 스크립트는 계속 금지) */
+const CSP = "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws: wss: https://cloudflareinsights.com https://pagead2.googlesyndication.com https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google; frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /* ── .env 로더 (의존성 없이 KEY=VALUE) ─────────────────────────────── */
 function loadDotEnv(file) {
@@ -336,6 +338,25 @@ async function createBiseoServer(options) {
     const clean = { enabled: !!(next && next.enabled === true), text: cleanText(String((next && next.text) || ''), MAX_BANNER_TEXT) };
     db.run("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('global_banner', ?, ?)", [JSON.stringify(clean), now()]);
     return clean;
+  }
+
+  /* ── 💰 구글 애드센스 설정 (app_settings 'adsense' · 기본 전부 OFF) ─────── */
+  function readAdsSettings() {
+    let stored = null;
+    try {
+      const row = db.get("SELECT value FROM app_settings WHERE key = 'adsense'");
+      if (row && row.value) stored = jsonSafeParse(row.value, null);
+    } catch (e) { stored = null; }
+    return adsSvc.normalizeStored(stored);
+  }
+  function writeAdsSettings(next) {
+    const clean = adsSvc.normalizeStored(next);
+    db.run("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES ('adsense', ?, ?)", [JSON.stringify(clean), now()]);
+    return clean;
+  }
+  function adminAdsPayload(settings) {
+    const s = settings || readAdsSettings();
+    return { ok: true, ads: s, adsTxtPreview: adsSvc.buildAdsTxt(s), adsTxtUrl: 'https://biseotalk.com/ads.txt' };
   }
 
   /* ── 2단계: 외부 비서 도우미 ─────────────────────────────────────── */
@@ -1466,6 +1487,12 @@ async function createBiseoServer(options) {
   app.get('/api/banner', (req, res) => {
     const b = readBannerSettings();
     res.json({ ok: true, banner: b.enabled ? { enabled: true, text: b.text } : { enabled: false, text: '' } });
+  });
+  /* 💰 애드센스 공개 설정 — 마스터 스위치가 켜졌을 때만 게시자 ID·슬롯을 내려준다(기본 OFF 는 {enabled:false} 뿐) */
+  app.get('/api/ads/config', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.json(adsSvc.publicConfig(readAdsSettings()));
   });
   app.post('/api/auth/logout', (req, res) => {
     const s = resolveSession(req);
@@ -2630,6 +2657,27 @@ async function createBiseoServer(options) {
     res.json({ ok: true, banner: saved });
   });
 
+  /* ── 💰 구글 애드센스 관리자 API (requireAdmin · 엄격 검증 · 원시 HTML 저장 금지) ── */
+  app.get('/api/admin/ads', requireAdmin, (req, res) => {
+    res.json(adminAdsPayload());
+  });
+
+  app.patch('/api/admin/ads', requireAdmin, (req, res) => {
+    const result = adsSvc.applyPatch(readAdsSettings(), req.body || {});
+    if (!result.ok) return sendError(res, 400, result.code, result.message);
+    const saved = writeAdsSettings(result.settings);
+    res.json(adminAdsPayload(saved));
+  });
+
+  app.post('/api/admin/ads/parse', requireAdmin, (req, res) => {
+    const body = req.body || {};
+    if (typeof body.snippet !== 'string') return sendError(res, 400, 'bad_snippet', '붙여넣은 코드를 글자로 읽지 못했어요.');
+    const parsed = adsSvc.parseSnippet(body.snippet);
+    if (!parsed.ok) return sendError(res, 400, parsed.code, parsed.message);
+    if (!parsed.publisherId && !parsed.slotId) return sendError(res, 400, 'snippet_not_found', '코드에서 ca-pub- 게시자 ID 와 data-ad-slot 숫자를 찾지 못했어요.');
+    res.json({ ok: true, publisherId: parsed.publisherId, slotId: parsed.slotId });
+  });
+
   /* 알 수 없는 API */
   app.use('/api', (req, res) => sendError(res, 404, 'not_found', '없는 주소예요.'));
 
@@ -2664,11 +2712,32 @@ async function createBiseoServer(options) {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.sendFile(path.join(publicDir, 'sitemap.xml'));
   });
+  /* ── 📱 PWA 매니페스트 — application/manifest+json; charset=utf-8 ── */
+  app.get('/manifest.webmanifest', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.sendFile(path.join(publicDir, 'manifest.webmanifest'));
+  });
+  /* ── 💰 ads.txt — 저장/자동 생성 내용, 설정 전에는 404(빈 본문·오류 미노출) ── */
+  app.get('/ads.txt', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    try {
+      const txt = adsSvc.buildAdsTxt(readAdsSettings());
+      if (!txt) return res.status(404).send('');
+      return res.status(200).send(txt);
+    } catch (e) {
+      return res.status(404).send('');
+    }
+  });
   app.use(express.static(publicDir, {
     index: false, etag: true, lastModified: false,
-    setHeaders(res) {
+    setHeaders(res, filePath) {
       res.setHeader('Cache-Control', 'no-store, max-age=0');
       res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+      if (/\.html?$/i.test(filePath)) res.setHeader('Content-Security-Policy', CSP);
     },
   }));
   app.get(['/', '/index.html'], (req, res) => {

@@ -357,3 +357,59 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
   .btn-force-del { width: 100%; padding: 9px 12px; font-size: 13px; border-radius: 12px; }
   .toast-root { bottom: 14px; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   2027-01-02 💰 구글 애드센스 광고 설정 카드
+   ═══════════════════════════════════════════════════════════════════════ */
+.ads-panel .panel-desc { margin-bottom: 12px; }
+.ads-panel .panel-desc code { font-size: 11.5px; }
+.ads-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; align-items: end; }
+.ads-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.ads-hint { font-size: 11.5px; color: var(--muted-2); line-height: 1.45; overflow-wrap: anywhere; }
+.ads-auto-row { margin-bottom: 8px; }
+.ads-snippet { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.ads-snippet-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ads-snippet-target-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.ads-snippet-target { width: auto; min-width: 0; padding: 7px 10px; font-size: 12.5px; border-radius: 11px; }
+.ads-snippet-foot .save-msg { flex: 1 1 180px; }
+
+.ads-slots { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.ads-slot-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(150px, 190px); align-items: center; gap: 10px 12px;
+  padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 14px; background: #fafbff;
+  transition: border-color .15s ease, background .15s ease;
+}
+.ads-slot-row.active { border-color: #a5b4fc; background: #f5f6ff; }
+.ads-slot-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ads-slot-name { font-size: 13.5px; font-weight: 800; color: var(--ink); letter-spacing: -0.01em; }
+.ads-slot-desc { font-size: 11.5px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+.ads-slot-switch { margin-bottom: 0; }
+.ads-slot-input { padding: 8px 10px; font-size: 13px; border-radius: 11px; min-width: 0; font-variant-numeric: tabular-nums; }
+.ads-policy-note {
+  margin: 12px 0 0; padding: 9px 12px; border-radius: 12px; font-size: 12px; line-height: 1.55;
+  color: #92400e; background: #fff8eb; border: 1px solid #fde3b0; overflow-wrap: anywhere;
+}
+.ads-txt { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.ads-txt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ads-txt-link { font-size: 12px; font-weight: 700; color: #4338ca; text-decoration: none; overflow-wrap: anywhere; }
+.ads-txt-link:hover { text-decoration: underline; }
+.ads-txt-input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; min-height: 58px; }
+.ads-txt-preview { display: flex; flex-direction: column; gap: 4px; }
+.ads-txt-pre {
+  margin: 0; padding: 9px 11px; border-radius: 12px; background: #101632; color: #e5e9ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; min-height: 34px;
+}
+.ads-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.ads-foot .save-msg { flex: 1; }
+
+@media (max-width: 760px) {
+  .ads-grid { grid-template-columns: 1fr; align-items: stretch; }
+  .ads-slot-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .ads-slot-info { grid-column: 1 / -1; }
+  .ads-slot-input { grid-column: 1 / -1; width: 100%; }
+  .ads-slot-switch { justify-self: end; }
+  .ads-snippet-target-wrap { flex: 1 1 100%; }
+  .ads-snippet-target { flex: 1; width: auto; }
+  .ads-foot .btn { width: 100%; }
+}
