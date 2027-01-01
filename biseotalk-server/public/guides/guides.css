@@ -1,0 +1,211 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   비서톡 가이드 허브 · 아티클 · 소개 · FAQ (/guides/ · /about.html · /faq.html)
+   · legal.css 의 색 변수(--lg-*)를 그대로 사용해 다크(기본)·라이트 테마를 따름
+   · 인라인 스크립트·인라인 style 없음(CSP 유지) · 모바일 390px 가로 넘침 0
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 허브(넓은 레이아웃) ─────────────────────────────────────────────── */
+.guides-wide .legal-wrap { max-width: 980px; }
+.guides-hero { margin: 4px 0 18px; }
+.guides-hero h1 { margin: 10px 0 6px; }
+.guides-hero-lead { margin: 10px 0 0; font-size: 15px; line-height: 1.75; color: var(--lg-ink-2); }
+.guide-stats {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px;
+}
+.guide-stat {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 800; color: var(--lg-ink-2);
+  border: 1px solid var(--lg-line); border-radius: 999px; padding: 5px 11px;
+  background: var(--lg-chip);
+}
+
+/* ── 카테고리 칩(목차 이동 링크) ─────────────────────────────────────── */
+.cat-chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 16px 0 22px; }
+.cat-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 7px 13px; border-radius: 999px; border: 1px solid var(--lg-line);
+  background: var(--lg-card); color: var(--lg-ink-2);
+  font-size: 12.5px; font-weight: 800; text-decoration: none;
+  transition: border-color .15s ease, color .15s ease;
+}
+.cat-chip:hover { border-color: var(--lg-accent); color: var(--lg-accent); }
+.cat-chip-count { font-size: 11px; font-weight: 800; color: var(--lg-muted); }
+
+/* ── 카테고리 섹션 + 카드 그리드 ─────────────────────────────────────── */
+.guide-cat { margin: 26px 0 8px; padding-top: 18px; border-top: 1px solid var(--lg-line); }
+.guide-cat:first-of-type { border-top: 0; padding-top: 0; }
+.guide-cat-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-bottom: 4px; }
+.guide-cat-title { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: var(--lg-ink); }
+.guide-cat-desc { margin: 0; font-size: 13px; color: var(--lg-sub); }
+.guide-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px; margin: 12px 0 4px;
+}
+.guide-card {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 16px 16px 14px; border-radius: 18px;
+  border: 1px solid var(--lg-line); background: rgba(124, 92, 255, 0.06);
+  color: inherit; text-decoration: none; min-width: 0;
+  transition: border-color .16s ease, transform .16s ease, background .16s ease;
+}
+html[data-theme="light"] .guide-card { background: #fbfcff; }
+.guide-card:hover { border-color: var(--lg-accent); background: rgba(124, 92, 255, 0.12); transform: translateY(-1px); }
+html[data-theme="light"] .guide-card:hover { background: #f4f6ff; }
+.guide-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.guide-card-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 800; color: var(--lg-accent);
+  background: var(--lg-chip); border-radius: 999px; padding: 3px 9px;
+}
+.guide-card-time { font-size: 11.5px; font-weight: 700; color: var(--lg-muted); white-space: nowrap; }
+.guide-card-title { margin: 0; font-size: 15.5px; font-weight: 800; line-height: 1.42; letter-spacing: -0.02em; color: var(--lg-ink); overflow-wrap: anywhere; }
+.guide-card-desc { margin: 0; font-size: 13px; line-height: 1.65; color: var(--lg-ink-2); overflow-wrap: anywhere; }
+.guide-card-more { margin-top: auto; font-size: 12.5px; font-weight: 800; color: var(--lg-accent); }
+
+/* ── 아티클 · 소개 · FAQ 공통 ─────────────────────────────────────────── */
+.breadcrumb {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 14px; font-size: 12px; font-weight: 700; color: var(--lg-muted);
+}
+.breadcrumb a { color: var(--lg-sub); text-decoration: none; }
+.breadcrumb a:hover { color: var(--lg-accent); text-decoration: underline; }
+.breadcrumb span[aria-current="page"] { color: var(--lg-ink-2); overflow-wrap: anywhere; }
+
+.guide-article .legal-title { font-size: 28px; line-height: 1.32; }
+.guide-article .legal-lead { font-size: 15.5px; line-height: 1.78; }
+.guide-article p { font-size: 14.5px; line-height: 1.82; }
+.guide-article li { font-size: 14.5px; line-height: 1.78; }
+.guide-article h2 { font-size: 19px; line-height: 1.4; scroll-margin-top: 14px; }
+.guide-article h3 { font-size: 15.5px; line-height: 1.5; margin-top: 18px; }
+.guide-article h2 + p { margin-top: 6px; }
+.guide-article strong { color: var(--lg-ink); }
+
+/* 목차 */
+.guide-toc {
+  margin: 18px 0 6px; padding: 14px 16px; border-radius: 16px;
+  border: 1px solid var(--lg-line); background: rgba(124, 92, 255, 0.07);
+}
+html[data-theme="light"] .guide-toc { background: #f7f8ff; }
+.guide-toc-title { display: block; margin: 0 0 6px; font-size: 12.5px; font-weight: 800; letter-spacing: 0.02em; color: var(--lg-accent); }
+.guide-toc ol { margin: 0; padding-left: 20px; }
+.guide-toc li { margin: 3px 0; font-size: 13.5px; }
+.guide-toc a { color: var(--lg-ink-2); text-decoration: none; font-weight: 700; }
+.guide-toc a:hover { color: var(--lg-accent); text-decoration: underline; }
+
+/* 요약 · 관련 글 · CTA */
+.guide-summary, .guide-related, .guide-cta {
+  margin: 22px 0 0; padding: 16px 18px; border-radius: 18px;
+  border: 1px solid var(--lg-line); background: rgba(124, 92, 255, 0.07);
+}
+html[data-theme="light"] .guide-summary,
+html[data-theme="light"] .guide-related,
+html[data-theme="light"] .guide-cta { background: #f7f8ff; }
+.guide-summary h2, .guide-related h2, .guide-cta h2 { margin: 0 0 8px; padding-top: 0; border-top: 0; font-size: 16.5px; }
+.guide-summary ul { margin: 4px 0; padding-left: 19px; }
+.guide-related ul { list-style: none; margin: 4px 0; padding: 0; }
+.guide-related li { margin: 8px 0; }
+.guide-related a { font-weight: 800; }
+.guide-related-desc { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 600; color: var(--lg-sub); text-decoration: none; }
+.guide-cta p { margin: 6px 0; }
+.guide-cta-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* 체크리스트 */
+.guide-checklist { list-style: none; padding-left: 0; margin: 10px 0; }
+.guide-checklist li {
+  position: relative; padding: 7px 0 7px 28px; margin: 0;
+  border-bottom: 1px dashed var(--lg-line);
+}
+.guide-checklist li:last-child { border-bottom: 0; }
+.guide-checklist li::before {
+  content: "☐"; position: absolute; left: 4px; top: 6px;
+  font-size: 15px; color: var(--lg-accent);
+}
+
+/* 좋은 예 / 나쁜 예 박스 */
+.example-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.example-box {
+  padding: 12px 14px; border-radius: 14px; border: 1px solid var(--lg-line);
+  background: rgba(124, 92, 255, 0.05); min-width: 0;
+}
+.example-box h4 { margin: 0 0 6px; font-size: 13px; font-weight: 800; }
+.example-box p { margin: 0; font-size: 13px; line-height: 1.7; }
+.example-box.is-good { border-color: rgba(52, 211, 153, 0.42); background: rgba(16, 185, 129, 0.09); }
+.example-box.is-bad { border-color: rgba(248, 113, 113, 0.42); background: rgba(239, 68, 68, 0.08); }
+.example-box.is-good h4 { color: #34D399; }
+.example-box.is-bad h4 { color: #FCA5A5; }
+html[data-theme="light"] .example-box.is-good h4 { color: #047857; }
+html[data-theme="light"] .example-box.is-bad h4 { color: #b91c1c; }
+
+/* 복사용 프롬프트 템플릿 코드 블록 */
+.guide-article pre {
+  margin: 10px 0 4px; padding: 13px 15px; border-radius: 14px;
+  border: 1px solid var(--lg-line); background: rgba(7, 8, 15, 0.55);
+  color: var(--lg-ink-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Malgun Gothic", monospace;
+  font-size: 12.8px; line-height: 1.7;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+  max-width: 100%;
+}
+html[data-theme="light"] .guide-article pre { background: #f3f5fb; color: #1f2547; }
+
+/* 표 보조 */
+.guide-article table { font-size: 13.5px; }
+.guide-article td strong, .guide-article th strong { color: inherit; }
+.table-scroll-note { margin: 2px 0 0; font-size: 12px; color: var(--lg-muted); }
+
+/* 단계 목록 */
+.guide-steps { counter-reset: gstep; list-style: none; padding-left: 0; margin: 10px 0; }
+.guide-steps > li {
+  counter-increment: gstep; position: relative;
+  padding: 8px 0 8px 34px; margin: 0; border-bottom: 1px dashed var(--lg-line);
+}
+.guide-steps > li:last-child { border-bottom: 0; }
+.guide-steps > li::before {
+  content: counter(gstep); position: absolute; left: 0; top: 8px;
+  width: 22px; height: 22px; border-radius: 8px;
+  display: inline-grid; place-items: center;
+  font-size: 11.5px; font-weight: 800; color: var(--lg-accent); background: var(--lg-chip);
+}
+
+/* FAQ 아코디언 */
+.faq-group { margin: 24px 0 4px; }
+.faq-group-title { margin: 0 0 4px; padding-top: 0; border-top: 0; font-size: 18px; }
+.faq-item {
+  border: 1px solid var(--lg-line); border-radius: 16px;
+  background: rgba(124, 92, 255, 0.05); margin: 10px 0; padding: 0 16px;
+}
+html[data-theme="light"] .faq-item { background: #fbfcff; }
+.faq-item summary {
+  cursor: pointer; list-style: none; padding: 13px 26px 13px 0; position: relative;
+  font-size: 14.5px; font-weight: 800; line-height: 1.55; color: var(--lg-ink);
+  overflow-wrap: anywhere;
+}
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-item summary::after {
+  content: "＋"; position: absolute; right: 0; top: 12px;
+  font-size: 15px; font-weight: 800; color: var(--lg-accent);
+}
+.faq-item[open] summary::after { content: "－"; }
+.faq-item summary:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; border-radius: 8px; }
+.faq-answer { padding: 0 0 14px; border-top: 1px solid var(--lg-line); }
+.faq-answer p { margin: 10px 0 0; }
+
+/* 소개 페이지 */
+.about-principles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 10px; margin: 12px 0; }
+.about-principle { padding: 14px 15px; border-radius: 16px; border: 1px solid var(--lg-line); background: rgba(124, 92, 255, 0.05); min-width: 0; }
+html[data-theme="light"] .about-principle { background: #fbfcff; }
+.about-principle h3 { margin: 0 0 4px; font-size: 14.5px; color: var(--lg-ink); }
+.about-principle p { margin: 0; font-size: 13px; line-height: 1.7; }
+
+/* 하단 푸터 보조 문구 */
+.legal-foot-note { margin: 0; }
+
+@media (max-width: 640px) {
+  .guides-hero h1 { font-size: 23px; }
+  .guide-article .legal-title { font-size: 22px; }
+  .guide-article h2 { font-size: 17px; }
+  .example-pair { grid-template-columns: minmax(0, 1fr); }
+  .guide-summary, .guide-related, .guide-cta { padding: 14px 14px; border-radius: 16px; }
+  .guide-article pre { font-size: 12px; padding: 11px 12px; }
+  .faq-item { padding: 0 13px; }
+  .faq-item summary { font-size: 14px; }
+}

@@ -75,6 +75,16 @@ html[data-theme="light"] body.legal-body {
 }
 .legal-home { font-size: 13px; font-weight: 700; color: var(--lg-accent); text-decoration: none; }
 .legal-home:hover { text-decoration: underline; }
+/* ── 상단 사이트 내비 (홈 · 가이드 · 소개 · FAQ) — 약관·정책·가이드 페이지 공통 ── */
+.legal-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 5px; }
+.legal-nav a {
+  display: inline-flex; align-items: center; height: 32px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid var(--lg-line);
+  font-size: 12.5px; font-weight: 800; color: var(--lg-ink-2); text-decoration: none;
+  background: transparent; white-space: nowrap;
+}
+.legal-nav a:hover { color: var(--lg-accent); border-color: var(--lg-accent); }
+.legal-nav a[aria-current="page"] { color: var(--lg-accent); background: var(--lg-chip); border-color: var(--lg-accent); }
 .legal-card {
   background: var(--lg-card);
   border: 1px solid var(--lg-line);
@@ -145,6 +155,8 @@ html[data-theme="light"] .legal-card th { background: #f4f6fc; }
 
 @media (max-width: 640px) {
   .legal-wrap { padding: 14px 12px 24px; }
+  .legal-top { margin-bottom: 12px; }
+  .legal-nav a { height: 30px; padding: 0 10px; font-size: 12px; }
   .legal-card { padding: 20px 16px 18px; border-radius: 20px; }
   .legal-title { font-size: 22px; }
   .legal-card h2 { font-size: 16px; margin-top: 22px; }

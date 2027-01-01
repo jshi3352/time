@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AI 비서 도구 쓸 때 꼭 챙길 보안·개인정보 체크리스트 · 비서톡 가이드</title>
+  <meta name="description" content="AI 비서에 넣어도 되는 정보와 절대 넣지 말아야 할 정보, AES-256 암호화·열쇠 분리·보관 기간 설정 등 비서톡에서 직접 지킬 수 있는 12가지 체크리스트를 정리했습니다.">
+  <link rel="canonical" href="https://biseotalk.com/guides/privacy-security-checklist.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="비서톡">
+  <meta property="og:title" content="AI 비서 도구 쓸 때 꼭 챙길 보안·개인정보 체크리스트">
+  <meta property="og:description" content="AI 비서에 넣어도 되는 정보와 절대 넣지 말아야 할 정보, AES-256 암호화·열쇠 분리·보관 기간 설정 등 비서톡에서 직접 지킬 수 있는 12가지 체크리스트를 정리했습니다.">
+  <meta property="og:url" content="https://biseotalk.com/guides/privacy-security-checklist.html">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="AI 비서 도구 쓸 때 꼭 챙길 보안·개인정보 체크리스트">
+  <meta name="twitter:description" content="AI 비서에 넣어도 되는 정보와 절대 넣지 말아야 할 정보, AES-256 암호화·열쇠 분리·보관 기간 설정 등 비서톡에서 직접 지킬 수 있는 12가지 체크리스트를 정리했습니다.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
+  <script src="/theme.js?v=20270102-4"></script>
+  <link rel="stylesheet" href="/legal.css?v=20270102-4">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-4">
+  <link rel="stylesheet" href="/guides/guides.css?v=20270102-4">
+</head>
+<body class="legal-body guide-body">
+  <div class="legal-wrap">
+    <header class="legal-top">
+      <a class="legal-brand" href="/"><span class="legal-brand-mark" aria-hidden="true">💬</span><span>비서톡</span></a>
+      <nav class="legal-nav" aria-label="주요 메뉴">
+        <a href="/">홈</a>
+        <a href="/guides/" aria-current="page">가이드</a>
+        <a href="/about.html">소개</a>
+        <a href="/faq.html">FAQ</a>
+      </nav>
+    </header>
+
+<main class="legal-card guide-article">
+      <nav class="breadcrumb" aria-label="둘러보기">
+        <a href="/">홈</a><span aria-hidden="true">›</span>
+        <a href="/guides/">가이드</a><span aria-hidden="true">›</span>
+        <span aria-current="page">AI 비서 도구 쓸 때 꼭 챙길 보안·개인정보 체크리스트</span>
+      </nav>
+      <span class="legal-badge">🔒 보안 체크리스트</span>
+      <h1 class="legal-title">AI 비서 도구 쓸 때 꼭 챙길 보안·개인정보 체크리스트</h1>
+      <p class="legal-meta">발행 2027-01-02 · 비서톡 가이드 · 읽는 시간 약 8분</p>
+      <p class="legal-lead">AI에게 일을 맡기면 편해지는 만큼, <strong>내가 쓴 내용이 어디로 가는지</strong>를 알고 있어야 합니다. 비서톡은 키 암호화·민감정보 자동 차단·보관 기간 삭제 같은 장치를 갖추고 있지만, 무엇을 적을지와 열쇠를 어떻게 다룰지는 사용자가 정해야 합니다. 이 글은 시작하기 전에 한 번, 그리고 한 달에 한 번 점검할 수 있는 체크리스트입니다.</p>
+
+      <nav class="guide-toc" aria-label="목차">
+        <span class="guide-toc-title">이 글의 목차</span>
+        <ol>
+          <li><a href="#s1">먼저 알기: 내 글이 어디로 가나요</a></li>
+          <li><a href="#s2">넣어도 되는 정보 vs 절대 넣지 말아야 할 정보</a></li>
+          <li><a href="#s3">비서톡이 실제로 하는 보호 조치</a></li>
+          <li><a href="#s4">내가 직접 챙길 12가지 체크리스트</a></li>
+          <li><a href="#s5">보관 기간 설계 가이드</a></li>
+          <li><a href="#s6">AI에 말하기 전 가명처리 방법</a></li>
+          <li><a href="#s7">문제가 생겼을 때 대응 순서</a></li>
+          <li><a href="#s8">여러 명이 함께 쓰는 방의 규칙 5가지</a></li>
+        </ol>
+      </nav>
+
+      <h2 id="s1">1. 먼저 알기: 내 글이 어디로 가나요</h2>
+      <p>비서톡은 대화를 내 서버에 저장하고, AI가 답할 때만 필요한 내용을 해당 AI 제공자에게 보냅니다. 어떤 경로로 나가는지 알면 무엇을 조심해야 하는지도 분명해집니다.</p>
+      <table>
+        <thead>
+          <tr><th>상황</th><th>무엇이 전송되나요</th><th>어디까지 적용되나요</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="상황">내 API 키 AI에게 답을 요청</td>
+            <td data-label="무엇이 전송되나요">그 방의 최근 대화·역할 설명·첨부 파일 정보</td>
+            <td data-label="어디까지 적용되나요">선택한 AI 제공자(Google·OpenAI·Anthropic)의 개인정보처리방침</td>
+          </tr>
+          <tr>
+            <td data-label="상황">외부 비서(MCP·REST)가 방 확인</td>
+            <td data-label="무엇이 전송되나요">방 대화(권한에 따라 새 메시지도)</td>
+            <td data-label="어디까지 적용되나요">그 외부 비서를 운영하는 곳</td>
+          </tr>
+          <tr>
+            <td data-label="상황">웹훅을 설정한 경우</td>
+            <td data-label="무엇이 전송되나요">새 메시지 내용·회의 시작·종료 이벤트</td>
+            <td data-label="어디까지 적용되나요">내가 직접 입력한 웹훅 주소의 서버</td>
+          </tr>
+          <tr>
+            <td data-label="상황">공유 카드 링크 생성</td>
+            <td data-label="무엇이 전송되나요">그 회의록 본문만(방 열쇠·토큰 없음)</td>
+            <td data-label="어디까지 적용되나요">링크를 받은 사람 누구나(읽기 전용)</td>
+          </tr>
+          <tr>
+            <td data-label="상황">방 안에서만 대화</td>
+            <td data-label="무엇이 전송되나요">외부로 나가지 않음</td>
+            <td data-label="어디까지 적용되나요">비서톡 서버에만 저장(보관 기간 후 자동 삭제)</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>즉, “외부 AI나 외부 비서를 부를 때는 그 대화가 해당 제공자에게도 전달된다”는 점을 알고 쓰면 됩니다. 자세한 항목은 <a href="/privacy.html">개인정보처리방침</a>에 정리되어 있습니다.</p>
+
+      <h2 id="s2">2. 넣어도 되는 정보 vs 절대 넣지 말아야 할 정보</h2>
+      <table>
+        <thead>
+          <tr><th>구분</th><th>예시</th><th>판단 기준</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="구분">✅ 넣어도 되는 정보</td>
+            <td data-label="예시">업무 아이디어, 초안 문장, 일정, 공개된 제품 정보, 내가 만든 표·목록, 공개 견적 금액</td>
+            <td data-label="판단 기준">남에게 보여도 문제없는 내용인가</td>
+          </tr>
+          <tr>
+            <td data-label="구분">⚠️ 조심할 정보</td>
+            <td data-label="예시">거래처·고객 이름, 계약 금액, 내부 일정, 직원 이름, 개인 연락처</td>
+            <td data-label="판단 기준">가명(A사·김 대리)으로 바꾸거나 꼭 필요한 부분만</td>
+          </tr>
+          <tr>
+            <td data-label="구분">⛔ 절대 넣지 말아야 할 정보</td>
+            <td data-label="예시">주민등록번호, 여권번호, 운전면허번호, 신용카드·계좌번호, 비밀번호, 결제 인증번호, 타인의 민감한 건강·범죄 정보</td>
+            <td data-label="판단 기준">한 번 노출되면 되돌릴 수 없는 정보인가</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>비서톡은 주민등록번호·카드번호처럼 민감정보로 보이는 패턴이 들어오면 <strong>전송을 자동으로 차단(422 응답)</strong>합니다. 하지만 자동 차단은 “실수한 사람을 잠시 멈춰 주는 안전장치”일 뿐이고, 이름·주소·건강 정보처럼 문맥에 따라 민감해지는 내용은 자동으로 걸러지지 않습니다. <strong>절대 넣지 말아야 할 정보는 애초에 적지 않는 것</strong>이 가장 안전합니다.</p>
+
+      <h2 id="s3">3. 비서톡이 실제로 하는 보호 조치</h2>
+      <ul>
+        <li><strong>API 키 암호화:</strong> 내 API 키는 <strong>AES-256-GCM</strong>으로 암호화해 저장하고, 저장 후에는 화면·응답에 다시 표시하지 않습니다.</li>
+        <li><strong>열쇠는 해시로:</strong> 초대 코드·외부 비서 토큰·로그인 세션 토큰은 원문 대신 해시로 저장합니다.</li>
+        <li><strong>민감정보 자동 차단:</strong> 주민등록번호·카드번호 등이 들어오면 서버가 전송을 거부합니다.</li>
+        <li><strong>암호화 전송:</strong> 서비스는 HTTPS로 제공되며, 외부 비서용 실시간 스트림도 같은 주소로 암호화됩니다.</li>
+        <li><strong>보관 기간 자동 삭제:</strong> 방장이 정한 기간(1일·7일·30일·90일)이 지나면 메시지와 첨부 파일이 함께 삭제됩니다.</li>
+        <li><strong>삭제 시 함께 정리:</strong> 방을 삭제하면 메시지·첨부·할 일·AI 비서 설정(암호화된 키 포함)·외부 비서 열쇠·공유 카드가 함께 삭제됩니다.</li>
+        <li><strong>관리자 잠금:</strong> 관리자 페이지는 등록된 운영자 Google 계정으로만 들어갈 수 있습니다.</li>
+        <li><strong>광고 쿠키 동의:</strong> Google AdSense 광고 스크립트는 이용자가 쿠키 배너에서 ‘모두 허용’을 고른 경우에만 불러오고, ‘필수만 허용’을 고르면 불러오지 않습니다.</li>
+      </ul>
+
+      <h2 id="s4">4. 내가 직접 챙길 12가지 체크리스트</h2>
+      <ul class="guide-checklist">
+        <li><strong>방 열쇠(<code>k=…</code>)를 캡처에 남기지 않았나요?</strong> 초대 링크는 곧 방 열쇠입니다. 화면을 공유할 때는 주소창을 가리세요.</li>
+        <li><strong>외부 비서 열쇠(<code>b_…</code>)를 카톡·메모에 붙여 두지 않았나요?</strong> 연결 문구는 한 번만 보입니다. 노출됐다면 새로 만들어 예전 열쇠를 무효화하세요.</li>
+        <li><strong>API 키를 메신저·메일에 보내지 않았나요?</strong> 키는 비밀번호와 같습니다. 노출 시 제공자 콘솔에서 즉시 폐기하세요.</li>
+        <li><strong>Google 계정에 2단계 인증을 켰나요?</strong> 비서톡은 로그인 비밀번호를 받지 않으므로, Google 계정 자체를 지키는 것이 중요합니다.</li>
+        <li><strong>공용 PC에서는 로그아웃했나요?</strong> Google 로그인 후 공용 기기에서 [로그아웃]을 누르고, 방 목록을 남기지 않습니다.</li>
+        <li><strong>방마다 보관 기간을 정했나요?</strong> 일회성 회의는 7일, 오래 이어 갈 프로젝트만 ♾ 계속 보관을 고릅니다.</li>
+        <li><strong>♾ 계속 보관 방을 주기적으로 점검하나요?</strong> 오래된 방은 [대화 백업] 후 방을 정리하는 습관을 들입니다.</li>
+        <li><strong>외부 비서 권한을 필요한 만큼만 줬나요?</strong> 요약만 시킬 비서는 <em>읽기만</em>으로 설정합니다.</li>
+        <li><strong>안 쓰는 외부 비서는 [⏸ 잠시 끄기] 또는 삭제했나요?</strong> 잠시 끄면 열쇠를 유지하면서 응답을 멈춥니다.</li>
+        <li><strong>공유 카드는 필요 없어지면 [취소]했나요?</strong> 링크를 받은 사람은 언제든 다시 볼 수 있으므로 회의록에 민감한 내용이 있으면 공유하지 않습니다.</li>
+        <li><strong>제공자 콘솔에서 예산·지출 한도를 설정했나요?</strong> 키가 새어도 요금 폭주를 막을 수 있습니다.</li>
+        <li><strong>웹훅을 쓰는 개발자는 서명 비밀값을 설정했나요?</strong> 받는 쪽에서 <code>X-Biseo-Signature</code>(HMAC-SHA256)로 진짜 비서톡 알림인지 확인합니다.</li>
+      </ul>
+
+      <h2 id="s5">5. 보관 기간 설계 가이드</h2>
+      <table>
+        <thead>
+          <tr><th>보관 기간</th><th>어떤 방에 어울리나요</th><th>확인할 점</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="보관 기간">1일</td>
+            <td data-label="어떤 방에 어울리나요">간단한 테스트, 일회성 메모</td>
+            <td data-label="확인할 점">하루 뒤 대화·첨부가 사라집니다.</td>
+          </tr>
+          <tr>
+            <td data-label="보관 기간">7일</td>
+            <td data-label="어떤 방에 어울리나요">일회성 회의, 단기 이벤트</td>
+            <td data-label="확인할 점">회의록이 필요하면 [대화 백업] 또는 공유 카드로 남기세요.</td>
+          </tr>
+          <tr>
+            <td data-label="보관 기간">30일 (기본)</td>
+            <td data-label="어떤 방에 어울리나요">한 달 단위 업무 회의</td>
+            <td data-label="확인할 점">다음 달에도 이어 갈 내용은 백업하거나 계속 보관으로 바꾸세요.</td>
+          </tr>
+          <tr>
+            <td data-label="보관 기간">90일</td>
+            <td data-label="어떤 방에 어울리나요">분기 프로젝트</td>
+            <td data-label="확인할 점">중간중간 핵심 메모에 결론을 옮겨 두면 정리가 쉽습니다.</td>
+          </tr>
+          <tr>
+            <td data-label="보관 기간">♾ 계속 보관</td>
+            <td data-label="어떤 방에 어울리나요">장기 프로젝트·반복 업무 방</td>
+            <td data-label="확인할 점">자동 삭제되지 않으므로 민감한 내용을 적지 않고, 주기적으로 백업·정리합니다.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="s6">6. AI에 말하기 전 가명처리 방법</h2>
+      <p>내용의 맥락은 필요하지만 이름·숫자를 그대로 넣기 부담스러울 때는 아래처럼 바꿔 적습니다. AI는 “A사”라는 가명을 그대로 유지하므로 상담 품질은 거의 떨어지지 않습니다.</p>
+      <div class="example-pair">
+        <div class="example-box is-bad">
+          <h4>✘ 그대로 적은 문장</h4>
+          <p>“○○전자 김철수 대리에게 2월 10일까지 1,850만 원 견적서를 보내야 하는데…”</p>
+        </div>
+        <div class="example-box is-good">
+          <h4>✔ 가명으로 바꾼 문장</h4>
+          <p>“A사 담당자에게 2월 10일까지 1,800만 원대 견적서를 보내야 하는데…”</p>
+        </div>
+      </div>
+      <ul>
+        <li><strong>사람 이름 → 역할</strong> (“김 대리” → “A사 담당자”, “박 과장” → “내부 검토 담당”)</li>
+        <li><strong>정확한 금액 → 범위</strong> (“1,850만 원” → “1,800만 원대”)</li>
+        <li><strong>주민번호·생년월일 → 아예 쓰지 않기</strong> (꼭 필요하면 “성인 여부”처럼 필요한 사실만)</li>
+        <li><strong>주소·연락처 → 지역·형태만</strong> (“○○로 12길 3” → “수도권”, “010-…” → “연락처 있음”)</li>
+      </ul>
+
+      <h2 id="s7">7. 문제가 생겼을 때 대응 순서</h2>
+      <ol class="guide-steps">
+        <li><strong>열쇠·키가 노출됐다면 먼저 무효화합니다.</strong> API 키는 제공자 콘솔에서 폐기 후 재발급, 외부 비서 열쇠는 새 연결 문구를 만들고, 초대 링크는 [재발급]으로 바꿉니다.</li>
+        <li><strong>잘못 올린 내용이 있다면 방장이 정리합니다.</strong> 공유 카드는 [취소], 방 전체를 정리해야 하면 방 삭제(메시지·첨부·키까지 삭제)를 합니다.</li>
+        <li><strong>같은 비밀번호를 쓰던 곳이 있다면 바꿉니다.</strong> AI 서비스와 다른 사이트에 같은 비밀번호를 쓴 적이 있다면 함께 변경합니다.</li>
+        <li><strong>운영자에게 알립니다.</strong> 서비스 문제나 오류가 의심되면 <a href="mailto:jshi516@gmail.com">jshi516@gmail.com</a>으로 상황과 시각을 적어 보내 주세요.</li>
+      </ol>
+      <div class="legal-note"><strong>안내</strong> — 이 글은 일반적인 보안 습관을 정리한 안내이며 법률 자문이 아닙니다. 개인정보보호법 등 법령 적용이 필요한 업무라면 별도로 전문가 검토를 받으세요.</div>
+
+      <h2 id="s8">8. 여러 명이 함께 쓰는 방의 규칙 5가지</h2>
+      <p>혼자 쓰는 방보다 친구·동료와 같이 쓰는 방이 더 조심해야 합니다. 방장이 초대 링크를 보내기 전에 아래 다섯 가지만 방 안에 공지해 두세요.</p>
+      <ol class="guide-steps">
+        <li><strong>“이 방에는 무엇을 적어도 되는지”를 정합니다.</strong> 예: “고객 이름·연락처·계약 금액은 가명으로만 적는다.” 핵심 메모에 한 줄로 적어 두면 누가 들어와도 같은 규칙을 봅니다.</li>
+        <li><strong>보관 기간을 짧게 시작합니다.</strong> 일회성 회의는 7일, 팀 상시 방은 30일이나 90일로 시작하고, 필요할 때만 ♾ 계속 보관으로 바꿉니다.</li>
+        <li><strong>초대 링크는 필요한 사람에게만.</strong> 링크를 받은 사람은 방 열쇠를 갖는 것과 같습니다. 외부인에게 전달하지 않도록 한 번 안내하고, 나간 사람이 있으면 [재발급]으로 링크를 바꿉니다.</li>
+        <li><strong>공유 카드는 민감한 회의록에 쓰지 않습니다.</strong> 링크를 받은 사람은 누구나 다시 볼 수 있습니다. 회의록을 공유했으면 회의가 끝난 뒤 [취소]하는 습관을 들입니다.</li>
+        <li><strong>멤버는 외부 비서를 함부로 만들지 않습니다.</strong> 외부 비서 초대와 방 설정 변경은 방장만 할 수 있습니다. 대신 멤버도 자기 이름으로 발언하고, 담당자·기한이 정해지면 말로 확인합니다.</li>
+      </ol>
+      <div class="legal-note"><strong>방장이 마지막에 확인할 것</strong> — 방 설정에서 보관 기간·외부 비서 권한·공유한 회의록 카드 목록을 주 1회 슬쩍 보고, 안 쓰는 비서는 [⏸ 잠시 끄기] 또는 삭제하세요.</div>
+
+      <section class="guide-summary" aria-label="이 글의 요약">
+        <h2>이 글에서 다룬 내용 요약</h2>
+        <ul>
+          <li>대화는 내 API 키 AI·외부 비서·웹훅을 부를 때만 해당 상대에게 전달됩니다.</li>
+          <li>주민등록번호·카드번호 등은 넣지 말고, 거래처·이름·금액은 가명·범위로 바꿔 적습니다.</li>
+          <li>비서톡은 AES-256-GCM 키 암호화, 해시 저장, 민감정보 차단, 보관 기간 삭제를 제공합니다.</li>
+          <li>열쇠(<code>k=…</code>, <code>b_…</code>), API 키, 공용 PC 로그아웃, 권한 최소화, 보관 기간은 내가 직접 관리합니다.</li>
+          <li>노출이 의심되면 “무효화 → 정리 → 비밀번호 변경 → 운영자 문의” 순서로 대응합니다.</li>
+        </ul>
+      </section>
+
+      <section class="guide-related" aria-label="함께 읽으면 좋은 글">
+        <h2>함께 읽으면 좋은 글</h2>
+        <ul>
+          <li><a href="/guides/free-ai-api-key-setup.html">OpenAI · Gemini · Claude API 키 발급과 비용 아끼는 법</a><span class="guide-related-desc">키 발급·보관·예산 설정</span></li>
+          <li><a href="/guides/mcp-external-ai-guide.html">비전공자도 이해하는 MCP(Model Context Protocol) 연결 가이드</a><span class="guide-related-desc">외부 비서 열쇠와 권한 관리</span></li>
+          <li><a href="/guides/ai-assistant-group-chat.html">여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법</a><span class="guide-related-desc">역할 분담과 방 운영의 기본</span></li>
+          <li><a href="/cookies.html">쿠키 · 저장소 안내</a><span class="guide-related-desc">브라우저에 저장되는 항목과 광고 쿠키</span></li>
+        </ul>
+      </section>
+
+      <div class="guide-cta">
+        <h2>안전하게 시작하기</h2>
+        <p>비서톡은 가입 없이 이름만으로 시작하고, 대화는 보관 기간이 지나면 자동으로 삭제됩니다. 방 설정에서 보관 기간을 먼저 정해 보세요.</p>
+        <div class="guide-cta-actions">
+          <a class="legal-btn" href="/">비서톡 시작하기</a>
+          <a class="legal-btn" href="/privacy.html">개인정보처리방침 보기</a>
+        </div>
+      </div>
+    </main>
+    <footer class="legal-foot">
+      <nav class="legal-links" aria-label="사이트 안내 및 정책">
+        <a href="/guides/">가이드</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/about.html">소개</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/faq.html">FAQ</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/privacy.html">개인정보처리방침</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/terms.html">이용약관</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/cookies.html">쿠키 안내</a><span class="legal-sep" aria-hidden="true">·</span>
+        <button id="btn-cookie-settings" class="legal-footer-link-btn" type="button">쿠키 설정 변경</button>
+      </nav>
+      <p class="legal-foot-note">© 2027 비서톡 · 친구도 내 AI 비서들도 한 방에</p>
+    </footer>
+  </div>
+  <script src="/cookie.js?v=20270102-4"></script>
+</body>
+</html>

@@ -1450,7 +1450,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270102-3') && home.text.includes('styles.css?v=20270102-3') && home.text.includes('markdown.js?v=20270102-3') && home.text.includes('theme.js?v=20270102-3'), '정적 자산 버전 쿼리 갱신(?v=20270102-3)');
+    ok(home.text.includes('app.js?v=20270102-4') && home.text.includes('styles.css?v=20270102-4') && home.text.includes('markdown.js?v=20270102-4') && home.text.includes('theme.js?v=20270102-4'), '정적 자산 버전 쿼리 갱신(?v=20270102-4)');
 
     /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
     {
@@ -1466,7 +1466,7 @@ async function serverTests(mock) {
       ok((sitemap.headers.get('content-type') || '') === 'application/xml; charset=utf-8', 'sitemap.xml Content-Type application/xml; charset=utf-8');
       const sm = sitemap.text.trim();
       ok(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>') && sm.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">') && sm.endsWith('</urlset>'), 'sitemap.xml 올바른 XML 골격');
-      ok((sm.match(/<url>/g) || []).length === 4 && (sm.match(/<\/url>/g) || []).length === 4, 'sitemap.xml <url> 항목 4개(첫 화면+정책 3장)·태그 균형');
+      ok((sm.match(/<url>/g) || []).length === 15 && (sm.match(/<\/url>/g) || []).length === 15, 'sitemap.xml <url> 항목 15개(홈+가이드 허브+가이드 8편+소개+FAQ+정책 3장)·태그 균형');
       ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<lastmod>2027-01-02</lastmod>') && sm.includes('<changefreq>weekly</changefreq>') && sm.includes('<priority>1.0</priority>'), 'sitemap.xml https://biseotalk.com/ · lastmod 2027-01-02 · weekly · 1.0');
       for (const loc of ['https://biseotalk.com/privacy.html', 'https://biseotalk.com/terms.html', 'https://biseotalk.com/cookies.html']) ok(sm.includes('<loc>' + loc + '</loc>'), 'sitemap.xml 정책 페이지 포함: ' + loc);
 
@@ -2465,7 +2465,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270102-3') && pageHtml.includes('/theme.js?v=20270102-3') && pageHtml.includes('/share.js?v=20270102-3'), '공유 페이지 정적 자산 ?v=20270102-3');
+    ok(pageHtml.includes('/share.css?v=20270102-4') && pageHtml.includes('/theme.js?v=20270102-4') && pageHtml.includes('/share.js?v=20270102-4'), '공유 페이지 정적 자산 ?v=20270102-4');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -2771,7 +2771,7 @@ async function adsPwaTests() {
 
     // 9) 정적 마커 — 관리자 카드 · ads.js · cookie.js · PWA · 약관 페이지
     const ah = await c.req('GET', '/admin.html', undefined, { noAuth: true });
-    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-3', '/admin.js?v=20270102-3']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
+    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-4', '/admin.js?v=20270102-4']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
     ok(ah.text.indexOf('ads-panel') > ah.text.indexOf('links-panel') && ah.text.indexOf('ads-panel') < ah.text.indexOf('전역 상단 공지 배너'), 'admin.html: 애드센스 카드가 바로가기 카드 아래·공지 배너 위');
     const aj = (await c.req('GET', '/admin.js', undefined, { noAuth: true })).text;
     for (const tok of ['/api/admin/ads', '/api/admin/ads/parse', 'saveAds', 'extractSnippet', 'updateAdsUI', 'applyAdsForm', 'AD_SLOT_KEYS', 'ads-slot-', 'btn-save-ads', 'btn-ads-extract', 'defaultAds']) ok(aj.includes(tok), 'admin.js 애드센스 마커: ' + tok);
@@ -2811,7 +2811,7 @@ async function adsPwaTests() {
     ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<loc>https://biseotalk.com/privacy.html</loc>') && sm.includes('<loc>https://biseotalk.com/terms.html</loc>') && sm.includes('<loc>https://biseotalk.com/cookies.html</loc>'), 'sitemap.xml 에 / + 정책 3장 포함');
 
     // index.html — 푸터·쿠키 설정 버튼·광고 자리·PWA 메타
-    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-3', '/ads.js?v=20270102-3', '/pwa.js?v=20270102-3', '/cookie.css?v=20270102-3']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
+    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-4', '/ads.js?v=20270102-4', '/pwa.js?v=20270102-4', '/cookie.css?v=20270102-4']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
     ok(home.text.indexOf('id="ad-slot-home-footer"') > home.text.indexOf('class="bento"') && home.text.indexOf('id="ad-slot-home-footer"') < home.text.indexOf('landing-footer'), 'index.html: 첫 화면 하단 광고 자리가 Bento 아래·푸터 위');
     ok(home.text.indexOf('id="ad-slot-room-top"') > home.text.indexOf('room-header') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('id="messages"') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('class="composer-wrap"'), 'index.html: 채팅방 상단 광고 자리가 헤더 아래·입력창 멀리 위');
     ok(!/<script(?![^>]*\bsrc=)/i.test(home.text) && !/\son[a-z]+="/i.test(home.text), 'index.html 인라인 스크립트/핸들러 없음 유지');
@@ -2820,7 +2820,7 @@ async function adsPwaTests() {
 
     // 공유 카드 렌더에 약관 푸터·광고 자리·외부 스크립트
     const shareHtml = sharecardLib.renderShareHtml({ roomTitle: '테스트 회의', body: '**결론**\n- 하나', createdAt: Date.now(), shareId: 'abcDEF1234567890', baseUrl: 'https://biseotalk.com' });
-    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-3', '/ads.js?v=20270102-3', '/cookie.css?v=20270102-3', '/share.css?v=20270102-3', '/share.js?v=20270102-3']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
+    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-4', '/ads.js?v=20270102-4', '/cookie.css?v=20270102-4', '/share.css?v=20270102-4', '/share.js?v=20270102-4']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
     ok(!/<script(?![^>]*\bsrc=)/i.test(shareHtml) && !/\son[a-z]+="/i.test(shareHtml), '공유 카드 페이지 인라인 스크립트/핸들러 없음');
     ok(!shareHtml.includes('k=') && !shareHtml.includes('token_hash'), '공유 카드 페이지에 금지값(k=·token_hash) 없음');
 
@@ -2860,6 +2860,202 @@ async function adsPwaTests() {
     for (const tok of ['beforeinstallprompt', 'appinstalled', "serviceWorker.register('/sw.js'", 'btn-install-app', 'standalone']) ok(pwaJs.includes(tok), 'pwa.js 마커: ' + tok);
     eq((home.text.match(/id="btn-install-app"/g) || []).length, 1, 'index.html: #btn-install-app 1개');
     ok(/<button id="btn-install-app"[^>]*\bhidden\b/.test(home.text), 'index.html: 앱 설치 칩은 기본 숨김(hidden)');
+  } finally {
+    await s.close();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   34. 📚 애드센스 승인 보강 — 가이드 허브·실전 8편·소개·FAQ·내비·사이트맵
+   ═══════════════════════════════════════════════════════════════════ */
+async function guidesContentTests() {
+  const V4 = '20270102-4';
+  const ARTICLES = [
+    ['/guides/ai-assistant-group-chat.html', 2800, ['여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법', '역할 분담', '핵심 메모', '할 일 보드', '공유 카드', '실패 패턴']],
+    ['/guides/mcp-external-ai-guide.html', 2800, ['MCP', '우체통', 'POST /api/mcp', 'read_room_messages', 'send_room_message', '/api/ext/stream', '방 열쇠', 'SHA-256']],
+    ['/guides/free-ai-api-key-setup.html', 2800, ['구독', '종량제', 'aistudio.google.com/apikey', 'platform.openai.com/api-keys', 'console.anthropic.com/settings/keys', 'AES-256-GCM', '예산 상한', '무료']],
+    ['/guides/meeting-minutes-automation.html', 2800, ['결론', '담당자', '기한', '다음 행동', '회의 시작', '회의 종료', '핵심 메모', '할 일 보드', '공유 카드']],
+    ['/guides/compare-ai-models-for-teamwork.html', 2800, ['Gemini', 'ChatGPT', 'Claude', '역할', '팀장 AI', '7일', '비교표', '조합']],
+    ['/guides/ai-prompt-playbook.html', 2800, ['프롬프트', '아이디어 발산', '리스크', '일정', '문서 초안', '회의록', '최종 결정문', '30분 회의']],
+    ['/guides/privacy-security-checklist.html', 2800, ['주민등록번호', 'AES-256', '보관 기간', '방 열쇠', '가명', '체크리스트', 'Google AdSense', 'jshi516@gmail.com']],
+    ['/guides/webhook-vs-polling-basics.html', 2800, ['웹훅', '주기 확인', '택배', '폴링', 'GET /api/ext/stream', 'Last-Event-ID', 'X-Biseo-Signature', 'SSE']],
+  ];
+  const EXTRA = [
+    ['/guides/', 800, ['비서톡 가이드', 'AI 비서 팀 운용', '회의 · 자동화', '연결 · 비용', '보안 · 개인정보', '처음이라면 이 순서로', '약 9분', '약 8분']],
+    ['/about.html', 1800, ['비서톡 소개', '왜 만들었나요', '서비스 원칙', '개인정보 우선', '강제 가입 없음', '가짜 데이터 없음', '최종 결정은 사람이', '솔직한 한계', '외부 AI 플랫폼', '비용', 'jshi516@gmail.com', '앞으로의 계획']],
+    ['/faq.html', 2000, ['자주 묻는 질문', '시작 · 가입', '요금 · API 키', '외부 AI · MCP 연결', '보안 · 보관 기간', '광고 · 쿠키', '모바일 · PWA', 'jshi516@gmail.com', '/guides/']],
+  ];
+
+  section('34-A. 📚 가이드·소개·FAQ 페이지 — 200 · 고유 메타 · 한글 본문 · 내비 · CSP');
+  const s = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), silent: true, env: {} });
+  const st = await s.start();
+  const base = 'http://127.0.0.1:' + st.port;
+  const c = httpClient(base);
+  const get = (p) => c.req('GET', p, undefined, { noAuth: true });
+  const koCount = (html) => {
+    const body = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ');
+    return (body.match(/[\uac00-\ud7a3]/g) || []).length;
+  };
+  try {
+    const all = ARTICLES.concat(EXTRA);
+    const titles = new Set();
+    const descs = new Set();
+    const results = {};
+
+    for (const [p, minKo, toks] of all) {
+      const r = await get(p);
+      results[p] = r;
+      eq(r.status, 200, 'GET ' + p + ' 200');
+      ok((r.headers.get('content-type') || '').includes('text/html'), p + ' text/html');
+      const csp = String(r.headers.get('content-security-policy') || '');
+      ok(csp.includes("script-src 'self'") && !csp.includes("script-src 'self' 'unsafe-inline'"), p + ' CSP script-src \'self\' 유지');
+      const html = r.text;
+
+      const tm = html.match(/<title>([^<]+)<\/title>/);
+      const title = tm ? tm[1].trim() : '';
+      ok(title.length >= 8, p + ' <title> 존재');
+      ok(!titles.has(title), p + ' <title> 사이트 내 고유');
+      titles.add(title);
+      const dm = html.match(/<meta name="description" content="([^"]+)">/);
+      const desc = dm ? dm[1].trim() : '';
+      ok(desc.length >= 60 && desc.length <= 220, p + ' meta description 분량(60~220자): ' + desc.length);
+      ok(!descs.has(desc), p + ' meta description 고유');
+      descs.add(desc);
+      ok(html.includes('<link rel="canonical" href="https://biseotalk.com' + p + '">'), p + ' canonical 절대 주소');
+      ok(html.includes('<meta property="og:title"') && html.includes('<meta property="og:description"') && html.includes('<meta property="og:url" content="https://biseotalk.com' + p + '">') && html.includes('<meta property="og:site_name" content="비서톡">'), p + ' Open Graph 태그');
+      ok(html.includes('<meta name="twitter:card" content="summary">'), p + ' Twitter 카드');
+      ok(html.includes('<meta name="theme-color" content="#4f46e5">'), p + ' theme-color');
+      ok(html.includes('src="/theme.js?v=' + V4 + '"') && html.includes('href="/legal.css?v=' + V4 + '"') && html.includes('href="/cookie.css?v=' + V4 + '"') && html.includes('href="/guides/guides.css?v=' + V4 + '"'), p + ' CSS·테마 ?v=' + V4);
+      ok(html.includes('<script src="/theme.js?v=' + V4 + '"></script>') && html.includes('<script src="/cookie.js?v=' + V4 + '"></script>'), p + ' 외부 스크립트 theme.js·cookie.js ?v=' + V4);
+      ok(html.includes('<div class="legal-wrap">') && html.includes('<body class="legal-body guide-body'), p + ' 공통 레이아웃');
+
+      // 인라인 스크립트·핸들러·인라인 style 금지
+      ok(!/<script(?![^>]*\bsrc=)/i.test(html), p + ' 인라인 <script> 0');
+      ok(!/\son[a-z]+\s*=\s*"/i.test(html), p + ' 인라인 이벤트 핸들러 0');
+      ok(!/\sstyle\s*=\s*"/i.test(html), p + ' 인라인 style 속성 0');
+
+      // 셋톡 문구 절대 금지
+      ok(!html.includes('셋톡'), p + ' "셋톡" 문구 0');
+
+      // 상단 내비 (홈 · 가이드 · 소개 · FAQ)
+      const header = html.slice(html.indexOf('<header class="legal-top">'), html.indexOf('</header>'));
+      ok(header.includes('<nav class="legal-nav" aria-label="주요 메뉴">'), p + ' 상단 legal-nav');
+      ok(header.includes('>홈</a>') && header.includes('>가이드</a>') && header.includes('>소개</a>') && header.includes('>FAQ</a>') && header.includes('href="/"') && header.includes('href="/guides/"') && header.includes('href="/about.html"') && header.includes('href="/faq.html"'), p + ' 상단 내비 4개 링크(홈·가이드·소개·FAQ)');
+      const curTarget = p === '/guides/' || p.startsWith('/guides/') ? '<a href="/guides/" aria-current="page">가이드</a>' : (p === '/about.html' ? '<a href="/about.html" aria-current="page">소개</a>' : (p === '/faq.html' ? '<a href="/faq.html" aria-current="page">FAQ</a>' : ''));
+      if (curTarget) ok(header.includes(curTarget), p + ' 현재 메뉴 aria-current');
+
+      // 하단 푸터
+      const foot = html.slice(html.indexOf('<footer class="legal-foot">'));
+      for (const tok of ['href="/guides/"', 'href="/about.html"', 'href="/faq.html"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '쿠키 설정 변경', '© 2027 비서톡']) ok(foot.includes(tok), p + ' 푸터: ' + tok);
+      ok((html.match(/id="btn-cookie-settings"/g) || []).length === 1, p + ' #btn-cookie-settings 1개');
+
+      // 본문 분량·문구
+      const ko = koCount(html);
+      ok(ko >= minKo, p + ' 한글 본문 분량 ≥ ' + minKo + '자 (실제 ' + ko + ')');
+      for (const tok of toks) ok(html.includes(tok), p + ' 문구: ' + tok);
+
+      // 내부 링크: 홈·FAQ + 가이드
+      ok(html.includes('href="/"') && html.includes('href="/faq.html"'), p + ' 홈·FAQ 내부 링크');
+      if (p.startsWith('/guides/') && p !== '/guides/') {
+        ok(html.includes('href="/guides/"'), p + ' 가이드 허브 링크');
+        const rel = (html.match(/href="\/guides\/[a-z0-9-]+\.html"/g) || []).length;
+        ok(rel >= 3, p + ' 관련 가이드 내부 링크 3개 이상 (실제 ' + rel + ')');
+      }
+      // 표가 있으면 모바일 카드형 data-label 속성 확인
+      const tdCount = (html.match(/<td(\s|>)/g) || []).length;
+      if (tdCount > 0) eq((html.match(/<td data-label="/g) || []).length, tdCount, p + ' 모든 <td> 에 data-label(모바일 카드형)');
+    }
+
+    // 허브 — 8편 전체 링크 · 읽는 시간 · 카테고리 칩 · 표지 문구
+    const hub = results['/guides/'].text;
+    for (const [p] of ARTICLES) {
+      ok(hub.includes('href="' + p + '"'), '허브 → ' + p + ' 링크');
+      ok((hub.split('href="' + p + '"').length - 1) >= 1, '허브 → ' + p + ' 링크 1회 이상(카드 + 추천 순서)');
+      ok(hub.includes('약 ' + results[p].text.match(/읽는 시간 약 (\d+)분/)[1] + '분'), '허브 읽는 시간이 ' + p + ' 메타와 일치');
+    }
+    ok(hub.includes('class="cat-chips"') && hub.includes('href="#cat-team"') && hub.includes('href="#cat-meeting"') && hub.includes('href="#cat-connect"') && hub.includes('href="#cat-security"'), '허브 카테고리 칩 4개');
+    ok(hub.includes('class="guide-card"') && (hub.match(/class="guide-card"/g) || []).length === 8, '허브 가이드 카드 8장');
+    ok(hub.includes('href="/about.html"') && hub.includes('href="/faq.html"') && hub.includes('href="/"'), '허브 → 소개·FAQ·홈 링크');
+
+    // 각 가이드 — 14편? 8편 모두 서로 다른 본문(중복 붙여넣기 아님)
+    const bodies = ARTICLES.map(([p]) => results[p].text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(600, 4000));
+    eq(new Set(bodies).size, ARTICLES.length, '8편 본문 서로 다름(복붙 아님)');
+    for (const [p] of ARTICLES) {
+      ok(results[p].text.includes('<nav class="guide-toc"'), p + ' 목차(guide-toc)');
+      ok(results[p].text.includes('<section class="guide-related"') && results[p].text.includes('<section class="guide-summary"'), p + ' 요약·관련 글 섹션');
+      ok(results[p].text.includes('href="/faq.html"') && results[p].text.includes('href="/"'), p + ' FAQ·홈 내부 링크');
+    }
+
+    // FAQ — 15문 15답 · 6갈래 · 펼침(details/summary)
+    const faq = results['/faq.html'].text;
+    eq((faq.match(/<details class="faq-item">/g) || []).length, 15, 'FAQ 질문 15개');
+    eq((faq.match(/<summary>Q\d+\./g) || []).length, 15, 'FAQ Q번호 15개');
+    eq((faq.match(/<div class="faq-answer">/g) || []).length, 15, 'FAQ 답변 15개');
+    eq((faq.match(/class="faq-group"/g) || []).length, 6, 'FAQ 6개 갈래');
+    for (let i = 1; i <= 15; i++) ok(faq.includes('<summary>Q' + i + '.'), 'FAQ Q' + i + ' 번호 연속');
+    ok(faq.includes('jshi516@gmail.com') && faq.includes('href="/guides/"'), 'FAQ 문의 이메일·가이드 링크');
+
+    // 소개 — 원칙·한계·운영자
+    const about = results['/about.html'].text;
+    for (const tok of ['class="about-principles"', 'about-principle', '운영자', '이메일', '주소', 'biseotalk.com', '무료']) ok(about.includes(tok), '소개 페이지: ' + tok);
+
+    // 34-B. 라우팅 · 정적 자산
+    section('34-B. 📚 /guides 라우팅 · guides.css · 없는 가이드 404 · sw.js 버전');
+    const bare = await get('/guides');
+    eq(bare.status, 200, 'GET /guides (슬래시 없음) 200');
+    ok(bare.text === results['/guides/'].text, '/guides 와 /guides/ 같은 허브 문서');
+    ok(String(bare.headers.get('content-security-policy') || '').includes("script-src 'self'"), '/guides 라우트 CSP 헤더');
+    eq((bare.headers.get('cache-control') || ''), 'no-store, max-age=0', '/guides 라우트 Cache-Control no-store');
+    const css = await get('/guides/guides.css');
+    eq(css.status, 200, 'GET /guides/guides.css 200');
+    ok((css.headers.get('content-type') || '').includes('text/css'), 'guides.css text/css');
+    for (const sel of ['.guide-grid', '.guide-card', '.cat-chip', '.guide-toc', '.guide-checklist', '.guide-steps', '.example-pair', '.faq-item', '.breadcrumb', '.about-principle', 'grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr))', '@media (max-width: 640px)']) ok(css.text.includes(sel), 'guides.css: ' + sel);
+    ok(!css.text.includes('http://') && !css.text.includes('https://'), 'guides.css 외부 URL 없음(CSP self)');
+    const miss = await get('/guides/does-not-exist.html');
+    eq(miss.status, 404, '없는 가이드 /guides/does-not-exist.html 404');
+    const sw = (await get('/sw.js')).text;
+    ok(sw.includes("const SW_CACHE = 'biseotalk-static-" + V4 + "'"), 'sw.js 캐시 버전 ' + V4);
+
+    // 34-C. 사이트맵 15개 URL · index.html 내비/GSC · 정책 3장 내비
+    section('34-C. 🌐 sitemap.xml 15개 URL · index.html 상단/하단 내비 · 정책 3장 내비');
+    const smRes = await get('/sitemap.xml');
+    eq(smRes.status, 200, 'GET /sitemap.xml 200');
+    const sm = smRes.text.trim();
+    eq((sm.match(/<url>/g) || []).length, 15, 'sitemap.xml <url> 15개');
+    eq((sm.match(/<\/url>/g) || []).length, 15, 'sitemap.xml </url> 15개');
+    const locs = (sm.match(/<loc>([^<]+)<\/loc>/g) || []).map((x) => x.replace(/<\/?loc>/g, ''));
+    eq(new Set(locs).size, 15, 'sitemap.xml loc 중복 없음');
+    for (const [p] of all) ok(locs.includes('https://biseotalk.com' + p), 'sitemap.xml 포함: ' + p);
+    for (const loc of ['https://biseotalk.com/privacy.html', 'https://biseotalk.com/terms.html', 'https://biseotalk.com/cookies.html']) ok(locs.includes(loc), 'sitemap.xml 포함: ' + loc);
+    ok(locs.indexOf('https://biseotalk.com/') === 0 && locs.indexOf('https://biseotalk.com/guides/') === 1, 'sitemap.xml 순서: 홈 → 가이드 허브');
+
+    const home = (await get('/')).text;
+    ok(home.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />'), 'index.html GSC 소유권 메타 유지');
+    ok(home.includes('<nav class="landing-nav" aria-label="사이트 안내">'), 'index.html 상단 landing-nav');
+    for (const tok of ['<a href="/guides/">가이드</a>', '<a href="/about.html">소개</a>', '<a href="/faq.html">FAQ</a>']) ok(home.includes(tok), 'index.html 상단 내비 링크: ' + tok);
+    ok(home.indexOf('class="landing-nav"') > home.indexOf('<div class="brand">') && home.indexOf('class="landing-nav"') < home.indexOf('class="landing-top-right"'), 'index.html 내비 위치: 브랜드 뒤 · 우측 버튼(Google 로그인) 앞');
+    ok(home.indexOf('id="auth-slot"') < home.indexOf('id="btn-guide-landing"') && home.indexOf('id="btn-guide-landing"') < home.indexOf('class="brand-pill"'), 'index.html 기존 헤더 순서(auth-slot → 가이드 → 가입 없이) 유지');
+    ok(home.indexOf('id="btn-cookie-settings"') > home.indexOf('<footer class="landing-footer"'), 'index.html 쿠키 설정 버튼이 푸터 안');
+    const footIdx = home.indexOf('<footer class="landing-footer"');
+    ok(home.slice(footIdx).includes('href="/guides/"') && home.slice(footIdx).includes('href="/about.html"') && home.slice(footIdx).includes('href="/faq.html"'), 'index.html 푸터에 가이드·소개·FAQ');
+    ok(home.includes('/styles.css?v=' + V4) && home.includes('/theme.js?v=' + V4) && home.includes('/app.js?v=' + V4), 'index.html 자산 ?v=' + V4);
+    ok(!/<script(?![^>]*\bsrc=)/i.test(home) && !/\son[a-z]+\s*=\s*"/i.test(home), 'index.html 인라인 스크립트/핸들러 없음 유지');
+
+    for (const p of ['/privacy.html', '/terms.html', '/cookies.html']) {
+      const r = await get(p);
+      eq(r.status, 200, 'GET ' + p + ' 200');
+      const h = r.text.slice(r.text.indexOf('<header class="legal-top">'), r.text.indexOf('</header>'));
+      ok(h.includes('class="legal-nav"') && h.includes('href="/guides/"') && h.includes('href="/about.html"') && h.includes('href="/faq.html"') && h.includes('>홈</a>'), p + ' 상단 내비 가이드·소개·FAQ·홈');
+      const ft = r.text.slice(r.text.indexOf('<footer class="legal-foot">'));
+      ok(ft.includes('href="/guides/"') && ft.includes('href="/about.html"') && ft.includes('href="/faq.html"') && ft.includes('id="btn-cookie-settings"'), p + ' 푸터에 가이드·소개·FAQ');
+      ok(!/<script(?![^>]*\bsrc=)/i.test(r.text) && !/\son[a-z]+\s*=\s*"/i.test(r.text), p + ' 인라인 스크립트/핸들러 없음');
+    }
+
+    // styles.css — 상단 내비 컴팩트 규칙(데스크톱 한 줄 · 모바일은 아래 줄로 내려감)
+    const styles = (await get('/styles.css')).text;
+    for (const tok of ['#view-landing .landing-nav', '#view-landing .landing-nav a', 'html[data-theme="light"] #view-landing .landing-nav a', '@media (max-width: 1040px)', 'order: 3; width: 100%']) ok(styles.includes(tok), 'styles.css landing-nav 규칙: ' + tok);
+    const legalCss = (await get('/legal.css')).text;
+    for (const tok of ['.legal-nav', '.legal-nav a[aria-current="page"]']) ok(legalCss.includes(tok), 'legal.css: ' + tok);
   } finally {
     await s.close();
   }
@@ -4388,7 +4584,7 @@ async function adsPwaTests() {
         const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
         ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
       }
-      ok(ah.text.includes('/admin.css?v=20270102-3'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-3)');
+      ok(ah.text.includes('/admin.css?v=20270102-4'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-4)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
@@ -4697,7 +4893,7 @@ async function adsPwaTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270102-3"></script>'), 'index.html: theme.js?v=20270102-3 로드');
+    ok(html.includes('<script src="/theme.js?v=20270102-4"></script>'), 'index.html: theme.js?v=20270102-4 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -5022,7 +5218,7 @@ async function adsPwaTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270102-3') && html.includes('styles.css?v=20270102-3') && html.includes('theme.js?v=20270102-3') && html.includes('markdown.js?v=20270102-3'), 'index.html: 정적 자산 ?v=20270102-3');
+    ok(html.includes('app.js?v=20270102-4') && html.includes('styles.css?v=20270102-4') && html.includes('theme.js?v=20270102-4') && html.includes('markdown.js?v=20270102-4'), 'index.html: 정적 자산 ?v=20270102-4');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -5443,6 +5639,7 @@ async function adsPwaTests() {
   await p1Tests();
   await abTests();
   await adsPwaTests();
+  await guidesContentTests();
 
   console.log('\n════════════════════════════════════════');
   console.log('통과 ' + pass + '건 · 실패 ' + fail + '건');

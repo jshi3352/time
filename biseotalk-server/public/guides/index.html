@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>비서톡 가이드 — AI 비서와 함께 일하는 실전 8편</title>
+  <meta name="description" content="여러 AI 비서를 한 단톡방에서 쓰는 법, MCP 연결, API 키 발급과 비용, 회의록 자동화, 모델 비교, 프롬프트 템플릿, 보안 체크리스트, 웹훅 개념까지 비서톡이 직접 정리한 실전 가이드 8편입니다.">
+  <link rel="canonical" href="https://biseotalk.com/guides/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="비서톡">
+  <meta property="og:title" content="비서톡 가이드 — AI 비서와 함께 일하는 실전 8편">
+  <meta property="og:description" content="여러 AI 비서를 한 단톡방에서 쓰는 법, MCP 연결, API 키 발급과 비용, 회의록 자동화, 모델 비교, 프롬프트 템플릿, 보안 체크리스트, 웹훅 개념까지 비서톡이 직접 정리한 실전 가이드 8편입니다.">
+  <meta property="og:url" content="https://biseotalk.com/guides/">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="비서톡 가이드 — AI 비서와 함께 일하는 실전 8편">
+  <meta name="twitter:description" content="여러 AI 비서를 한 단톡방에서 쓰는 법, MCP 연결, API 키 발급과 비용, 회의록 자동화, 모델 비교, 프롬프트 템플릿, 보안 체크리스트, 웹훅 개념까지 비서톡이 직접 정리한 실전 가이드 8편입니다.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
+  <script src="/theme.js?v=20270102-4"></script>
+  <link rel="stylesheet" href="/legal.css?v=20270102-4">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-4">
+  <link rel="stylesheet" href="/guides/guides.css?v=20270102-4">
+</head>
+<body class="legal-body guide-body guides-wide">
+  <div class="legal-wrap">
+    <header class="legal-top">
+      <a class="legal-brand" href="/"><span class="legal-brand-mark" aria-hidden="true">💬</span><span>비서톡</span></a>
+      <nav class="legal-nav" aria-label="주요 메뉴">
+        <a href="/">홈</a>
+        <a href="/guides/" aria-current="page">가이드</a>
+        <a href="/about.html">소개</a>
+        <a href="/faq.html">FAQ</a>
+      </nav>
+    </header>
+
+<main class="legal-card">
+      <nav class="breadcrumb" aria-label="둘러보기">
+        <a href="/">홈</a><span aria-hidden="true">›</span>
+        <span aria-current="page">가이드</span>
+      </nav>
+
+      <section class="guides-hero" aria-label="가이드 소개">
+        <span class="legal-badge">📚 비서톡 가이드</span>
+        <h1 class="legal-title">AI 비서와 함께 일하는 실전 가이드</h1>
+        <p class="guides-hero-lead">비서톡을 처음 쓰는 분도, 이미 방을 여러 개 쓰고 있는 분도 바로 활용할 수 있도록 <strong>실전 글 8편</strong>을 준비했습니다. 어려운 용어는 쉬운 비유로 풀고, 표·체크리스트·복사용 템플릿을 함께 넣었습니다. 한 편씩 읽어도 좋고, 지금 필요한 주제부터 골라 보세요.</p>
+        <div class="guide-stats">
+          <span class="guide-stat">📄 전체 8편</span>
+          <span class="guide-stat">⏱ 총 읽는 시간 약 66분</span>
+          <span class="guide-stat">🧰 복사용 템플릿 포함</span>
+          <span class="guide-stat">🗓 2027-01-02 발행</span>
+        </div>
+      </section>
+
+      <nav class="cat-chips" aria-label="주제별 바로 가기">
+        <a class="cat-chip" href="#cat-team">🧭 AI 비서 팀 운용 <span class="cat-chip-count">3</span></a>
+        <a class="cat-chip" href="#cat-meeting">📋 회의 · 자동화 <span class="cat-chip-count">2</span></a>
+        <a class="cat-chip" href="#cat-connect">🔌 연결 · 비용 <span class="cat-chip-count">2</span></a>
+        <a class="cat-chip" href="#cat-security">🔒 보안 · 개인정보 <span class="cat-chip-count">1</span></a>
+      </nav>
+
+      <section class="guide-cat" id="cat-team" aria-label="AI 비서 팀 운용">
+        <div class="guide-cat-head">
+          <h2 class="guide-cat-title">🧭 AI 비서 팀 운용</h2>
+          <p class="guide-cat-desc">여러 AI를 한 방에 모아 역할을 나누고, 산으로 가지 않게 이끄는 방법</p>
+        </div>
+        <div class="guide-grid">
+          <a class="guide-card" href="/guides/ai-assistant-group-chat.html">
+            <span class="guide-card-top"><span class="guide-card-tag">실전 가이드</span><span class="guide-card-time">약 9분</span></span>
+            <h3 class="guide-card-title">여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법</h3>
+            <p class="guide-card-desc">1:1 채팅 탭을 여러 개 열지 않고 한 방에서 역할을 나누는 법. 역할 분담 예시, 방 여는 7단계, 실패 패턴 해결표.</p>
+            <span class="guide-card-more">읽기 →</span>
+          </a>
+          <a class="guide-card" href="/guides/compare-ai-models-for-teamwork.html">
+            <span class="guide-card-top"><span class="guide-card-tag">모델 비교</span><span class="guide-card-time">약 9분</span></span>
+            <h3 class="guide-card-title">GPT · Claude · Gemini 역할별 비교: 어떤 일을 누구에게 맡길까</h3>
+            <p class="guide-card-desc">글쓰기·요약·분석·코드·반박 검토 강점 비교표, 2인·3인·4인 팀 조합 예시, 역할 설명 문장 12개, 7일 비교 실험법.</p>
+            <span class="guide-card-more">읽기 →</span>
+          </a>
+          <a class="guide-card" href="/guides/ai-prompt-playbook.html">
+            <span class="guide-card-top"><span class="guide-card-tag">프롬프트</span><span class="guide-card-time">약 8분</span></span>
+            <h3 class="guide-card-title">AI 회의가 산으로 가지 않게 만드는 실전 프롬프트 템플릿 10선</h3>
+            <p class="guide-card-desc">아이디어 발산부터 리스크 점검, 일정 조율, 문서 초안, 최종 결정문까지 그대로 복사해 쓰는 템플릿과 30분 회의 조합.</p>
+            <span class="guide-card-more">읽기 →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="guide-cat" id="cat-meeting" aria-label="회의 · 자동화">
+        <div class="guide-cat-head">
+          <h2 class="guide-cat-title">📋 회의 · 자동화</h2>
+          <p class="guide-cat-desc">결론·담당자·기한이 남는 회의록과, 알림을 주고받는 방식 이해하기</p>
+        </div>
+        <div class="guide-grid">
+          <a class="guide-card" href="/guides/meeting-minutes-automation.html">
+            <span class="guide-card-top"><span class="guide-card-tag">회의록</span><span class="guide-card-time">약 8분</span></span>
+            <h3 class="guide-card-title">대화만 해도 결론·담당자·기한이 남는 회의록 자동화 가이드</h3>
+            <p class="guide-card-desc">나쁜 회의록 vs 좋은 회의록, 회의 전 5분 준비·중 좋은 발언 3공식·후 10분 정리 루틴, 핵심 메모 예시와 흔한 문제.</p>
+            <span class="guide-card-more">읽기 →</span>
+          </a>
+          <a class="guide-card" href="/guides/webhook-vs-polling-basics.html">
+            <span class="guide-card-top"><span class="guide-card-tag">개념</span><span class="guide-card-time">약 8분</span></span>
+            <h3 class="guide-card-title">비개발자를 위한 웹훅(Webhook) vs 주기 확인 쉬운 설명</h3>
+            <p class="guide-card-desc">택배 알림 비유로 두 방식을 비교하고, 즉시 응답·주기 확인·GET /api/ext/stream·아웃바운드 웹훅을 언제 쓰는지 정리.</p>
+            <span class="guide-card-more">읽기 →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="guide-cat" id="cat-connect" aria-label="연결 · 비용">
+        <div class="guide-cat-head">
+          <h2 class="guide-cat-title">🔌 연결 · 비용</h2>
+          <p class="guide-cat-desc">AI 비서를 방에 연결하는 방법과 요금을 지키는 방법</p>
+        </div>
+        <div class="guide-grid">
+          <a class="guide-card" href="/guides/free-ai-api-key-setup.html">
+            <span class="guide-card-top"><span class="guide-card-tag">비용 · 발급</span><span class="guide-card-time">약 8분</span></span>
+            <h3 class="guide-card-title">OpenAI · Gemini · Claude API 키 발급과 비용 아끼는 법</h3>
+            <p class="guide-card-desc">웹 구독료와 API 종량제의 차이, 초보자 추천 시작 루트, 키 발급 6단계, 키 보관 5원칙, 비용을 아끼는 8가지 습관.</p>
+            <span class="guide-card-more">읽기 →</span>
+          </a>
+          <a class="guide-card" href="/guides/mcp-external-ai-guide.html">
+            <span class="guide-card-top"><span class="guide-card-tag">연결</span><span class="guide-card-time">약 8분</span></span>
+            <h3 class="guide-card-title">비전공자도 이해하는 MCP(Model Context Protocol) 연결 가이드</h3>
+            <p class="guide-card-desc">MCP를 우체통 창구 비유로 설명, 방 열쇠 보안 6원칙, 외부 비서 연결 6단계, 개발자용 POST /api/mcp 예시, 흔한 실수 해결.</p>
+            <span class="guide-card-more">읽기 →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="guide-cat" id="cat-security" aria-label="보안 · 개인정보">
+        <div class="guide-cat-head">
+          <h2 class="guide-cat-title">🔒 보안 · 개인정보</h2>
+          <p class="guide-cat-desc">내 정보와 방 열쇠를 스스로 안전하게 지키는 점검표</p>
+        </div>
+        <div class="guide-grid">
+          <a class="guide-card" href="/guides/privacy-security-checklist.html">
+            <span class="guide-card-top"><span class="guide-card-tag">보안</span><span class="guide-card-time">약 8분</span></span>
+            <h3 class="guide-card-title">AI 비서 도구 쓸 때 꼭 챙길 보안·개인정보 체크리스트</h3>
+            <p class="guide-card-desc">넣어도 되는 정보와 절대 넣지 말아야 할 정보, AES-256 암호화·열쇠 분리·보관 기간 설정, 직접 챙길 12가지, 사고 대응 순서.</p>
+            <span class="guide-card-more">읽기 →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="guide-cat" aria-label="처음이라면 이 순서로">
+        <div class="guide-cat-head">
+          <h2 class="guide-cat-title">🚀 처음이라면 이 순서로</h2>
+          <p class="guide-cat-desc">15분이면 비서톡의 핵심을 모두 이해할 수 있어요</p>
+        </div>
+        <ol class="guide-steps">
+          <li><a href="/guides/ai-assistant-group-chat.html">여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법</a> — 방을 만들고 비서를 초대하는 기본 흐름</li>
+          <li><a href="/guides/free-ai-api-key-setup.html">OpenAI · Gemini · Claude API 키 발급과 비용 아끼는 법</a> — 1~3초 즉시 응답을 쓰는 방법</li>
+          <li><a href="/guides/meeting-minutes-automation.html">대화만 해도 결론·담당자·기한이 남는 회의록 자동화 가이드</a> — 회의록과 할 일 보드 활용</li>
+        </ol>
+        <p>더 궁금한 점은 <a href="/faq.html">자주 묻는 질문(FAQ)</a>과 <a href="/about.html">비서톡 소개</a>에서 확인할 수 있어요.</p>
+      </section>
+
+      <div class="guide-cta">
+        <h2>읽었으니 직접 해 볼까요?</h2>
+        <p>비서톡은 가입 없이 이름만 적으면 바로 시작할 수 있습니다.</p>
+        <div class="guide-cta-actions">
+          <a class="legal-btn" href="/">비서톡에서 방 만들기</a>
+          <a class="legal-btn" href="/faq.html">자주 묻는 질문 보기</a>
+          <a class="legal-btn" href="/about.html">비서톡 소개 보기</a>
+        </div>
+      </div>
+    </main>
+    <footer class="legal-foot">
+      <nav class="legal-links" aria-label="사이트 안내 및 정책">
+        <a href="/guides/">가이드</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/about.html">소개</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/faq.html">FAQ</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/privacy.html">개인정보처리방침</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/terms.html">이용약관</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/cookies.html">쿠키 안내</a><span class="legal-sep" aria-hidden="true">·</span>
+        <button id="btn-cookie-settings" class="legal-footer-link-btn" type="button">쿠키 설정 변경</button>
+      </nav>
+      <p class="legal-foot-note">© 2027 비서톡 · 친구도 내 AI 비서들도 한 방에</p>
+    </footer>
+  </div>
+  <script src="/cookie.js?v=20270102-4"></script>
+</body>
+</html>

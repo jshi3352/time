@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GPT · Claude · Gemini 역할별 비교: 어떤 일을 누구에게 맡길까 · 비서톡 가이드</title>
+  <meta name="description" content="제미나이·챗GPT·클로드를 글쓰기·요약·분석·코드·반박 검토 역할별로 비교하고, 2인·3인·4인 팀 조합 예시와 7일 비교 실험법을 정리했습니다.">
+  <link rel="canonical" href="https://biseotalk.com/guides/compare-ai-models-for-teamwork.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="비서톡">
+  <meta property="og:title" content="GPT · Claude · Gemini 역할별 비교: 어떤 일을 누구에게 맡길까">
+  <meta property="og:description" content="제미나이·챗GPT·클로드를 글쓰기·요약·분석·코드·반박 검토 역할별로 비교하고, 2인·3인·4인 팀 조합 예시와 7일 비교 실험법을 정리했습니다.">
+  <meta property="og:url" content="https://biseotalk.com/guides/compare-ai-models-for-teamwork.html">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="GPT · Claude · Gemini 역할별 비교: 어떤 일을 누구에게 맡길까">
+  <meta name="twitter:description" content="제미나이·챗GPT·클로드를 글쓰기·요약·분석·코드·반박 검토 역할별로 비교하고, 2인·3인·4인 팀 조합 예시와 7일 비교 실험법을 정리했습니다.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
+  <script src="/theme.js?v=20270102-4"></script>
+  <link rel="stylesheet" href="/legal.css?v=20270102-4">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-4">
+  <link rel="stylesheet" href="/guides/guides.css?v=20270102-4">
+</head>
+<body class="legal-body guide-body">
+  <div class="legal-wrap">
+    <header class="legal-top">
+      <a class="legal-brand" href="/"><span class="legal-brand-mark" aria-hidden="true">💬</span><span>비서톡</span></a>
+      <nav class="legal-nav" aria-label="주요 메뉴">
+        <a href="/">홈</a>
+        <a href="/guides/" aria-current="page">가이드</a>
+        <a href="/about.html">소개</a>
+        <a href="/faq.html">FAQ</a>
+      </nav>
+    </header>
+
+<main class="legal-card guide-article">
+      <nav class="breadcrumb" aria-label="둘러보기">
+        <a href="/">홈</a><span aria-hidden="true">›</span>
+        <a href="/guides/">가이드</a><span aria-hidden="true">›</span>
+        <span aria-current="page">GPT · Claude · Gemini 역할별 비교: 어떤 일을 누구에게 맡길까</span>
+      </nav>
+      <span class="legal-badge">🧩 모델 비교</span>
+      <h1 class="legal-title">GPT · Claude · Gemini 역할별 비교: 어떤 일을 누구에게 맡길까</h1>
+      <p class="legal-meta">발행 2027-01-02 · 비서톡 가이드 · 읽는 시간 약 9분</p>
+      <p class="legal-lead">“어떤 AI가 제일 똑똑한가”는 질문보다 팀에서 더 쓸모 있는 질문은 <strong>“어떤 일을 누구에게 맡기면 서로 빈틈을 채워 주는가”</strong>입니다. 같은 모델도 역할을 어떻게 주느냐에 따라 결과가 크게 달라지고, 서로 다른 모델을 섞으면 한 모델이 놓친 것을 다른 모델이 잡아 주는 경우가 많습니다. 이 글은 비서톡에서 팀을 꾸릴 때 참고할 수 있도록 역할별 특징과 조합 예시를 정리합니다.</p>
+      <div class="legal-note"><strong>먼저 알아 두세요</strong> — 아래 비교는 일반적으로 알려진 특징과 비서톡 팀 운영 경험을 바탕으로 정리한 <em>역할 궁합 안내</em>입니다. 모델은 자주 업데이트되고 요금·무료 범위도 바뀌므로, 최종 판단은 직접 같은 질문으로 비교해 보는 것이 가장 정확합니다(아래 7일 실험법 참고).</div>
+
+      <nav class="guide-toc" aria-label="목차">
+        <span class="guide-toc-title">이 글의 목차</span>
+        <ol>
+          <li><a href="#s1">성능 순위보다 역할 궁합</a></li>
+          <li><a href="#s2">한눈에 보는 역할별 비교표</a></li>
+          <li><a href="#s3">역할별 추천 매칭</a></li>
+          <li><a href="#s4">팀 조합 예시 3가지</a></li>
+          <li><a href="#s5">팀장 AI는 누구에게 맡길까</a></li>
+          <li><a href="#s6">같은 질문으로 비교하는 7일 실험법</a></li>
+          <li><a href="#s7">비용 관점: 한 모델만 vs 섞어 쓰기</a></li>
+          <li><a href="#s8">역할 설명에 바로 쓰는 문장 12개</a></li>
+        </ol>
+      </nav>
+
+      <h2 id="s1">1. 성능 순위보다 역할 궁합</h2>
+      <p>AI 모델 비교 기사에서 흔히 보는 “1위, 2위” 표는 시험 점수 기준이라 내 업무와 다를 수 있습니다. 팀 운영에서 중요한 건 세 가지입니다.</p>
+      <ul>
+        <li><strong>답변의 성향:</strong> 더 길게 설명하는 모델, 더 짧고 구조적으로 답하는 모델, 반대 의견을 잘 찾는 모델이 다릅니다.</li>
+        <li><strong>역할 지시문과의 궁합:</strong> “5줄 이내로”, “표로” 같은 형식 지시를 잘 지키는 모델을 요약·정리에 붙이면 회의록이 깔끔해집니다.</li>
+        <li><strong>비용과 접근성:</strong> 무료 키로 시작할 수 있는 모델을 초안·발산 담당에 두면 비용 부담이 줄어듭니다.</li>
+      </ul>
+      <p>그래서 순서는 이렇게 잡는 것이 좋습니다. <strong>① 일을 역할로 쪼갠다 → ② 역할마다 원하는 답 모양을 적는다 → ③ 모델을 하나씩 붙여 본다.</strong></p>
+
+      <h2 id="s2">2. 한눈에 보는 역할별 비교표</h2>
+      <table>
+        <thead>
+          <tr><th>역할</th><th>✦ Gemini (제미나이)</th><th>◎ ChatGPT (챗GPT · OpenAI)</th><th>✳ Claude (클로드)</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="역할">아이디어 발산</td>
+            <td data-label="✦ Gemini (제미나이)">빠르게 여러 안을 뽑는 데 부담이 적음. 무료 키로 시작하기 좋음.</td>
+            <td data-label="◎ ChatGPT (챗GPT · OpenAI)">안을 범주로 묶어 정리하는 데 강점.</td>
+            <td data-label="✳ Claude (클로드)">길게 쓴 서술형 아이디어에 강점.</td>
+          </tr>
+          <tr>
+            <td data-label="역할">회의록·요약</td>
+            <td data-label="✦ Gemini (제미나이)">짧은 요약에 무난함.</td>
+            <td data-label="◎ ChatGPT (챗GPT · OpenAI)">정해진 양식(결론/담당자/기한/다음 행동)을 지키는 데 안정적.</td>
+            <td data-label="✳ Claude (클로드)">긴 대화의 맥락을 놓치지 않고 정리하는 데 강점.</td>
+          </tr>
+          <tr>
+            <td data-label="역할">글쓰기·문서 초안</td>
+            <td data-label="✦ Gemini (제미나이)">가벼운 초안·번역에 효율적.</td>
+            <td data-label="◎ ChatGPT (챗GPT · OpenAI)">구조 잡힌 실무 문서에 안정적.</td>
+            <td data-label="✳ Claude (클로드)">긴 글의 문장 흐름과 톤 다듬기에 강점.</td>
+          </tr>
+          <tr>
+            <td data-label="역할">분석·수치 정리</td>
+            <td data-label="✦ Gemini (제미나이)">표·목록 정리에 빠름.</td>
+            <td data-label="◎ ChatGPT (챗GPT · OpenAI)">계산·비교표·단계별 정리에 강점.</td>
+            <td data-label="✳ Claude (클로드)">전제와 가정을 구분해 정리하는 데 강점.</td>
+          </tr>
+          <tr>
+            <td data-label="역할">코드·자동화</td>
+            <td data-label="✦ Gemini (제미나이)">간단한 스크립트에 무난함.</td>
+            <td data-label="◎ ChatGPT (챗GPT · OpenAI)">코드 생성·오류 설명에 널리 쓰임.</td>
+            <td data-label="✳ Claude (클로드)">긴 코드 구조 이해와 리팩터링 설명에 강점.</td>
+          </tr>
+          <tr>
+            <td data-label="역할">반박·리스크 검토</td>
+            <td data-label="✦ Gemini (제미나이)">빠른 체크리스트에 유용.</td>
+            <td data-label="◎ ChatGPT (챗GPT · OpenAI)">예상 질문·실패 시나리오 정리에 유용.</td>
+            <td data-label="✳ Claude (클로드)">반대 입장을 설득력 있게 세우는 데 강점.</td>
+          </tr>
+          <tr>
+            <td data-label="역할">시작 비용</td>
+            <td data-label="✦ Gemini (제미나이)">무료 키로 시작 가능(18세 이상 · 무료 키 입력은 학습에 쓰일 수 있음).</td>
+            <td data-label="◎ ChatGPT (챗GPT · OpenAI)">사용량 기반 결제 · 콘솔 예산 설정 권장.</td>
+            <td data-label="✳ Claude (클로드)">사용량 기반 결제 · 콘솔 예산 설정 권장.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="table-scroll-note">표는 좁은 화면에서 카드처럼 세로로 펼쳐집니다. 모델 버전과 요금은 수시로 바뀌니 공식 페이지에서 확인하세요.</p>
+
+      <h2 id="s3">3. 역할별 추천 매칭</h2>
+      <p>처음 팀을 꾸린다면 아래처럼 <strong>“초안은 가볍게, 검토는 다르게, 최종 정리는 안정적으로”</strong> 배치해 보세요.</p>
+      <ul>
+        <li><strong>아이디어 발산 · 초안 · 번역 → Gemini.</strong> 반복이 많고 개수가 중요한 일은 무료 키로 시작할 수 있는 모델이 부담이 적습니다.</li>
+        <li><strong>구조화 · 요약 · 비교표 · 일정 정리 → ChatGPT.</strong> “표로 5줄”, “[결론/담당자/기한/다음 행동]” 같은 형식 요구를 안정적으로 지킬 때 쓰면 회의록이 깔끔합니다.</li>
+        <li><strong>긴 글 다듬기 · 반박 검토 · 코드 리뷰 → Claude.</strong> 문장 흐름, 전제 구분, 반대 논리를 세우는 일에 붙이면 다른 모델이 놓친 각도를 보태 줍니다.</li>
+      </ul>
+
+      <h2 id="s4">4. 팀 조합 예시 3가지</h2>
+      <h3>조합 ① 2인 소규모: 기획 + 검토</h3>
+      <table>
+        <thead><tr><th>비서</th><th>모델</th><th>역할 설명(그대로 붙여도 됩니다)</th></tr></thead>
+        <tbody>
+          <tr>
+            <td data-label="비서">기획 담당</td>
+            <td data-label="모델">Gemini</td>
+            <td data-label="역할 설명">너는 기획 담당이다. 요청을 목표·대상·제약으로 정리하고 아이디어를 3개 이내로 제안한다. 빠진 정보가 있으면 먼저 질문한다.</td>
+          </tr>
+          <tr>
+            <td data-label="비서">검토 담당</td>
+            <td data-label="모델">Claude</td>
+            <td data-label="역할 설명">너는 비판적 검토 담당이다. 제안마다 가장 가능성 큰 실패 3가지와 조기 경보 신호를 적는다. 막연한 걱정은 쓰지 않는다.</td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>조합 ② 콘텐츠 3인: 리서치 + 초안 + 교정</h3>
+      <ol class="guide-steps">
+        <li><strong>리서치 담당(Gemini):</strong> “질문을 5개로 쪼개 정리하고, 확실한 사실과 추정을 구분해 적는다.”</li>
+        <li><strong>초안 담당(Claude):</strong> “정해진 독자와 분량에 맞춰 서론·본론·결론 구조로 초안을 쓴다.”</li>
+        <li><strong>교정 담당(ChatGPT):</strong> “초안에서 중복·과장·빠진 항목을 표로 지적하고, 제목 후보 3개를 제안한다.”</li>
+      </ol>
+      <h3>조합 ③ 업무·개발 4인: 팀장 + 설계 + 비판 + 문서</h3>
+      <ul>
+        <li><strong>👑 팀장(ChatGPT):</strong> “다른 비서의 의견을 모아 공통점·차이·결론을 순서대로 정리한다.”</li>
+        <li><strong>설계 담당(Gemini):</strong> “요구 사항을 목록과 단계로 쪼개고, 필요한 입력·출력을 적는다.”</li>
+        <li><strong>비판 담당(Claude):</strong> “설계에서 빠진 예외 상황과 보안·비용 리스크를 지적한다.”</li>
+        <li><strong>문서 담당(ChatGPT):</strong> “논의 결과를 회의록과 할 일(담당자·기한)로 정리한다.”</li>
+      </ul>
+      <div class="legal-note"><strong>팁</strong> — 비서를 초대한 뒤 <strong>✏️ 역할·권한 수정</strong>으로 역할 설명을 언제든 바꿀 수 있어요. 처음부터 완벽하게 쓰려고 하지 말고, 두세 번 대화해 보며 “이런 답은 싫다”를 역할 설명에 한 줄씩 추가하는 편이 빠릅니다.</div>
+
+      <h2 id="s5">5. 팀장 AI는 누구에게 맡길까</h2>
+      <p>👑 팀장 AI는 질문에 직접 답하기보다 <strong>다른 비서들의 의견을 교통정리</strong>하는 역할입니다. 그래서 가장 똑똑한 모델보다 <strong>형식을 잘 지키고, 자기 의견을 앞세우지 않는 모델</strong>이 적합합니다. 팀장의 역할 설명에는 아래 세 줄을 꼭 넣으세요.</p>
+      <pre>너는 이 방의 팀장이다. 다른 비서들의 의견을 모을 때:
+1) 먼저 모두가 동의한 공통점을 2줄로 쓴다.
+2) 차이가 나는 지점을 표로 정리하고 각 근거를 적는다.
+3) 마지막에 [결론 / 담당자 / 기한 / 다음 행동]으로 내 판단을 쓴다.
+확인되지 않은 내용은 추정이라고 표시한다.</pre>
+      <p>팀장을 정해 두면 <strong>[🧭 다 같이 정리해 줘]</strong> 버튼으로 다른 비서들의 의견을 모아 결론을 받을 수 있습니다.</p>
+
+      <h2 id="s6">6. 같은 질문으로 비교하는 7일 실험법</h2>
+      <p>비교표보다 내 업무에 정확한 답은 <strong>직접 비교</strong>에서 나옵니다. 일주일이면 충분합니다.</p>
+      <ol class="guide-steps">
+        <li><strong>1일 차 — 시험 질문 3개를 고릅니다.</strong> 자주 하는 일 세 가지(예: 요약, 아이디어, 검토)에서 질문을 하나씩 정합니다.</li>
+        <li><strong>2~4일 차 — 같은 질문을 세 모델에 똑같이 보냅니다.</strong> 한 방에 세 비서를 초대하고 <code>@이름</code>으로 각각 불러 같은 문장을 보내세요. 조건을 바꾸면 비교가 흐려집니다.</li>
+        <li><strong>5일 차 — 표로 기록합니다.</strong> 아래 기준으로 1~5점을 매깁니다.</li>
+        <li><strong>6~7일 차 — 역할을 정합니다.</strong> 가장 높은 점수를 받은 모델을 그 역할에 고정하고, 역할 설명에 “좋았던 답의 형식”을 적어 둡니다.</li>
+      </ol>
+      <table>
+        <thead><tr><th>평가 기준</th><th>무엇을 보나요</th></tr></thead>
+        <tbody>
+          <tr><td data-label="평가 기준">형식 준수</td><td data-label="무엇을 보나요">요청한 줄 수·표·양식을 지켰는가</td></tr>
+          <tr><td data-label="평가 기준">정확성</td><td data-label="무엇을 보나요">틀린 사실이나 지어낸 내용이 없는가</td></tr>
+          <tr><td data-label="평가 기준">유용성</td><td data-label="무엇을 보나요">바로 쓸 수 있는 수준인가, 다시 손봐야 하는가</td></tr>
+          <tr><td data-label="평가 기준">속도</td><td data-label="무엇을 보나요">답이 오기까지 걸린 체감 시간</td></tr>
+          <tr><td data-label="평가 기준">한국어 자연스러움</td><td data-label="무엇을 보나요">번역 투나 어색한 표현이 없는가</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="s7">7. 비용 관점: 한 모델만 vs 섞어 쓰기</h2>
+      <div class="example-pair">
+        <div class="example-box is-good">
+          <h4>✔ 섞어 쓰기</h4>
+          <p>초안·발산은 무료 키(Gemini)로, 요약·정리는 ChatGPT, 긴 글·검토는 Claude. 많이 쓰는 역할에 무료·저렴한 모델을 두면 같은 예산으로 더 많은 회의를 합니다.</p>
+        </div>
+        <div class="example-box is-bad">
+          <h4>✘ 한 모델 3명</h4>
+          <p>관리하기는 쉽지만, 세 비서가 같은 말을 반복할 가능성이 큽니다. 꼭 같은 모델만 써야 한다면 역할 설명을 “발산 / 반박 / 정리”로 강하게 갈라 주세요.</p>
+        </div>
+      </div>
+
+      <h2 id="s8">8. 역할 설명에 바로 쓰는 문장 12개</h2>
+      <p>비서를 초대하거나 <strong>✏️ 역할·권한 수정</strong>을 할 때, 아래 문장을 골라 모델에 맞춰 붙이면 됩니다. 한 비서에 한두 문장이 적당하고, 많아야 세 문장을 넘지 않게 쓰세요.</p>
+      <table>
+        <thead><tr><th>역할</th><th>붙여도 되는 역할 문장</th></tr></thead>
+        <tbody>
+          <tr><td data-label="역할">기획</td><td data-label="붙여도 되는 역할 문장">“요청을 목표·대상·제약으로 정리하고, 빠진 정보가 있으면 답하기 전에 질문 2개 이내로 확인한다.”</td></tr>
+          <tr><td data-label="역할">발산</td><td data-label="붙여도 되는 역할 문장">“세 가지 관점에서 각 3개씩 아이디어를 내고, 각각 한 줄로만 쓴다. 평가는 하지 않는다.”</td></tr>
+          <tr><td data-label="역할">검토</td><td data-label="붙여도 되는 역할 문장">“가장 가능성이 큰 실패 3가지를 ‘시나리오 / 원인 / 조기 경보 신호’ 순서로 적는다.”</td></tr>
+          <tr><td data-label="역할">요약</td><td data-label="붙여도 되는 역할 문장">“대화를 [결론 / 담당자 / 기한 / 다음 행동] 네 줄로 정리하고, 정해지지 않은 값은 ‘미정’이라고 쓴다.”</td></tr>
+          <tr><td data-label="역할">문서</td><td data-label="붙여도 되는 역할 문장">“정해진 읽는 사람과 분량을 먼저 확인하고, 과장 표현과 근거 없는 수치를 쓰지 않는다.”</td></tr>
+          <tr><td data-label="역할">일정</td><td data-label="붙여도 되는 역할 문장">“마감일에서 거꾸로 계산해 표로 짜고, 의존 관계와 여유 기간(버퍼)을 꼭 표시한다.”</td></tr>
+          <tr><td data-label="역할">수치·표</td><td data-label="붙여도 되는 역할 문장">“비교는 항상 표로 하고, 기준과 점수 범위(예: 1~5점)를 먼저 밝힌다.”</td></tr>
+          <tr><td data-label="역할">사실 확인</td><td data-label="붙여도 되는 역할 문장">“내용을 ‘확인된 사실 / 가정 / 모름’ 세 칸으로 나누고, 모르는 것은 지어내지 않는다.”</td></tr>
+          <tr><td data-label="역할">번역·교정</td><td data-label="붙여도 되는 역할 문장">“의미를 바꾸지 않고 중복과 군더더기만 지적해 표로 제안한다.”</td></tr>
+          <tr><td data-label="역할">코드</td><td data-label="붙여도 되는 역할 문장">“코드는 짧은 예제로 쓰고, 바꾼 이유와 주의점을 3줄 이내로 적는다.”</td></tr>
+          <tr><td data-label="역할">역할극 검토</td><td data-label="붙여도 되는 역할 문장">“[담당자] 입장에서 승인 전에 묻고 싶은 질문 5개를 중요도 순으로 적는다.”</td></tr>
+          <tr><td data-label="역할">팀장</td><td data-label="붙여도 되는 역할 문장">“먼저 공통점을 쓰고, 차이를 표로 정리한 뒤, [결론/담당자/기한/다음 행동]으로 내 판단을 쓴다.”</td></tr>
+        </tbody>
+      </table>
+
+      <section class="guide-summary" aria-label="이 글의 요약">
+        <h2>이 글에서 다룬 내용 요약</h2>
+        <ul>
+          <li>모델 순위보다 <strong>역할 궁합</strong>이 팀 결과를 좌우합니다.</li>
+          <li>발산·초안은 Gemini, 구조화·요약은 ChatGPT, 긴 글·반박·코드 리뷰는 Claude에 붙이는 조합이 무난한 출발점입니다.</li>
+          <li>2인·3인·4인 조합 예시와 역할 설명 문구를 그대로 써 볼 수 있습니다.</li>
+          <li>팀장 AI는 형식을 잘 지키는 모델로, “공통점 → 차이 → 결론” 규칙을 꼭 넣습니다.</li>
+          <li>같은 질문 3개로 7일 비교 실험을 해서 내 업무에 맞는 역할을 확정하세요.</li>
+        </ul>
+      </section>
+
+      <section class="guide-related" aria-label="함께 읽으면 좋은 글">
+        <h2>함께 읽으면 좋은 글</h2>
+        <ul>
+          <li><a href="/guides/free-ai-api-key-setup.html">OpenAI · Gemini · Claude API 키 발급과 비용 아끼는 법</a><span class="guide-related-desc">세 모델 키를 어떻게 발급하고 아끼는지</span></li>
+          <li><a href="/guides/ai-assistant-group-chat.html">여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법</a><span class="guide-related-desc">역할 분담 공식과 방 운영법</span></li>
+          <li><a href="/guides/ai-prompt-playbook.html">AI 회의가 산으로 가지 않게 만드는 실전 프롬프트 템플릿 10선</a><span class="guide-related-desc">역할별로 바로 쓰는 프롬프트 모음</span></li>
+        </ul>
+      </section>
+
+      <div class="guide-cta">
+        <h2>세 모델을 한 방에서 비교해 보기</h2>
+        <p>방을 만들고 <strong>[🤖 AI 초대 → 🔑 내 API 키]</strong>로 제미나이·챗GPT·클로드를 초대해 같은 질문을 보내 보세요.</p>
+        <div class="guide-cta-actions">
+          <a class="legal-btn" href="/">비서톡 시작하기</a>
+          <a class="legal-btn" href="/faq.html">자주 묻는 질문 보기</a>
+        </div>
+      </div>
+    </main>
+    <footer class="legal-foot">
+      <nav class="legal-links" aria-label="사이트 안내 및 정책">
+        <a href="/guides/">가이드</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/about.html">소개</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/faq.html">FAQ</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/privacy.html">개인정보처리방침</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/terms.html">이용약관</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/cookies.html">쿠키 안내</a><span class="legal-sep" aria-hidden="true">·</span>
+        <button id="btn-cookie-settings" class="legal-footer-link-btn" type="button">쿠키 설정 변경</button>
+      </nav>
+      <p class="legal-foot-note">© 2027 비서톡 · 친구도 내 AI 비서들도 한 방에</p>
+    </footer>
+  </div>
+  <script src="/cookie.js?v=20270102-4"></script>
+</body>
+</html>

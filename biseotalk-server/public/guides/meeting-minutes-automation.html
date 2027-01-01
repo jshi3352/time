@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>대화만 해도 결론·담당자·기한이 남는 회의록 자동화 가이드 · 비서톡 가이드</title>
+  <meta name="description" content="나쁜 회의록과 좋은 회의록의 차이, 비서톡 회의 모드에서 회의록·할 일 보드가 만들어지는 과정, 회의 전·중·후 루틴과 흔한 문제 해결을 정리했습니다.">
+  <link rel="canonical" href="https://biseotalk.com/guides/meeting-minutes-automation.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="비서톡">
+  <meta property="og:title" content="대화만 해도 결론·담당자·기한이 남는 회의록 자동화 가이드">
+  <meta property="og:description" content="나쁜 회의록과 좋은 회의록의 차이, 비서톡 회의 모드에서 회의록·할 일 보드가 만들어지는 과정, 회의 전·중·후 루틴과 흔한 문제 해결을 정리했습니다.">
+  <meta property="og:url" content="https://biseotalk.com/guides/meeting-minutes-automation.html">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="대화만 해도 결론·담당자·기한이 남는 회의록 자동화 가이드">
+  <meta name="twitter:description" content="나쁜 회의록과 좋은 회의록의 차이, 비서톡 회의 모드에서 회의록·할 일 보드가 만들어지는 과정, 회의 전·중·후 루틴과 흔한 문제 해결을 정리했습니다.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
+  <script src="/theme.js?v=20270102-4"></script>
+  <link rel="stylesheet" href="/legal.css?v=20270102-4">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-4">
+  <link rel="stylesheet" href="/guides/guides.css?v=20270102-4">
+</head>
+<body class="legal-body guide-body">
+  <div class="legal-wrap">
+    <header class="legal-top">
+      <a class="legal-brand" href="/"><span class="legal-brand-mark" aria-hidden="true">💬</span><span>비서톡</span></a>
+      <nav class="legal-nav" aria-label="주요 메뉴">
+        <a href="/">홈</a>
+        <a href="/guides/" aria-current="page">가이드</a>
+        <a href="/about.html">소개</a>
+        <a href="/faq.html">FAQ</a>
+      </nav>
+    </header>
+
+<main class="legal-card guide-article">
+      <nav class="breadcrumb" aria-label="둘러보기">
+        <a href="/">홈</a><span aria-hidden="true">›</span>
+        <a href="/guides/">가이드</a><span aria-hidden="true">›</span>
+        <span aria-current="page">대화만 해도 결론·담당자·기한이 남는 회의록 자동화 가이드</span>
+      </nav>
+      <span class="legal-badge">📋 회의록 가이드</span>
+      <h1 class="legal-title">대화만 해도 결론·담당자·기한이 남는 회의록 자동화 가이드</h1>
+      <p class="legal-meta">발행 2027-01-02 · 비서톡 가이드 · 읽는 시간 약 8분</p>
+      <p class="legal-lead">회의록을 쓰는 데 시간이 걸리는 진짜 이유는 “적는 일”이 아니라 <strong>“무엇이 결론이었는지 다시 찾는 일”</strong>입니다. 비서톡의 회의 모드는 회의가 끝나는 순간 대화 전체를 <strong>[결론 / 담당자 / 기한 / 다음 행동]</strong> 양식으로 정리하고, 그 할 일을 보드에 담아 줍니다. 이 글은 그 기능을 가장 잘 쓰는 회의 전·중·후 루틴을 다룹니다.</p>
+
+      <nav class="guide-toc" aria-label="목차">
+        <span class="guide-toc-title">이 글의 목차</span>
+        <ol>
+          <li><a href="#s1">나쁜 회의록 vs 좋은 회의록</a></li>
+          <li><a href="#s2">비서톡에서 회의록이 만들어지는 순간</a></li>
+          <li><a href="#s3">회의 전 5분 준비</a></li>
+          <li><a href="#s4">회의 중 좋은 발언 3공식</a></li>
+          <li><a href="#s5">회의 후 10분 정리 루틴</a></li>
+          <li><a href="#s6">다른 도구와 연결하기</a></li>
+          <li><a href="#s7">핵심 메모 예시와 흔한 문제</a></li>
+          <li><a href="#s8">회의록이 좋아지는 말 습관 5가지</a></li>
+        </ol>
+      </nav>
+
+      <h2 id="s1">1. 나쁜 회의록 vs 좋은 회의록</h2>
+      <p>회의록의 목적은 “기록”이 아니라 <strong>“다음 행동을 정하는 것”</strong>입니다. 아래 예시를 비교해 보세요.</p>
+      <div class="example-pair">
+        <div class="example-box is-bad">
+          <h4>✘ 읽어도 뭘 해야 할지 모르는 회의록</h4>
+          <p>“A안과 B안을 논의함. B안이 예산이 적게 든다는 의견이 있었음. 다음에 다시 이야기하기로 함. 견적 관련해서 확인 필요.”</p>
+        </div>
+        <div class="example-box is-good">
+          <h4>✔ 읽으면 바로 움직일 수 있는 회의록</h4>
+          <p><strong>결론:</strong> B안으로 진행(예산 200만 원 이내).<br><strong>담당자:</strong> 성환<br><strong>기한:</strong> 1월 5일<br><strong>다음 행동:</strong> B안 업체 견적서 2곳 비교 후 방에 올리기</p>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>항목</th><th>나쁜 회의록</th><th>좋은 회의록</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="항목">결론</td>
+            <td data-label="나쁜 회의록">“논의함”, “의견이 있었음”</td>
+            <td data-label="좋은 회의록">무엇으로 결정했는지 한 문장</td>
+          </tr>
+          <tr>
+            <td data-label="항목">담당자</td>
+            <td data-label="나쁜 회의록">없음</td>
+            <td data-label="좋은 회의록">사람 이름 한 명(없으면 “미정”)</td>
+          </tr>
+          <tr>
+            <td data-label="항목">기한</td>
+            <td data-label="나쁜 회의록">“조만간”, “다음에”</td>
+            <td data-label="좋은 회의록">날짜(예: 1월 5일)</td>
+          </tr>
+          <tr>
+            <td data-label="항목">다음 행동</td>
+            <td data-label="나쁜 회의록">“확인 필요”</td>
+            <td data-label="좋은 회의록">누가 무엇을 어디에 남길지</td>
+          </tr>
+          <tr>
+            <td data-label="항목">보류·재확인</td>
+            <td data-label="나쁜 회의록">안 적음</td>
+            <td data-label="좋은 회의록">보류한 안건과 다시 볼 시점</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="s2">2. 비서톡에서 회의록이 만들어지는 순간</h2>
+      <ol class="guide-steps">
+        <li><strong>방장이 [🟢 회의 시작]을 누릅니다.</strong> 방장만 보이는 버튼이고, 회의 중에는 방장이 말할 때마다 연결된 <em>내 API 키</em> AI들이 자동으로 답합니다(특정 비서는 @이름으로).</li>
+        <li><strong>대화가 쌓입니다.</strong> 조건·의견·반대 의견·결정이 방 안에 남습니다. 이 내용이 회의록의 재료가 됩니다.</li>
+        <li><strong>“회의 끝내자”라고 하거나 [⏹ 회의 종료]를 누릅니다.</strong> 지금까지의 대화로 회의록을 정리합니다.</li>
+        <li><strong>[결론 / 담당자 / 기한 / 다음 행동] 양식으로 정리됩니다.</strong> 긴 회의록은 🎯 결론 · 👤 담당자 · 📅 기한 · ✅ 다음 행동이 맨 위 요약 카드로 먼저 보이고, [📋 전체 회의록 보기]로 전체를 펼칩니다.</li>
+        <li><strong>할 일이 보드에 담깁니다.</strong> 회의록의 할 일 항목이 <strong>✅ 할 일 보드</strong>에 들어가고, 이미 있는 항목은 건너뜁니다. 남은 항목은 [📋 할 일로 담기]로 직접 담을 수도 있습니다.</li>
+        <li><strong>공유·백업으로 남깁니다.</strong> 회의록 말풍선의 [🔗 공유 카드]는 읽기 전용 링크를 만들고, 방 설정의 [📥 대화 백업]은 회의록·핵심 메모·할 일까지 파일로 내려받습니다.</li>
+      </ol>
+      <div class="legal-note"><strong>연결된 AI가 없어도 괜찮아요</strong> — AI 비서가 하나도 없으면 가짜 답을 지어내지 않고, 일시·참여자·발언 수 같은 <em>기본 회의록</em>만 정리합니다. 내용 요약이 필요하면 내 API 키 AI를 먼저 초대하세요.</div>
+
+      <h2 id="s3">3. 회의 전 5분 준비</h2>
+      <p>회의록의 품질은 회의가 끝난 뒤가 아니라 <strong>시작하기 전에</strong> 결정됩니다. 아래 네 가지만 하고 시작해 보세요.</p>
+      <ul class="guide-checklist">
+        <li><strong>핵심 메모에 방의 규칙을 적었나요?</strong> 목표, 예산·기한, 용어 정의, “지어내지 말 것” 같은 금지 사항을 3~6줄로 적습니다. 핵심 메모는 AI 답변과 회의록에 자동으로 반영됩니다(최대 2000자, 방장만 편집).</li>
+        <li><strong>안건을 3개 이하로 잘랐나요?</strong> 한 회의에서 결론을 낼 수 있는 안건은 2~3개가 적당합니다. 안건이 많으면 회의를 나눕니다.</li>
+        <li><strong>참여 AI의 역할이 적혀 있나요?</strong> “기획 담당 / 검토 담당 / 실무 담당”처럼 역할이 다르면 발언이 겹치지 않습니다.</li>
+        <li><strong>이번 회의에서 꼭 정할 것을 한 문장으로 적었나요?</strong> 예: “이번 회의 결론: B안 진행 여부와 견적 담당자.”</li>
+      </ul>
+
+      <h2 id="s4">4. 회의 중 좋은 발언 3공식</h2>
+      <p>AI는 질문의 모양대로 답합니다. 아래 세 문장 형태를 기억하면 대화가 훨씬 짧고 선명해집니다.</p>
+      <h3>공식 ① 안건 + 제약 + 요청</h3>
+      <pre>예산 200만 원, 기간 2주, 인원 2명 조건에서 진행 가능한 B안 실행 계획을
+표로 5줄 이내로 정리해 줘. 빠진 조건이 있으면 먼저 질문해 줘.</pre>
+      <h3>공식 ② 결정을 향한 질문</h3>
+      <pre>B안으로 갈지 말지 결정하려면 어떤 기준을 확인해야 해?
+기준을 3개로 정리하고, 각 기준에서 B안이 불리한 점을 알려 줘.</pre>
+      <h3>공식 ③ 마무리 양식 요청</h3>
+      <pre>지금까지를 [결론 / 담당자 / 기한 / 다음 행동] 양식으로 정리해 줘.
+담당자나 기한이 정해지지 않았으면 지어내지 말고 "미정"이라고 표시해 줘.
+그리고 보류한 안건이 있으면 "보류" 줄에 적어 줘.</pre>
+      <p>회의 중 자동 응답이 부담되면 <strong>[🤖 자동 호출 OFF]</strong>를 누르고 필요할 때만 @이름으로 부르면 됩니다. 회의록 양식 요청은 회의를 끝내기 전에 한 번 더 해 두면 요약 카드가 깔끔해집니다.</p>
+
+      <h2 id="s5">5. 회의 후 10분 정리 루틴</h2>
+      <ol class="guide-steps">
+        <li><strong>요약 카드부터 읽습니다.</strong> 결론·담당자·기한·다음 행동 네 칸을 먼저 확인하고, 틀린 부분이 있으면 전체 회의록에서 원문을 찾습니다.</li>
+        <li><strong>할 일 보드를 다듬습니다.</strong> 담당자·기한을 직접 고치고, 완료한 일은 체크합니다. 보드의 할 일은 방을 다시 열어도 남습니다.</li>
+        <li><strong>보류·재확인 항목을 적어 둡니다.</strong> “다음 회의에서 확인할 것”을 핵심 메모에 한 줄로 추가하면 다음 회의 첫 5분이 절약됩니다.</li>
+        <li><strong>공유할 회의록은 공유 카드로.</strong> 회의록 말풍선의 [🔗 공유 카드]를 누르면 방 열쇠·초대 코드 없이 그 회의록만 보이는 링크가 복사됩니다. 취소하면 즉시 닫힙니다.</li>
+        <li><strong>주 1회 백업합니다.</strong> 방 설정의 [📥 대화 백업(.md)]으로 회의록·핵심 메모·할 일을 파일 하나로 내려받습니다.</li>
+      </ol>
+
+      <h2 id="s6">6. 다른 도구와 연결하기</h2>
+      <p>비서톡의 할 일 보드는 비서톡 안에만 있습니다. 외부 캘린더·메신저·사내 시스템으로 알림을 보내고 싶다면 아래 방법을 씁니다.</p>
+      <table>
+        <thead>
+          <tr><th>하고 싶은 일</th><th>쓰는 기능</th><th>누가 쓸 수 있나요</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="하고 싶은 일">회의록·할 일을 파일로 보관</td>
+            <td data-label="쓰는 기능">[📥 대화 백업(.md / .txt)]</td>
+            <td data-label="누가 쓸 수 있나요">방장·멤버</td>
+          </tr>
+          <tr>
+            <td data-label="하고 싶은 일">회의록만 링크로 공유</td>
+            <td data-label="쓰는 기능">[🔗 공유 카드](읽기 전용 /s/…)</td>
+            <td data-label="누가 쓸 수 있나요">방장</td>
+          </tr>
+          <tr>
+            <td data-label="하고 싶은 일">새 메시지·회의 시작·종료를 내 서버로 알림</td>
+            <td data-label="쓰는 기능">아웃바운드 웹훅(개발자용 선택)</td>
+            <td data-label="누가 쓸 수 있나요">개발자(방장)</td>
+          </tr>
+          <tr>
+            <td data-label="하고 싶은 일">외부 비서가 회의록을 읽고 후속 작업</td>
+            <td data-label="쓰는 기능">외부 비서 초대(MCP·REST)</td>
+            <td data-label="누가 쓸 수 있나요">방장이 초대, 비서가 수행</td>
+          </tr>
+          <tr>
+            <td data-label="하고 싶은 일">폰에서 새 글 알림 받기</td>
+            <td data-label="쓰는 기능">브라우저 알림(웹 푸시)</td>
+            <td data-label="누가 쓸 수 있나요">멤버 각자</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>웹훅은 <em>새 메시지(message) · 회의 시작(meeting_start) · 회의 종료(meeting_end)</em> 이벤트를 지정한 https 주소로 POST로 보내고, 받는 서버는 <code>X-Biseo-Signature</code>(HMAC-SHA256) 헤더로 진짜 비서톡에서 온 알림인지 확인할 수 있습니다. 일반 사용자는 비워 두면 되고, 자세한 개념은 <a href="/guides/webhook-vs-polling-basics.html">웹훅 vs 주기 확인 가이드</a>에서 다룹니다.</p>
+
+      <h2 id="s7">7. 핵심 메모 예시와 흔한 문제</h2>
+      <p>방을 만들면 <strong>📌 핵심 메모</strong>에 아래처럼 적어 두세요. 회의록을 매번 같은 모양으로 만들어 줍니다.</p>
+      <pre>[방 목적] 신제품 출시 준비 주간 회의
+[고정 조건] 예산 200만 원 이내 · 출시일 2월 10일 · 담당 인원 2명
+[회의록 규칙]
+- [결론 / 담당자 / 기한 / 다음 행동] 네 줄을 항상 맨 앞에 쓴다.
+- 담당자·기한이 정해지지 않으면 지어내지 말고 "미정"이라고 쓴다.
+- 금액은 원 단위로, 날짜는 월/일로 쓴다.
+[금지] 근거 없는 시장 수치를 단정하지 않는다.</pre>
+      <table>
+        <thead>
+          <tr><th>흔한 문제</th><th>원인</th><th>해결법</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="흔한 문제">회의록이 너무 길고 산만해요</td>
+            <td data-label="원인">양식을 지정하지 않았어요</td>
+            <td data-label="해결법">핵심 메모에 “회의록은 네 줄 요약 먼저” 규칙을 넣고, 종료 전에 양식을 한 번 더 요청하세요.</td>
+          </tr>
+          <tr>
+            <td data-label="흔한 문제">담당자가 계속 “미정”이에요</td>
+            <td data-label="원인">대화에서 담당자를 정하지 않았어요</td>
+            <td data-label="해결법">“이 일은 성환이 1월 5일까지”처럼 이름과 날짜를 말로 정하고, 보드에서 직접 고치세요.</td>
+          </tr>
+          <tr>
+            <td data-label="흔한 문제">회의록이 안 만들어져요</td>
+            <td data-label="원인">회의를 시작하지 않았거나, “회의 끝내자”를 누르지 않았어요</td>
+            <td data-label="해결법">방장이 [🟢 회의 시작]으로 열고 [⏹ 회의 종료]로 닫습니다. 연결된 AI가 없으면 기본 회의록만 만들어집니다.</td>
+          </tr>
+          <tr>
+            <td data-label="흔한 문제">할 일이 보드에 안 보여요</td>
+            <td data-label="원인">이미 보드에 있거나, 할 일 항목이 없었어요</td>
+            <td data-label="해결법">회의록의 [📋 할 일로 담기]를 누르고, 보드의 [＋ 할 일]로 직접 추가합니다. 모바일에서는 제목 줄을 눌러 펼칩니다.</td>
+          </tr>
+          <tr>
+            <td data-label="흔한 문제">지난 회의 내용이 사라졌어요</td>
+            <td data-label="원인">보관 기간(기본 30일)이 지났어요</td>
+            <td data-label="해결법">오래 남길 방은 방 설정에서 <strong>♾ 계속 보관</strong>을 고르고, 주 1회 백업하세요.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="s8">8. 회의록이 좋아지는 말 습관 5가지</h2>
+      <p>회의록은 AI가 쓰지만, 재료는 사람이 말한 내용입니다. 아래 다섯 습관만 들이면 같은 기능으로도 회의록 품질이 눈에 띄게 달라집니다.</p>
+      <ol class="guide-steps">
+        <li><strong>숫자와 날짜를 말로 정합니다.</strong> “조만간”, “적당히” 대신 “1월 5일까지”, “200만 원 이내”처럼 회의록에 그대로 적힐 수 있는 표현을 씁니다.</li>
+        <li><strong>결정할 때 이름을 부릅니다.</strong> “누가 할지는 나중에 정하자”보다 “이 일은 성환이 1월 5일까지”라고 말하면 담당자·기한 칸이 비지 않습니다.</li>
+        <li><strong>반대 의견을 남깁니다.</strong> “B안 반대 이유는 설치 비용”처럼 이유를 한 줄 적어 두면, 나중에 같은 논의를 반복하지 않습니다.</li>
+        <li><strong>보류한 것을 밝힙니다.</strong> “가격 협의는 다음 주 화요일에 다시 보자”라고 말해 두면 회의록의 보류 줄에 남습니다.</li>
+        <li><strong>끝내기 전에 양식을 요청합니다.</strong> “[결론/담당자/기한/다음 행동]으로 정리해 줘. 담당자가 없으면 미정이라고 써 줘.” 한 문장이면 요약 카드가 깔끔해집니다.</li>
+      </ol>
+      <div class="example-pair">
+        <div class="example-box is-bad">
+          <h4>✘ 회의록이 흐려지는 말</h4>
+          <p>“그건 좀 나중에 다시 보고, 대충 다음 주쯤에 누가 좀 챙겨 주세요. 아무튼 이쪽으로 가는 걸로 하죠.”</p>
+        </div>
+        <div class="example-box is-good">
+          <h4>✔ 회의록이 선명해지는 말</h4>
+          <p>“결론은 B안으로 갑니다. 견적 비교는 성환이 1월 5일까지 끝내서 올려 주세요. 업체와의 가격 협의는 보류하고 다음 주 화요일에 다시 봅니다.”</p>
+        </div>
+      </div>
+
+      <section class="guide-summary" aria-label="이 글의 요약">
+        <h2>이 글에서 다룬 내용 요약</h2>
+        <ul>
+          <li>좋은 회의록은 결론·담당자·기한·다음 행동이 한눈에 보이고, 보류·재확인을 남깁니다.</li>
+          <li>비서톡은 <strong>회의 시작 → 발언 → 회의 종료</strong>로 회의록과 할 일 보드를 자동으로 만듭니다.</li>
+          <li>회의 전에는 핵심 메모·안건 3개·역할·이번 결론을 5분 안에 준비합니다.</li>
+          <li>회의 중에는 “안건+제약+요청”, “결정 기준 질문”, “양식 요청” 세 공식을 씁니다.</li>
+          <li>회의 후 10분: 요약 카드 확인 → 보드 다듬기 → 공유 카드 → 주 1회 백업.</li>
+        </ul>
+      </section>
+
+      <section class="guide-related" aria-label="함께 읽으면 좋은 글">
+        <h2>함께 읽으면 좋은 글</h2>
+        <ul>
+          <li><a href="/guides/ai-prompt-playbook.html">AI 회의가 산으로 가지 않게 만드는 실전 프롬프트 템플릿 10선</a><span class="guide-related-desc">회의 중 바로 복사해 쓰는 문장 모음</span></li>
+          <li><a href="/guides/ai-assistant-group-chat.html">여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법</a><span class="guide-related-desc">역할 분담과 방 운영의 기본</span></li>
+          <li><a href="/guides/webhook-vs-polling-basics.html">비개발자를 위한 웹훅(Webhook) vs 주기 확인 쉬운 설명</a><span class="guide-related-desc">회의 알림을 외부로 보내는 개념</span></li>
+        </ul>
+      </section>
+
+      <div class="guide-cta">
+        <h2>회의록 자동화 시작하기</h2>
+        <p>방을 만들고 <strong>[🟢 회의 시작]</strong>으로 대화를 시작해 보세요. 끝내면 회의록과 할 일이 자동으로 남습니다.</p>
+        <div class="guide-cta-actions">
+          <a class="legal-btn" href="/">비서톡에서 방 만들기</a>
+          <a class="legal-btn" href="/faq.html">자주 묻는 질문 보기</a>
+        </div>
+      </div>
+    </main>
+    <footer class="legal-foot">
+      <nav class="legal-links" aria-label="사이트 안내 및 정책">
+        <a href="/guides/">가이드</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/about.html">소개</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/faq.html">FAQ</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/privacy.html">개인정보처리방침</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/terms.html">이용약관</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/cookies.html">쿠키 안내</a><span class="legal-sep" aria-hidden="true">·</span>
+        <button id="btn-cookie-settings" class="legal-footer-link-btn" type="button">쿠키 설정 변경</button>
+      </nav>
+      <p class="legal-foot-note">© 2027 비서톡 · 친구도 내 AI 비서들도 한 방에</p>
+    </footer>
+  </div>
+  <script src="/cookie.js?v=20270102-4"></script>
+</body>
+</html>

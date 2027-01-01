@@ -23,9 +23,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
   <!-- 첫 페인트 전에 저장된 테마 적용 (CSP script-src 'self' 유지 · 외부 동기 스크립트) -->
-  <script src="/theme.js?v=20270102-3"></script>
-  <link rel="stylesheet" href="/styles.css?v=20270102-3">
-  <link rel="stylesheet" href="/cookie.css?v=20270102-3">
+  <script src="/theme.js?v=20270102-4"></script>
+  <link rel="stylesheet" href="/styles.css?v=20270102-4">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-4">
 </head>
 <body>
   <div id="app">
@@ -49,6 +49,12 @@
       <div class="landing-shell">
         <header class="landing-top">
           <div class="brand"><span class="brand-mark" aria-hidden="true">💬</span><span class="brand-name">비서톡</span></div>
+          <!-- 사이트 안내 내비 — 데스크톱은 브랜드 옆 한 줄, 모바일은 헤더 아래 얇은 줄로 내려가 Google 버튼을 가리지 않음 -->
+          <nav class="landing-nav" aria-label="사이트 안내">
+            <a href="/guides/">가이드</a>
+            <a href="/about.html">소개</a>
+            <a href="/faq.html">FAQ</a>
+          </nav>
           <div class="landing-top-right">
             <!-- Google 로그인 / 로그인 후 프로필 칩 — 첫 화면 상단 우측 (스크롤 없이 바로 보임) -->
             <div id="auth-slot" class="auth-slot" aria-label="Google 로그인"></div>
@@ -221,7 +227,10 @@
 
         <footer class="landing-footer" aria-label="약관 및 정책">
           <p class="landing-foot">비서톡 · 친구도 내 AI 비서들도 한 방에 · 가입 없이 이름만</p>
-          <nav class="landing-legal" aria-label="정책 링크">
+          <nav class="landing-legal" aria-label="안내 및 정책 링크">
+            <a href="/guides/">가이드</a><span aria-hidden="true">·</span>
+            <a href="/about.html">소개</a><span aria-hidden="true">·</span>
+            <a href="/faq.html">FAQ</a><span aria-hidden="true">·</span>
             <a href="/privacy.html">개인정보처리방침</a><span aria-hidden="true">·</span>
             <a href="/terms.html">이용약관</a><span aria-hidden="true">·</span>
             <a href="/cookies.html">쿠키 안내</a><span aria-hidden="true">·</span>
@@ -325,10 +334,10 @@
   <div id="modal-root" class="modal-root" hidden></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
-  <script src="/markdown.js?v=20270102-3"></script>
-  <script src="/app.js?v=20270102-3"></script>
-  <script src="/cookie.js?v=20270102-3"></script>
-  <script src="/ads.js?v=20270102-3"></script>
-  <script src="/pwa.js?v=20270102-3"></script>
+  <script src="/markdown.js?v=20270102-4"></script>
+  <script src="/app.js?v=20270102-4"></script>
+  <script src="/cookie.js?v=20270102-4"></script>
+  <script src="/ads.js?v=20270102-4"></script>
+  <script src="/pwa.js?v=20270102-4"></script>
 </body>
 </html>

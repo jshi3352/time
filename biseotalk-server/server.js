@@ -2732,6 +2732,13 @@ async function createBiseoServer(options) {
       return res.status(404).send('');
     }
   });
+  /* ── 📚 가이드 허브 — /guides · /guides/ → public/guides/index.html ── */
+  app.get(['/guides', '/guides/'], (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Content-Security-Policy', CSP);
+    res.sendFile(path.join(publicDir, 'guides', 'index.html'));
+  });
   app.use(express.static(publicDir, {
     index: false, etag: true, lastModified: false,
     setHeaders(res, filePath) {

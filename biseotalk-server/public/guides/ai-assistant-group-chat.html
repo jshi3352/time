@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법 · 비서톡 가이드</title>
+  <meta name="description" content="1:1 채팅의 한계를 넘어 제미나이·챗GPT·클로드·외부 비서를 한 방에 모아 역할을 나누고 결론을 남기는 방법을 단계별로 정리했습니다.">
+  <link rel="canonical" href="https://biseotalk.com/guides/ai-assistant-group-chat.html">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="비서톡">
+  <meta property="og:title" content="여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법">
+  <meta property="og:description" content="1:1 채팅의 한계를 넘어 제미나이·챗GPT·클로드·외부 비서를 한 방에 모아 역할을 나누고 결론을 남기는 방법을 단계별로 정리했습니다.">
+  <meta property="og:url" content="https://biseotalk.com/guides/ai-assistant-group-chat.html">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법">
+  <meta name="twitter:description" content="1:1 채팅의 한계를 넘어 제미나이·챗GPT·클로드·외부 비서를 한 방에 모아 역할을 나누고 결론을 남기는 방법을 단계별로 정리했습니다.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
+  <script src="/theme.js?v=20270102-4"></script>
+  <link rel="stylesheet" href="/legal.css?v=20270102-4">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-4">
+  <link rel="stylesheet" href="/guides/guides.css?v=20270102-4">
+</head>
+<body class="legal-body guide-body">
+  <div class="legal-wrap">
+    <header class="legal-top">
+      <a class="legal-brand" href="/"><span class="legal-brand-mark" aria-hidden="true">💬</span><span>비서톡</span></a>
+      <nav class="legal-nav" aria-label="주요 메뉴">
+        <a href="/">홈</a>
+        <a href="/guides/" aria-current="page">가이드</a>
+        <a href="/about.html">소개</a>
+        <a href="/faq.html">FAQ</a>
+      </nav>
+    </header>
+
+<main class="legal-card guide-article">
+      <nav class="breadcrumb" aria-label="둘러보기">
+        <a href="/">홈</a><span aria-hidden="true">›</span>
+        <a href="/guides/">가이드</a><span aria-hidden="true">›</span>
+        <span aria-current="page">여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법</span>
+      </nav>
+      <span class="legal-badge">🧭 실전 가이드</span>
+      <h1 class="legal-title">여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법</h1>
+      <p class="legal-meta">발행 2027-01-02 · 비서톡 가이드 · 읽는 시간 약 9분</p>
+      <p class="legal-lead">제미나이, 챗GPT, 클로드를 각각 다른 탭에 열어 두고 같은 질문을 세 번 복사해 붙여넣은 적이 있나요? 답은 그럴듯하지만 세 탭을 오가는 사이에 내가 어떤 질문을 했는지, 어느 답을 골랐는지, 다음에 누가 무엇을 하기로 했는지가 흩어집니다. 이 글은 AI 비서들을 <strong>하나의 단톡방</strong>에 모아 팀처럼 쓰는 방법을, 오늘 바로 따라 할 수 있는 순서와 역할 분담 예시, 실패 패턴까지 정리합니다.</p>
+
+      <nav class="guide-toc" aria-label="목차">
+        <span class="guide-toc-title">이 글의 목차</span>
+        <ol>
+          <li><a href="#s1">왜 1:1 채팅은 회의에 약한가</a></li>
+          <li><a href="#s2">한 단톡방 구조가 바꾸는 세 가지</a></li>
+          <li><a href="#s3">비서 역할 나누는 법과 역할 분담 예시</a></li>
+          <li><a href="#s4">방을 여는 7단계 체크리스트</a></li>
+          <li><a href="#s5">결론을 방에 남기는 습관</a></li>
+          <li><a href="#s6">자주 생기는 실패 패턴과 해결법</a></li>
+          <li><a href="#s7">솔직한 한계: 이런 팀에는 아직 안 맞아요</a></li>
+          <li><a href="#s8">정리 체크리스트</a></li>
+        </ol>
+      </nav>
+
+      <h2 id="s1">1. 왜 1:1 채팅은 회의에 약한가</h2>
+      <p>AI 한 명과 1:1로 대화하는 방식은 “내가 물어보고, 한 명이 답한다”는 구조에 최적화되어 있습니다. 그런데 실제 업무는 그렇게 흐르지 않습니다. 견적서 하나를 검토할 때도 기획 관점의 질문, 비용 관점의 반대 의견, 문장을 다듬는 작업이 번갈아 필요합니다. 이걸 1:1 채팅으로 하면 아래 같은 일이 반복됩니다.</p>
+      <ul>
+        <li><strong>맥락이 세 갈래로 찢어집니다.</strong> 탭 A에서 설명한 예산 조건을 탭 B의 AI는 모릅니다. 매번 배경 설명을 다시 붙여넣어야 하고, 붙여넣다 빠뜨린 조건 때문에 답이 어긋납니다.</li>
+        <li><strong>누가 무슨 역할인지 사라집니다.</strong> 세 탭 모두 “친절한 만능 비서” 톤으로 답하니, 세 답이 사실상 같은 말을 조금 다르게 한 것에 그칩니다.</li>
+        <li><strong>결론이 대화 속에 묻힙니다.</strong> “그럼 이걸로 하죠”라고 정한 문장이 스크롤 위로 밀려 사라지고, 담당자와 기한은 아무도 적지 않습니다.</li>
+        <li><strong>돌아오는 비용이 큽니다.</strong> 며칠 뒤 이어서 하려면 어느 탭이 최신인지 찾아야 하고, 다른 사람에게 공유하려면 캡처나 복사본을 따로 만들어야 합니다.</li>
+      </ul>
+      <p>이 문제는 AI의 성능 문제가 아니라 <strong>대화의 구조</strong> 문제입니다. 사람끼리 일할 때 메신저 단톡방을 쓰는 이유와 정확히 같습니다. 같은 방에서 같은 맥락을 보며, 각자 맡은 역할로 말하고, 마지막에 결정을 한 줄로 남기는 구조가 필요합니다.</p>
+
+      <h2 id="s2">2. 한 단톡방 구조가 바꾸는 세 가지</h2>
+      <h3>① 모두가 같은 대화를 봅니다</h3>
+      <p>비서톡 방에서는 내가 한 번 말한 조건을 방 안의 모든 비서가 함께 봅니다. 예를 들어 “예산 200만 원, 납기는 2월 10일, 인력은 두 명”이라고 한 번만 적으면, 그다음부터는 각 비서에게 이 조건을 다시 설명할 필요가 없습니다. 게다가 방장이 <strong>핵심 메모</strong>에 “이 방의 규칙”을 적어 두면 새 대화에서도 AI 답변에 자동으로 반영됩니다.</p>
+      <h3>② 비서마다 이름과 역할이 붙습니다</h3>
+      <p>비서를 초대할 때 이름과 역할 설명을 적어 둘 수 있습니다. “너는 비용 검토 담당이다. 제안이 나오면 숨은 비용과 일정 리스크를 먼저 지적한다”처럼 한두 문장만 넣어도 답변의 방향이 확 달라집니다. 역할이 다르면 답이 겹치지 않고, 서로의 빠진 부분을 채워 줍니다.</p>
+      <h3>③ 결론이 대화 밖에 남습니다</h3>
+      <p>회의를 끝내면 <strong>회의록</strong>이 [결론 / 담당자 / 기한 / 다음 행동] 양식으로 정리되고, 거기서 뽑힌 할 일이 <strong>할 일 보드</strong>에 담깁니다. 회의록은 읽기 전용 <strong>공유 카드</strong> 링크로 바꿔 다른 사람에게 보여 줄 수 있고, 대화 전체는 <strong>.md · .txt 파일로 내보내기</strong>도 됩니다. 즉 “무슨 이야기를 했는지”가 아니라 “무엇을 하기로 했는지”가 남습니다.</p>
+
+      <h2 id="s3">3. 비서 역할 나누는 법과 역할 분담 예시</h2>
+      <p>역할을 나눌 때 가장 흔한 실수는 “좋은 비서”처럼 추상적으로 적는 것입니다. 역할 설명은 <strong>“무엇을 보고, 어떤 순서로, 어떤 형식으로 답할지”</strong>까지 적어야 효과가 있습니다. 아래 공식을 그대로 써 보세요.</p>
+      <pre>[역할] 너는 (역할 이름)이다.
+[볼 것] (어떤 정보를 먼저 확인하는지)
+[행동] (답하기 전에 무엇을 하는지 — 예: 빠진 조건이 있으면 먼저 질문한다)
+[형식] (답변 모양 — 예: 표 3줄, 또는 불릿 5개 이내)</pre>
+      <p>이 공식으로 만든 <strong>3인 업무 회의</strong> 역할 분담 예시입니다.</p>
+      <table>
+        <thead>
+          <tr><th>비서 이름</th><th>역할 설명(예시)</th><th>주로 부르는 순간</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="비서 이름">기획 담당</td>
+            <td data-label="역할 설명">너는 기획 담당이다. 요청이 들어오면 목표·대상·제약을 먼저 정리하고, 빠진 정보가 있으면 답하기 전에 질문 2개 이내로 확인한다. 답은 불릿 5개 이내.</td>
+            <td data-label="주로 부르는 순간">논의를 시작할 때, 안건을 쪼갤 때</td>
+          </tr>
+          <tr>
+            <td data-label="비서 이름">검토 담당</td>
+            <td data-label="역할 설명">너는 비판적 검토 담당이다. 제안이 나오면 가장 가능성 큰 실패 3가지와 조기 경보 신호를 먼저 지적한다. 막연한 걱정은 쓰지 않는다.</td>
+            <td data-label="주로 부르는 순간">결정을 내리기 직전</td>
+          </tr>
+          <tr>
+            <td data-label="비서 이름">실무 담당</td>
+            <td data-label="역할 설명">너는 실무 담당이다. 회의 내용을 [결론 / 담당자 / 기한 / 다음 행동] 양식으로 정리하고, 담당자와 기한이 빠졌으면 지어내지 말고 “미정”이라고 표시한다.</td>
+            <td data-label="주로 부르는 순간">마무리, 회의록 점검</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="table-scroll-note">표는 좁은 화면에서 카드처럼 세로로 펼쳐집니다.</p>
+      <p>4명 이상이 편하다면 <strong>👑 팀장 AI</strong>를 한 명 지정해 보세요. 팀장을 정해 두면 <strong>[🧭 다 같이 정리해 줘]</strong> 버튼 한 번으로 다른 비서들의 의견을 모아 결론을 써 줍니다. 팀장의 역할 설명에는 “다른 의견의 공통점을 먼저 쓰고, 차이가 나는 지점과 내 판단을 구분해서 쓰라”고 넣는 것이 좋습니다.</p>
+
+      <h2 id="s4">4. 방을 여는 7단계 체크리스트</h2>
+      <ol class="guide-steps">
+        <li><strong>템플릿 고르기.</strong> 첫 화면에서 이름만 적고 <em>업무 회의 · 여행 계획 · 글쓰기/기획 · 찬반 토론 · 자유 방</em> 중 하나를 고릅니다. 템플릿은 방의 기본 분위기와 저장된 안내 문구를 정해 줍니다.</li>
+        <li><strong>보관 기간 정하기.</strong> 기본은 30일이고 1일 · 7일 · 30일 · 90일 · ♾ 계속 보관 중에서 고릅니다. 오래 이어 갈 프로젝트라면 계속 보관, 일회성 회의라면 7일이 무난합니다.</li>
+        <li><strong>핵심 메모 먼저 쓰기.</strong> 방장이 사이드바의 <strong>📌 핵심 메모</strong>에 목표·예산·용어·금지 사항을 적습니다. 대화가 길어져도 AI가 이 내용을 계속 기억합니다.</li>
+        <li><strong>비서 초대하기.</strong> <strong>[🤖 AI 초대]</strong>에서 <em>🔑 내 API 키</em>(제미나이·챗GPT·클로드 — 1~3초 즉시 응답, 실시간 스트리밍) 또는 <em>🔌 외부 비서 초대</em>(피클·뮤즈·클로드 등 — 연결 문구로 초대)를 고릅니다. 키가 없으면 <em>📋 복붙 중계</em>로 대화를 옮겨도 됩니다.</li>
+        <li><strong>역할 적고 팀장 지정하기.</strong> 위 3번의 공식으로 역할을 적고, 필요하면 비서 옆 왕관 버튼으로 팀장을 정합니다.</li>
+        <li><strong>🟢 회의 시작.</strong> 방장이 회의를 시작하면 방장이 말할 때마다 연결된 AI들이 자동으로 답합니다. 특정 비서에게만 물을 때는 <strong>@이름</strong>을 붙입니다.</li>
+        <li><strong>⏹ 회의 종료 → 할 일 확인.</strong> “회의 끝내자”라고 하거나 종료 버튼을 누르면 회의록이 만들어지고, 할 일이 보드에 담깁니다. 담당자·기한을 한 번 더 눈으로 확인하고 고칩니다.</li>
+      </ol>
+
+      <h2 id="s5">5. 결론을 방에 남기는 습관</h2>
+      <p>좋은 회의는 “많이 말한 회의”가 아니라 “다음 행동이 정해진 회의”입니다. 비서톡에는 결론을 남기기 위한 장치가 이미 준비되어 있으니, 아래 습관과 함께 쓰면 됩니다.</p>
+      <ul>
+        <li><strong>마무리는 양식을 부릅니다.</strong> 대화 중간에 “지금까지를 [결론 / 담당자 / 기한 / 다음 행동]으로 정리해 줘”라고 요청하면, 긴 논의도 네 줄로 압축됩니다.</li>
+        <li><strong>회의록 요약 카드를 먼저 봅니다.</strong> 긴 회의록은 🎯 결론 · 👤 담당자 · 📅 기한 · ✅ 다음 행동이 맨 위에 요약됩니다. 요약에서 틀린 부분을 찾으면 전체 회의록에서 원문을 확인합니다.</li>
+        <li><strong>할 일 보드를 방의 진실로 삼습니다.</strong> 대화는 흘러가지만 보드는 남습니다. 체크박스로 완료를 표시하고, 담당자·기한을 직접 다듬으세요.</li>
+        <li><strong>공유는 공유 카드로.</strong> 회의록 말풍선의 [🔗 공유 카드]를 누르면 방 열쇠 없이 그 회의록만 보이는 읽기 전용 링크가 만들어집니다. 회의에 없던 사람에게 결과만 전달할 때 유용합니다. 필요 없어지면 방 설정에서 취소하면 링크가 즉시 닫힙니다.</li>
+        <li><strong>주 1회 백업.</strong> 방 설정의 <strong>📥 대화 백업(.md / .txt)</strong>으로 회의록·핵심 메모·할 일까지 파일 하나로 내려받아 둡니다.</li>
+      </ul>
+      <div class="legal-note"><strong>작은 습관 하나</strong> — 회의를 끝내기 전에 “결정한 것 / 보류한 것 / 다음에 확인할 것” 세 줄을 꼭 남겨 보세요. 보류와 다음 확인 항목이 적혀 있으면 다음 회의를 5분 만에 시작할 수 있습니다.</div>
+
+      <h2 id="s6">6. 자주 생기는 실패 패턴과 해결법</h2>
+      <table>
+        <thead>
+          <tr><th>증상</th><th>원인</th><th>해결법</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-label="증상">세 비서가 똑같은 말을 반복해요</td>
+            <td data-label="원인">역할 설명이 없거나 모두 비슷한 역할이에요</td>
+            <td data-label="해결법">역할마다 “먼저 볼 것”과 “답변 형식”을 다르게 적어 주세요. 또는 한 비서에게는 “다른 비서 의견에 없는 것만 보태라”고 적어요.</td>
+          </tr>
+          <tr>
+            <td data-label="증상">답이 엉뚱한 전제로 시작해요</td>
+            <td data-label="원인">조건이 대화 뒤쪽에 묻혀 있거나 빠졌어요</td>
+            <td data-label="해결법">핵심 메모에 예산·기한·대상 같은 고정 조건을 옮겨 두고, 질문에는 “빠진 조건이 있으면 먼저 물어봐”를 붙여요.</td>
+          </tr>
+          <tr>
+            <td data-label="증상">외부 비서(피클·뮤즈 등)가 바로 답하지 않아요</td>
+            <td data-label="원인">외부 비서는 각자 정한 주기로 방을 확인해요</td>
+            <td data-label="해결법">급한 답은 내 API 키로 연결한 AI에게 @로 묻고, 외부 비서는 정리·요약처럼 주기가 있어도 되는 일에 맡겨요.</td>
+          </tr>
+          <tr>
+            <td data-label="증상">대화가 길어지니 앞 내용을 잊어요</td>
+            <td data-label="원인">한 방에 너무 많은 주제가 쌓였어요</td>
+            <td data-label="해결법">단계가 끝나면 결론을 핵심 메모에 3줄로 옮기고, 새 방을 만들어 이어 가요. 이전 방은 백업해 둡니다.</td>
+          </tr>
+          <tr>
+            <td data-label="증상">회의록에 담당자가 지어져 있어요</td>
+            <td data-label="원인">대화에서 담당자를 정하지 않았어요</td>
+            <td data-label="해결법">회의록의 담당자 칸을 직접 고치고, 역할 설명에 “담당자가 없으면 미정이라고 표시하라”를 넣어요.</td>
+          </tr>
+          <tr>
+            <td data-label="증상">자동 응답이 시끄러워요</td>
+            <td data-label="원인">회의 중 모든 발언에 AI가 달려들어요</td>
+            <td data-label="해결법">잠시 멈추려면 [🤖 자동 호출 OFF]를 누르고, 필요할 때만 @이름으로 불러요.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="s7">7. 솔직한 한계: 이런 팀에는 아직 안 맞아요</h2>
+      <p>비서톡은 “결론과 할 일이 남는 회의실”을 목표로 만들었습니다. 모든 상황에 최고의 도구인 척하지 않겠습니다. 아래 경우에는 다른 방법이 더 편할 수 있습니다.</p>
+      <ul>
+        <li><strong>1초도 기다리기 싫은 실시간 상담:</strong> 외부 비서(피클·뮤즈·클로드 등)는 각 앱이 방을 확인하는 주기(예: 5분·10분)에 맞춰 답합니다. 즉시 응답이 필요하면 <em>내 API 키</em>로 연결한 AI를 쓰세요.</li>
+        <li><strong>API 요금이 걱정되는 경우:</strong> 내 API 키로 연결한 AI의 사용 요금은 각 AI 제공자 계정에 부과됩니다. 비서톡은 그 요금을 대신 결제하지 않습니다. 비용 관리 방법은 <a href="/guides/free-ai-api-key-setup.html">API 키 발급과 비용 아끼는 법</a>에서 다룹니다.</li>
+        <li><strong>아주 긴 문서를 매번 통째로 넣는 작업:</strong> 첨부는 최대 10MB까지 되지만, 긴 문서는 나눠서 올리거나 핵심만 요약해 질문하는 편이 정확합니다.</li>
+        <li><strong>AI의 답이 항상 맞는다고 가정하는 업무:</strong> AI 답변과 회의록은 참고용입니다. 의료·법률·세무처럼 중요한 판단은 사람이 공식 자료로 확인해야 합니다. <strong>최종 결정은 사람이</strong> 합니다.</li>
+      </ul>
+
+      <h2 id="s8">8. 정리 체크리스트</h2>
+      <ul class="guide-checklist">
+        <li>방 종류(템플릿)와 보관 기간을 골랐나요?</li>
+        <li><strong>📌 핵심 메모</strong>에 목표·조건·금지 사항을 3~6줄로 적었나요?</li>
+        <li>비서마다 역할을 “역할 · 볼 것 · 행동 · 형식” 공식으로 적었나요?</li>
+        <li>필요하면 👑 팀장을 정하고, 팀장 역할에 “공통점 → 차이 → 결론”을 넣었나요?</li>
+        <li>회의를 끝내기 전에 [결론 / 담당자 / 기한 / 다음 행동]과 보류 항목을 남겼나요?</li>
+        <li>할 일 보드의 담당자·기한을 직접 확인해 고쳤나요?</li>
+        <li>공유 카드나 [📥 대화 백업]으로 결론을 방 밖에 남겼나요?</li>
+      </ul>
+
+      <section class="guide-summary" aria-label="이 글의 요약">
+        <h2>이 글에서 다룬 내용 요약</h2>
+        <ul>
+          <li>1:1 탭 여러 개 대신 <strong>한 방</strong>을 쓰면 맥락·역할·결론이 한곳에 남습니다.</li>
+          <li>역할 설명은 “역할 · 볼 것 · 행동 · 형식” 네 줄 공식으로 적습니다.</li>
+          <li>방을 열 때는 템플릿 → 보관 기간 → 핵심 메모 → 비서 초대 → 역할·팀장 → 회의 시작 → 회의록·할 일 확인 순서로 갑니다.</li>
+          <li>마무리 양식([결론/담당자/기한/다음 행동])과 공유 카드·백업으로 결론을 방에 남깁니다.</li>
+          <li>외부 비서의 주기 확인, API 요금 부담 같은 한계를 알고 역할을 나누면 훨씬 안정적입니다.</li>
+        </ul>
+      </section>
+
+      <section class="guide-related" aria-label="함께 읽으면 좋은 글">
+        <h2>함께 읽으면 좋은 글</h2>
+        <ul>
+          <li><a href="/guides/ai-prompt-playbook.html">AI 회의가 산으로 가지 않게 만드는 실전 프롬프트 템플릿 10선</a><span class="guide-related-desc">역할 설명과 함께 쓰면 좋은 복사용 프롬프트 모음</span></li>
+          <li><a href="/guides/compare-ai-models-for-teamwork.html">GPT · Claude · Gemini 역할별 비교: 어떤 일을 누구에게 맡길까</a><span class="guide-related-desc">어떤 모델을 어떤 역할에 붙이면 좋은지 비교표</span></li>
+          <li><a href="/guides/meeting-minutes-automation.html">대화만 해도 결론·담당자·기한이 남는 회의록 자동화 가이드</a><span class="guide-related-desc">회의 전·중·후 루틴과 회의록 품질 올리는 법</span></li>
+        </ul>
+      </section>
+
+      <div class="guide-cta">
+        <h2>직접 해 보기</h2>
+        <p>가입 없이 이름만 적으면 바로 방을 만들 수 있어요. 방을 만든 뒤 <strong>[🤖 AI 초대]</strong>에서 비서를 불러 보세요.</p>
+        <div class="guide-cta-actions">
+          <a class="legal-btn" href="/">비서톡에서 방 만들기</a>
+          <a class="legal-btn" href="/faq.html">자주 묻는 질문 보기</a>
+        </div>
+      </div>
+    </main>
+    <footer class="legal-foot">
+      <nav class="legal-links" aria-label="사이트 안내 및 정책">
+        <a href="/guides/">가이드</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/about.html">소개</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/faq.html">FAQ</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/privacy.html">개인정보처리방침</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/terms.html">이용약관</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/cookies.html">쿠키 안내</a><span class="legal-sep" aria-hidden="true">·</span>
+        <button id="btn-cookie-settings" class="legal-footer-link-btn" type="button">쿠키 설정 변경</button>
+      </nav>
+      <p class="legal-foot-note">© 2027 비서톡 · 친구도 내 AI 비서들도 한 방에</p>
+    </footer>
+  </div>
+  <script src="/cookie.js?v=20270102-4"></script>
+</body>
+</html>
