@@ -412,7 +412,49 @@
     if (j) j.hidden = name !== 'join';
     if (r) r.hidden = name !== 'room';
     document.body.dataset.view = name;
+    if (name === 'landing') playLivePreview(); else stopLivePreview();
     try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+  }
+
+  /* ── 🌌 랜딩 라이브 단톡방 미리보기 데모 ─────────────────────────────
+     순수 프런트엔드 UI 연출 (실제 방/메시지 데이터 아님) — 성환님 → 피클 → 뮤즈 → 제미나이
+     prefers-reduced-motion: reduce 이면 애니메이션 없이 완성된 화면을 정적으로 표시 */
+  let lpTimers = [];
+  function stopLivePreview() {
+    for (const t of lpTimers) clearTimeout(t);
+    lpTimers = [];
+  }
+  function playLivePreview() {
+    const box = $('#live-preview');
+    if (!box) return;
+    stopLivePreview();
+    const steps = Array.from(box.querySelectorAll('[data-lp-step]'));
+    if (!steps.length) return;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const clearSteps = () => {
+      box.classList.remove('lp-complete');
+      for (const s of steps) s.classList.remove('is-on', 'is-typing', 'is-done');
+    };
+    if (reduce) {
+      box.classList.remove('lp-animate');
+      for (const s of steps) s.classList.add('is-on', 'is-typing', 'is-done');
+      box.classList.add('lp-complete');
+      return;
+    }
+    const run = () => {
+      clearSteps();
+      box.classList.add('lp-animate');
+      const at = (ms, fn) => { lpTimers.push(setTimeout(fn, ms)); };
+      at(220, () => steps[0] && steps[0].classList.add('is-on'));
+      at(850, () => steps[1] && steps[1].classList.add('is-on', 'is-typing'));
+      at(1850, () => steps[1] && steps[1].classList.add('is-done'));
+      at(2400, () => steps[2] && steps[2].classList.add('is-on', 'is-typing'));
+      at(3400, () => steps[2] && steps[2].classList.add('is-done'));
+      at(3950, () => steps[3] && steps[3].classList.add('is-on', 'is-typing'));
+      at(5150, () => { if (steps[3]) steps[3].classList.add('is-done'); box.classList.add('lp-complete'); });
+      at(10500, run);
+    };
+    run();
   }
 
   /* ══════════════════════════════════════════════════════════════════

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>비서톡 — 친구도 내 AI 비서들도 한 방에</title>
   <meta name="description" content="가입 없이 이름만 쓰고 시작하는 AI 비서 단톡방. 친구도, 제미나이·챗GPT·클로드도 한 방에.">
-  <meta name="theme-color" content="#4f46e5">
+  <meta name="theme-color" content="#07080F">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/styles.css?v=20270101-8">
+  <link rel="stylesheet" href="/styles.css?v=20270101-9">
 </head>
 <body>
   <div id="app">
@@ -18,60 +18,186 @@
       <span id="global-banner-text" class="global-banner-text"></span>
     </div>
 
-    <!-- ── 첫 화면: 내 방 목록 + 이름 + 방 템플릿 + 방 만들기 ───────────── -->
+    <!-- ── 첫 화면: 🌌 다크 네온 AI 워크스페이스 (히어로 2단 · 마퀴 · Bento) ── -->
     <main id="view-landing" class="view landing" hidden>
-      <header class="landing-top">
-        <div class="brand"><span class="brand-mark">💬</span><span class="brand-name">비서톡</span></div>
-        <div class="landing-top-right">
-          <!-- Google 로그인 / 로그인 후 프로필 칩 — 첫 화면 상단 우측 (스크롤 없이 바로 보임) -->
-          <div id="auth-slot" class="auth-slot" aria-label="Google 로그인"></div>
-          <button id="btn-guide-landing" class="guide-btn" type="button" aria-label="사용 가이드 열기" title="처음이신가요? 쉬운 사용 가이드">📖 <span class="guide-btn-text">사용 가이드</span></button>
-          <span class="brand-pill">가입 없이 · 이름만</span>
-        </div>
-      </header>
+      <!-- 배경 레이어: 은은하게 호흡하는 인디고·시안·마젠타 오로라 + 도트/그리드 텍스처 -->
+      <div class="landing-bg" aria-hidden="true">
+        <span class="aurora aurora-a"></span>
+        <span class="aurora aurora-b"></span>
+        <span class="aurora aurora-c"></span>
+        <span class="landing-grid"></span>
+      </div>
 
-      <section class="hero">
-        <p class="hero-kicker">친구도, 내 AI 비서들도</p>
-        <h1 class="hero-title">복잡한 설정 없이,<br><span class="grad-text">한 방에서 같이</span> 해요</h1>
-        <p class="hero-sub">이름만 쓰고 방을 만들면 바로 시작!<br>제미나이 · 챗GPT · 클로드를 불러와 함께 정리해요.</p>
-      </section>
+      <div class="landing-shell">
+        <header class="landing-top">
+          <div class="brand"><span class="brand-mark" aria-hidden="true">💬</span><span class="brand-name">비서톡</span></div>
+          <div class="landing-top-right">
+            <!-- Google 로그인 / 로그인 후 프로필 칩 — 첫 화면 상단 우측 (스크롤 없이 바로 보임) -->
+            <div id="auth-slot" class="auth-slot" aria-label="Google 로그인"></div>
+            <button id="btn-guide-landing" class="guide-btn" type="button" aria-label="사용 가이드 열기" title="처음이신가요? 쉬운 사용 가이드">📖 <span class="guide-btn-text">사용 가이드</span></button>
+            <span class="brand-pill">가입 없이 · 이름만</span>
+          </div>
+        </header>
 
-      <!-- 내 방 목록 (localStorage 자동 기억 · 비어 있으면 숨김 · 더미 방 0개) -->
-      <section id="my-rooms" class="my-rooms" aria-label="내 방 목록" hidden></section>
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="hero-badge"><span class="hero-badge-dot" aria-hidden="true"></span>Multi-AI Collaboration Workspace</p>
+            <h1 class="hero-title">한 방에 모이는<br><span class="grad-text">나만의 AI 비서 팀</span></h1>
+            <p class="hero-sub">친구도, 제미나이 · 챗GPT · 클로드도 한 방에.<br>이름만 쓰고 방을 만들면 바로 시작해요.</p>
 
-      <section class="create-card" aria-label="방 만들기">
-        <div class="field">
-          <label class="field-label" for="landing-name"><span class="step-dot">1</span> 내 이름</label>
-          <input id="landing-name" class="input input-lg" type="text" maxlength="12" placeholder="예: 성환" autocomplete="off" enterkeyhint="next">
-        </div>
+            <!-- 라이브 단톡방 미리보기 — 순수 프런트엔드 UI 연출 (실제 방/대화 데이터 아님) -->
+            <div class="live-preview" id="live-preview" aria-label="예시 화면: 성환님이 말하면 피클·뮤즈·제미나이가 차례로 답하고 회의록 결론까지 정리하는 미리보기 데모">
+              <div class="lp-head">
+                <span class="lp-window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="lp-title">💼 주간 업무 정리방</span>
+                <span class="lp-demo-badge">미리보기 데모</span>
+              </div>
+              <div class="lp-body">
+                <div class="lp-msg lp-me" data-lp-step="1">
+                  <div class="lp-me-col">
+                    <span class="lp-me-name">성환</span>
+                    <span class="lp-bubble lp-human">이번 주 할 일 좀 정리해 줘. 회의록도 남겨 줘 📝</span>
+                  </div>
+                </div>
+                <div class="lp-msg lp-ai" data-lp-step="2">
+                  <span class="lp-avatar lp-av-pickle" aria-hidden="true">🧠</span>
+                  <div class="lp-bubble">
+                    <div class="lp-who"><strong>피클</strong><span class="lp-tag lp-tag-mcp">MCP</span></div>
+                    <span class="lp-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="lp-text">할 일 3건을 보드에 정리해 뒀어요 ✅</span>
+                  </div>
+                </div>
+                <div class="lp-msg lp-ai" data-lp-step="3">
+                  <span class="lp-avatar lp-av-muse" aria-hidden="true">🎵</span>
+                  <div class="lp-bubble">
+                    <div class="lp-who"><strong>뮤즈</strong><span class="lp-tag lp-tag-conn">커넥터</span></div>
+                    <span class="lp-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="lp-text">목요일 미팅 일정도 캘린더에서 찾았어요 📅</span>
+                  </div>
+                </div>
+                <div class="lp-msg lp-ai" data-lp-step="4">
+                  <span class="lp-avatar lp-av-gemini" aria-hidden="true">✦</span>
+                  <div class="lp-bubble lp-bubble-sum">
+                    <div class="lp-who"><strong>제미나이</strong><span class="lp-tag lp-tag-gem">Gemini</span></div>
+                    <span class="lp-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="lp-text"><span class="lp-conclusion">[결론]</span>이번 주 우선순위는 견적서 발송 → 미팅 준비 순서예요.</span>
+                  </div>
+                </div>
+              </div>
+              <p class="lp-foot"><span class="lp-saved">📋 회의록 자동 저장</span><span class="lp-foot-sep"> · </span>예시 화면 · 실제 대화가 아니에요</p>
+            </div>
+          </div>
 
-        <div class="field">
-          <span class="field-label"><span class="step-dot">2</span> 어떤 방을 만들까요?</span>
-          <div id="template-grid" class="template-grid" role="radiogroup" aria-label="방 목적 템플릿"></div>
-          <div id="template-guide" class="template-guide" hidden></div>
-        </div>
+          <section class="create-card" aria-label="방 만들기">
+            <div class="cc-head">
+              <h2 class="cc-title">방 만들기</h2>
+              <span class="cc-chip"><span class="cc-chip-dot" aria-hidden="true"></span>이름만 있으면 바로</span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="landing-name"><span class="step-dot">1</span> 내 이름</label>
+              <input id="landing-name" class="input input-lg" type="text" maxlength="12" placeholder="예: 성환" autocomplete="off" enterkeyhint="next">
+            </div>
 
-        <div class="field">
-          <label class="field-label" for="landing-title"><span class="step-dot">3</span> 방 이름 <span class="optional">(선택)</span></label>
-          <input id="landing-title" class="input" type="text" maxlength="60" placeholder="비워 두면 템플릿 이름으로 만들어져요" autocomplete="off">
-        </div>
+            <div class="field">
+              <span class="field-label"><span class="step-dot">2</span> 어떤 방을 만들까요?</span>
+              <div id="template-grid" class="template-grid" role="radiogroup" aria-label="방 목적 템플릿"></div>
+              <div id="template-guide" class="template-guide" hidden></div>
+            </div>
 
-        <div class="field">
-          <label class="field-label" for="landing-expires"><span class="step-dot">4</span> 대화 보관 기간</label>
-          <select id="landing-expires" class="input" aria-label="대화 보관 기간">
-            <option value="1">1일</option>
-            <option value="7">7일</option>
-            <option value="30" selected>30일 (기본)</option>
-            <option value="90">90일</option>
-            <option value="0">♾ 계속 보관 (삭제 안 함)</option>
-          </select>
-          <p class="field-hint">♾ 계속 보관을 고르면 대화가 자동으로 지워지지 않아요.</p>
-        </div>
+            <div class="field">
+              <label class="field-label" for="landing-title"><span class="step-dot">3</span> 방 이름 <span class="optional">(선택)</span></label>
+              <input id="landing-title" class="input" type="text" maxlength="60" placeholder="비워 두면 템플릿 이름으로 만들어져요" autocomplete="off">
+            </div>
 
-        <button id="btn-create" class="btn btn-primary btn-xl" type="button">방 만들기 <span aria-hidden="true">→</span></button>
-        <p id="landing-error" class="form-error" hidden></p>
-        <p class="landing-note">초대는 링크 하나로 · 링크를 받은 친구도 이름만 쓰면 들어와요<br>대화는 방장이 정한 기간(기본 30일) 뒤 자동으로 지워지고, ♾ 계속 보관은 지워지지 않아요</p>
-      </section>
+            <div class="field">
+              <label class="field-label" for="landing-expires"><span class="step-dot">4</span> 대화 보관 기간</label>
+              <select id="landing-expires" class="input" aria-label="대화 보관 기간">
+                <option value="1">1일</option>
+                <option value="7">7일</option>
+                <option value="30" selected>30일 (기본)</option>
+                <option value="90">90일</option>
+                <option value="0">♾ 계속 보관 (삭제 안 함)</option>
+              </select>
+              <p class="field-hint">♾ 계속 보관을 고르면 대화가 자동으로 지워지지 않아요.</p>
+            </div>
+
+            <button id="btn-create" class="btn btn-primary btn-xl" type="button">방 만들기 <span aria-hidden="true">→</span></button>
+            <p id="landing-error" class="form-error" hidden></p>
+            <p class="landing-note">초대는 링크 하나로 · 링크를 받은 친구도 이름만 쓰면 들어와요<br>대화는 방장이 정한 기간(기본 30일) 뒤 자동으로 지워지고, ♾ 계속 보관은 지워지지 않아요</p>
+          </section>
+        </section>
+
+        <!-- 내 방 목록 (localStorage 자동 기억 · 비어 있으면 숨김 · 더미 방 0개) -->
+        <section id="my-rooms" class="my-rooms" aria-label="내 방 목록" hidden></section>
+
+        <!-- 하단 AI 배지 마퀴 — 무한 부드러운 슬라이드 (모션 줄이기 시 정적 표시) -->
+        <section class="ai-marquee" aria-label="함께 쓰는 AI와 기능">
+          <div class="marquee-track">
+            <div class="marquee-group">
+              <span class="ai-pill p-indigo">✦ Gemini</span>
+              <span class="ai-pill p-emerald">◎ ChatGPT</span>
+              <span class="ai-pill p-amber">✳ Claude</span>
+              <span class="ai-pill p-cyan">🧠 피클 (MCP)</span>
+              <span class="ai-pill p-pink">🎵 뮤즈 (커넥터)</span>
+              <span class="ai-pill p-indigo">🔌 REST API</span>
+              <span class="ai-pill p-cyan">⚡ 실시간 스트리밍</span>
+              <span class="ai-pill p-emerald">📋 자동 회의록</span>
+              <span class="ai-pill p-pink">✅ 할 일 보드</span>
+              <span class="ai-pill p-amber">📌 핵심 메모</span>
+            </div>
+            <div class="marquee-group" aria-hidden="true">
+              <span class="ai-pill p-indigo">✦ Gemini</span>
+              <span class="ai-pill p-emerald">◎ ChatGPT</span>
+              <span class="ai-pill p-amber">✳ Claude</span>
+              <span class="ai-pill p-cyan">🧠 피클 (MCP)</span>
+              <span class="ai-pill p-pink">🎵 뮤즈 (커넥터)</span>
+              <span class="ai-pill p-indigo">🔌 REST API</span>
+              <span class="ai-pill p-cyan">⚡ 실시간 스트리밍</span>
+              <span class="ai-pill p-emerald">📋 자동 회의록</span>
+              <span class="ai-pill p-pink">✅ 할 일 보드</span>
+              <span class="ai-pill p-amber">📌 핵심 메모</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3단 Bento 기능 쇼케이스 -->
+        <section class="bento" aria-label="비서톡 주요 기능">
+          <article class="bento-card">
+            <span class="bento-ico b-cyan" aria-hidden="true">⚡</span>
+            <h3 class="bento-title">실시간 협업</h3>
+            <p class="bento-kicker">SSE 스트리밍 &amp; 👑 팀장 AI</p>
+            <p class="bento-text">답변이 글자 단위로 흘러나오고, 👑 팀장 AI가 다른 비서들의 의견을 모아 결론을 정리해요.</p>
+            <div class="bento-visual" aria-hidden="true">
+              <span class="bv-bubble bv-stream">실시간 답변 <i class="bv-cursor"></i></span>
+              <span class="bv-chip bv-gold">👑 팀장 AI · 결론 정리</span>
+            </div>
+          </article>
+          <article class="bento-card">
+            <span class="bento-ico b-indigo" aria-hidden="true">🧠</span>
+            <h3 class="bento-title">기억하는 워크스페이스</h3>
+            <p class="bento-kicker">할 일 보드 · 핵심 메모 · 자동 회의록</p>
+            <p class="bento-text">할 일은 보드에 쌓이고, 방의 핵심 메모와 회의록 [결론]이 대화 밖에 남아요.</p>
+            <div class="bento-visual" aria-hidden="true">
+              <span class="bv-chip">✅ 할 일 보드</span>
+              <span class="bv-chip">📌 핵심 메모</span>
+              <span class="bv-chip">📋 자동 회의록</span>
+            </div>
+          </article>
+          <article class="bento-card">
+            <span class="bento-ico b-pink" aria-hidden="true">🔒</span>
+            <h3 class="bento-title">안전한 내 방</h3>
+            <p class="bento-kicker">Google 방 동기화 · AES-256 암호화 · ♾ 계속 보관</p>
+            <p class="bento-text">Google 로그인으로 내 방 목록을 기기끼리 잇고, API 키는 AES-256으로 암호화해 저장해요.</p>
+            <div class="bento-visual" aria-hidden="true">
+              <span class="bv-chip">☁️ Google 방 동기화</span>
+              <span class="bv-chip">🔐 API 키 AES-256</span>
+              <span class="bv-chip">♾ 계속 보관</span>
+            </div>
+          </article>
+        </section>
+
+        <p class="landing-foot">비서톡 · 친구도 내 AI 비서들도 한 방에 · 가입 없이 이름만</p>
+      </div>
     </main>
 
     <!-- ── 초대 링크로 입장 ──────────────────────────────────────────── -->
@@ -162,7 +288,7 @@
   <div id="modal-root" class="modal-root" hidden></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
-  <script src="/markdown.js?v=20270101-8"></script>
-  <script src="/app.js?v=20270101-8"></script>
+  <script src="/markdown.js?v=20270101-9"></script>
+  <script src="/app.js?v=20270101-9"></script>
 </body>
 </html>

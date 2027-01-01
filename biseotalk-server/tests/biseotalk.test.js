@@ -1445,7 +1445,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-8') && home.text.includes('styles.css?v=20270101-8') && home.text.includes('markdown.js?v=20270101-8'), '정적 자산 버전 쿼리 갱신(?v=20270101-8)');
+    ok(home.text.includes('app.js?v=20270101-9') && home.text.includes('styles.css?v=20270101-9') && home.text.includes('markdown.js?v=20270101-9'), '정적 자산 버전 쿼리 갱신(?v=20270101-9)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -3849,6 +3849,69 @@ async function p1Tests() {
     } finally {
       try { await sB.close(); } catch (e) { /* ignore */ }
     }
+  })();
+
+  // 27. 🌌 다크 네온 AI 워크스페이스 랜딩 리디자인 (첫 화면 #view-landing 전용 스코프)
+  (() => {
+    section('27. 🌌 다크 네온 AI 워크스페이스 랜딩 — 히어로 2단 · 라이브 미리보기 · 마퀴 · Bento · 모션 줄이기');
+    const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+
+    // 배경 레이어: 오로라 3겹 + 도트/그리드
+    ok(html.includes('class="landing-bg" aria-hidden="true"'), 'index.html: 랜딩 배경 레이어(.landing-bg)');
+    ok(['aurora aurora-a', 'aurora aurora-b', 'aurora aurora-c', 'landing-grid'].every((c) => html.includes('class="' + c + '"')), 'index.html: 오로라 3겹 + 도트/그리드 텍스처');
+    ok(html.includes('<meta name="theme-color" content="#07080F">'), 'index.html: theme-color 다크(#07080F)');
+
+    // 히어로 2단: 좌측 배지·카피·라이브 미리보기 / 우측 create-card
+    ok(html.includes('class="hero-badge"') && html.includes('Multi-AI Collaboration Workspace'), '히어로 배지 "Multi-AI Collaboration Workspace"');
+    ok(html.includes('class="hero-title"') && html.includes('class="grad-text"') && html.includes('나만의 AI 비서 팀'), '히어로 대담한 카피 + 그라데이션 핵심 단어');
+    ok(html.includes('class="hero-copy"') && html.indexOf('class="hero-copy"') < html.indexOf('class="create-card"'), '히어로 좌측 카피/미리보기 → 우측 방 만들기 카드 순서');
+
+    // 라이브 단톡방 미리보기 (순수 UI 연출 · 실제 방/데이터 아님)
+    ok(html.includes('id="live-preview"') && html.includes('class="lp-demo-badge">미리보기 데모<'), '라이브 미리보기에 "미리보기 데모" 뱃지');
+    ok(html.includes('예시 화면 · 실제 대화가 아니에요'), '미리보기 하단 "예시 화면" 라벨(실제 대화 아님 표시)');
+    ok((html.match(/data-lp-step="/g) || []).length === 4, '미리보기 메시지 4단계(성환 → 피클 → 뮤즈 → 제미나이)');
+    ok(html.includes('class="lp-me-name">성환<') && html.includes('<strong>피클</strong>') && html.includes('<strong>뮤즈</strong>') && html.includes('<strong>제미나이</strong>'), '미리보기 등장 인물: 성환 · 피클 · 뮤즈 · 제미나이');
+    ok(html.includes('class="lp-conclusion">[결론]<') && html.includes('class="lp-saved">📋 회의록 자동 저장<'), '미리보기 [결론] 배지 + 회의록 자동 저장');
+    ok(html.includes('class="lp-dots" aria-hidden="true"><i></i><i></i><i></i></span>'), '미리보기 타이핑 점(···) 요소');
+    ok(!/<section id="my-rooms"[^>]*>[\s\S]*?data-room-id/.test(html), 'index.html: 더미 방/메시지 0건 (내 방 목록은 숨김 빈 섹션)');
+
+    // 하단 AI 배지 마퀴
+    ok(html.includes('class="ai-marquee"') && html.includes('class="marquee-track"'), '하단 AI 배지 마퀴 구조');
+    ok((html.match(/class="marquee-group"/g) || []).length === 2 && (html.match(/class="marquee-group" aria-hidden="true"/g) || []).length === 1, '마퀴 무한 루프용 그룹 2벌(두 번째는 aria-hidden)');
+    for (const aiLabel of ['Gemini', 'ChatGPT', 'Claude', '피클 (MCP)', '뮤즈 (커넥터)', 'REST API', '실시간 스트리밍', '자동 회의록']) ok(html.includes(aiLabel), '마퀴 배지: ' + aiLabel);
+
+    // 3단 Bento 기능 쇼케이스
+    ok((html.match(/class="bento-card"/g) || []).length === 3, '3단 Bento 기능 카드 3장');
+    for (const bt of ['실시간 협업', '기억하는 워크스페이스', '안전한 내 방', 'SSE 스트리밍 &amp; 👑 팀장 AI', '할 일 보드 · 핵심 메모 · 자동 회의록', 'Google 방 동기화', 'AES-256', '계속 보관']) ok(html.includes(bt), 'Bento 카피: ' + bt);
+
+    // 방 만들기 4단계 흐름 100% 보존
+    const iName = html.indexOf('id="landing-name"'), iTpl = html.indexOf('id="template-grid"'), iTitle = html.indexOf('id="landing-title"'), iExp = html.indexOf('id="landing-expires"'), iBtn = html.indexOf('id="btn-create"');
+    ok(iName > 0 && iName < iTpl && iTpl < iTitle && iTitle < iExp && iExp < iBtn, '방 만들기 흐름 순서 보존(이름 → 템플릿 → 방 이름 → 보관 기간 → 버튼)');
+    ok(html.includes('<span class="step-dot">1</span>') && html.includes('<span class="step-dot">4</span>') && html.includes('class="cc-title">방 만들기<'), '방 만들기 카드 헤더 + 1~4 단계 표시');
+    ok(html.includes('id="my-rooms" class="my-rooms" aria-label="내 방 목록" hidden'), '내 방 목록 섹션 유지(빈 섹션 · 숨김)');
+
+    // CSS 다크 네온 토큰 · 글래스 · 스코프 격리
+    for (const tok of ['--dn-bg: #07080F', '--dn-ink: #F4F6FF', '--dn-sub: #9BA4C0', '#7C5CFF', '#22D3EE', '#EC4899', 'rgba(17, 20, 34, 0.72)', 'backdrop-filter: blur(18px)', 'body[data-view="landing"]']) ok(cssSrc.includes(tok), 'styles.css 다크 네온 토큰: ' + tok);
+    for (const sel of ['#view-landing .hero', '#view-landing .live-preview', '#view-landing .create-card', '#view-landing .template-card', '#view-landing .ai-marquee', '#view-landing .bento-card', '#view-landing .my-rooms', '#view-landing #btn-create', '#view-landing .grad-text', '#view-landing .lp-conclusion', '#view-landing .lp-dots', '#view-landing .cc-head']) ok(cssSrc.includes(sel), 'styles.css 랜딩 스코프 셀렉터: ' + sel);
+    ok(cssSrc.includes('@keyframes dnAurora') && cssSrc.includes('@keyframes dnMarquee') && cssSrc.includes('@keyframes lpDot') && cssSrc.includes('@keyframes dnPulse'), 'styles.css 애니메이션 키프레임(오로라·마퀴·타이핑 점·배지 펄스)');
+    ok(cssSrc.includes('animation: dnMarquee 34s linear infinite') && cssSrc.includes('translate3d(-50%, 0, 0)'), '마퀴 무한 부드러운 슬라이드(-50% 루프)');
+    ok(cssSrc.includes('@media (prefers-reduced-motion: reduce)') && cssSrc.includes('.marquee-track { animation: none;'), 'prefers-reduced-motion: reduce — 마퀴·오로라·미리보기 정적 표시');
+    ok(cssSrc.includes('#view-landing .landing-top .brand-pill { display: none; }') && cssSrc.includes('#view-landing .landing-top-right .guide-btn-text { display: none; }'), '모바일 390px: 다크 랜딩 헤더 컴팩트 규칙 유지');
+    const darkStart = cssSrc.indexOf('다크 네온 AI 워크스페이스 랜딩 (2027-01-01)');
+    const darkBlock = darkStart >= 0 ? cssSrc.slice(darkStart) : '';
+    ok(darkBlock.length > 5000 && !/#view-(room|join)[\s.,:{]/.test(darkBlock.slice(darkBlock.indexOf('*/') + 2)) && !darkBlock.includes('.bubble'), '다크 스타일은 #view-landing 전용 — 채팅방(#view-room)·입장(#view-join) 미변경');
+    ok(darkBlock.includes('body:not([data-view]), body[data-view="landing"] { background: var(--dn-bg); }'), '랜딩일 때만 body 다크 배경(다른 화면은 기존 밝은 배경 유지)');
+
+    // app.js 라이브 미리보기 연출 · 모션 줄이기 존중
+    ok(jsSrc.includes('function playLivePreview()') && jsSrc.includes('function stopLivePreview()'), 'app.js: 라이브 미리보기 재생/정지 함수');
+    ok(jsSrc.includes("box.querySelectorAll('[data-lp-step]')") && jsSrc.includes('lp-complete') && jsSrc.includes('is-typing') && jsSrc.includes('is-done'), 'app.js: 타이핑 → 답변 → [결론] 순차 연출');
+    ok(jsSrc.includes("matchMedia('(prefers-reduced-motion: reduce)')"), 'app.js: prefers-reduced-motion 감지');
+    ok(jsSrc.includes("if (name === 'landing') playLivePreview(); else stopLivePreview();"), 'app.js: 화면 전환 시 랜딩에서만 미리보기 재생');
+    const lpStart = jsSrc.indexOf('function playLivePreview()');
+    const lpSrc = lpStart >= 0 ? jsSrc.slice(lpStart, jsSrc.indexOf('/* ══════════════════════════════════════════════════════════════════\n     랜딩 (이름 + 템플릿 + 방 만들기)')) : '';
+    ok(lpSrc.length > 200 && !lpSrc.includes('api(') && !lpSrc.includes('fetch('), 'app.js: 미리보기는 실제 방 API 호출 없음(순수 UI 연출)');
   })();
 
   await serverTests(mock);
