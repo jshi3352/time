@@ -1445,7 +1445,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-7') && home.text.includes('styles.css?v=20270101-7') && home.text.includes('markdown.js?v=20270101-7'), '정적 자산 버전 쿼리 갱신(?v=20270101-7)');
+    ok(home.text.includes('app.js?v=20270101-8') && home.text.includes('styles.css?v=20270101-8') && home.text.includes('markdown.js?v=20270101-8'), '정적 자산 버전 쿼리 갱신(?v=20270101-8)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -3342,6 +3342,30 @@ async function p1Tests() {
     ok(cssSrc.includes('.guide-tipbox.secure') && cssSrc.includes('.guide-tipbox.warn'), '안심(초록)·주의(주황) 안내 상자 스타일');
   })();
 
+  // 23-B. 🎯 Google 로그인 버튼·프로필 칩을 첫 화면 상단 우측으로
+  (() => {
+    section('23-B. Google 로그인 버튼 상단 배치 — 헤더 우측 통합 · 하단 중복 제거 · 390px 넘침 방지');
+    const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+
+    ok((html.match(/id="auth-slot"/g) || []).length === 1, 'index.html: #auth-slot 은 첫 화면에 한 곳만 (하단 중복 제거)');
+    ok(html.indexOf('id="auth-slot"') > html.indexOf('<header class="landing-top">') && html.indexOf('id="auth-slot"') < html.indexOf('</header>'), 'index.html: #auth-slot 이 landing-top 헤더 안에 배치');
+    ok(html.indexOf('id="auth-slot"') < html.indexOf('id="btn-guide-landing"') && html.indexOf('id="btn-guide-landing"') < html.indexOf('class="brand-pill"'), 'index.html: 헤더 우측 auth-slot → 가이드 → 가입 없이 순서');
+    ok(html.indexOf('id="auth-slot"') < html.indexOf('class="create-card"'), 'index.html: Google 로그인 영역이 방 만들기 카드보다 위(첫 화면 상단)');
+    ok(!html.includes('id="login-chip"'), 'index.html: 옛 헤더 login-chip 제거(프로필 칩으로 통합)');
+
+    ok(jsSrc.includes('function googleGlyph') && jsSrc.includes("document.createElementNS(NS, 'svg')") && jsSrc.includes('#4285F4'), 'app.js: Google G 4색 마크 인라인 SVG(외부 이미지 0)');
+    ok(jsSrc.includes("class: 'google-btn', id: 'btn-google-login', href: '/api/auth/google/start'") && jsSrc.includes("text: 'Google 로그인'"), 'app.js: 상단 Google 로그인 버튼(/api/auth/google/start)');
+    ok(jsSrc.includes("class: 'auth-chip', id: 'auth-chip'") && jsSrc.includes("id: 'auth-user-name'") && jsSrc.includes("id: 'auth-user-email'") && jsSrc.includes("id: 'btn-logout'"), 'app.js: 로그인 후 프로필·이메일·로그아웃 칩');
+    ok(jsSrc.includes("class: 'auth-sync'") && jsSrc.includes('내 방 목록이 기기끼리 동기화돼요'), 'app.js: 칩에 내 방 목록 동기화 표시');
+    ok(jsSrc.includes('function logoutGoogle') && jsSrc.includes("api('/api/me/rooms'") && jsSrc.includes("api('/api/me'"), 'app.js: /api/me · /api/me/rooms 동기화·로그아웃 로직 유지');
+    ok(jsSrc.includes('설정 대기') && jsSrc.includes("id: 'auth-notice'"), 'app.js: 키 미설정 시 설정 대기 안내 유지');
+
+    for (const c of ['.google-btn', '.google-g', '.auth-chip', '.auth-avatar', '.auth-email', '.auth-logout', '.auth-sync']) ok(cssSrc.includes(c), 'styles.css Google 로그인 상단 스타일: ' + c);
+    ok(cssSrc.includes('@media (max-width: 620px)') && cssSrc.includes('.landing-top .brand-pill { display: none; }') && cssSrc.includes('.landing-top-right .guide-btn-text { display: none; }'), 'styles.css: 모바일 390px 헤더 컴팩트(가입 없이 숨김 · 가이드 아이콘만)');
+    ok(cssSrc.includes('.auth-email { font-size: 10px; max-width: 86px; }') && cssSrc.includes('.auth-name { font-size: 11.5px; max-width: 80px; }'), 'styles.css: 모바일 로그인 칩 이메일·이름 말줄임으로 가로 넘침 방지');
+  })();
 
   // 24. ♾ 계속 보관 · 📥 대화 내보내기 · ✏️ 비서 역할/권한 수정
   await (async () => {

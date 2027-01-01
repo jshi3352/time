@@ -619,8 +619,7 @@ details.help-details a { color: var(--primary); }
    ═══════════════════════════════════════════════════════════════════════ */
 
 /* ── 랜딩: 내 방 목록 · 로그인 슬롯 ────────────────────────────────── */
-.landing-top-right { display: flex; align-items: center; gap: 6px; }
-.login-chip { font-size: 11.5px; font-weight: 700; color: #4338ca; background: var(--primary-soft); border-radius: 999px; padding: 5px 10px; white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+.landing-top-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .my-rooms { margin: 2px auto 14px; max-width: 720px; background: rgba(255, 255, 255, .82); border: 1px solid rgba(255, 255, 255, .9); border-radius: 22px; padding: 13px 16px 11px; box-shadow: var(--shadow-sm); }
 .my-rooms-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .my-rooms-title { font-size: 14px; font-weight: 800; color: var(--ink-2); letter-spacing: -0.01em; }
@@ -635,9 +634,40 @@ details.help-details a { color: var(--primary); }
 .my-room-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .my-room-remove { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #9aa1b8; font-size: 17px; cursor: pointer; flex-shrink: 0; }
 .my-room-remove:hover { background: #f1f2f8; color: #4b5273; }
-.auth-slot { margin-top: 14px; text-align: center; }
-.auth-notice { font-size: 11.5px; color: var(--muted-2); }
-.auth-line { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); line-height: 1.5; }
+/* ── 첫 화면 상단 우측: Google 로그인 버튼 · 로그인 후 프로필 칩 ───── */
+.auth-slot { display: inline-flex; align-items: center; min-width: 0; flex-shrink: 1; }
+.auth-notice { font-size: 11.5px; font-weight: 700; color: var(--muted-2); white-space: nowrap; }
+.google-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px 0 10px;
+  border-radius: 999px; border: 1px solid #d9ddf0; background: #fff; color: #2a3157;
+  font-size: 12.5px; font-weight: 800; letter-spacing: -0.01em; text-decoration: none;
+  white-space: nowrap; flex-shrink: 0; box-shadow: var(--shadow-sm); cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease, transform .05s ease;
+}
+.google-btn:hover { border-color: #b9c0f5; background: #fbfbff; box-shadow: 0 4px 16px rgba(79, 70, 229, .14); }
+.google-btn:active { transform: scale(.985); }
+.google-btn:focus-visible { outline: 3px solid rgba(79, 70, 229, .35); outline-offset: 2px; }
+.google-g { width: 17px; height: 17px; flex-shrink: 0; display: block; }
+.auth-chip {
+  display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%;
+  padding: 3px 4px; border-radius: 999px; background: rgba(255, 255, 255, .96);
+  border: 1px solid #d9ddf0; box-shadow: var(--shadow-sm); white-space: nowrap;
+}
+.auth-avatar {
+  width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; display: inline-grid; place-items: center;
+  font-size: 12px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #4f46e5, #7c3aed);
+}
+.auth-who { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.15; text-align: left; }
+.auth-name-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.auth-name { font-size: 12px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.auth-sync { font-size: 10px; font-weight: 800; color: #4338ca; background: var(--primary-soft); border-radius: 999px; padding: 1px 5px; flex-shrink: 0; line-height: 1.35; }
+.auth-email { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+.auth-logout {
+  flex-shrink: 0; height: 26px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line-strong);
+  background: #f6f7fc; color: #3b4363; font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.auth-logout:hover { background: #eef0f8; border-color: #cfd4e8; color: var(--ink); }
+.auth-logout:focus-visible { outline: 3px solid rgba(79, 70, 229, .35); outline-offset: 2px; }
 
 /* ── 채팅방 헤더: ← 홈 · 검색 · 알림 ──────────────────────────────── */
 .home-btn { display: inline-flex; align-items: center; gap: 3px; height: 36px; padding: 0 11px; border-radius: 12px; border: 1px solid var(--line-strong); background: #fff; color: var(--ink-2); font-size: 12.5px; font-weight: 800; cursor: pointer; flex-shrink: 0; white-space: nowrap; }
@@ -942,4 +972,25 @@ details.help-details a { color: var(--primary); }
   .todo-title { font-size: 12.3px; }
   .todo-input { font-size: 12px; }
   .todo-meta-chip { font-size: 10.4px; }
+}
+
+/* ── Google 로그인 상단 우측 배치 — 모바일 390px 컴팩트 대응 ───────── */
+.landing-top .brand { flex-shrink: 0; }
+@media (max-width: 620px) {
+  .landing-top-right { gap: 5px; }
+  .landing-top .brand-pill { display: none; }
+  .landing-top-right .guide-btn { width: 32px; padding: 0; justify-content: center; font-size: 15px; }
+  .landing-top-right .guide-btn-text { display: none; }
+  .google-btn { height: 32px; padding: 0 10px 0 8px; font-size: 11.5px; gap: 5px; }
+  .google-g { width: 15px; height: 15px; }
+  .auth-chip { gap: 5px; padding: 2px 3px; }
+  .auth-avatar { width: 24px; height: 24px; font-size: 11px; }
+  .auth-name { font-size: 11.5px; max-width: 80px; }
+  .auth-sync-text { display: none; }
+  .auth-email { font-size: 10px; max-width: 86px; }
+  .auth-logout { height: 24px; padding: 0 7px; font-size: 10.5px; }
+  .auth-notice { font-size: 11px; }
+}
+@media (max-width: 360px) {
+  .auth-email { max-width: 64px; }
 }

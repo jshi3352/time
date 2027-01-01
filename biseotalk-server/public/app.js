@@ -321,31 +321,61 @@
     wrap.hidden = false;
   }
 
+  /* Google 'G' 공식 4색 마크 — 외부 이미지 없이 인라인 SVG (CSP self 완결) */
+  function googleGlyph() {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'google-g');
+    svg.setAttribute('viewBox', '0 0 48 48');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const parts = [
+      ['#EA4335', 'M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z'],
+      ['#4285F4', 'M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z'],
+      ['#FBBC05', 'M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z'],
+      ['#34A853', 'M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z'],
+    ];
+    for (const [fill, d] of parts) {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('fill', fill);
+      p.setAttribute('d', d);
+      svg.append(p);
+    }
+    return svg;
+  }
+
+  /* 첫 화면 상단 우측 — Google 로그인 버튼 / 로그인 후 프로필·동기화·로그아웃 칩 / 설정 대기 안내 */
   function renderAuthSlot() {
     const slot = $('#auth-slot');
-    const chip = $('#login-chip');
-    if (chip) {
-      if (S.loginUser) { chip.hidden = false; chip.textContent = '👤 ' + S.loginUser.name + ' · Google'; }
-      else { chip.hidden = true; chip.textContent = ''; }
-    }
     if (!slot) return;
     clear(slot);
     if (S.loginUser) {
-      slot.append(el('div', { class: 'auth-line' },
-        el('span', { id: 'auth-login-state', text: '☁️ ' + S.loginUser.name + '님 Google 로그인됨 · 내 방 목록이 기기끼리 동기화돼요.' }),
-        el('button', { class: 'text-btn', id: 'btn-logout', type: 'button', onClick: logoutGoogle }, '로그아웃')
-      ));
+      const name = String(S.loginUser.name || 'Google 사용자');
+      const email = String(S.loginUser.email || '');
+      const initial = Array.from(name.trim())[0] || 'G';
+      const chip = el('div', { class: 'auth-chip', id: 'auth-chip', role: 'group', 'aria-label': name + '님 Google 로그인됨 · 내 방 목록이 기기끼리 동기화돼요', title: name + (email ? ' · ' + email : '') + ' · Google 로그인됨 · 내 방 목록이 기기끼리 동기화돼요' },
+        el('span', { class: 'auth-avatar', 'aria-hidden': 'true', text: initial }),
+        el('span', { class: 'auth-who' },
+          el('span', { class: 'auth-name-row' },
+            el('span', { class: 'auth-name', id: 'auth-user-name', text: name }),
+            el('span', { class: 'auth-sync', title: '내 방 목록이 기기끼리 동기화돼요' }, '☁️', el('span', { class: 'auth-sync-text', text: ' 동기화' }))
+          ),
+          email ? el('span', { class: 'auth-email', id: 'auth-user-email', text: email }) : null
+        ),
+        el('button', { class: 'auth-logout', id: 'btn-logout', type: 'button', 'aria-label': 'Google 로그아웃', onClick: logoutGoogle }, '로그아웃')
+      );
+      slot.append(chip);
       return;
     }
     if (S.authStatus.googleEnabled) {
-      slot.append(el('div', { class: 'auth-line' },
-        el('span', { text: '구글 로그인으로 내 방 목록을 다른 기기와 이어서 쓸 수 있어요.' }),
-        el('a', { class: 'btn btn-soft btn-xs', id: 'btn-google-login', href: '/api/auth/google/start' }, 'Google로 로그인')
+      slot.append(el('a', { class: 'google-btn', id: 'btn-google-login', href: '/api/auth/google/start', title: 'Google 로그인으로 내 방 목록을 다른 기기와 이어서 쓸 수 있어요' },
+        googleGlyph(),
+        el('span', { class: 'google-btn-text', text: 'Google 로그인' })
       ));
       return;
     }
     // 미설정: 부담 없는 한 줄 안내만 — 가짜 로그인 버튼 없음
-    slot.append(el('p', { class: 'auth-notice', id: 'auth-notice', text: '🔒 구글 로그인·기기 간 동기화: 설정 대기 중 (관리자가 키를 넣으면 켜져요)' }));
+    slot.append(el('span', { class: 'auth-notice', id: 'auth-notice', title: '관리자가 키를 넣으면 켜져요', text: '🔒 구글 로그인 설정 대기' }));
   }
 
   /* ── API ──────────────────────────────────────────────────────────── */
