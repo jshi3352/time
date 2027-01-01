@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#07080F">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
   <!-- 첫 페인트 전에 저장된 테마 적용 (CSP script-src 'self' 유지 · 외부 동기 스크립트) -->
-  <script src="/theme.js?v=20270101-10"></script>
-  <link rel="stylesheet" href="/styles.css?v=20270101-10">
+  <script src="/theme.js?v=20270101-11"></script>
+  <link rel="stylesheet" href="/styles.css?v=20270101-11">
 </head>
 <body>
   <div id="app">
@@ -41,6 +41,9 @@
             <span class="brand-pill">가입 없이 · 이름만</span>
           </div>
         </header>
+
+        <!-- 내 방 목록 (첫 화면 최상단 · returning user 바로 진입 · 비어 있으면 숨김 · 더미 방 0개) -->
+        <section id="my-rooms" class="my-rooms" aria-label="내 방 목록" hidden></section>
 
         <section class="hero">
           <div class="hero-copy">
@@ -129,9 +132,6 @@
             <p class="landing-note">초대는 링크 하나로 · 링크를 받은 친구도 이름만 쓰면 들어와요<br>대화는 방장이 정한 기간(기본 30일) 뒤 자동으로 지워지고, ♾ 계속 보관은 지워지지 않아요</p>
           </section>
         </section>
-
-        <!-- 내 방 목록 (localStorage 자동 기억 · 비어 있으면 숨김 · 더미 방 0개) -->
-        <section id="my-rooms" class="my-rooms" aria-label="내 방 목록" hidden></section>
 
         <!-- 하단 AI 배지 마퀴 — 무한 부드러운 슬라이드 (모션 줄이기 시 정적 표시) -->
         <section class="ai-marquee" aria-label="함께 쓰는 AI와 기능">
@@ -292,7 +292,7 @@
   <div id="modal-root" class="modal-root" hidden></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
-  <script src="/markdown.js?v=20270101-10"></script>
-  <script src="/app.js?v=20270101-10"></script>
+  <script src="/markdown.js?v=20270101-11"></script>
+  <script src="/app.js?v=20270101-11"></script>
 </body>
 </html>

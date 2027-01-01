@@ -24,6 +24,7 @@ const netguard = require('./lib/netguard');
 const webpush = require('./lib/webpush');
 const webhookSvc = require('./lib/webhook');
 const meetingSvc = require('./lib/meeting');
+const sharecard = require('./lib/sharecard');
 
 const VERSION = '3.0.0';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -33,6 +34,9 @@ const MAX_MESSAGES_FOR_AI = 20;
 const MAX_ORCHESTRATION_STEPS = 4; // 팀장 포함 최대 4단계 (1라운드)
 const RATE_CHECK_MS = 60 * 60 * 1000; // 1시간 주기 만료 정리
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+/* 2027-01-01 A+B — 외부 봇 SSE 스트림 하트비트 · 재전송 상한 */
+const EXT_STREAM_HEARTBEAT_MS = 25000;
+const EXT_STREAM_REPLAY_MAX = 100;
 /* v5 P1 — 방 핵심 메모 · 할 일 보드 제한 */
 const MAX_CORE_MEMO = 2000;
 const MAX_TODO_TITLE = 120;
@@ -114,6 +118,7 @@ async function createBiseoServer(options) {
   const publicDir = opts.publicDir || path.join(__dirname, 'public');
   const webhookTimeoutMs = Math.max(50, Number(opts.webhookTimeoutMs) || 4000);
   const pushTimeoutMs = Math.max(50, Number(opts.pushTimeoutMs) || 10000);
+  const extStreamHeartbeatMs = Math.max(20, Number(opts.extStreamHeartbeatMs) || EXT_STREAM_HEARTBEAT_MS);
   const dnsLookup = typeof opts.dnsLookup === 'function' ? opts.dnsLookup : undefined;
   /* v3 — 진짜 웹 푸시 VAPID 키 (env 우선 · 없으면 data/vapid.json 자동 생성 0600) */
   const vapid = webpush.loadVapidKeys(dataDir, modelEnv);
@@ -182,6 +187,7 @@ async function createBiseoServer(options) {
     }
     return {
       id: row.id,
+      seq: row.seq === undefined || row.seq === null ? null : Number(row.seq),
       authorType: row.author_type,
       authorId: row.author_id || null,
       authorName: row.author_name,
@@ -301,9 +307,11 @@ async function createBiseoServer(options) {
     db.run('DELETE FROM assistants WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM members WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM user_rooms WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM shared_summaries WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM rooms WHERE id = ?', [roomId]);
     busyRooms.delete(roomId);
     broadcast(roomId, { type: 'room_deleted' });
+    closeRoomExternalStreams(roomId);
     const set = clients.get(roomId);
     if (set) {
       for (const ws of [...set]) {
@@ -395,29 +403,25 @@ async function createBiseoServer(options) {
     return { id: room.id, title: room.title, template: room.template, templateName: tpl.name, emoji: tpl.emoji, expiresDays: room.expires_days, createdAt: room.created_at, coreMemo: room.core_memo || '' };
   }
 
-  /** 외부 비서가 읽는 메시지 — 최근 최대 30건, after(seq 또는 메시지 id) 다음부터 */
+  /** 외부 비서가 읽는 메시지 — 최근 최대 30건, after(seq 또는 메시지 id) 다음부터 · 모든 메시지에 seq 포함 */
   function getExternalMessages(roomId, after, limit) {
     const limRaw = Number(limit);
     const lim = Number.isFinite(limRaw) && limRaw >= 1 ? Math.min(30, Math.floor(limRaw)) : 30;
     const afterStr = after === undefined || after === null ? '' : String(after).trim();
     let rows;
     if (!afterStr) {
-      rows = db.all('SELECT rowid AS seq, * FROM messages WHERE room_id = ? ORDER BY rowid DESC LIMIT ?', [roomId, lim]);
+      rows = db.all('SELECT * FROM messages WHERE room_id = ? ORDER BY seq DESC LIMIT ?', [roomId, lim]);
       rows.reverse();
     } else {
       let afterSeq = 0;
       if (/^\d+$/.test(afterStr)) afterSeq = Number(afterStr);
       else {
-        const ref = db.get('SELECT rowid AS seq FROM messages WHERE room_id = ? AND id = ?', [roomId, afterStr]);
-        if (ref) afterSeq = ref.seq;
+        const ref = db.get('SELECT seq FROM messages WHERE room_id = ? AND id = ?', [roomId, afterStr]);
+        if (ref && ref.seq !== null && ref.seq !== undefined) afterSeq = Number(ref.seq);
       }
-      rows = db.all('SELECT rowid AS seq, * FROM messages WHERE room_id = ? AND rowid > ? ORDER BY rowid ASC LIMIT ?', [roomId, afterSeq, lim]);
+      rows = db.all('SELECT * FROM messages WHERE room_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?', [roomId, afterSeq, lim]);
     }
-    const list = rows.map((r) => {
-      const m = serializeMessage(r);
-      m.seq = r.seq;
-      return m;
-    });
+    const list = rows.map((r) => serializeMessage(r));
     // 같은 방 최근 메시지 기준으로 인용 원문 요약 첨부
     for (const m of list) {
       if (m.replyToId) m.replyTo = replyInfoFor(roomId, m.replyToId);
@@ -432,6 +436,41 @@ async function createBiseoServer(options) {
     });
     if (msg) broadcast(bot.room_id, { type: 'message', message: msg });
     return msg;
+  }
+
+  /* ── 2027-01-01 P2: 외부 봇 실시간 이벤트 스트림 (SSE) ───────────────
+     GET /api/ext/stream — 같은 externalTokenFromRequest 인증(읽기 권한 이상)
+     · ?after=<seq> 또는 Last-Event-ID 로 놓친 메시지 재전송(최근 최대 100건)
+     · 연결 유지용 event: ping 하트비트 (기본 25초) · 새 메시지는 id: <seq> 로 실시간 팬아웃 */
+  const extStreams = new Map(); // roomId -> Set<{ res, botId, botName, heartbeat }>
+
+  function sseSend(res, chunk) {
+    try { res.write(chunk); return true; } catch (e) { return false; }
+  }
+  function sseMessageChunk(msg) {
+    const data = JSON.stringify(msg);
+    const idLine = msg && msg.seq !== undefined && msg.seq !== null ? ('id: ' + msg.seq + '\n') : '';
+    return idLine + 'event: message\ndata: ' + data + '\n\n';
+  }
+  function publishExternalStreamMessage(roomId, msg) {
+    const set = extStreams.get(roomId);
+    if (!set || !set.size || !msg) return 0;
+    const chunk = sseMessageChunk(msg);
+    let n = 0;
+    for (const client of [...set]) {
+      if (client.res.writableEnded) continue;
+      if (sseSend(client.res, chunk)) n++;
+    }
+    return n;
+  }
+  function closeRoomExternalStreams(roomId) {
+    const set = extStreams.get(roomId);
+    if (!set) return;
+    for (const client of [...set]) {
+      try { clearInterval(client.heartbeat); } catch (e) { /* ignore */ }
+      try { if (!client.res.writableEnded) client.res.end(); } catch (e) { /* ignore */ }
+    }
+    extStreams.delete(roomId);
   }
 
   /* ── 온라인(WebSocket) 상태 ─────────────────────────────────────── */
@@ -450,6 +489,8 @@ async function createBiseoServer(options) {
   }
 
   function broadcast(roomId, payload) {
+    // 2027-01-01 P2 — 새 메시지는 WebSocket 구독자와 외부 봇 SSE 스트림 구독자 모두에게 팬아웃
+    if (payload && payload.type === 'message' && payload.message) publishExternalStreamMessage(roomId, payload.message);
     const set = clients.get(roomId);
     if (!set || !set.size) return 0;
     const text = JSON.stringify(payload);
@@ -502,7 +543,7 @@ async function createBiseoServer(options) {
     }));
     const assistants = db.all('SELECT * FROM assistants WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map((a) => serializeAssistant(a, room));
     const messages = attachReplyInfo(db.all('SELECT * FROM messages WHERE room_id = ? ORDER BY rowid ASC', [roomId]).map(serializeMessage));
-    return {
+    const out = {
       ok: true,
       room: publicRoom(room, auth.isOwner),
       me: { id: auth.memberId, name: auth.name, role: auth.isOwner ? 'owner' : 'member' },
@@ -515,6 +556,29 @@ async function createBiseoServer(options) {
       pushEnabled: !!vapid,
       serverNow: now(),
     };
+    if (auth.isOwner) out.shares = listShares(roomId);
+    return out;
+  }
+
+  /* ── 5: 읽기 전용 회의록 공유 카드 도우미 ─────────────────────────── */
+  function listShares(roomId) {
+    return db.all('SELECT * FROM shared_summaries WHERE room_id = ? ORDER BY created_at DESC', [roomId]).map((r) => ({
+      shareId: r.share_id, messageId: r.message_id, roomTitle: r.room_title, createdAt: r.created_at, url: '/s/' + r.share_id,
+    }));
+  }
+  function publicShareView(row) {
+    const body = String(row.body || '');
+    return {
+      shareId: row.share_id,
+      roomTitle: row.room_title,
+      createdAt: row.created_at,
+      body,
+      highlights: sharecard.parseSummaryHighlights(body),
+    };
+  }
+  function extractShareBody(share) {
+    // 공유 응답에는 shareId · roomTitle · createdAt · url 만 (다른 방 비밀값·원문 메시지 없음)
+    return { shareId: share.share_id, roomTitle: share.room_title, createdAt: share.created_at, url: '/s/' + share.share_id };
   }
 
   function roomStatePayload(roomId) {
@@ -544,9 +608,13 @@ async function createBiseoServer(options) {
     const attachment = m.attachment && m.attachment.id
       ? { id: m.attachment.id, name: m.attachment.name, size: m.attachment.size, mime: m.attachment.mime, kind: m.attachment.kind }
       : null;
+    // 방별 단조 증가 seq — 만료 청소로 메시지가 지워져도 번호를 다시 쓰지 않는다 (rooms.last_seq)
+    const seqRow = db.get('SELECT last_seq FROM rooms WHERE id = ?', [roomId]);
+    const seq = ((seqRow && Number(seqRow.last_seq)) || 0) + 1;
+    db.run('UPDATE rooms SET last_seq = ? WHERE id = ?', [seq, roomId]);
     db.run(
-      'INSERT INTO messages (id, room_id, author_type, author_id, author_name, body, meta, reply_to_id, attachment_json, created_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-      [id, roomId, m.authorType, m.authorId || null, m.authorName, m.body, JSON.stringify(m.meta || {}), m.replyToId || null, attachment ? JSON.stringify(attachment) : null, createdAt, expiresAt]
+      'INSERT INTO messages (id, room_id, author_type, author_id, author_name, body, meta, reply_to_id, attachment_json, created_at, expires_at, seq) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, roomId, m.authorType, m.authorId || null, m.authorName, m.body, JSON.stringify(m.meta || {}), m.replyToId || null, attachment ? JSON.stringify(attachment) : null, createdAt, expiresAt, seq]
     );
     if (attachment) db.run('UPDATE files SET message_id = ? WHERE id = ?', [id, attachment.id]);
     const row = db.get('SELECT * FROM messages WHERE id = ?', [id]);
@@ -1041,7 +1109,7 @@ async function createBiseoServer(options) {
     db.run('UPDATE rooms SET meeting_active = 1, meeting_started_at = ?, meeting_started_by = ?, meeting_start_seq = NULL WHERE id = ?', [t, auth.name, roomId]);
     const sys = postSystemMessage(roomId, '🟢 회의를 시작했어요 (' + auth.name + '). 회의 중에는 방장이 말하면 연결된 AI 비서들이 자동으로 답하고, "회의 끝내자"라고 하면 회의록을 정리해요.', { kind: 'meeting_start' });
     if (sys) {
-      const seqRow = db.get('SELECT rowid AS seq FROM messages WHERE id = ?', [sys.id]);
+      const seqRow = db.get('SELECT seq FROM messages WHERE id = ?', [sys.id]);
       db.run('UPDATE rooms SET meeting_start_seq = ? WHERE id = ?', [seqRow ? seqRow.seq : 0, roomId]);
     }
     broadcastMeetingState(roomId);
@@ -1080,8 +1148,8 @@ async function createBiseoServer(options) {
   }
 
   async function finishEndMeeting(roomId, ctx) {
-    // 회의 구간 메시지: 시작 시스템 메시지(rowid) 다음 ~ 지금까지의 사람·AI 메시지 (시스템/이전 회의 제외)
-    const rows = db.all('SELECT rowid AS seq, * FROM messages WHERE room_id = ? AND rowid > ? ORDER BY rowid ASC', [roomId, ctx.startSeq || 0]);
+    // 회의 구간 메시지: 시작 시스템 메시지(seq) 다음 ~ 지금까지의 사람·AI 메시지 (시스템/이전 회의 제외)
+    const rows = db.all('SELECT * FROM messages WHERE room_id = ? AND seq > ? ORDER BY seq ASC', [roomId, ctx.startSeq || 0]);
     const meetingMsgs = rows
       .filter((r) => r.author_type === 'human' || r.author_type === 'ai')
       .filter((r) => { const meta = jsonSafeParse(r.meta, {}); return meta.kind !== 'meeting_summary'; })
@@ -2100,6 +2168,64 @@ async function createBiseoServer(options) {
     res.json({ ok: true, deleted: true });
   });
 
+  /* ── 5: 읽기 전용 회의록 공유 카드 (방장 전용 생성·취소 · 공개 읽기 /s/:shareId) ──
+     공유 카드에는 방 열쇠(k=)·초대 코드·봇 토큰·다른 방 원문 없이 그 회의록 스냅샷만 담는다. */
+  function createShareForMessage(req, res, roomId, auth, msgId) {
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', '회의록 공유 카드는 방장만 만들 수 있어요.');
+    const msg = db.get('SELECT * FROM messages WHERE id = ? AND room_id = ?', [String(msgId || ''), roomId]);
+    if (!msg) return sendError(res, 404, 'message_not_found', '공유할 회의록을 찾을 수 없어요.');
+    const meta = jsonSafeParse(msg.meta, {});
+    if (meta.kind !== 'meeting_summary') return sendError(res, 400, 'not_shareable', '회의록 메시지만 공유 카드로 만들 수 있어요.');
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    if (!room) return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요.');
+    const existing = db.get('SELECT * FROM shared_summaries WHERE room_id = ? AND message_id = ?', [roomId, msg.id]);
+    if (existing) {
+      return res.status(200).json({ ok: true, reused: true, share: extractShareBody(existing), url: publicBaseUrl(req) + '/s/' + existing.share_id });
+    }
+    const shareId = cryptoSvc.randomToken('', 16); // 128비트 랜덤 base64url
+    db.run('INSERT INTO shared_summaries (share_id, room_id, room_title, message_id, body, created_at, created_by_role) VALUES (?,?,?,?,?,?,?)',
+      [shareId, roomId, room.title, msg.id, String(msg.body || ''), now(), auth.isOwner ? 'owner' : 'member']);
+    const row = db.get('SELECT * FROM shared_summaries WHERE share_id = ?', [shareId]);
+    res.status(201).json({ ok: true, reused: false, share: extractShareBody(row), url: publicBaseUrl(req) + '/s/' + shareId });
+  }
+
+  app.post('/api/rooms/:id/messages/:msgId/share', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    createShareForMessage(req, res, req.params.id, auth, req.params.msgId);
+  });
+
+  app.post('/api/rooms/:id/shares', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    createShareForMessage(req, res, req.params.id, auth, req.body && (req.body.messageId || req.body.msgId));
+  });
+
+  app.get('/api/rooms/:id/shares', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', '공유 목록은 방장만 볼 수 있어요.');
+    res.json({ ok: true, shares: listShares(req.params.id) });
+  });
+
+  app.delete('/api/rooms/:id/shares/:shareId', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    if (!auth.isOwner) return sendError(res, 403, 'owner_only', '공유 취소는 방장만 할 수 있어요.');
+    const row = db.get('SELECT * FROM shared_summaries WHERE share_id = ? AND room_id = ?', [String(req.params.shareId), req.params.id]);
+    if (!row) return sendError(res, 404, 'share_not_found', '공유 카드를 찾을 수 없어요.');
+    db.run('DELETE FROM shared_summaries WHERE share_id = ?', [row.share_id]);
+    res.json({ ok: true, revoked: true, shareId: row.share_id });
+  });
+
+  /* 공개 읽기 전용 공유 API — 인증 없이 shareId 를 아는 사람만 · 비밀값 0 */
+  app.get('/api/shares/:shareId', (req, res) => {
+    const row = db.get('SELECT * FROM shared_summaries WHERE share_id = ?', [String(req.params.shareId || '')]);
+    if (!row) return sendError(res, 404, 'share_not_found', '공유 카드를 찾을 수 없어요.');
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, share: publicShareView(row) });
+  });
+
   /* ── 외부 비서 전용 REST (Bearer 방 열쇠 — 다른 방 접근 불가) ──────── */
   app.get('/api/ext/room', (req, res) => {
     const ext = resolveExternalBot(req);
@@ -2130,6 +2256,71 @@ async function createBiseoServer(options) {
     const msg = postExternalMessage(bot, body);
     if (!msg) return sendError(res, 404, 'room_not_found', '방을 찾을 수 없어요.');
     res.status(201).json({ ok: true, message: msg });
+  });
+
+  /* ── 4: P2 외부 봇 실시간 이벤트 스트림 (SSE · GET /api/ext/stream) ──
+     같은 방 열쇠(Bearer b_… / x-api-key / ?token=…) 인증 · 읽기 권한 이상만
+     · ?after=<seq> 또는 Last-Event-ID 헤더로 놓친 메시지 재전송 (최근 최대 100건)
+     · 25초마다 event: ping + : keepalive 하트비트 · 새 메시지는 id: <seq> 로 실시간 */
+  app.get('/api/ext/stream', (req, res) => {
+    const ext = resolveExternalBot(req);
+    if (!ext.bot) return extUnauthorized(res, ext);
+    if (ext.bot.permission !== 'read' && ext.bot.permission !== 'read_write') return extUnauthorized(res, ext);
+    const roomId = ext.room.id;
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+    const lastRow = db.get('SELECT seq FROM messages WHERE room_id = ? ORDER BY seq DESC LIMIT 1', [roomId]);
+    const latestSeq = lastRow && lastRow.seq !== null && lastRow.seq !== undefined ? Number(lastRow.seq) : 0;
+    sseSend(res, 'retry: 3000\n\n');
+    sseSend(res, 'event: hello\ndata: ' + JSON.stringify({
+      ok: true, type: 'hello', room: externalRoomInfo(ext.room), bot: externalSvc.publicBot(ext.bot), latestSeq, heartbeatMs: extStreamHeartbeatMs,
+    }) + '\n\n');
+
+    // 재개 지점: ?after=<seq> 우선, 없으면 Last-Event-ID 헤더
+    const rawAfter = req.query && req.query.after !== undefined && req.query.after !== null && String(req.query.after).trim() !== ''
+      ? String(req.query.after).trim()
+      : String(req.headers['last-event-id'] !== undefined ? req.headers['last-event-id'] : '').trim();
+    if (rawAfter !== '' && /^\d+$/.test(rawAfter)) {
+      const afterSeq = Number(rawAfter);
+      const missed = db.all('SELECT * FROM messages WHERE room_id = ? AND seq > ? ORDER BY seq DESC LIMIT ?', [roomId, afterSeq, EXT_STREAM_REPLAY_MAX]);
+      missed.reverse();
+      for (const r of missed) {
+        const m = serializeMessage(r);
+        if (m.replyToId) m.replyTo = replyInfoFor(roomId, m.replyToId);
+        sseSend(res, sseMessageChunk(m));
+      }
+    }
+
+    const client = { res, botId: ext.bot.id, botName: ext.bot.name, heartbeat: null };
+    if (!extStreams.has(roomId)) extStreams.set(roomId, new Set());
+    extStreams.get(roomId).add(client);
+
+    client.heartbeat = setInterval(() => {
+      if (res.writableEnded) return;
+      const cur = db.get('SELECT seq FROM messages WHERE room_id = ? ORDER BY seq DESC LIMIT 1', [roomId]);
+      const ls = cur && cur.seq !== null && cur.seq !== undefined ? Number(cur.seq) : 0;
+      sseSend(res, ': keepalive\nevent: ping\ndata: ' + JSON.stringify({ type: 'ping', t: now(), latestSeq: ls }) + '\n\n');
+    }, extStreamHeartbeatMs);
+    if (client.heartbeat.unref) client.heartbeat.unref();
+
+    const cleanup = () => {
+      if (client.heartbeat) { clearInterval(client.heartbeat); client.heartbeat = null; }
+      const set = extStreams.get(roomId);
+      if (set) {
+        set.delete(client);
+        if (!set.size) extStreams.delete(roomId);
+      }
+      try { if (!res.writableEnded) res.end(); } catch (e) { /* ignore */ }
+    };
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
   });
 
   /* ── 외부 비서용 경량 MCP (JSON-RPC 2.0 · Streamable HTTP · POST /api/mcp) ── */
@@ -2440,6 +2631,17 @@ async function createBiseoServer(options) {
   app.use('/api', (req, res) => sendError(res, 404, 'not_found', '없는 주소예요.'));
 
   /* 정적 파일 · SPA 첫 화면 */
+  /* ── 5: 공개 읽기 전용 회의록 공유 카드 페이지 (/s/:shareId) ── */
+  app.get('/s/:shareId', (req, res) => {
+    const row = db.get('SELECT * FROM shared_summaries WHERE share_id = ?', [String(req.params.shareId || '')]);
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Content-Security-Policy', CSP);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    if (!row) return res.status(404).send(sharecard.renderShareNotFoundHtml());
+    res.status(200).send(sharecard.renderShareHtml({ roomTitle: row.room_title, body: row.body, createdAt: row.created_at, shareId: row.share_id }));
+  });
   app.get('/admin.html', (req, res) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0');
     res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
@@ -2550,6 +2752,7 @@ async function createBiseoServer(options) {
   function close() {
     return new Promise((resolve) => {
       if (purgeTimer) clearInterval(purgeTimer);
+      for (const [roomId] of extStreams) closeRoomExternalStreams(roomId);
       for (const ws of wss.clients) { try { ws.terminate(); } catch (e) { /* ignore */ } }
       try { wss.close(); } catch (e) { /* ignore */ }
       const done = () => { try { db.close(); } catch (e) { /* ignore */ } resolve(); };
@@ -2562,7 +2765,7 @@ async function createBiseoServer(options) {
   }
 
   return {
-    app, server, wss, db, dataDir, masterKey, vapid, summarizingRooms,
+    app, server, wss, db, dataDir, masterKey, vapid, summarizingRooms, extStreams, extStreamHeartbeatMs,
     start, close, purgeExpired, busyRooms,
     get port() { return actualPort; },
     version: VERSION,

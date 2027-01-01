@@ -1888,3 +1888,123 @@ html[data-theme="dark"] .guide-tipbox.secure { background: rgba(34, 197, 94, .12
 html[data-theme="dark"] .guide-tipbox.secure strong { color: #A7F3D0; }
 html[data-theme="dark"] .guide-tipbox.warn { background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .38); color: #FDE68A; }
 html[data-theme="dark"] .guide-tipbox.warn strong { color: #FDE68A; }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   2027-01-01 A+B 개선 5종 — 내 방 목록 상단/이어하기 · 비서 상태 배지 ·
+   모바일 입력창 고정 · 회의록 요약 카드 · 공유 카드 · 열쇠 백업 안내
+   ※ 라이트(기본)와 다크(html[data-theme="dark"]) 모두 대비 읽힘 유지
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 첫 화면 최상단 내 방 목록 + 마지막 방 이어하기 ─────────────── */
+#view-landing .my-rooms { margin: 12px 0 4px; padding: 12px 16px 10px; }
+#view-landing .my-rooms-head { margin-bottom: 8px; }
+#view-landing .my-rooms-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.my-rooms-resume {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  border: 1px solid rgba(34, 211, 238, .38);
+  background: linear-gradient(100deg, rgba(124, 92, 255, .26) 0%, rgba(34, 211, 238, .12) 100%);
+  border-radius: 16px; padding: 10px 14px; cursor: pointer; color: #F4F6FF; margin: 0 0 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .35), 0 0 22px rgba(34, 211, 238, .12);
+  transition: transform .14s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.my-rooms-resume:hover { transform: translateY(-1px); border-color: rgba(34, 211, 238, .75); box-shadow: 0 14px 30px rgba(0, 0, 0, .4), 0 0 28px rgba(34, 211, 238, .22); }
+.my-rooms-resume:focus-visible { outline: 3px solid rgba(34, 211, 238, .55); outline-offset: 2px; }
+.my-rooms-resume-emoji { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-size: 21px; flex-shrink: 0; background: linear-gradient(135deg, rgba(124, 92, 255, .45), rgba(34, 211, 238, .3)); }
+.my-rooms-resume-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.my-rooms-resume-kicker { font-size: 11px; font-weight: 800; letter-spacing: .02em; color: #7DE7F7; }
+.my-rooms-resume-title { font-size: 15px; font-weight: 800; color: #F4F6FF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.my-rooms-resume-sub { font-size: 11.5px; color: #9BA4C0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.my-rooms-resume-go { font-size: 18px; font-weight: 800; color: #7DE7F7; flex-shrink: 0; }
+html[data-theme="light"] #view-landing .my-rooms-resume { background: linear-gradient(135deg, #eef2ff 0%, #e0f2fe 100%); border-color: #c7d2fe; color: var(--ink); box-shadow: var(--shadow-sm); }
+html[data-theme="light"] #view-landing .my-rooms-resume:hover { border-color: var(--primary); box-shadow: 0 8px 20px rgba(79, 70, 229, .16); }
+html[data-theme="light"] #view-landing .my-rooms-resume-emoji { background: linear-gradient(135deg, #e0e7ff, #f5ecff); }
+html[data-theme="light"] #view-landing .my-rooms-resume-kicker { color: #4338ca; }
+html[data-theme="light"] #view-landing .my-rooms-resume-title { color: var(--ink); }
+html[data-theme="light"] #view-landing .my-rooms-resume-sub { color: var(--muted); }
+html[data-theme="light"] #view-landing .my-rooms-resume-go { color: #4338ca; }
+
+/* 🔑 비로그인 방 열쇠 백업 안내 */
+.key-backup-tip {
+  margin: 8px 0 0; padding: 8px 10px; border-radius: 11px; font-size: 11.5px; line-height: 1.55; font-weight: 600;
+  color: #92400e; background: #fffbeb; border: 1px solid #fde68a; word-break: keep-all; overflow-wrap: anywhere;
+}
+#view-landing .key-backup-tip { color: #FDE68A; background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .32); }
+html[data-theme="light"] #view-landing .key-backup-tip { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+html[data-theme="dark"] .modal .key-backup-tip { color: #FDE68A; background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .32); }
+.set-keytip { padding-top: 8px; }
+
+@media (max-width: 640px) {
+  #view-landing .my-rooms { margin: 10px 0 2px; padding: 10px 12px 9px; border-radius: 16px; }
+  #view-landing .my-rooms-resume { padding: 9px 11px; gap: 9px; margin-bottom: 8px; border-radius: 14px; }
+  #view-landing .my-rooms-resume-emoji { width: 36px; height: 36px; font-size: 18px; border-radius: 11px; }
+  #view-landing .my-rooms-resume-title { font-size: 14px; }
+  #view-landing .my-rooms-resume-kicker { font-size: 10.5px; }
+  #view-landing .my-rooms-list { display: flex; overflow-x: auto; gap: 7px; padding-bottom: 2px; scrollbar-width: none; }
+  #view-landing .my-rooms-list::-webkit-scrollbar { display: none; }
+  #view-landing .my-room-card { flex: 0 0 auto; min-width: 168px; max-width: 230px; }
+  #view-landing .my-rooms-head { margin-bottom: 6px; }
+  #view-landing .hero { padding-top: 16px; }
+}
+
+/* ── 2. 비서 응답 상태 배지 (⚡ 즉시 응답 · ⏱ 주기 확인 · 🛠️ 작업 중 · ✅ 완료) ── */
+.resp-mode { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; min-width: 0; }
+.resp-badge { display: inline-flex; align-items: center; gap: 2px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; white-space: nowrap; line-height: 1.5; letter-spacing: -0.01em; }
+.resp-fast { color: #166534; background: #dcfce7; border: 1px solid #86efac; }
+.resp-poll { color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; }
+.resp-seen { font-size: 10.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.activity-pill { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; white-space: nowrap; line-height: 1.5; }
+.activity-working { color: #9a3412; background: #ffedd5; border: 1px solid #fdba74; }
+.activity-done { color: #166534; background: #dcfce7; border: 1px solid #86efac; }
+.side-a-badges { margin: 2px 0 2px; display: flex; }
+.assistant-chip .resp-badge, .assistant-chip .activity-pill { padding: 1px 6px; font-size: 10px; }
+.assistant-chip.ext-assistant-chip.paused { opacity: .62; }
+html[data-theme="dark"] .resp-fast { color: #86EFAC; background: rgba(34, 197, 94, .16); border-color: rgba(52, 211, 153, .42); }
+html[data-theme="dark"] .resp-poll { color: #FDE68A; background: rgba(245, 158, 11, .16); border-color: rgba(251, 191, 36, .42); }
+html[data-theme="dark"] .resp-seen { color: var(--dk-sub); }
+html[data-theme="dark"] .activity-working { color: #FDBA74; background: rgba(249, 115, 22, .18); border-color: rgba(249, 115, 22, .45); }
+html[data-theme="dark"] .activity-done { color: #86EFAC; background: rgba(34, 197, 94, .18); border-color: rgba(52, 211, 153, .45); }
+
+/* ── 3-b. 할 일 보드 부드러운 펼침 ── */
+.todo-panel { animation: todoPanelIn .18s ease; }
+@keyframes todoPanelIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* ── 3-c. 긴 회의록 상단 결론 요약 카드 · 전체 보기 토글 · 공유 버튼 ── */
+.summary-highlight { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 0 0 9px; padding: 10px 11px; border-radius: 14px; background: #fff8eb; border: 1px solid #fde3b0; }
+.summary-hl-sec { min-width: 0; }
+.summary-hl-label { display: block; font-size: 11px; font-weight: 800; color: #92400e; margin-bottom: 3px; }
+.summary-hl-list { margin: 0; padding-left: 15px; font-size: 12.3px; line-height: 1.5; color: #3b2a10; overflow-wrap: anywhere; word-break: keep-all; }
+.summary-hl-list li { margin: 1px 0; }
+.summary-hl-actions { grid-column: 1 / -1; }
+.summary-peek { margin: 0 0 6px; font-size: 12.8px; color: #6b4a12; line-height: 1.55; }
+.btn-summary-toggle { align-self: flex-start; margin-top: 2px; }
+.summary-share-link { display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 800; color: #4338ca; text-decoration: none; padding: 4px 2px; }
+.summary-share-link:hover { text-decoration: underline; }
+html[data-theme="dark"] .summary-highlight { background: rgba(245, 158, 11, .1); border-color: rgba(251, 191, 36, .34); }
+html[data-theme="dark"] .summary-hl-label { color: #FDE68A; }
+html[data-theme="dark"] .summary-hl-list { color: #F4E5C3; }
+html[data-theme="dark"] .summary-peek { color: #E9CFA0; }
+html[data-theme="dark"] .summary-share-link { color: #A5B4FC; }
+
+/* ── 5. 공유한 회의록 카드 관리 (설정 모달) ── */
+.set-share-list { display: flex; flex-direction: column; gap: 5px; margin-top: 7px; }
+.set-share-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fafbff; border: 1px solid var(--line); border-radius: 11px; padding: 6px 8px; }
+.set-share-link { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; color: var(--primary); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-share-link:hover { text-decoration: underline; }
+html[data-theme="dark"] .set-share-row { background: rgba(255, 255, 255, .04); }
+html[data-theme="dark"] .set-share-link { color: #A5B4FC; }
+
+/* ── 3-a. 모바일(≤640px): 입력창 하단 고정 + 회의록 요약 1열 ── */
+@media (max-width: 640px) {
+  .room, .room-shell, .chat-pane { height: 100dvh; height: var(--app-h, 100dvh); }
+  .composer-wrap {
+    position: sticky; bottom: 0; z-index: 12;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -8px 22px rgba(15, 20, 48, .08);
+  }
+  html[data-theme="dark"] .composer-wrap { box-shadow: 0 -8px 22px rgba(0, 0, 0, .5); }
+  .summary-highlight { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .todo-panel { animation: none; }
+  .my-rooms-resume { transition: none; }
+}

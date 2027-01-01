@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   meeting_started_by TEXT,
   meeting_start_seq INTEGER,
   meeting_auto_reply INTEGER NOT NULL DEFAULT 1,
-  core_memo TEXT NOT NULL DEFAULT ''
+  core_memo TEXT NOT NULL DEFAULT '',
+  last_seq INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS room_todos (
   id TEXT PRIMARY KEY,
@@ -68,7 +69,8 @@ CREATE TABLE IF NOT EXISTS messages (
   reply_to_id TEXT,
   attachment_json TEXT,
   created_at INTEGER NOT NULL,
-  expires_at INTEGER
+  expires_at INTEGER,
+  seq INTEGER
 );
 CREATE TABLE IF NOT EXISTS external_bots (
   id TEXT PRIMARY KEY,
@@ -150,6 +152,17 @@ CREATE TABLE IF NOT EXISTS app_settings (
   value TEXT NOT NULL DEFAULT '',
   updated_at INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS shared_summaries (
+  share_id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL,
+  room_title TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  created_by_role TEXT NOT NULL DEFAULT 'owner'
+);
+CREATE INDEX IF NOT EXISTS idx_shares_room ON shared_summaries(room_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shares_room_msg ON shared_summaries(room_id, message_id);
 `;
 
 /** 구버전 DB 파일에 빠진 컬럼을 안전하게 추가한다 (데이터 손실 0) */
@@ -181,7 +194,39 @@ class BiseoDB {
     ensureColumn(this, 'rooms', 'core_memo', "TEXT NOT NULL DEFAULT ''");
     ensureColumn(this, 'external_bots', 'webhook_url', 'TEXT');
     ensureColumn(this, 'external_bots', 'webhook_secret_enc', 'TEXT');
+    // 2027-01-01 A+B 업그레이드: 외부 비서 최근 확인 시각 · 메시지 seq(방별 단조 증가) · rooms.last_seq
+    ensureColumn(this, 'external_bots', 'last_seen_at', 'INTEGER');
+    ensureColumn(this, 'messages', 'seq', 'INTEGER');
+    ensureColumn(this, 'rooms', 'last_seq', 'INTEGER NOT NULL DEFAULT 0');
+    this.migrateMessageSeq();
+    this.db.run('CREATE INDEX IF NOT EXISTS idx_messages_room_seq ON messages(room_id, seq)');
     this.save();
+  }
+
+  /**
+   * 기존 메시지에 방별 seq 를 채워 넣는다 (created_at ASC, id ASC 순) — 데이터 손실 0.
+   * 이미 seq 가 있는 행은 그대로 두고, 방마다 마지막 seq 다음 번호부터 이어 붙인다.
+   */
+  migrateMessageSeq() {
+    let rows = [];
+    try { rows = this.all('SELECT id, room_id, seq FROM messages ORDER BY room_id ASC, created_at ASC, id ASC'); } catch (e) { return; }
+    if (!rows.length) return;
+    const maxByRoom = new Map();
+    for (const r of rows) {
+      if (r.seq !== null && r.seq !== undefined) {
+        const n = Number(r.seq) || 0;
+        if (n > (maxByRoom.get(r.room_id) || 0)) maxByRoom.set(r.room_id, n);
+      }
+    }
+    for (const r of rows) {
+      if (r.seq !== null && r.seq !== undefined) continue;
+      const next = (maxByRoom.get(r.room_id) || 0) + 1;
+      maxByRoom.set(r.room_id, next);
+      this.db.run('UPDATE messages SET seq = ? WHERE id = ?', [next, r.id]);
+    }
+    for (const [roomId, mx] of maxByRoom) {
+      this.db.run('UPDATE rooms SET last_seq = CASE WHEN last_seq < ? THEN ? ELSE last_seq END WHERE id = ?', [mx, mx, roomId]);
+    }
   }
 
   /** 쓰기 실행 */
@@ -207,6 +252,12 @@ class BiseoDB {
       stmt.free();
     }
     return rows;
+  }
+
+  /** 파라미터 없는 쓰기 (여러 행 UPDATE 등) */
+  exec(sql) {
+    this.db.run(sql);
+    this.save();
   }
 
   /** 한 행 조회 (없으면 null) */

@@ -11,6 +11,7 @@
   const NOTIFY_KEY = 'biseo.notify';
   const SESSION_KEY = 'biseo.session';
   const THEME_KEY = 'biseotalk_theme';
+  const TODO_OPEN_KEY = 'biseotalk_todo_open';
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const ALLOWED_FILE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf', 'txt', 'md', 'csv', 'json', 'xlsx', 'docx', 'hwp'];
   const BLOCKED_FILE_EXTS = ['exe', 'bat', 'sh', 'js', 'mjs', 'cjs', 'html', 'htm', 'svg', 'com', 'cmd', 'msi', 'ps1', 'vbs', 'scr', 'jar', 'php', 'jsp', 'asp', 'dll'];
@@ -29,6 +30,7 @@
     authStatus: { googleEnabled: false, defaultAiEnabled: false, defaultAiDailyLimit: null },
     banner: { enabled: false, text: '' },
     myRooms: [], session: '', loginUser: null,
+    shares: [], shareLinks: {}, expandedSummaries: {},
     search: { open: false, q: '', ids: null, results: [] }, searchTimer: null,
     replyTo: null, pendingAttachment: null, uploading: false, notify: false,
     fileCache: new Map(),
@@ -215,13 +217,42 @@
     if (S.room.inviteCode && e.invite !== S.room.inviteCode) { e.invite = S.room.inviteCode; changed = true; }
     if (changed) { try { localStorage.setItem(MY_ROOMS_KEY, JSON.stringify(S.myRooms)); } catch (err) { /* ignore */ } }
   }
+  /* 2027-01-01 A+B — 첫 화면 최상단 '내 방 목록' + '마지막 방 이어하기' + 비로그인 열쇠 백업 안내 */
+  function sortedMyRooms() {
+    return [...(S.myRooms || [])].sort((a, b) => (b.lastVisitedAt || 0) - (a.lastVisitedAt || 0));
+  }
+  function isMobileViewport() {
+    try { return window.matchMedia('(max-width: 640px)').matches; } catch (e) { return false; }
+  }
+  function keyBackupTipNode(id) {
+    return el('p', { class: 'key-backup-tip', id: id || 'my-rooms-key-tip', role: 'note' },
+      '🔑 로그인 없이 만든 방은 브라우저 데이터를 지우면 열쇠를 잃을 수 있어요. Google 로그인으로 자동 백업하거나 방 링크를 따로 저장해 두세요.'
+    );
+  }
   function renderMyRooms() {
     const box = $('#my-rooms');
     if (!box) return;
     clear(box);
     if (!S.myRooms.length) { box.hidden = true; return; }
+    const rooms = sortedMyRooms();
+    const latest = rooms[0];
+    const tplLatest = S.templates.find((t) => t.id === latest.template);
+    const latestSub = (tplLatest ? tplLatest.name : (latest.template || '방')) + ' · ' + (latest.role === 'owner' ? '방장' : '멤버') + ' · ' + fmtAgo(latest.lastVisitedAt);
+    const resumeBtn = el('button', {
+      class: 'my-rooms-resume', id: 'my-rooms-resume', type: 'button',
+      title: (latest.title || '방') + ' 이어서 들어가기',
+      onClick: () => openMyRoom(latest),
+    },
+      el('span', { class: 'my-rooms-resume-emoji', 'aria-hidden': 'true' }, latest.emoji || '💬'),
+      el('span', { class: 'my-rooms-resume-body' },
+        el('span', { class: 'my-rooms-resume-kicker', text: '▶ 마지막 방 이어하기' }),
+        el('span', { class: 'my-rooms-resume-title', text: latest.title || '이름 없는 방' }),
+        el('span', { class: 'my-rooms-resume-sub', text: latestSub })
+      ),
+      el('span', { class: 'my-rooms-resume-go', 'aria-hidden': 'true' }, '→')
+    );
     const list = el('div', { class: 'my-rooms-list' });
-    for (const r of S.myRooms) {
+    for (const r of rooms) {
       const tplInfo = S.templates.find((t) => t.id === r.template);
       const sub = (tplInfo ? tplInfo.name : (r.template || '방')) + ' · ' + (r.role === 'owner' ? '방장' : '멤버') + ' · ' + fmtAgo(r.lastVisitedAt);
       list.append(el('div', { class: 'my-room-card', 'data-room-id': r.roomId },
@@ -244,8 +275,10 @@
         el('h2', { class: 'my-rooms-title', text: '내 방 목록' }),
         el('span', { class: 'my-rooms-sub', text: '이 브라우저에 자동으로 기억해요' })
       ),
+      resumeBtn,
       list
     );
+    if (!S.loginUser) box.append(keyBackupTipNode('my-rooms-key-tip'));
     box.hidden = false;
   }
   async function openMyRoom(entry) {
@@ -289,7 +322,7 @@
   }
   async function logoutGoogle() {
     try { await api('/api/auth/logout', { method: 'POST', token: S.session }); } catch (e) { /* ignore */ }
-    setSession(''); S.loginUser = null; renderAuthSlot(); toast('로그아웃했어요.');
+    setSession(''); S.loginUser = null; renderAuthSlot(); renderMyRooms(); toast('로그아웃했어요.');
   }
   async function syncRoomsFromServer() {
     if (!S.session || !S.loginUser) return;
@@ -443,6 +476,15 @@
     applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   }
 
+  /* 모바일 입력창 하단 고정 — visualViewport 높이를 --app-h 로 반영 (키보드·제스처 바 대응) */
+  function syncAppHeight() {
+    try {
+      const vv = window.visualViewport;
+      const h = vv && vv.height ? vv.height : window.innerHeight;
+      if (h > 0) document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+    } catch (e) { /* ignore */ }
+  }
+
   /* ── 화면 전환 ────────────────────────────────────────────────────── */
   function showView(name) {
     const l = $('#view-landing'), j = $('#view-join'), r = $('#view-room');
@@ -571,10 +613,11 @@
       storeMember(data.room.id, data.token, data.me);
       S.token = data.ownerKey;
       S.isOwner = true;
-      S.room = null; S.messages = [];
+      S.room = null; S.messages = []; S.shares = []; S.shareLinks = {}; S.expandedSummaries = {}; S.todoOpen = null;
       applyState(data, { replaceMessages: true });
       btn.disabled = false; btn.textContent = oldLabel;
       enterRoomView();
+      if (!S.loginUser) toast('🔑 열쇠 백업: 로그인 없이 만든 방은 Google 로그인으로 자동 백업하거나 방 링크를 따로 저장해 두세요.');
     } catch (e) {
       btn.disabled = false; btn.textContent = oldLabel;
       showLandingError(e.message || '방을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.');
@@ -694,6 +737,47 @@
     if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + '시간 전';
     return Math.floor(diff / 86400000) + '일 전';
   }
+  /* ── 2027-01-01 A+B: 비서 응답 상태 배지 (⚡ 즉시 응답 / ⏱ 주기 확인 / 🛠️ 작업 중 / ✅ 완료) ── */
+  function seenAgoLabel(ts) {
+    if (!ts) return '';
+    const diff = Math.max(0, Date.now() - ts);
+    if (diff < 60 * 1000) return '방금 확인';
+    if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + '분 전 확인';
+    if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + '시간 전 확인';
+    return Math.floor(diff / 86400000) + '일 전 확인';
+  }
+  function latestBotMessage(authorId) {
+    for (let i = S.messages.length - 1; i >= 0; i--) {
+      const m = S.messages[i];
+      if (m && m.authorType === 'ai' && m.authorId === authorId) return m;
+    }
+    return null;
+  }
+  function botActivityOf(authorId) {
+    const m = latestBotMessage(authorId);
+    if (!m) return null;
+    const b = String(m.body || '');
+    if (b.includes('[작업 중')) return { cls: 'working', text: '🛠️ 작업 중' };
+    if (b.includes('[완료')) return { cls: 'done', text: '✅ 완료' };
+    return null;
+  }
+  function activityPillNode(authorId) {
+    const act = botActivityOf(authorId);
+    if (!act) return null;
+    return el('span', { class: 'activity-pill activity-' + act.cls, 'data-activity': act.cls, text: act.text });
+  }
+  function respBadgeNode(entity, isExternal) {
+    if (isExternal) {
+      const seen = entity.lastSeenAt ? seenAgoLabel(entity.lastSeenAt) : '';
+      return el('span', { class: 'resp-mode' },
+        el('span', { class: 'resp-badge resp-poll', 'data-resp': 'poll', title: '외부 비서는 연결된 주기에 따라 방을 확인해요', text: '⏱ 주기 확인' }),
+        seen ? el('span', { class: 'resp-seen', title: '마지막으로 방을 확인한 시각', text: '· ' + seen }) : null
+      );
+    }
+    return el('span', { class: 'resp-mode' },
+      el('span', { class: 'resp-badge resp-fast', 'data-resp': 'instant', title: '질문하면 바로 답해요', text: '⚡ 즉시 응답' })
+    );
+  }
   function onlineCount() { return S.onlineIds.size; }
   function leadAssistant() {
     if (!S.room || !S.room.teamLeadId) return null;
@@ -716,8 +800,12 @@
     if (Array.isArray(data.assistants)) S.assistants = data.assistants;
     if (Array.isArray(data.externalBots)) S.externalBots = data.externalBots;
     if (Array.isArray(data.todos)) S.todos = data.todos;
+    if (Array.isArray(data.shares)) {
+      S.shares = data.shares;
+      for (const sh of data.shares) { if (sh && sh.messageId && sh.url) S.shareLinks[sh.messageId] = sh.url; }
+    }
     if (Array.isArray(data.messages)) {
-      if (opts && opts.replaceMessages) S.messages = data.messages;
+      if (opts && opts.replaceMessages) { S.messages = data.messages; S.todoOpen = null; S.expandedSummaries = {}; }
       else if (!S.messages.length) S.messages = data.messages;
     }
     if (S.room) renderAllRoom();
@@ -799,7 +887,8 @@
     const strip = $('#assistant-strip');
     if (!strip) return;
     clear(strip);
-    if (!S.assistants.length) { strip.hidden = true; return; }
+    const extBots = S.externalBots || [];
+    if (!S.assistants.length && !extBots.length) { strip.hidden = true; return; }
     for (const a of S.assistants) {
       strip.append(el('button', {
         class: 'assistant-chip', type: 'button', title: '@' + a.name + ' 부르기', 'data-assistant': a.name,
@@ -807,7 +896,21 @@
       },
         el('span', { class: 'chip-avatar provider-' + providerClass(a.provider) }, providerGlyph(a.provider)),
         el('span', { text: a.name }),
-        a.isTeamLead ? el('span', { class: 'chip-crown' }, '👑') : null
+        a.isTeamLead ? el('span', { class: 'chip-crown' }, '👑') : null,
+        respBadgeNode(a, false),
+        activityPillNode(a.id)
+      ));
+    }
+    for (const b of extBots) {
+      const meta = extPreset(b.preset);
+      strip.append(el('button', {
+        class: 'assistant-chip ext-assistant-chip' + (b.enabled ? '' : ' paused'), type: 'button', title: '@' + b.name + ' 부르기', 'data-ext-bot': b.name,
+        onClick: () => insertMention(b.name),
+      },
+        el('span', { class: 'chip-avatar provider-external' }, meta.emoji),
+        el('span', { text: b.name }),
+        respBadgeNode(b, true),
+        activityPillNode(b.id)
       ));
     }
     strip.hidden = false;
@@ -916,6 +1019,7 @@
       setTodosFromRes(res);
       S.todoAdding = false;
       S.todoOpen = true;
+      writeTodoOpenPref(true);
       renderTodoBoard();
       toast('✅ 할 일을 추가했어요.');
     } catch (e) {
@@ -1005,29 +1109,44 @@
       el('div', { class: 'todo-edit-actions' }, cancelBtn, saveBtn)
     );
   }
+  function readTodoOpenPref() {
+    try { const v = localStorage.getItem(TODO_OPEN_KEY); if (v === '1') return true; if (v === '0') return false; } catch (e) { /* ignore */ }
+    return null;
+  }
+  function writeTodoOpenPref(open) {
+    try { localStorage.setItem(TODO_OPEN_KEY, open ? '1' : '0'); } catch (e) { /* ignore */ }
+  }
   function renderTodoBoard() {
     const bar = $('#todo-board');
     if (!bar) return;
     if (!S.room) { bar.hidden = true; clear(bar); return; }
     clear(bar);
     const c = todoCounts();
-    const open = S.todoOpen === null ? S.todos.length > 0 : !!S.todoOpen;
+    const mobile = isMobileViewport();
+    const pref = readTodoOpenPref();
+    let open;
+    if (S.todoOpen !== null) open = !!S.todoOpen;
+    else if (pref !== null) open = pref;
+    else open = mobile ? !(c.total > 0) : c.total > 0;
     bar.hidden = false;
     bar.classList.toggle('open', open);
+    const countText = !c.total
+      ? '비어 있음'
+      : (open ? ('완료 ' + c.done + '/' + c.total + (c.open ? ' · 남은 ' + c.open : '')) : ('· 완료 ' + c.done + '/' + c.total));
     bar.append(el('div', { class: 'todo-bar-head' },
       el('button', {
         class: 'todo-toggle', id: 'todo-toggle', type: 'button', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': 'todo-panel',
-        title: '할 일 보드 접기/펄치기',
-        onClick: () => { S.todoOpen = !open; renderTodoBoard(); },
+        title: '할 일 보드 접기/펼치기',
+        onClick: () => { S.todoOpen = !open; writeTodoOpenPref(S.todoOpen); renderTodoBoard(); },
       },
         el('span', { class: 'todo-bar-ico', 'aria-hidden': 'true' }, '✅'),
         el('span', { class: 'todo-bar-title', text: '할 일 보드' }),
-        el('span', { class: 'todo-bar-count', id: 'todo-count', text: c.total ? ('완료 ' + c.done + '/' + c.total + (c.open ? ' · 남은 ' + c.open : '')) : '비어 있음' }),
+        el('span', { class: 'todo-bar-count', id: 'todo-count', text: countText }),
         el('span', { class: 'todo-chev', 'aria-hidden': 'true', text: open ? '▴' : '▾' })
       ),
       el('button', {
         class: 'todo-add-toggle', id: 'todo-add-btn', type: 'button', title: '할 일 추가',
-        onClick: () => { S.todoOpen = true; S.todoAdding = true; S.todoEditing = null; renderTodoBoard(); try { const i = $('#todo-title-input'); if (i) i.focus(); } catch (e) { /* ignore */ } },
+        onClick: () => { S.todoOpen = true; writeTodoOpenPref(true); S.todoAdding = true; S.todoEditing = null; renderTodoBoard(); try { const i = $('#todo-title-input'); if (i) i.focus(); } catch (e) { /* ignore */ } },
       }, '＋ 할 일')
     ));
     if (!open) {
@@ -1050,11 +1169,95 @@
       const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/todos/import', { method: 'POST', body: { messageId: m.id } });
       setTodosFromRes(res);
       S.todoOpen = true;
+      writeTodoOpenPref(true);
       renderTodoBoard();
       if (res.added > 0) toast('✅ 할 일 보드에 ' + res.added + '개 담았어요.' + (res.skipped ? ' (이미 있는 ' + res.skipped + '개는 건너뜀)' : ''));
       else if (!res.items) toast('회의록에서 담을 할 일 항목을 찾지 못했어요.');
       else toast('이미 할 일 보드에 있어요. (' + res.skipped + '개 건너뜀)');
     } catch (e) { toast(e.message || '할 일로 담지 못했어요.'); }
+  }
+  /* ── 2027-01-01 A+B: 읽기 전용 회의록 공유 카드 (방장 전용 · 열쇠·초대코드 없음) ── */
+  async function shareSummary(m) {
+    if (!S.isOwner || !S.room || !m) return;
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/messages/' + encodeURIComponent(m.id) + '/share', { method: 'POST', body: {} });
+      const rel = res.share && res.share.url ? res.share.url : ('/s/' + (res.share && res.share.shareId));
+      S.shareLinks[m.id] = rel;
+      if (S.shares && Array.isArray(S.shares) && !S.shares.some((x) => x.shareId === res.share.shareId)) {
+        S.shares.unshift({ shareId: res.share.shareId, messageId: m.id, roomTitle: res.share.roomTitle, createdAt: res.share.createdAt, url: rel });
+      }
+      const full = location.origin + rel;
+      const copied = await copyText(full);
+      toast(copied ? '🔗 공유 카드 링크를 만들고 복사했어요.' : '🔗 공유 카드 링크를 만들었어요: ' + full);
+      renderMessages();
+      if (S.modal && S.modal.type === 'settings') renderSettingsModal();
+    } catch (e) { toast(e.message || '공유 카드를 만들지 못했어요.'); }
+  }
+  async function revokeShare(sh) {
+    if (!S.isOwner || !S.room || !sh) return;
+    try {
+      await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/shares/' + encodeURIComponent(sh.shareId), { method: 'DELETE' });
+      S.shares = (S.shares || []).filter((x) => x.shareId !== sh.shareId);
+      if (sh.messageId) delete S.shareLinks[sh.messageId];
+      toast('공유 카드를 취소했어요. 이제 그 링크는 열리지 않아요.');
+      renderMessages();
+      if (S.modal && S.modal.type === 'settings') renderSettingsModal();
+    } catch (e) { toast(e.message || '공유를 취소하지 못했어요.'); }
+  }
+
+  /* ── 2027-01-01 A+B: 회의록 결론 카드 상단 요약 ([결론 / 담당자 / 기한 / 다음 행동]) ── */
+  function summarySectionKey(name) {
+    const n = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!n) return '';
+    if (/^(결론|요약|핵심\s*결론|최종\s*결론)$/.test(n)) return 'conclusion';
+    if (/^(담당자|담당|배정)$/.test(n)) return 'assignee';
+    if (/^(기한|마감|마감일|일정)$/.test(n)) return 'due';
+    if (/^(다음\s*행동|할\s*일(\s*체크\s*리스트)?|해야\s*할\s*일|액션\s*아이템|action\s*items?|to\s*-?\s*do|todo)$/i.test(n)) return 'actions';
+    return '';
+  }
+  function parseSummaryHighlights(body) {
+    const out = { conclusion: [], assignee: [], due: [], actions: [] };
+    const lines = String(body || '').split(/\r?\n/);
+    let cur = '';
+    const clean = (raw) => String(raw || '').replace(/^[-*•]\s*/, '').replace(/^\[\s*[xX✓✔]?\s*\]\s*/, '').replace(/^\d+[.)]\s*/, '').replace(/\*\*/g, '').replace(/__/g, '').trim();
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      let heading = null;
+      const inline = /^(?:\*\*|#{1,6}\s+|__)?\s*[\[【]?\s*(결론|담당자|기한|다음\s*행동|할\s*일)\s*[\]】]?\s*(?:\*\*|__)?\s*[:：]?\s*(.*)$/.exec(line);
+      if (inline) {
+        const k = summarySectionKey(inline[1]);
+        const rest = inline[2] || '';
+        // "결론적으로 …" 같은 일반 문장은 제외: 내용이 있거나 제목 표기(**, #, [, :)가 있는 경우만
+        const looksHeading = rest === '' || /^(\*\*|#{1,6}\s+|__|\[|【)/.test(line) || /^\[*\s*(결론|담당자|기한|다음\s*행동|할\s*일)\s*[\]*]?\s*[:：]/.test(line);
+        if (k && looksHeading) { heading = { key: k, rest }; }
+      }
+      if (heading) {
+        cur = heading.key;
+        if (heading.rest) { const it = clean(heading.rest); if (it && out[cur].length < 6) out[cur].push(it.slice(0, 180)); }
+        continue;
+      }
+      if (/^(#{1,6}\s+|\*\*[^*]+\*\*\s*$|__[^_]+__\s*$)/.test(line)) { cur = ''; continue; }
+      if (!cur || out[cur].length >= 6) continue;
+      if (!/^([-*•]\s+|\[\s*[xX✓✔]?\s*\]|\d+[.)]\s+)/.test(line)) continue;
+      const it = clean(line);
+      if (!it || /^[(（].*[)）]$/.test(it) || /YYYY[-./]MM[-./]DD/i.test(it)) continue;
+      out[cur].push(it.slice(0, 180));
+    }
+    return out;
+  }
+  function summaryHighlightNodes(hl) {
+    const nodes = [];
+    const defs = [['conclusion', '🎯', '결론'], ['assignee', '👤', '담당자'], ['due', '📅', '기한'], ['actions', '✅', '다음 행동']];
+    for (const [key, icon, label] of defs) {
+      const items = hl && hl[key];
+      if (!items || !items.length) continue;
+      nodes.push(el('div', { class: 'summary-hl-sec summary-hl-' + key, 'data-highlight': key },
+        el('span', { class: 'summary-hl-label', text: icon + ' ' + label }),
+        el('ul', { class: 'summary-hl-list' }, items.slice(0, 4).map((t) => el('li', { text: t })))
+      ));
+    }
+    return nodes;
   }
 
   /* ── v5 P1: 방 핵심 메모 (사이드바 보기 · 방장 편집 모달) ─────────── */
@@ -1272,14 +1475,44 @@
     const isHuman = m.authorType === 'human';
     const streaming = !!m.streaming;
     const mine = isHuman && S.me && m.authorId === S.me.id;
+    const isConclusion = meta.kind === 'conclusion';
+    const isSummary = !isHuman && meta.kind === 'meeting_summary';
+    const isExternal = !!meta.external;
+    const provider = meta.provider || 'manual';
+    const pc = isExternal ? 'external' : providerClass(provider);
+    const extMeta = isExternal ? extPreset(meta.preset) : null;
+    /* 2027-01-01 A+B: 긴 회의록은 상단 [결론/담당자/기한/다음 행동] 요약 카드 + 전체 보기 토글 */
+    const summaryText = String(m.body || '');
+    const summaryLong = isSummary && !streaming && (summaryText.length > 320 || summaryText.split(/\r?\n/).length > 8);
+    const summaryHlNodes = isSummary ? summaryHighlightNodes(parseSummaryHighlights(summaryText)) : [];
+    const summaryExpanded = !!(isSummary && S.expandedSummaries[m.id]);
+    const summaryCollapsed = summaryLong && !summaryExpanded;
+    const summaryCard = (isSummary && summaryHlNodes.length && !streaming)
+      ? el('div', { class: 'summary-highlight' + (summaryCollapsed ? '' : ' summary-highlight-open'), id: 'summary-hl-' + m.id, 'data-summary-id': m.id, 'aria-label': '회의록 핵심 요약' }, summaryHlNodes)
+      : null;
+    const summaryPeek = (summaryCollapsed && !summaryCard)
+      ? el('p', { class: 'summary-peek', id: 'summary-peek-' + m.id, text: summaryText.replace(/\s+/g, ' ').trim().slice(0, 160) + '…' })
+      : null;
+    const summaryToggle = (summaryLong && !streaming)
+      ? el('button', {
+        class: 'btn btn-soft btn-xs btn-summary-toggle', id: 'summary-toggle-' + m.id, type: 'button',
+        'data-summary-toggle': m.id, 'aria-expanded': summaryExpanded ? 'true' : 'false',
+        title: summaryExpanded ? '회의록 요약만 보기' : '회의록 전체 내용 보기',
+        onClick: () => { S.expandedSummaries[m.id] = !summaryExpanded; renderMessages(); },
+      }, summaryExpanded ? '📋 접기' : '📋 전체 회의록 보기')
+      : null;
     const quote = replyQuoteNode(m);
-    const bodyWrap = el('div', { class: 'bubble-body' });
+    const bodyWrap = el('div', { class: 'bubble-body' + (summaryCollapsed ? ' summary-body-collapsed' : '') });
     const hasBody = renderBodyInto(bodyWrap, m, !isHuman);
+    if (summaryCollapsed) bodyWrap.hidden = true;
     const att = attachmentNode(m);
     function inner() {
       const kids = [];
       if (quote) kids.push(quote);
+      if (summaryCard) kids.push(summaryCard);
+      if (summaryPeek) kids.push(summaryPeek);
       if (hasBody) kids.push(bodyWrap);
+      if (summaryToggle) kids.push(summaryToggle);
       if (att) kids.push(att);
       if (streaming) kids.push(el('span', { class: 'stream-cursor', 'aria-hidden': 'true' }, '▍'));
       if (!streaming) {
@@ -1299,12 +1532,6 @@
       );
     }
     // AI 메시지
-    const isConclusion = meta.kind === 'conclusion';
-    const isSummary = meta.kind === 'meeting_summary';
-    const isExternal = !!meta.external;
-    const provider = meta.provider || 'manual';
-    const pc = isExternal ? 'external' : providerClass(provider);
-    const extMeta = isExternal ? extPreset(meta.preset) : null;
     const head = el('div', { class: 'bubble-head' },
       el('span', { class: 'ai-name', text: m.authorName }),
       isSummary
@@ -1318,13 +1545,20 @@
       isSummary ? null : (isExternal ? el('span', { class: 'badge badge-external', text: extMeta.emoji + ' ' + extMeta.name + ' · 외부' })
         : ((!meta.relay || provider !== 'manual') ? el('span', { class: 'badge badge-' + pc, text: providerShort(provider) }) : null))
     );
+    const shareLinkRel = isSummary && S.isOwner && S.shareLinks[m.id] ? S.shareLinks[m.id] : '';
     const summaryExtra = isSummary ? el('div', { class: 'bubble-extra' },
       meta.todosAdded > 0 ? el('span', { class: 'summary-todo-note', text: '✅ 할 일 보드에 ' + meta.todosAdded + '개 담았어요' }) : null,
       el('button', {
         class: 'btn btn-soft btn-xs btn-summary-import', type: 'button', 'data-summary-id': m.id,
         title: '회의록의 할 일 항목을 할 일 보드에 담기 (중복은 건너뜀)',
         onClick: () => importSummaryTodos(m),
-      }, '📋 할 일로 담기')
+      }, '📋 할 일로 담기'),
+      (isSummary && S.isOwner) ? el('button', {
+        class: 'btn btn-soft btn-xs btn-summary-share', type: 'button', 'data-share-msg': m.id,
+        title: '이 회의록을 읽기 전용 공유 카드 링크로 만들어요 (방 열쇠·초대 코드 없음)',
+        onClick: () => shareSummary(m),
+      }, '🔗 공유 카드') : null,
+      shareLinkRel ? el('a', { class: 'summary-share-link', href: shareLinkRel, target: '_blank', rel: 'noopener noreferrer', text: '🔗 공유 카드 미리보기' }) : null
     ) : null;
     return el('div', { class: 'msg-row ai' + (isSummary ? ' summary-row' : '') + (streaming ? ' streaming-row' : ''), 'data-msg-id': m.id, 'data-stream-id': streaming ? m.streamId : null },
       isSummary
@@ -1394,6 +1628,8 @@
     const stick = nearBottom();
     S.messages.push(msg);
     renderMessages();
+    renderAssistants();
+    renderSidebar();
     if (stick) scrollToBottom(true);
   }
 
@@ -1708,7 +1944,7 @@
   }
   function extStatusText(b) {
     const perm = b.permission === 'read_write' ? '읽고 쓰기' : '읽기만';
-    const seen = b.lastSeenAt ? '최근 확인 ' + fmtAgo(b.lastSeenAt) : '아직 확인 전';
+    const seen = b.lastSeenAt ? seenAgoLabel(b.lastSeenAt) : '아직 확인 전';
     return (b.role ? b.role + ' · ' : '') + perm + ' · ' + seen + (b.webhookSet ? ' · 🔔 웹훅' : '');
   }
   function sideExternalBotRow(b) {
@@ -1741,8 +1977,10 @@
         el('div', { class: 'side-a-name' },
           el('span', { text: b.name }),
           el('span', { class: 'badge badge-external', text: meta.emoji + ' ' + meta.name + ' · 외부' }),
-          b.enabled ? null : el('span', { class: 'badge badge-paused', text: '일시정지' })
+          b.enabled ? null : el('span', { class: 'badge badge-paused', text: '일시정지' }),
+          activityPillNode(b.id)
         ),
+        el('div', { class: 'side-a-badges' }, respBadgeNode(b, true)),
         el('div', { class: 'side-a-sub ext-sub', text: extStatusText(b) })
       ),
       actions.length ? el('div', { class: 'side-a-actions' }, actions) : null
@@ -1972,7 +2210,8 @@
   }
   function sideAssistantRow(a) {
     const info = el('div', { class: 'side-a-info' },
-      el('div', { class: 'side-a-name' }, el('span', { text: a.name }), a.isTeamLead ? el('span', { class: 'badge badge-lead', text: '👑 팀장' }) : null),
+      el('div', { class: 'side-a-name' }, el('span', { text: a.name }), a.isTeamLead ? el('span', { class: 'badge badge-lead', text: '👑 팀장' }) : null, activityPillNode(a.id)),
+      el('div', { class: 'side-a-badges' }, respBadgeNode(a, false)),
       el('div', { class: 'side-a-sub', text: (a.roleDesc ? a.roleDesc + ' · ' : '') + assistantStatusText(a) })
     );
     const actions = [];
@@ -2865,6 +3104,11 @@
     const tpl = room.templateInfo;
     const body = el('div', { class: 'modal-body' });
 
+    /* 🔑 비로그인 열쇠 백업 안내 (로그인 전용 — 방 설정 모달 상단) */
+    if (!S.loginUser) {
+      body.append(el('div', { class: 'set-section set-keytip' }, keyBackupTipNode('settings-key-tip')));
+    }
+
     /* 📖 사용 가이드 (모바일에서도 ⚙ 설정 → 한 번에 열기) */
     body.append(el('div', { class: 'set-section set-guide' },
       el('div', { class: 'set-title' }, el('span', { text: '처음이신가요?' })),
@@ -2984,6 +3228,28 @@
       ));
     }
     body.append(aiSec);
+
+    /* 🔗 공유한 회의록 카드 (방장 전용 · 읽기 전용 링크 취소) */
+    if (S.isOwner) {
+      const shares = Array.isArray(S.shares) ? S.shares : [];
+      const shSec = el('div', { class: 'set-section set-shares', id: 'set-shares-section' },
+        el('div', { class: 'set-title' }, el('span', { text: '🔗 공유한 회의록 카드' }), el('span', { class: 'side-count', text: shares.length + '개' }))
+      );
+      shSec.append(el('p', { class: 'set-desc', text: '회의록 말풍선의 [🔗 공유 카드]로 만든 읽기 전용 링크예요. 방 열쇠·초대 코드 없이 그 회의록 스냅샷만 보여 줘요.' }));
+      if (!shares.length) {
+        shSec.append(el('p', { class: 'set-desc', id: 'set-shares-empty', text: '아직 공유한 회의록이 없어요.' }));
+      } else {
+        const shList = el('div', { class: 'set-share-list', id: 'set-share-list' });
+        for (const sh of shares) {
+          shList.append(el('div', { class: 'set-share-row', 'data-share-id': sh.shareId },
+            el('a', { class: 'set-share-link', href: sh.url, target: '_blank', rel: 'noopener noreferrer', text: '🔗 ' + (sh.roomTitle || '회의록') + ' · ' + fmtAgo(sh.createdAt) }),
+            el('button', { class: 'btn btn-ghost btn-xs set-share-revoke', type: 'button', 'data-revoke-share': sh.shareId, title: '이 공유 카드 링크를 바로 쓸 수 없게 해요', onClick: () => revokeShare(sh) }, '취소')
+          ));
+        }
+        shSec.append(shList);
+      }
+      body.append(shSec);
+    }
 
     /* 방 나가기 */
     if (!S.isOwner) {
@@ -3125,7 +3391,7 @@
       applyMeetingState(d.meeting);
     } else if (d.type === 'ext_bot_seen') {
       const b = (S.externalBots || []).find((x) => x.id === d.botId);
-      if (b) { b.lastSeenAt = d.lastSeenAt; renderSidebar(); }
+      if (b) { b.lastSeenAt = d.lastSeenAt; renderSidebar(); renderAssistants(); }
     } else if (d.type === 'messages_expired') {
       const ids = new Set(d.ids || []);
       S.messages = S.messages.filter((m) => !ids.has(m.id));
@@ -3182,6 +3448,7 @@
     S.room = null; S.me = null; S.token = ''; S.isOwner = false;
     S.members = []; S.assistants = []; S.externalBots = []; S.messages = []; S.pending.clear(); S.onlineIds = new Set();
     S.todos = []; S.todoOpen = null; S.todoAdding = false; S.todoEditing = null; S.streams.clear();
+    S.shares = []; S.shareLinks = {}; S.expandedSummaries = {};
     S.replyTo = null; S.pendingAttachment = null; S.uploading = false;
     S.meetingSummarizing = false; S.push.triedFor = '';
     clearTimeout(S.searchTimer);
@@ -3212,7 +3479,7 @@
       const data = await api('/api/rooms/' + encodeURIComponent(roomId), { token });
       S.token = token;
       S.isOwner = !!(data.me && data.me.role === 'owner');
-      S.room = null; S.messages = [];
+      S.room = null; S.messages = []; S.shares = []; S.shareLinks = {}; S.expandedSummaries = {}; S.todoOpen = null;
       if (!S.isOwner && token.startsWith('m_')) storeMember(roomId, token, data.me);
       applyState(data, { replaceMessages: true });
       enterRoomView();
@@ -3361,9 +3628,14 @@
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape' && S.modal) closeModal();
     });
+    window.addEventListener('resize', syncAppHeight);
+    if (window.visualViewport) {
+      try { window.visualViewport.addEventListener('resize', syncAppHeight); } catch (e) { /* ignore */ }
+    }
   }
 
   window.addEventListener('DOMContentLoaded', () => {
+    syncAppHeight();
     applyTheme(currentTheme(), { persist: false });
     bindEvents();
     boot();

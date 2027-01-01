@@ -15,7 +15,10 @@ const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
 const WebSocket = require('ws');
+const initSqlJs = require('sql.js');
 const { createBiseoServer } = require('../server');
+const dbLib = require('../lib/db');
+const sharecardLib = require('../lib/sharecard');
 const cryptoSvc = require('../lib/crypto');
 const safety = require('../lib/safety');
 const aiLib = require('../lib/ai');
@@ -1445,7 +1448,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-10') && home.text.includes('styles.css?v=20270101-10') && home.text.includes('markdown.js?v=20270101-10') && home.text.includes('theme.js?v=20270101-10'), '정적 자산 버전 쿼리 갱신(?v=20270101-10)');
+    ok(home.text.includes('app.js?v=20270101-11') && home.text.includes('styles.css?v=20270101-11') && home.text.includes('markdown.js?v=20270101-11') && home.text.includes('theme.js?v=20270101-11'), '정적 자산 버전 쿼리 갱신(?v=20270101-11)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -2153,6 +2156,346 @@ async function p1Tests() {
     ok(!js25.includes('innerHTML = md.render') || js25.includes('BiseoMarkdown.render 는 HTML escape 를 먼저 수행'), 'app.js: 기존 안전 마크다운 원칙 유지');
   } finally {
     try { await new Promise((r) => sse.server.close(r)); } catch (e) { /* ignore */ }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   30. 2027-01-01 A+B 개선 5종 — 서버 통합 테스트 (seq · lastSeenAt · SSE · 공유 카드 · 구DB 마이그레이션)
+   ═══════════════════════════════════════════════════════════════════ */
+function sseConnect(baseUrl, pathAndQuery, headers) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(baseUrl + pathAndQuery);
+    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: 'GET', headers: headers || {} }, (res) => {
+      const c = { status: res.statusCode, headers: res.headers, raw: '', events: [], ended: false, req, res };
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        c.raw += chunk;
+        let idx;
+        while ((idx = c.raw.indexOf('\n\n')) >= 0) {
+          const block = c.raw.slice(0, idx);
+          c.raw = c.raw.slice(idx + 2);
+          const ev = { event: 'message', id: null, data: '', comment: '' };
+          for (const line of block.split('\n')) {
+            if (line.startsWith(':')) ev.comment += line.slice(1).trim();
+            else if (line.startsWith('event:')) ev.event = line.slice(6).trim();
+            else if (line.startsWith('id:')) ev.id = line.slice(3).trim();
+            else if (line.startsWith('data:')) ev.data += line.slice(5).trim();
+          }
+          if (ev.data || ev.event !== 'message' || ev.comment) c.events.push(ev);
+        }
+      });
+      res.on('end', () => { c.ended = true; });
+      res.on('error', () => { c.ended = true; });
+      resolve(c);
+    });
+    req.on('error', (e) => { if (!e || e.code !== 'ECONNRESET') reject(e); });
+    req.end();
+  });
+}
+function sseWait(c, pred, timeout, label) {
+  return waitFor(() => c.events.find(pred), timeout || 4000, label || 'sse event');
+}
+function sseDestroy(c) {
+  try { c.req.destroy(); } catch (e) { /* ignore */ }
+  try { c.res.destroy(); } catch (e) { /* ignore */ }
+}
+
+async function abTests() {
+  const mock = createMockAI();
+  const dir = tmpDir();
+  const s = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir, fetchImpl: mock.fetch, silent: true, env: {}, extStreamHeartbeatMs: 90 });
+  const st = await s.start();
+  const base = 'http://127.0.0.1:' + st.port;
+  const c = httpClient(base);
+  try {
+    section('30-A. 방별 단조 증가 seq · 외부 비서 lastSeenAt(토큰/해시 미노출) · MCP seq');
+    const r1 = await c.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: 'AB 검증방', expiresDays: 0 }, { noAuth: true });
+    eq(r1.status, 201, '방1 생성 201');
+    const rid = r1.data.room.id, okey = r1.data.ownerKey, invite = r1.data.inviteCode;
+    eq(r1.data.messages.length, 0, '새 방 메시지 0');
+    const m1 = await c.req('POST', '/api/rooms/' + rid + '/messages', { body: '첫 번째 메시지' }, { token: okey });
+    const m2 = await c.req('POST', '/api/rooms/' + rid + '/messages', { body: '두 번째 메시지' }, { token: okey });
+    eq(m1.data.message.seq, 1, '첫 메시지 seq = 1');
+    eq(m2.data.message.seq, 2, '두 번째 메시지 seq = 2');
+    const stRoom = await c.req('GET', '/api/rooms/' + rid, undefined, { token: okey });
+    eq(stRoom.data.messages.map((m) => m.seq).join(','), '1,2', '방 상태 메시지 모두 seq 포함');
+
+    // 방별 독립 seq — 다른 방 첫 메시지는 다시 1
+    const r2 = await c.req('POST', '/api/rooms', { name: '민수', template: 'free', title: '다른 방' }, { noAuth: true });
+    const rid2 = r2.data.room.id, okey2 = r2.data.ownerKey;
+    const m21 = await c.req('POST', '/api/rooms/' + rid2 + '/messages', { body: '방2 첫 메시지' }, { token: okey2 });
+    eq(m21.data.message.seq, 1, '방별 seq 독립 — 방2 첫 메시지 seq = 1');
+
+    // 외부 비서 생성 + lastSeenAt 추적
+    const botRes = await c.req('POST', '/api/rooms/' + rid + '/external-bots', { preset: 'pickle', name: '피클', permission: 'read_write' }, { token: okey });
+    eq(botRes.status, 201, '외부 비서 피클 생성 201');
+    const btoken = botRes.data.token, botId = botRes.data.bot.id;
+    eq(botRes.data.bot.lastSeenAt, null, '생성 직후 lastSeenAt null');
+    ok(btoken.startsWith('b_'), '외부 비서 토큰은 b_ 접두사(생성 시 1회만)');
+    const beforeSeen = Date.now();
+    const extRoom = await c.req('GET', '/api/ext/room', undefined, { token: btoken });
+    eq(extRoom.status, 200, 'GET /api/ext/room 200');
+    ok(extRoom.data.messages.length === 2 && extRoom.data.messages[0].seq === 1 && extRoom.data.messages[1].seq === 2, '외부 REST 메시지에 seq 1,2 포함');
+    eq(extRoom.data.latestSeq, 2, 'latestSeq 2');
+    ok(typeof extRoom.data.bot.lastSeenAt === 'number' && extRoom.data.bot.lastSeenAt >= beforeSeen - 10, 'GET /api/ext/room 호출 시 lastSeenAt 갱신');
+    ok(!extRoom.text.includes(btoken) && !extRoom.text.includes('token_hash') && !extRoom.text.includes('tokenHash'), '외부 응답에 토큰·해시 미노출');
+    const seenDb = s.db.get('SELECT last_seen_at FROM external_bots WHERE id = ?', [botId]);
+    ok(seenDb && seenDb.last_seen_at >= beforeSeen - 10, 'SQLite external_bots.last_seen_at 갱신');
+
+    const extMsg = await c.req('POST', '/api/ext/messages', { text: '[작업 중] 자료 정리하고 있어요' }, { token: btoken });
+    eq(extMsg.status, 201, '외부 비서 메시지 201');
+    eq(extMsg.data.message.seq, 3, '외부 비서 메시지 seq = 3');
+    const seenDb2 = s.db.get('SELECT last_seen_at FROM external_bots WHERE id = ?', [botId]);
+    ok(seenDb2.last_seen_at >= seenDb.last_seen_at, 'POST /api/ext/messages 도 lastSeenAt 갱신');
+
+    // MCP read_room_messages — after(seq) 다음만 + 모든 메시지 seq
+    const mcpBefore = s.db.get('SELECT last_seen_at FROM external_bots WHERE id = ?', [botId]).last_seen_at;
+    await sleep(5);
+    const mcp1 = await c.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'read_room_messages', arguments: { after: '2' } } }, { token: btoken });
+    eq(mcp1.status, 200, 'MCP read_room_messages 200');
+    const mcpPayload = mcp1.data.result && mcp1.data.result.structuredContent;
+    ok(mcpPayload && mcpPayload.messages.length === 1 && mcpPayload.messages[0].seq === 3, 'MCP read_room_messages after=2 → seq 3 한 건만', mcpPayload && mcpPayload.messages.map((m) => m.seq).join(','));
+    ok(mcpPayload && mcpPayload.latestSeq === 3, 'MCP latestSeq 3');
+    ok(s.db.get('SELECT last_seen_at FROM external_bots WHERE id = ?', [botId]).last_seen_at >= mcpBefore, 'MCP 호출도 lastSeenAt 갱신');
+    const mcp2 = await c.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'read_room_messages', arguments: {} } }, { token: btoken });
+    ok(mcp2.data.result.structuredContent.messages.map((m) => m.seq).join(',') === '1,2,3', 'MCP 전체 읽기 messages 모두 seq 1,2,3');
+
+    const stateOwner = await c.req('GET', '/api/rooms/' + rid, undefined, { token: okey });
+    const stateExt = stateOwner.data.externalBots.find((b) => b.id === botId);
+    ok(stateExt && typeof stateExt.lastSeenAt === 'number' && stateExt.lastSeenAt > 0, '방 상태 API externalBots 에 lastSeenAt 숫자 노출');
+    ok(!stateOwner.text.includes(btoken) && !stateOwner.text.includes('token_hash'), '방 상태 응답에 외부 봇 토큰·해시 없음');
+
+    section('30-B. P2 외부 봇 SSE 스트림 — 인증/401 · 재생(after·Last-Event-ID) · 실시간 팬아웃 · 하트비트 · 연결 정리');
+    // 인증 실패 401
+    eq((await c.req('GET', '/api/ext/stream', undefined, { noAuth: true })).status, 401, '스트림 토큰 없음 401');
+    eq((await c.req('GET', '/api/ext/stream', undefined, { token: 'b_ wrong-token-xxxx' })).status, 401, '스트림 잘못된 토큰 401');
+    eq((await c.req('GET', '/api/ext/stream', undefined, { token: okey })).status, 401, '스트림 방장 열쇠(o_)로는 401');
+    eq((await c.req('GET', '/api/ext/stream', undefined, { token: r2.data.token })).status, 401, '스트림 다른 방 멤버 토큰은 401');
+
+    // 읽기 전용 봇도 읽기 권한으로 스트림 허용
+    const roBot = await c.req('POST', '/api/rooms/' + rid + '/external-bots', { preset: 'custom', name: '읽기봇', permission: 'read' }, { token: okey });
+    eq(roBot.status, 201, '읽기 전용 봇 생성 201');
+    const roToken = roBot.data.token;
+    const roStream = await sseConnect(base, '/api/ext/stream', { Authorization: 'Bearer ' + roToken });
+    eq(roStream.status, 200, '읽기(read) 봇도 스트림 200');
+    ok((roStream.headers['content-type'] || '').includes('text/event-stream'), '스트림 Content-Type text/event-stream');
+    const roHello = await sseWait(roStream, (e) => e.event === 'hello', 3000, 'hello');
+    ok(roHello && JSON.parse(roHello.data).latestSeq === 3 && JSON.parse(roHello.data).heartbeatMs === 90, 'hello 이벤트에 latestSeq 3 · heartbeatMs 90');
+    ok(JSON.parse(roHello.data).room && JSON.parse(roHello.data).room.id === rid, 'hello 에 방 정보 포함');
+    ok(!roStream.events.some((e) => e.event === 'message' && !e.id), 'after 없는 새 연결은 과거 메시지 재생 없음');
+    sseDestroy(roStream);
+
+    // 일시정지(disabled) 봇 → 401
+    await c.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + roBot.data.bot.id, { enabled: false }, { token: okey });
+    eq((await c.req('GET', '/api/ext/stream', undefined, { token: roToken })).status, 401, '괴진(disabled) 봇 스트림 401');
+    await c.req('PATCH', '/api/rooms/' + rid + '/external-bots/' + roBot.data.bot.id, { enabled: true }, { token: okey });
+    const reStream = await sseConnect(base, '/api/ext/stream', { Authorization: 'Bearer ' + roToken });
+    eq(reStream.status, 200, '다시 켠 봇 스트림 200');
+    await sseWait(reStream, (e) => e.event === 'hello', 3000, 'reenabled hello');
+    sseDestroy(reStream);
+
+    // after=1 재생 → seq 2,3 만 순서대로 (id = seq)
+    const replay = await sseConnect(base, '/api/ext/stream?after=1', { Authorization: 'Bearer ' + btoken });
+    await sseWait(replay, (e) => e.event === 'hello', 3000, 'replay hello');
+    await sseWait(replay, (e) => e.event === 'message' && e.id === '3', 3000, 'replay seq 3');
+    const replayMsgs = replay.events.filter((e) => e.event === 'message');
+    ok(replayMsgs.length === 2 && replayMsgs[0].id === '2' && replayMsgs[1].id === '3', 'after=1 재생: seq 2,3 두 건 순서대로', replayMsgs.map((e) => e.id).join(','));
+    ok(replayMsgs.every((e) => JSON.parse(e.data).seq === Number(e.id)), '재생 message data.seq 와 SSE id 일치');
+    ok(replayMsgs[0].data.includes('두 번째 메시지') && JSON.parse(replayMsgs[0].data).body === '두 번째 메시지', '재생 데이터에 메시지 본문 포함');
+
+    // Last-Event-ID 헤더로 재개 → seq 3 이후만
+    const lastId = await sseConnect(base, '/api/ext/stream', { Authorization: 'Bearer ' + btoken, 'Last-Event-ID': '3' });
+    await sseWait(lastId, (e) => e.event === 'hello', 3000, 'lastid hello');
+    await sleep(120);
+    ok(!lastId.events.some((e) => e.event === 'message'), 'Last-Event-ID=3 이면 놓친 메시지 없음(재생 0건)');
+
+    // 실시간 팬아웃: 사람 메시지 → 스트림 message 이벤트 id=seq 4
+    const live1 = await c.req('POST', '/api/rooms/' + rid + '/messages', { body: '실시간 확인 메시지' }, { token: okey });
+    eq(live1.data.message.seq, 4, '사람 메시지 seq 4');
+    const evLive = await sseWait(lastId, (e) => e.event === 'message' && e.id === '4', 3000, 'live message');
+    ok(JSON.parse(evLive.data).body === '실시간 확인 메시지', '실시간 message 이벤트 data 에 새 메시지');
+    ok(replay.events.some((e) => e.event === 'message' && e.id === '4'), '이미 열린 다른 스트림(replay)에도 같은 메시지 팬아웃');
+
+    // 외부 비서가 쓴 답도 스트림으로 팬아웃 (seq 5)
+    const extMsg2 = await c.req('POST', '/api/ext/messages', { text: '[완료] 정리 끝났어요' }, { token: btoken });
+    eq(extMsg2.data.message.seq, 5, '외부 비서 두 번째 답 seq 5');
+    const evBot = await sseWait(lastId, (e) => e.event === 'message' && e.id === '5', 3000, 'bot live message');
+    ok(JSON.parse(evBot.data).meta && JSON.parse(evBot.data).meta.external === true, '외부 비서 답도 실시간 팬아웃');
+
+    // 하트비트(event: ping) 90ms 주기 → 300ms 안에 2회 이상
+    await sleep(320);
+    const pings = lastId.events.filter((e) => e.event === 'ping');
+    ok(pings.length >= 2, 'event: ping 하트비트 반복 수신 (' + pings.length + '회)', pings.length);
+    ok(pings.every((p) => JSON.parse(p.data).type === 'ping'), 'ping data 에 type=ping');
+    ok(lastId.events.some((e) => e.comment === 'keepalive'), ': keepalive 주석 라인 포함');
+
+    // 연결 정리: 클라이언트 끊으면 스트림 맵에서 제거 (메모리 릭 없음)
+    await waitFor(() => s.extStreams.has(rid) && s.extStreams.get(rid).size === 2, 3000, 'two streams registered');
+    ok(s.extStreams.has(rid) && s.extStreams.get(rid).size === 2, '활성 스트림 2개 정리됨 (replay·lastId)');
+    sseDestroy(lastId);
+    await waitFor(() => !s.extStreams.has(rid) || s.extStreams.get(rid).size < 2, 3000, 'disconnect cleanup');
+    ok(!s.extStreams.has(rid) || s.extStreams.get(rid).size === 1, '끊긴 클라이언트는 스트림 목록에서 제거');
+    sseDestroy(replay);
+    await waitFor(() => !s.extStreams.has(rid) || s.extStreams.get(rid).size === 0, 3000, 'all disconnected');
+
+    // 재생 상한: 메시지 120건 추가 후 after=0 → 최근 100건만
+    for (let i = 0; i < 116; i++) {
+      s.db.run('INSERT INTO messages (id, room_id, author_type, author_name, body, meta, created_at, expires_at, seq) VALUES (?,?,?,?,?,?,?,NULL,?)',
+        ['mb' + i, rid, 'human', '성환', '벌크 ' + i, '{}', Date.now(), 5 + i + 1]);
+      s.db.run('UPDATE rooms SET last_seq = ? WHERE id = ?', [5 + i + 1, rid]);
+    }
+    const replayBig = await sseConnect(base, '/api/ext/stream?after=0', { Authorization: 'Bearer ' + btoken });
+    await sseWait(replayBig, (e) => e.event === 'hello', 3000, 'big hello');
+    await sleep(250);
+    const bigMsgs = replayBig.events.filter((e) => e.event === 'message');
+    ok(bigMsgs.length === 100, 'after=0 재생은 최근 100건으로 제한', bigMsgs.length);
+    ok(bigMsgs[0].id === '22' && bigMsgs[99].id === '121', '최근 100건 = seq 22..121 (가장 오래된 것부터)', bigMsgs[0].id + '..' + bigMsgs[99].id);
+    sseDestroy(replayBig);
+
+    section('30-C. 읽기 전용 회의록 공유 카드 — 생성·재사용·비밀값 0·공개 조회·취소·방 삭제 연계');
+    // 회의 진행 → 종료 → 기본 회의록 생성
+    eq((await c.req('POST', '/api/rooms/' + rid + '/meeting/start', {}, { token: okey })).status, 200, '회의 시작 200');
+    await c.req('POST', '/api/rooms/' + rid + '/messages', { body: '예산은 계속 보관으로 정하자' }, { token: okey });
+    eq((await c.req('POST', '/api/rooms/' + rid + '/meeting/end', {}, { token: okey })).status, 202, '회의 종료 202');
+    let summaryMsg = null;
+    await waitFor(async () => {
+      if (s.summarizingRooms.has(rid)) return false;
+      const r = await c.req('GET', '/api/rooms/' + rid, undefined, { token: okey });
+      summaryMsg = (r.data.messages || []).find((m) => m.meta && m.meta.kind === 'meeting_summary');
+      return !!summaryMsg;
+    }, 8000, 'meeting_summary');
+    ok(summaryMsg && summaryMsg.body.includes('**결론**'), '회의록 메시지 생성(기본 정리)');
+    // 회의록 이후에 추가한 비밀 문구(공유 카드에 나오면 안 됨)
+    const secretNote = 'SECRET-AFTER-' + crypto.randomBytes(4).toString('hex');
+    await c.req('POST', '/api/rooms/' + rid + '/messages', { body: secretNote }, { token: okey });
+    const nonSummary = await c.req('GET', '/api/rooms/' + rid, undefined, { token: okey });
+    const humanMsg = nonSummary.data.messages.find((m) => m.body === secretNote);
+
+    // 방장만 생성 · 회의록만 공유 가능
+    const joinRes = await c.req('POST', '/api/rooms/' + rid + '/join', { invite, name: '민수' }, { noAuth: true });
+    eq(joinRes.status, 201, '멤버 민수 입장 201');
+    const mtoken = joinRes.data.token;
+    eq((await c.req('POST', '/api/rooms/' + rid + '/messages/' + summaryMsg.id + '/share', {}, { token: mtoken })).status, 403, '멤버는 공유 카드 생성 403');
+    eq((await c.req('POST', '/api/rooms/' + rid + '/messages/' + humanMsg.id + '/share', {}, { token: okey })).status, 400, '회의록이 아닌 메시지 공유 400');
+    eq((await c.req('POST', '/api/rooms/' + rid + '/messages/msg_nope/share', {}, { token: okey })).status, 404, '없는 메시지 공유 404');
+    eq((await c.req('POST', '/api/rooms/' + rid2 + '/messages/' + summaryMsg.id + '/share', {}, { token: okey2 })).status, 404, '다른 방 메시지 공유(격리) 404');
+
+    const sh1 = await c.req('POST', '/api/rooms/' + rid + '/messages/' + summaryMsg.id + '/share', {}, { token: okey });
+    eq(sh1.status, 201, '회의록 공유 카드 생성 201');
+    ok(sh1.data.reused === false && sh1.data.share && typeof sh1.data.share.shareId === 'string' && sh1.data.share.shareId.length >= 16, 'shareId 랜덤 base64url 발급');
+    ok(/^[A-Za-z0-9_-]+$/.test(sh1.data.share.shareId), 'shareId 는 base64url 문자만');
+    ok(sh1.data.share.url === '/s/' + sh1.data.share.shareId, '응답 url = /s/:shareId');
+    const shareId = sh1.data.share.shareId;
+    ok(!sh1.text.includes(okey) && !sh1.text.includes(invite) && !sh1.text.includes(btoken) && !sh1.text.includes('ownerKey') && !sh1.text.includes('token_hash'), '생성 응답에 방 열쇠·초대코드·봇 토큰 없음');
+    const sh2 = await c.req('POST', '/api/rooms/' + rid + '/messages/' + summaryMsg.id + '/share', {}, { token: okey });
+    eq(sh2.status, 200, '같은 회의록 재요청 200');
+    ok(sh2.data.reused === true && sh2.data.share.shareId === shareId, '같은 회의록은 기존 공유 링크 재사용');
+    const shAlt = await c.req('POST', '/api/rooms/' + rid + '/shares', { messageId: summaryMsg.id }, { token: okey });
+    ok(shAlt.status === 200 && shAlt.data.share.shareId === shareId, 'POST /api/rooms/:id/shares 별칭으로도 재사용');
+    eq(s.db.get('SELECT COUNT(*) AS n FROM shared_summaries WHERE room_id = ?', [rid]).n, 1, 'shared_summaries 행 1건(재사용)');
+
+    // 공개 JSON 조회 — 인증 없이 · 비밀값 0 · 하이라이트 포함
+    const pub = await c.req('GET', '/api/shares/' + shareId, undefined, { noAuth: true });
+    eq(pub.status, 200, '공개 GET /api/shares/:shareId 200');
+    ok(pub.data.share && pub.data.share.roomTitle === 'AB 검증방' && pub.data.share.body === summaryMsg.body, '공유 스냅샷 제목·본문 일치');
+    ok(pub.data.share.highlights && Array.isArray(pub.data.share.highlights.conclusion) && pub.data.share.highlights.conclusion.length >= 1, '공유 API highlights.conclusion 추출');
+    ok(pub.data.share.highlights.due && Array.isArray(pub.data.share.highlights.due), '공유 API highlights.due 필드');
+    ok(!JSON.stringify(pub.data.share).includes(secretNote), '공유 API 에 회의록 아닌 방 원문 메시지 없음');
+    for (const banned of [okey, invite, btoken, mtoken, 'ownerKey', 'inviteCode', 'token_hash', 'k=', 'roomId', 'room_id', 'messageId']) {
+      ok(!pub.text.includes(banned), '공유 API 응답에 금지값 없음: ' + banned);
+    }
+
+    // 공개 HTML 페이지 /s/:shareId
+    const page = await fetch(base + '/s/' + shareId);
+    const pageHtml = await page.text();
+    eq(page.status, 200, 'GET /s/:shareId 200');
+    ok((page.headers.get('content-type') || '').includes('text/html'), '공유 페이지 Content-Type text/html');
+    ok((page.headers.get('content-security-policy') || '').includes("script-src 'self'") && !/script-src[^;]*'unsafe-inline'/.test(page.headers.get('content-security-policy') || ''), '공유 페이지 CSP 유지(script-src self · unsafe-inline 없음)');
+    ok((page.headers.get('x-robots-tag') || '').includes('noindex'), '공유 페이지 X-Robots-Tag noindex');
+    ok(pageHtml.includes('<meta name="robots" content="noindex">') && pageHtml.includes('property="og:title"') && pageHtml.includes('property="og:description"'), '공유 페이지 noindex + OG 메타');
+    ok(pageHtml.includes('AB 검증방'), '공유 페이지에 방 제목 표시');
+    ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
+    ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
+    ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
+    ok(pageHtml.includes('/share.css?v=20270101-11') && pageHtml.includes('/theme.js?v=20270101-11') && pageHtml.includes('/share.js?v=20270101-11'), '공유 페이지 정적 자산 ?v=20270101-11');
+    ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
+    ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
+    for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
+      ok(!pageHtml.includes(banned), '공유 페이지 HTML 에 금지값 없음: ' + banned);
+    }
+    ok(!pageHtml.includes('첫 번째 메시지') && !pageHtml.includes('두 번째 메시지'), '공유 페이지에 다른 방 원문 메시지 없음');
+    const nf = await fetch(base + '/s/doesnotexist123');
+    eq(nf.status, 404, '없는 공유 카드 404');
+    ok((await nf.text()).includes('공유 카드를 찾을 수 없어요'), '없는 공유 카드 안내 HTML');
+    eq((await c.req('GET', '/api/shares/doesnotexist123', undefined, { noAuth: true })).status, 404, '없는 공유 API 404');
+
+    // 공유 목록(방장만) · 멤버 상태에 shareId 미노출
+    eq((await c.req('GET', '/api/rooms/' + rid + '/shares', undefined, { token: mtoken })).status, 403, '멤버 공유 목록 403');
+    const shList = await c.req('GET', '/api/rooms/' + rid + '/shares', undefined, { token: okey });
+    ok(shList.status === 200 && shList.data.shares.length === 1 && shList.data.shares[0].shareId === shareId && shList.data.shares[0].messageId === summaryMsg.id, '방장 공유 목록 1건');
+    const ownerState = await c.req('GET', '/api/rooms/' + rid, undefined, { token: okey });
+    ok(Array.isArray(ownerState.data.shares) && ownerState.data.shares.length === 1, '방장 방 상태에 shares 포함');
+    const memberState = await c.req('GET', '/api/rooms/' + rid, undefined, { token: mtoken });
+    ok(memberState.status === 200 && memberState.data.shares === undefined && !memberState.text.includes(shareId), '멤버 상태에는 공유 shareId 미노출');
+
+    // 취소(revoke) — 방장만 · 취소 뒤 404
+    eq((await c.req('DELETE', '/api/rooms/' + rid + '/shares/' + shareId, undefined, { token: mtoken })).status, 403, '멤버 공유 취소 403');
+    eq((await c.req('DELETE', '/api/rooms/' + rid + '/shares/unknownshare', undefined, { token: okey })).status, 404, '없는 공유 취소 404');
+    const rev = await c.req('DELETE', '/api/rooms/' + rid + '/shares/' + shareId, undefined, { token: okey });
+    ok(rev.status === 200 && rev.data.revoked === true && rev.data.shareId === shareId, '방장 공유 취소 200');
+    eq((await c.req('GET', '/api/shares/' + shareId, undefined, { noAuth: true })).status, 404, '취소 후 공유 API 404');
+    eq((await fetch(base + '/s/' + shareId)).status, 404, '취소 후 공유 페이지 404');
+
+    // 방 삭제 → 공유 카드 자동 삭제 (연계)
+    const sh3 = await c.req('POST', '/api/rooms/' + rid + '/messages/' + summaryMsg.id + '/share', {}, { token: okey });
+    eq(sh3.status, 201, '취소 후 다시 공유 카드 생성 201 (새 shareId)');
+    const shareId3 = sh3.data.share.shareId;
+    ok(shareId3 !== shareId, '취소 후 새 카드는 새 shareId');
+    eq((await c.req('DELETE', '/api/rooms/' + rid, undefined, { token: okey })).status, 200, '방 삭제 200');
+    eq((await c.req('GET', '/api/shares/' + shareId3, undefined, { noAuth: true })).status, 404, '방 삭제 후 공유 카드 404');
+    eq(s.db.get('SELECT COUNT(*) AS n FROM shared_summaries WHERE room_id = ?', [rid]).n, 0, '방 삭제 시 shared_summaries 연계 삭제 0건');
+    eq(s.db.get('SELECT COUNT(*) AS n FROM messages WHERE room_id = ?', [rid]).n, 0, '방 삭제 시 메시지 0건');
+
+    section('30-D. 구버전 DB 마이그레이션 — seq·last_seq·shared_summaries 자동 추가(데이터 손실 0)');
+    const SQL = await initSqlJs({ locateFile: (f) => path.join(path.dirname(require.resolve('sql.js')), f) });
+    const rawDb = new SQL.Database();
+    rawDb.run("CREATE TABLE rooms (id TEXT PRIMARY KEY, title TEXT NOT NULL, template TEXT NOT NULL, owner_name TEXT NOT NULL, owner_member_id TEXT NOT NULL, owner_key_hash TEXT NOT NULL, invite_code TEXT NOT NULL, invite_version INTEGER NOT NULL DEFAULT 1, expires_days INTEGER NOT NULL DEFAULT 30, team_lead_id TEXT, created_at INTEGER NOT NULL)");
+    rawDb.run("CREATE TABLE messages (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, author_type TEXT NOT NULL, author_id TEXT, author_name TEXT NOT NULL, body TEXT NOT NULL, meta TEXT NOT NULL DEFAULT '{}', reply_to_id TEXT, attachment_json TEXT, created_at INTEGER NOT NULL, expires_at INTEGER)");
+    rawDb.run("CREATE TABLE external_bots (id TEXT PRIMARY KEY, room_id TEXT NOT NULL, name TEXT NOT NULL, preset TEXT NOT NULL DEFAULT 'custom', role TEXT NOT NULL DEFAULT '', permission TEXT NOT NULL DEFAULT 'read_write', token_hash TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)");
+    rawDb.run("INSERT INTO rooms (id,title,template,owner_name,owner_member_id,owner_key_hash,invite_code,created_at) VALUES ('rold','옛 방','free','성환','u1','h','INV',1)");
+    rawDb.run("INSERT INTO messages (id,room_id,author_type,author_name,body,created_at) VALUES ('m_b','rold','human','성환','둘째',200)");
+    rawDb.run("INSERT INTO messages (id,room_id,author_type,author_name,body,created_at) VALUES ('m_c','rold','human','성환','셋째',300)");
+    rawDb.run("INSERT INTO messages (id,room_id,author_type,author_name,body,created_at) VALUES ('m_a','rold','human','성환','첫째',100)");
+    rawDb.run("INSERT INTO messages (id,room_id,author_type,author_name,body,created_at) VALUES ('m_a2','rold','human','성환','같은시각 뒤',100)");
+    rawDb.run("INSERT INTO messages (id,room_id,author_type,author_name,body,created_at) VALUES ('m_x','rold','human','성환','이미 seq 있음',50)");
+    const migDir = tmpDir();
+    fs.writeFileSync(path.join(migDir, 'biseotalk.sqlite'), Buffer.from(rawDb.export()));
+    rawDb.close();
+    const migrated = await dbLib.openDB(path.join(migDir, 'biseotalk.sqlite'));
+    const sorted = migrated.all("SELECT id, seq FROM messages WHERE room_id = 'rold' ORDER BY seq ASC");
+    ok(sorted.length === 5 && sorted.every((r, i) => r.seq === i + 1), '구DB 마이그레이션: 방별 seq 1..5 연속', JSON.stringify(sorted));
+    ok(sorted[0].id === 'm_x' && sorted[1].id === 'm_a' && sorted[2].id === 'm_a2' && sorted[3].id === 'm_b' && sorted[4].id === 'm_c', '구DB 마이그레이션: created_at ASC, id ASC 순으로 seq 부여', sorted.map((r) => r.id).join(','));
+    eq((migrated.get("SELECT last_seq FROM rooms WHERE id = 'rold'") || {}).last_seq, 5, '구DB 마이그레이션: rooms.last_seq = 5');
+    eq((migrated.get("SELECT COUNT(*) AS n FROM messages WHERE room_id = 'rold'") || {}).n, 5, '구DB 마이그레이션: 기존 메시지 5건 보존');
+    eq((migrated.get("SELECT body FROM messages WHERE id = 'm_b'") || {}).body, '둘째', '구DB 마이그레이션: 메시지 본문 보존');
+    ok(migrated.all("SELECT name FROM sqlite_master WHERE type='table' AND name='shared_summaries'").length === 1, '구DB 마이그레이션: shared_summaries 테이블 생성');
+    ok(migrated.all("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_messages_room_seq'").length === 1, '구DB 마이그레이션: (room_id, seq) 인덱스 생성');
+    migrated.close();
+
+    section('30-E. 회의록 요약 파서 · 공유 카드 렌더 단위 검증');
+    const hlAi = sharecardLib.parseSummaryHighlights('📋 회의록\n\n### 결론\n- 이번 주는 견적서 발송 우선\n\n### 담당자\n- 성환\n\n### 기한\n- 2027-01-05\n\n### 다음 행동\n- [ ] 성환 · 견적서 보내기 (기한: 2027-01-05)\n');
+    ok(hlAi.conclusion[0] === '이번 주는 견적서 발송 우선' && hlAi.assignee[0] === '성환' && hlAi.due[0] === '2027-01-05' && hlAi.actions[0].includes('견적서 보내기'), '요약 파서: [결론/담당자/기한/다음 행동] 4구간 추출', JSON.stringify(hlAi));
+    const hlBracket = sharecardLib.parseSummaryHighlights('[결론] 이번 주 우선순위는 견적서\n[담당자] 성환\n[기한] 2027-01-07\n[다음 행동] 견적서 발송');
+    ok(hlBracket.conclusion[0].includes('견적서') && hlBracket.assignee[0] === '성환' && hlBracket.due[0].includes('2027-01-07') && hlBracket.actions.length === 1, '요약 파서: [대괄호] 인라인 구간도 추출', JSON.stringify(hlBracket));
+    const hlNone = sharecardLib.parseSummaryHighlights('그냥 짧은 잡담 메시지입니다');
+    ok(sharecardLib.hasHighlights(hlNone) === false, '요약 파서: 구조 없는 메시지는 하이라이트 없음');
+    const xssCard = sharecardLib.renderShareHtml({ roomTitle: '<img src=x onerror=alert(1)>방', body: '### 결론\n- <script>alert(1)</script>\n', createdAt: Date.now() });
+    ok(!xssCard.includes('<img src=x') && !xssCard.includes('<script>alert(1)') && xssCard.includes('&lt;img src=x'), '공유 카드 HTML: 제목·본문 XSS 이스케이프');
+    ok(xssCard.includes('data-highlight="conclusion"') && xssCard.includes('class="share-cta"') && xssCard.includes('비서톡에서 나만의 AI 회의방 만들기'), '공유 카드 HTML: 하이라이트 · CTA 렌더');
+  } catch (e) {
+    ok(false, '30 A+B 예외: ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+  } finally {
+    try { await s.close(); } catch (e) { /* ignore */ }
   }
 }
 
@@ -3925,7 +4268,7 @@ async function p1Tests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270101-10"></script>'), 'index.html: theme.js?v=20270101-10 로드');
+    ok(html.includes('<script src="/theme.js?v=20270101-11"></script>'), 'index.html: theme.js?v=20270101-11 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -4013,8 +4356,55 @@ async function p1Tests() {
     ok(cssSrc.includes('html[data-theme="dark"] .room-shell') && !cssSrc.includes('html[data-theme="dark"] #view-join'), 'styles.css: 다크 스타일은 채팅방·모달에만 — 입장 화면(#view-join) 밝은 카드 유지');
   })();
 
+  // 29. 2027-01-01 A+B 개선 5종 — 정적 마커 (UI · 테마 · 보안)
+  (() => {
+    section('29. 2027-01-01 A+B 개선 5종 — 정적 마커 (내 방 목록 상단 · 상태 배지 · 모바일/회의록 UI · SSE · 공유 카드 · 테마)');
+    const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+    const shareCss = fs.readFileSync(path.join(ROOT, 'public/share.css'), 'utf8');
+    const shareJs = fs.readFileSync(path.join(ROOT, 'public/share.js'), 'utf8');
+    const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+    const dbSrc = fs.readFileSync(path.join(ROOT, 'lib/db.js'), 'utf8');
+    const cardSrc = fs.readFileSync(path.join(ROOT, 'lib/sharecard.js'), 'utf8');
+
+    /* 1) 첫 화면 내 방 목록 상단 + 마지막 방 이어하기 */
+    ok(html.indexOf('id="my-rooms"') > html.indexOf('</header>') && html.indexOf('id="my-rooms"') < html.indexOf('class="hero"'), 'index.html: #my-rooms 가 헤더 바로 아래 · 히어로보다 위(첫 화면 상단)');
+    ok(html.indexOf('id="my-rooms"') < html.indexOf('class="ai-marquee"') && html.indexOf('id="my-rooms"') < html.indexOf('class="bento"'), 'index.html: 내 방 목록이 마퀴·Bento 보다 위');
+    ok(html.includes('id="my-rooms" class="my-rooms" aria-label="내 방 목록" hidden'), 'index.html: 빈 내 방 목록은 숨김 유지(더미 0)');
+    for (const tok of ['my-rooms-resume', '▶ 마지막 방 이어하기', 'lastVisitedAt', 'sortedMyRooms', 'key-backup-tip']) ok(jsSrc.includes(tok), 'app.js: 내 방 목록/이어하기 마커 ' + tok);
+    ok(cssSrc.includes('#view-landing .my-rooms { margin: 12px 0 4px') && cssSrc.includes('.my-rooms-resume {') && cssSrc.includes('html[data-theme="light"] #view-landing .my-rooms-resume'), 'styles.css: 상단 내 방 목록 + 이어하기 CTA (다크/라이트)');
+
+    /* 2) 비서 응답 상태 배지 */
+    for (const tok of ['respBadgeNode', 'resp-badge', 'resp-fast', 'resp-poll', '⚡ 즉시 응답', '⏱ 주기 확인', 'seenAgoLabel', '방금 확인', '분 전 확인', 'botActivityOf', 'activityPillNode', 'activity-pill', '🛠️ 작업 중', '✅ 완료', '[작업 중', '[완료']) ok(jsSrc.includes(tok), 'app.js: 응답/활동 상태 배지 마커 ' + tok);
+    ok(jsSrc.includes('activityPillNode(a.id)') && jsSrc.includes('activityPillNode(b.id)') && jsSrc.includes('respBadgeNode(a, false)') && jsSrc.includes('respBadgeNode(b, true)'), 'app.js: 비서 스트립·사이드바 모두 배지 부착');
+    for (const sel of ['.resp-badge {', '.resp-fast {', '.resp-poll {', '.activity-working {', '.activity-done {', 'html[data-theme="dark"] .resp-fast', 'html[data-theme="dark"] .resp-poll', 'html[data-theme="dark"] .activity-working', 'html[data-theme="dark"] .activity-done']) ok(cssSrc.includes(sel), 'styles.css: 상태 배지 스타일(다크·라이트) ' + sel);
+
+    /* 3) 모바일/회의록 UI */
+    for (const tok of ['biseotalk_todo_open', 'readTodoOpenPref', 'writeTodoOpenPref', 'isMobileViewport', '전체 회의록 보기', '📋 접기', 'summary-highlight', 'summary-hl-sec', 'parseSummaryHighlights', 'summaryLong', 'summaryCollapsed', 'syncAppHeight', '--app-h']) ok(jsSrc.includes(tok), 'app.js: 모바일·회의록 요약 마커 ' + tok);
+    for (const sel of ['@media (max-width: 640px)', 'height: var(--app-h, 100dvh)', 'position: sticky; bottom: 0', 'env(safe-area-inset-bottom', '.summary-highlight {', '.btn-summary-toggle {', 'html[data-theme="dark"] .summary-highlight', '.todo-panel { animation: todoPanelIn']) ok(cssSrc.includes(sel), 'styles.css: 모바일 입력창 고정·요약 카드 마커 ' + sel);
+
+    /* 4) SSE 스트림 서버 구현 */
+    for (const tok of ["app.get('/api/ext/stream'", 'EXT_STREAM_HEARTBEAT_MS = 25000', 'EXT_STREAM_REPLAY_MAX = 100', 'event: ping', ': keepalive', 'last-event-id', 'event: hello', 'event: message', 'publishExternalStreamMessage', 'closeRoomExternalStreams', "req.on('close', cleanup)"]) ok(serverSrc.includes(tok), 'server.js: SSE 스트림 마커 ' + tok);
+    ok(dbSrc.includes('seq INTEGER') && dbSrc.includes('last_seq INTEGER NOT NULL DEFAULT 0') && dbSrc.includes('migrateMessageSeq') && dbSrc.includes('idx_messages_room_seq'), 'lib/db.js: seq·last_seq 자동 마이그레이션');
+    ok(dbSrc.includes("ensureColumn(this, 'external_bots', 'last_seen_at'") && dbSrc.includes('shared_summaries'), 'lib/db.js: last_seen_at·shared_summaries 스키마');
+
+    /* 5) 공유 카드 + 비로그인 열쇠 백업 */
+    for (const tok of ['shared_summaries', '/api/rooms/:id/messages/:msgId/share', '/api/rooms/:id/shares', '/api/shares/:shareId', "app.get('/s/:shareId'", 'noindex', 'og:title', '비서톡에서 나만의 AI 회의방 만들기', 'publicShareView', 'listShares', 'shareSummary', 'revokeShare', 'btn-summary-share', '🔗 공유 카드']) {
+      ok(serverSrc.includes(tok) || jsSrc.includes(tok) || cardSrc.includes(tok), '공유 카드 마커: ' + tok);
+    }
+    for (const tok of ['브라우저 데이터를 지우면 열쇠를 잃을 수 있어요', 'Google 로그인으로 자동 백업하거나 방 링크를 따로 저장해 두세요', 'settings-key-tip', 'my-rooms-key-tip']) ok(jsSrc.includes(tok), 'app.js: 비로그인 열쇠 백업 안내 ' + tok);
+    ok(cssSrc.includes('.key-backup-tip {') && cssSrc.includes('#view-landing .key-backup-tip'), 'styles.css: 열쇠 백업 안내 스타일');
+    ok(shareCss.includes('html[data-theme="light"]') && shareCss.includes('--sh-bg: #07080F') && shareCss.includes('.share-highlights') && shareCss.includes('.share-cta'), 'share.css: 공유 카드 다크/라이트 스타일');
+    ok(shareJs.includes('biseotalk_theme') && !/<script(?![^>]*\bsrc=)/i.test(shareJs), 'share.js: 테마 토글 · 인라인 스크립트 없음');
+    ok(!/<script(?![^>]*\bsrc=)/i.test(html) && !/\son[a-z]+="/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음 유지');
+    ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js: CSP script-src unsafe-inline 미추가 유지');
+    ok(cardSrc.includes('markdownLib.render(body)') && cardSrc.includes('content="noindex"') && !/<script(?![^>]*\bsrc=)/i.test(cardSrc), 'lib/sharecard.js: 서버 렌더 마크다운 · noindex · 인라인 스크립트 없음');
+  })();
+
   await serverTests(mock);
   await p1Tests();
+  await abTests();
 
   console.log('\n════════════════════════════════════════');
   console.log('통과 ' + pass + '건 · 실패 ' + fail + '건');
