@@ -4,8 +4,8 @@
    · 정적 검사 — admin.html/admin.js/admin.css · server.js · lib/mes.js
    · 임시 DATA_DIR + 임시 PORT 로 실제 server.js 를 띄워 HTTP 로 검증
      - 비로그인 401 · 일반 회원 403 · 관리자 200 (overview · POST · PUT · DELETE)
-     - mes_apps 초기 시드(6개) 값 일치 · 빈 테이블일 때만 시드
-     - 허용 목록 서비스 6개만 점검(SSRF: 쿼리·앱 URL 로 점검 대상이 바뀌지 않음)
+     - mes_apps 초기 시드(7개 · 비서톡 포함) 값 일치 · 빈 테이블일 때만 시드 · 기존 DB 비서톡 1회 마이그레이션
+     - 허용 목록 서비스 7개만 점검(SSRF: 쿼리·앱 URL 로 점검 대상이 바뀌지 않음) · 💬 비서톡 공개 상태(화이트리스트 필드)
      - 입력 검증(이름·분류·사용자 수·URL 스킴·길이·정렬)
      - CRUD 수명주기 · 감사 로그 · 재기동 후 영속성
    ═══════════════════════════════════════════════════════════════════════ */
@@ -97,12 +97,14 @@ const EXPECTED_SEED = [
   { id: 'fileview', name: '파일뷰', category: 'toss_miniapp', version: '토스 v1.1.1 / APK v1.1.1', platform: '토스 · 홈서버 · Android', reviewStatus: 'v1.1.1 출시됨', usersCount: 8, usersNote: '2026-12-25 토스 콘솔 집계', serviceUrl: 'https://filevew.apexscalping.com' },
   { id: 'wolgeuptong', name: '월급통', category: 'toss_miniapp', version: '토스 v1.0.5 / APK v1.0.5', platform: '토스 · 피클스토어 · Android', reviewStatus: 'v1.0.5 출시됨', usersCount: 7, usersNote: '2026-12-23 집계', serviceUrl: '' },
   { id: 'car-tablet', name: '차량용 태블릿', category: 'android', version: 'v0.15', platform: 'Android APK', reviewStatus: 'GitHub Release 배포', usersCount: null, usersNote: '', serviceUrl: 'https://github.com/jshi3352/time/releases' },
-  { id: 'pwa-store', name: 'PWA 스토어', category: 'home_app', version: '준비 중', platform: '홈서버 3003 예정', reviewStatus: '백엔드 미설치', usersCount: null, usersNote: '', serviceUrl: 'https://pwastore.apexscalping.com' }
+  { id: 'pwa-store', name: 'PWA 스토어', category: 'home_app', version: '준비 중', platform: '홈서버 3003 예정', reviewStatus: '백엔드 미설치', usersCount: null, usersNote: '', serviceUrl: 'https://pwastore.apexscalping.com' },
+  { id: 'biseotalk', name: '비서톡', category: 'home_app', version: 'v3.0.0', platform: '홈서버 3007 · 웹', reviewStatus: '운영 중', usersCount: null, usersNote: '', serviceUrl: 'https://biseotalk.com' }
 ];
 const EXPECTED_SERVICES = [
   { id: 'dtalk', port: 3001, url: 'https://dtalk.apexscalping.com/api/health' },
   { id: 'fileview', port: 3002, url: 'https://filevew.apexscalping.com/' },
   { id: 'gongsu', port: 3005, url: 'https://gongsu.apexscalping.com/' },
+  { id: 'biseotalk', port: 3007, url: 'https://biseotalk.com/api/health', fallback: 'https://biseotalk.com/' },
   { id: 'deploy-agent', port: 3004, url: 'https://deploy.apexscalping.com/health', fallback: 'https://deploy.apexscalping.com/' },
   { id: 'browser-agent', port: 3006, url: 'https://browser.apexscalping.com/health', fallback: 'https://browser.apexscalping.com/' },
   { id: 'pwastore', port: 3003, url: 'https://pwastore.apexscalping.com/' }
@@ -135,7 +137,27 @@ async function main() {
   ok(adminHtml.includes('🎛️ 통합 관리'), 'admin.html 탭 라벨 🎛️ 통합 관리');
   ok(adminHtml.includes('id="panel-mes"') && adminHtml.includes('data-panel="mes"'), 'admin.html 패널 #panel-mes');
   ok(adminHtml.includes('id="mes-app-modal"') && adminHtml.includes('id="mes-f-name"'), 'admin.html 앱 추가·수정 모달');
-  ok(adminHtml.includes('admin.js?v=20261231-3') && adminHtml.includes('admin.css?v=20261231-3'), 'admin.html 자산 버전 ?v=20261231-2');
+  ok(adminHtml.includes('admin.js?v=20270102-1') && adminHtml.includes('admin.css?v=20270102-1'), 'admin.html 자산 버전 ?v=20270102-1');
+  /* 🔑 AI API 키 발급 바로가기 — AppMES 탭 안 공식 링크 3곳(새 탭·noopener noreferrer) */
+  const mesPanel = adminHtml.slice(adminHtml.indexOf('id="panel-mes"'), adminHtml.indexOf('id="panel-browser"'));
+  ok(mesPanel.length > 0 && mesPanel.includes('id="mes-aikeys-card"') && mesPanel.includes('id="mes-aikeys"'), 'AppMES 패널 안에 🔑 AI API 키 발급 바로가기 섹션');
+  ok(mesPanel.includes('🔑 AI API 키 발급 바로가기'), 'AI API 키 섹션 제목');
+  ok(mesPanel.includes('href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"'), 'Gemini 공식 발급 링크(aistudio.google.com/apikey · 새 탭 · noopener noreferrer)');
+  ok(mesPanel.includes('href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer"'), 'OpenAI 공식 발급 링크(platform.openai.com/api-keys · 새 탭 · noopener noreferrer)');
+  ok(mesPanel.includes('href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer"'), 'Anthropic 공식 발급 링크(console.anthropic.com/settings/keys · 새 탭 · noopener noreferrer)');
+  ok((mesPanel.match(/class="ad-mes-aikey-btn"/g) || []).length === 3 && (mesPanel.match(/발급하러 가기/g) || []).length === 3, '발급 버튼 3개 각각 "발급하러 가기 ↗"');
+  ok(adminCss.includes('.ad-mes-aikey-grid{') && adminCss.includes('.ad-mes-aikey{') && adminCss.includes('.ad-mes-aikey-btn{') && adminCss.includes('.ad-mes-aikey-grid{grid-template-columns:minmax(0,1fr)}'), 'admin.css AI API 키 카드 스타일 · 모바일 1열');
+  /* 💬 비서톡(biseotalk.com) 관리 카드 */
+  ok(mesPanel.includes('id="mes-biseo-card"') && mesPanel.includes('id="mes-biseo"') && mesPanel.includes('id="mes-biseo-badge"'), 'AppMES 패널 안에 💬 비서톡 관리 카드');
+  ok(mesPanel.includes('href="https://biseotalk.com" target="_blank" rel="noopener noreferrer">비서톡 열기 ↗'), '비서톡 열기 링크(새 탭 · noopener noreferrer)');
+  ok(mesPanel.includes('href="https://biseotalk.com/admin.html" target="_blank" rel="noopener noreferrer">비서톡 관리자 열기 ↗'), '비서톡 관리자 열기 링크(새 탭 · noopener noreferrer)');
+  ok(mesPanel.includes('href="https://biseotalk.com/guides/" target="_blank" rel="noopener noreferrer">가이드 허브 ↗'), '비서톡 가이드 허브 링크(새 탭 · noopener noreferrer)');
+  ok(adminJs.includes('function mesRenderBiseo') && adminJs.includes('mesRenderBiseo();') && adminJs.includes('var b = MES_UI.data.biseotalk'), 'admin.js 비서톡 상태 렌더(mesRenderBiseo · overview.biseotalk)');
+  ok(adminJs.includes('mesBiseoUptime') && adminJs.includes('pushEnabled') && adminJs.includes('<span>방 개수</span>') && adminJs.includes('<span>메시지 수</span>') && adminJs.includes('<span>푸시 알림</span>'), 'admin.js 비서톡 방·메시지·푸시·가동시간 표시');
+  ok(adminCss.includes('.ad-mes-biseo-grid{') && adminCss.includes('.ad-mes-bstat{') && adminCss.includes('.ad-mes-biseo-fallback{') && adminCss.includes('.ad-mes-biseo-grid{grid-template-columns:repeat(2,minmax(0,1fr))'), 'admin.css 비서톡 카드 스타일 · 모바일 2열');
+  const biseoLib = mesLib.slice(mesLib.indexOf('function fetchBiseotalkHealth'), mesLib.indexOf('/* ── GitHub 최근 커밋'));
+  ok(biseoLib.length > 0 && !/authorization|bearer|token|secret|password/i.test(biseoLib), '비서톡 공개 상태 조회는 인증 헤더·토큰을 쓰지 않음');
+  ok(!/BISEO[A-Z_]*(TOKEN|SECRET|PASSWORD)/.test(serverJs + mesLib), 'dtalk-server 에 비서톡 관리자 토큰·비밀값 없음');
   ok(serverJs.includes("'/api/admin/mes/sync-users'") && serverJs.includes('MES_SYNC_TOKEN'), 'server.js sync-users · MES_SYNC_TOKEN 인증');
   ok(serverJs.includes('crypto.timingSafeEqual(gb, eb)') && mesLib.includes('function validateSyncPayload'), 'timing-safe 토큰 비교 · 동기화 입력 검증');
   ok(adminJs.includes('mesShortTime') && adminJs.includes('tossSync'), 'admin.js 토스 자동 갱신 기준일 표시');
@@ -156,9 +178,10 @@ async function main() {
   ok(!/searchParams[^\n]*\n?[^\n]*probeOnce/.test(serverJs) && serverJs.includes('MES.checkAllServices()'), '허용 목록 점검만 사용(요청 URL 미사용)');
 
   const MES = require(path.join(ROOT, 'lib', 'mes.js'));
-  eq(MES.MES_SEED_APPS.length, 6, '시드 앱 6개');
-  eq(MES.MES_SERVICES.length, 6, '허용 목록 서비스 6개');
+  eq(MES.MES_SEED_APPS.length, 7, '시드 앱 7개(기존 6 + 비서톡)');
+  eq(MES.MES_SERVICES.length, 7, '허용 목록 서비스 7개(기존 6 + 비서톡)');
   eq(MES.MES_CHANNELS.length, 5, '운영 채널 5개');
+  ok(MES.MES_BISEO && MES.MES_BISEO.url === 'https://biseotalk.com/api/health' && MES.MES_BISEO.adminUrl === 'https://biseotalk.com/admin.html' && MES.MES_BISEO.guideUrl === 'https://biseotalk.com/guides/', 'MES_BISEO 공개 상태 URL · 바로가기 URL 고정');
   ok(MES.MES_SERVICES.every((s) => /^https:\/\//.test(s.url) && allowedEndpoint(s.url)), '허용 목록 서비스 URL 전부 https 고정');
   ok(MES.MES_SERVICES.every((s) => !s.fallbackUrl || allowedEndpoint(s.fallbackUrl)), '폴백 URL 도 허용 목록 안');
   ok(MES.MES_CHANNELS.every((c) => EXPECTED_CHANNELS.indexOf(c.url) !== -1), '운영 채널 URL 5개 일치');
@@ -249,12 +272,12 @@ async function main() {
     eq(r.status, 200, '관리자 코드로 승격');
     eq(r.data.user && r.data.user.role, 'admin', '관리자 role 확인');
 
-    section('관리자 overview — 시드 6개 · 서비스 6개 · GitHub · 채널 5개');
+    section('관리자 overview — 시드 7개 · 서비스 7개 · GitHub · 채널 5개');
     r = await admin.req('GET', '/api/admin/mes/overview');
     eq(r.status, 200, '관리자 GET overview 200');
     const overview = r.data;
     ok(Array.isArray(overview.apps), 'apps 배열');
-    eq(overview.apps.length, 6, '시드 앱 6개');
+    eq(overview.apps.length, 7, '시드 앱 7개');
     EXPECTED_SEED.forEach((exp, i) => {
       const a = overview.apps[i] || {};
       eq(a.id, exp.id, '시드[' + i + '] id=' + exp.id);
@@ -275,7 +298,7 @@ async function main() {
     eq(tossUsers, 60, '토스 사용자 합계(실제 집계) 45+8+7=60');
 
     ok(Array.isArray(overview.services), 'services 배열');
-    eq(overview.services.length, 6, '허용 목록 서비스 6개만 반환');
+    eq(overview.services.length, 7, '허용 목록 서비스 7개만 반환');
     EXPECTED_SERVICES.forEach((exp, i) => {
       const s = overview.services[i] || {};
       eq(s.id, exp.id, '서비스[' + i + '] id=' + exp.id);
@@ -312,10 +335,30 @@ async function main() {
     ok(overview.channels.every((c, i) => c.url === EXPECTED_CHANNELS[i]), '운영 채널 URL 일치');
     ok(Number(overview.checkedAt) > 0 && Math.abs(Date.now() - overview.checkedAt) < 30000, 'checkedAt 최근 시각');
 
+    /* 💬 비서톡 공개 상태 — 서버가 https://biseotalk.com/api/health 를 대신 조회(화이트리스트 필드만) */
+    const bs = overview.biseotalk || {};
+    ok(bs.id === 'biseotalk' && bs.endpoint === 'https://biseotalk.com/api/health', 'overview.biseotalk — id·공개 엔드포인트');
+    ok(bs.siteUrl === 'https://biseotalk.com' && bs.adminUrl === 'https://biseotalk.com/admin.html' && bs.guideUrl === 'https://biseotalk.com/guides/', 'overview.biseotalk — 바로가기 URL 3개');
+    ok(['ok', 'error', 'down'].indexOf(bs.state) !== -1, 'overview.biseotalk.state 허용값 (' + bs.state + ')');
+    ok(typeof bs.ok === 'boolean' && Number.isInteger(bs.latencyMs) && bs.latencyMs >= 0, 'overview.biseotalk ok·latencyMs');
+    if (bs.state === 'ok') {
+      eq(bs.status, 200, '비서톡 공개 상태 HTTP 200');
+      ok(typeof bs.version === 'string' && bs.version.length > 0, '비서톡 버전 문자열 (' + bs.version + ')');
+      ok(bs.rooms === null || (Number.isInteger(bs.rooms) && bs.rooms >= 0), '비서톡 rooms 정수 또는 null (' + bs.rooms + ')');
+      ok(bs.messages === null || (Number.isInteger(bs.messages) && bs.messages >= 0), '비서톡 messages 정수 또는 null (' + bs.messages + ')');
+      ok(bs.pushEnabled === null || typeof bs.pushEnabled === 'boolean', '비서톡 pushEnabled 불리언 또는 null (' + bs.pushEnabled + ')');
+      ok(bs.uptimeSec === null || (Number.isInteger(bs.uptimeSec) && bs.uptimeSec >= 0), '비서톡 uptimeSec 정수 또는 null');
+      ok(Object.keys(bs).every((k) => ['id','name','port','endpoint','siteUrl','adminUrl','guideUrl','state','ok','status','latencyMs','error','cached','version','rooms','messages','pushEnabled','uptimeSec'].indexOf(k) !== -1), 'overview.biseotalk 응답은 화이트리스트 필드만');
+    } else {
+      ok(['timeout', 'unavailable', 'http_', 'bad_response'].some((p) => String(bs.error || '').indexOf(p) === 0), '비서톡 실패 시 안전한 error 코드 (' + bs.error + ')');
+    }
+    console.log('  · 비서톡 공개 상태: ' + bs.state + ' HTTP ' + bs.status + ' · v' + bs.version + ' · rooms=' + bs.rooms + ' · messages=' + bs.messages + ' · pushEnabled=' + bs.pushEnabled);
+    ok(overview.services.some((s) => s.id === 'biseotalk' && s.port === 3007 && s.endpoint === 'https://biseotalk.com/api/health'), '서비스 점검 목록에 비서톡(:3007 · 공개 /api/health) 포함');
+
     section('SSRF 방지 — 쿼리·앱 URL 로 점검 대상이 바뀌지 않음');
     r = await admin.req('GET', '/api/admin/mes/overview?url=http://127.0.0.1:1/&target=http://169.254.169.254/latest/meta-data/&refresh=1');
     eq(r.status, 200, '쿼리 붙은 overview 200');
-    eq(r.data.services.length, 6, '쿼리와 무관하게 서비스 6개');
+    eq(r.data.services.length, 7, '쿼리와 무관하게 서비스 7개');
     ok(r.data.services.every((s) => allowedEndpoint(s.endpoint)), '쿼리와 무관하게 endpoint 허용 목록 안');
     ok(!r.data.services.some((s) => /127\.0\.0\.1|169\.254/.test(s.endpoint)), '요청·메타데이터 주소로 점검하지 않음');
 
@@ -347,7 +390,7 @@ async function main() {
     bad = await admin.req('POST', '/api/admin/mes/apps', { name: 'x', sort_order: -1 });
     eq(bad.status, 400, '음수 sort_order → 400'); eq(bad.data.field, 'sort_order', 'sort_order field');
     r = await admin.req('GET', '/api/admin/mes/overview');
-    eq(r.data.apps.length, 6, '잘못된 POST 후에도 앱 6개 유지');
+    eq(r.data.apps.length, 7, '잘못된 POST 후에도 앱 7개 유지');
 
     section('POST 생성 · PUT 수정 · DELETE 삭제');
     r = await admin.req('POST', '/api/admin/mes/apps', {
@@ -371,9 +414,9 @@ async function main() {
     ok(Number(created.updatedAt) > 0, 'updatedAt 기록');
 
     r = await admin.req('GET', '/api/admin/mes/overview');
-    eq(r.data.apps.length, 7, '생성 후 overview 앱 7개');
+    eq(r.data.apps.length, 8, '생성 후 overview 앱 8개');
     ok(r.data.apps.some((a) => a.id === createdId), '생성 앱 목록에 포함');
-    eq(r.data.services.length, 6, '앱 추가와 무관하게 점검 서비스 6개');
+    eq(r.data.services.length, 7, '앱 추가와 무관하게 점검 서비스 7개');
     ok(r.data.services.every((s) => allowedEndpoint(s.endpoint)), '앱 service_url 은 점검 대상이 되지 않음(SSRF)');
 
     r = await admin.req('POST', '/api/admin/mes/apps', { name: '최소 앱' });
@@ -424,7 +467,7 @@ async function main() {
     eq(r.data.deleted, createdId, 'DELETE deleted=id');
     eq((await admin.req('DELETE', '/api/admin/mes/apps/' + createdId)).status, 404, '이미 삭제된 id DELETE → 404');
     r = await admin.req('GET', '/api/admin/mes/overview');
-    eq(r.data.apps.length, 7, '삭제 후 앱 7개(시드 6 + 최소 앱)');
+    eq(r.data.apps.length, 8, '삭제 후 앱 8개(시드 7 + 최소 앱)');
     ok(!r.data.apps.some((a) => a.id === createdId), '삭제된 앱 목록에서 제거');
 
     r = await admin.req('GET', '/api/admin/audit-logs?limit=50');
@@ -541,7 +584,7 @@ async function main() {
     ok(r.data.skipped.length === 1 && r.data.skipped[0].id === 'toss-noname' && r.data.skipped[0].reason === 'name_required', '이름 없는 새 앱 → skipped(name_required)');
 
     r = await admin.req('GET', '/api/admin/mes/overview');
-    eq(r.data.apps.length, 8, '동기화 후 overview 앱 8개(시드 6 + 최소 앱 + 새 토스앱)');
+    eq(r.data.apps.length, 9, '동기화 후 overview 앱 9개(시드 7 + 최소 앱 + 새 토스앱)');
     ok(r.data.tossSync && r.data.tossSync.statsDate === '2026-12-30' && Number(r.data.tossSync.at) > 0, 'overview tossSync — 기준일 2026-12-30 · 시각 기록');
     const gong2 = r.data.apps.filter((a) => a.id === 'gongsu-diary')[0] || {};
     eq(gong2.usersCount, 46, 'overview 공수달력 46명');
@@ -620,14 +663,14 @@ async function main() {
     eq(gNow.stats && gNow.stats.retention.day1, 45, 'overview 공수달력 stats.retention.day1 45');
     const fNow = r.data.apps.filter((a) => a.id === 'fileview')[0] || {};
     eq(fNow.stats, null, 'overview 파일뷰 stats null(지워짐)');
-    eq(r.data.apps.length, 8, 'stats 테스트 후 앱 8개 유지');
+    eq(r.data.apps.length, 9, 'stats 테스트 후 앱 9개 유지');
 
     section('재기동 — 수정·추가·삭제 유지 · 시드 중복 없음');
     await stopServer(srv);
     srv = await startServer(envTok);
     r = await admin.req('GET', '/api/admin/mes/overview');
     eq(r.status, 200, '재기동 후 overview 200 (기존 세션 유지)');
-    eq(r.data.apps.length, 8, '재기동 후 앱 8개 (시드 재삽입 없음)');
+    eq(r.data.apps.length, 9, '재기동 후 앱 9개 (시드 재삽입 없음)');
     eq(r.data.apps.filter((a) => a.name === '동네톡').length, 1, '시드 동네톡 중복 없음');
     ok(r.data.apps.some((a) => a.id === minimalId && a.name === '최소 앱 수정'), '재기동 후 추가 앱 유지');
     ok(!r.data.apps.some((a) => a.id === createdId), '재기동 후 삭제 앱 부활 없음');
@@ -659,7 +702,7 @@ async function main() {
     srv = await startServer(envTok);
     r = await admin.req('GET', '/api/admin/mes/overview');
     eq(r.status, 200, '마이그레이션 후 overview 200');
-    eq(r.data.apps.length, 8, '마이그레이션 후 앱 데이터 보존(8개)');
+    eq(r.data.apps.length, 9, '마이그레이션 후 앱 데이터 보존(9개)');
     eq(r.data.apps.filter((a) => a.id === 'gongsu-diary')[0].usersCount, 46, '마이그레이션 후 공수달력 사용자 수 보존');
     ok(r.data.apps.every((a) => a.stats === null), '새 stats_json 컬럼은 빈 값(모든 앱 stats null)');
     r = await tok.req('POST', '/api/admin/mes/sync-users', { apps: [Object.assign({}, gongBase, { stats: statsG })] });
@@ -670,6 +713,32 @@ async function main() {
     const usersAfter = db2.exec('SELECT COUNT(*) FROM users')[0].values[0][0];
     db2.close();
     eq(usersAfter, usersBefore, '마이그레이션 전후 users 수 동일(기존 데이터 손실 0)');
+
+    section('마이그레이션 — 기존 6개 DB 에 비서톡 행 1회만 추가 · 삭제 후 재부활 없음');
+    await stopServer(srv);
+    const db3 = new SQL.Database(new Uint8Array(fs.readFileSync(dbFile)));
+    db3.exec("DELETE FROM mes_apps WHERE id = 'biseotalk'");
+    db3.exec("DELETE FROM settings WHERE key = 'mes_biseo_seed_done'");
+    fs.writeFileSync(dbFile, Buffer.from(db3.export()));
+    db3.close();
+    srv = await startServer(envTok);
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    eq(r.status, 200, '구버전 DB(비서톡 행·플래그 없음) 재기동 overview 200');
+    eq(r.data.apps.length, 9, '기존 8개 앱은 그대로 + 비서톡 행만 1회 추가(9개)');
+    const biseoRow = r.data.apps.filter((a) => a.id === 'biseotalk')[0] || {};
+    eq(biseoRow.name, '비서톡', '추가된 비서톡 행 이름');
+    eq(biseoRow.serviceUrl, 'https://biseotalk.com', '비서톡 행 바로가기 URL');
+    ok(Number(biseoRow.sortOrder) > 7, '비서톡 행은 맨 뒤 sortOrder (' + biseoRow.sortOrder + ')');
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    eq(r.data.apps.filter((a) => a.id === 'biseotalk').length, 1, '재조회해도 비서톡 행 중복 없음');
+    r = await admin.req('DELETE', '/api/admin/mes/apps/biseotalk');
+    eq(r.status, 200, '비서톡 행 삭제 → 200');
+    await stopServer(srv);
+    srv = await startServer(envTok);
+    r = await admin.req('GET', '/api/admin/mes/overview');
+    eq(r.data.apps.length, 8, '비서톡 삭제 후 재기동 — 다시 넣지 않음(8개)');
+    ok(!r.data.apps.some((a) => a.id === 'biseotalk'), '비서톡 행 재부활 없음(mes_biseo_seed_done 플래그)');
+    eq(r.data.apps.filter((a) => a.id === 'gongsu-diary')[0].usersCount, 46, '비서톡 마이그레이션 전후 기존 앱 값 보존');
   } finally {
     await stopServer(srv);
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}

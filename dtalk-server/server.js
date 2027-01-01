@@ -566,12 +566,29 @@ async function initDb() {
    관리자가 수정·삭제한 뒤 재기동해도 다시 채워 넣지 않는다. */
 function seedMesAppsIfEmpty() {
   const cnt = q1('SELECT COUNT(*) AS n FROM mes_apps');
-  if (cnt && Number(cnt.n) > 0) return;
+  if (cnt && Number(cnt.n) > 0) { migrateBiseoAppOnce(); return; }
   const t = now();
   MES.MES_SEED_APPS.forEach((a, i) => {
     run('INSERT INTO mes_apps(id, name, category, version, platform, review_status, users_count, users_note, service_url, repo_url, note, sort_order, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [a.id, a.name, a.category, a.version, a.platform, a.review_status, a.users_count, a.users_note, a.service_url, a.repo_url, a.note, i + 1, t]);
   });
+  setSetting('mes_biseo_seed_done', 1);
+}
+/* 2027-01-02 비서톡 행을 mes_apps 에 한 번만 추가한다.
+   · 기존 행·관리자가 수정한 값은 그대로 두고 sort_order 맨 뒤에 비서톡 행만 새로 넣는다.
+   · settings 'mes_biseo_seed_done' 플래그로 한 번만 실행 — 관리자가 비서톡 행을 지우면 다시 넣지 않는다. */
+function migrateBiseoAppOnce() {
+  if (getSetting('mes_biseo_seed_done', 0)) return;
+  const exists = q1("SELECT 1 AS x FROM mes_apps WHERE id = 'biseotalk'");
+  if (!exists) {
+    const seed = MES.MES_SEED_APPS.filter((a) => a.id === 'biseotalk')[0];
+    if (seed) {
+      const mx = q1('SELECT COALESCE(MAX(sort_order), 0) AS mx FROM mes_apps');
+      run('INSERT INTO mes_apps(id, name, category, version, platform, review_status, users_count, users_note, service_url, repo_url, note, sort_order, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        [seed.id, seed.name, seed.category, seed.version, seed.platform, seed.review_status, seed.users_count, seed.users_note, seed.service_url, seed.repo_url, seed.note, (Number(mx && mx.mx) || 0) + 1, now()]);
+    }
+  }
+  setSetting('mes_biseo_seed_done', 1);
 }
 function mesAppsList() {
   return q('SELECT * FROM mes_apps ORDER BY sort_order ASC, updated_at ASC, name ASC').map(MES.rowToApp);
@@ -4010,18 +4027,21 @@ async function handleApi(req, res, url) {
 
     /* ── 관리자: 🎛️ 통합 관리 (AppMES) ──
        · overview: mes_apps + 허용 목록 홈서버 서비스 실시간 점검 + GitHub 최근 커밋 + 운영 채널
+         + 💬 비서톡 공개 상태(https://biseotalk.com/api/health · 공개 읽기 전용 필드만)
        · apps: 추가(POST) · 수정(PUT) · 삭제(DELETE)
        서비스 점검 URL 은 lib/mes.js 의 하드코딩 허용 목록만 사용한다(요청 값으로 URL 을 바꿀 수 없음). */
     if (method === 'GET' && p === '/api/admin/mes/overview') {
       const force = url.searchParams.get('refresh') === '1';
-      const [services, github] = await Promise.all([
+      const [services, github, biseotalk] = await Promise.all([
         MES.checkAllServices(),
-        MES.fetchGithubCommits({ timeoutMs: MES.MES_GITHUB_TIMEOUT_MS, force })
+        MES.fetchGithubCommits({ timeoutMs: MES.MES_GITHUB_TIMEOUT_MS, force }),
+        MES.fetchBiseotalkHealth({ timeoutMs: MES.MES_BISEO_TIMEOUT_MS, force })
       ]);
       return json(res, 200, {
         apps: mesAppsList(),
         services,
         github,
+        biseotalk,
         channels: MES.MES_CHANNELS,
         tossSync: mesTossSyncView(),
         checkedAt: now()

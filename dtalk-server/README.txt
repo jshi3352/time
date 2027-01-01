@@ -142,10 +142,14 @@
                       세션·구독·참여·차단·초대·메시지·토크·댓글을 삭제하고, 만든 방은 '탈퇴한 회원'으로 익명화(대화 보존),
                       신고·포인트 원장·결제 기록은 삭제 표식(deleted:…)으로 익명화해 보존합니다.
   · 🎛️ 통합 관리(AppMES): 관리자 페이지 “🎛️ 통합 관리” 탭 — mes_apps(SQLite) + lib/mes.js
-                      · GET /api/admin/mes/overview → apps(운영 메타데이터) · services(허용 목록 홈서버 6곳 실시간 HTTP 점검, 4초 제한) ·
-                        github(jshi3352/time 최근 커밋 5건 · 실패 시 안내 문구) · channels(운영 채널 5곳 고정 목록)
+                      · GET /api/admin/mes/overview → apps(운영 메타데이터) · services(허용 목록 홈서버 7곳 실시간 HTTP 점검, 4초 제한) ·
+                        github(jshi3352/time 최근 커밋 5건 · 실패 시 안내 문구) · channels(운영 채널 5곳 고정 목록) ·
+                        biseotalk(💬 비서톡 공개 https://biseotalk.com/api/health — 상태·버전·rooms·messages·pushEnabled·uptimeSec 만 화이트리스트 정규화 · 20초 성공 캐시 · 4초 제한 · 실패해도 안전한 JSON)
                       · POST /api/admin/mes/apps · PUT · DELETE /api/admin/mes/apps/:id — 모두 requireAdmin(비로그인 401 · 비관리자 403)
-                      · mes_apps 는 테이블이 비어 있을 때만 2026-12-30 기준 실제 확인값 6개를 시드하고, 수정·추가·삭제는 재기동해도 유지
+                      · mes_apps 는 테이블이 비어 있을 때만 2026-12-30 기준 실제 확인값 6개 + 2027-01-02 비서톡(1개)을 시드하고, 수정·추가·삭제는 재기동해도 유지
+                      · 기존 6개 앱이 있는 DB 에는 migrateBiseoAppOnce() 가 비서톡 행을 설정 플래그 'mes_biseo_seed_done' 로 한 번만 맨 뒤에 추가(기존 행·수정값 불변 · 관리자가 지우면 다시 넣지 않음)
+                      · 비서톡 관리자 인증·토큰은 dtalk-server 가 다루지 않음(비서톡 관리자 잠금은 비서톡 서버가 그대로 검사 · 링크만 제공)
+                      · “🔑 AI API 키 발급 바로가기” 카드 — Gemini(aistudio.google.com/apikey) · OpenAI(platform.openai.com/api-keys) · Claude(console.anthropic.com/settings/keys) 공식 발급 링크 3곳(새 탭 · noopener noreferrer)
                       · 서비스 점검 URL 은 lib/mes.js 의 하드코딩 허용 목록만 사용(요청 쿼리·앱 service_url 은 점검 대상이 아님 — SSRF 방지)
   · 채팅방 사진·파일  : 말풍선 왼쪽 📎 첨부 버튼 → 사진 보내기 / 파일 보내기 (최대 사진 10MB · 파일 15MB)
                       · 사진(jpg·jpeg·png·webp·gif)은 채팅방에 썸네일로 보이고 누르면 크게 보기(라이트박스 · 저장/닫기)

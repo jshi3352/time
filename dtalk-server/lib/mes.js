@@ -40,8 +40,9 @@ const MES_STATS_RETENTION_KEYS = ['day1', 'day2', 'day4', 'day7', 'day12'];
 const MES_STATS_INFLOW_KEYS = ['search', 'allTab', 'miniAppHome', 'other'];
 const MES_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/* 초기 시드 — 2026-12-30 기준 실제 확인된 운영 현황.
-   mes_apps 테이블이 비어 있을 때만 한 번 넣는다(관리자가 수정·삭제한 값은 건드리지 않는다). */
+/* 초기 시드 — 2026-12-30 기준 실제 확인된 운영 현황 · 2027-01-02 비서톡(공개 /api/health version 3.0.0) 추가.
+   mes_apps 테이블이 비어 있을 때만 한 번 넣는다(관리자가 수정·삭제한 값은 건드리지 않는다).
+   이미 앱이 들어 있는 기존 DB 에는 server.js 의 migrateBiseoAppOnce() 가 비서톡 행만 한 번 추가한다. */
 const MES_SEED_APPS = [
   {
     id: 'dongnetalk', name: '동네톡', category: 'home_app',
@@ -78,8 +79,25 @@ const MES_SEED_APPS = [
     version: '준비 중', platform: '홈서버 3003 예정',
     review_status: '백엔드 미설치', users_count: null, users_note: '',
     service_url: 'https://pwastore.apexscalping.com', repo_url: '', note: ''
+  },
+  {
+    id: 'biseotalk', name: '비서톡', category: 'home_app',
+    version: 'v3.0.0', platform: '홈서버 3007 · 웹',
+    review_status: '운영 중', users_count: null, users_note: '',
+    service_url: 'https://biseotalk.com', repo_url: '', note: ''
   }
 ];
+
+/* 💬 비서톡(biseotalk.com) — 공개 읽기 전용 /api/health 만 서버가 대신 조회한다.
+   · 관리자 인증·토큰·비밀값은 다루지 않는다(비서톡 관리자 잠금은 비서톡 서버가 그대로 검사).
+   · 응답은 아래 화이트리스트 필드만 숫자·문자열·불리언으로 정규화해 넘긴다. */
+const MES_BISEO = {
+  id: 'biseotalk', name: '비서톡', port: 3007,
+  url: 'https://biseotalk.com/api/health',
+  siteUrl: 'https://biseotalk.com',
+  adminUrl: 'https://biseotalk.com/admin.html',
+  guideUrl: 'https://biseotalk.com/guides/'
+};
 
 /* 홈서버 서비스 실시간 상태 점검 허용 목록.
    사용자가 보낸 URL·쿼리 파라미터·mes_apps.service_url 은 절대 점검 대상이 되지 않는다. */
@@ -87,6 +105,7 @@ const MES_SERVICES = [
   { id: 'dtalk', name: '동네톡', port: 3001, url: 'https://dtalk.apexscalping.com/api/health', link: 'https://dtalk.apexscalping.com/' },
   { id: 'fileview', name: '파일뷰', port: 3002, url: 'https://filevew.apexscalping.com/', link: 'https://filevew.apexscalping.com/' },
   { id: 'gongsu', name: '공수달력', port: 3005, url: 'https://gongsu.apexscalping.com/', link: 'https://gongsu.apexscalping.com/' },
+  { id: 'biseotalk', name: '비서톡', port: 3007, url: MES_BISEO.url, fallbackUrl: 'https://biseotalk.com/', link: MES_BISEO.siteUrl },
   { id: 'deploy-agent', name: 'deploy-agent', port: 3004, url: 'https://deploy.apexscalping.com/health', fallbackUrl: 'https://deploy.apexscalping.com/', link: 'https://deploy.apexscalping.com/' },
   { id: 'browser-agent', name: 'browser-agent', port: 3006, url: 'https://browser.apexscalping.com/health', fallbackUrl: 'https://browser.apexscalping.com/', link: 'https://browser.apexscalping.com/' },
   { id: 'pwastore', name: 'PWA 스토어', port: 3003, url: 'https://pwastore.apexscalping.com/', link: 'https://pwastore.apexscalping.com/', hint: '준비 중 · 백엔드 미설치 (연결 확인 페이지만 응답)' }
@@ -104,6 +123,8 @@ const MES_CHANNELS = [
 const MES_GITHUB_REPO = 'jshi3352/time';
 const MES_GITHUB_COMMITS_URL = 'https://api.github.com/repos/' + MES_GITHUB_REPO + '/commits?per_page=5';
 const MES_HEALTH_TIMEOUT_MS = 4000;
+const MES_BISEO_TIMEOUT_MS = 4000;
+const MES_BISEO_CACHE_MS = 20 * 1000;   // 비서톡 상태는 20초만 캐시(실시간에 가깝게)
 const MES_GITHUB_TIMEOUT_MS = 3500;
 const MES_GITHUB_CACHE_MS = 60 * 1000;
 
@@ -476,6 +497,64 @@ async function checkAllServices(timeoutMs) {
   return Promise.all(MES_SERVICES.map((svc) => checkService(svc, ms)));
 }
 
+/* ── 💬 비서톡 공개 상태(/api/health) ────────────────────────────── */
+let biseoCache = null;   // { at, value } — 성공 응답만 짧게 캐시
+function biseoIntOrNull(v) {
+  return (typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= 0 && v <= 100000000) ? v : null;
+}
+
+async function fetchBiseotalkHealth(opts) {
+  const timeoutMs = (opts && Number(opts.timeoutMs) > 0) ? Number(opts.timeoutMs) : MES_BISEO_TIMEOUT_MS;
+  const force = !!(opts && opts.force);
+  const base = {
+    id: MES_BISEO.id, name: MES_BISEO.name, port: MES_BISEO.port,
+    endpoint: MES_BISEO.url, siteUrl: MES_BISEO.siteUrl, adminUrl: MES_BISEO.adminUrl, guideUrl: MES_BISEO.guideUrl,
+    state: 'down', ok: false, status: null, latencyMs: 0, error: null, cached: false,
+    version: '', rooms: null, messages: null, pushEnabled: null, uptimeSec: null
+  };
+  if (!force && biseoCache && (Date.now() - biseoCache.at) < MES_BISEO_CACHE_MS) {
+    return Object.assign({}, biseoCache.value, { cached: true });
+  }
+  const started = Date.now();
+  try {
+    const res = await fetch(MES_BISEO.url, {
+      method: 'GET', redirect: 'follow',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'User-Agent': 'dongnetalk-mes/1.0', 'Accept': 'application/json' }
+    });
+    base.status = res.status;
+    base.latencyMs = Math.max(0, Date.now() - started);
+    if (!res.ok) {
+      base.state = 'error';
+      base.error = 'http_' + res.status;
+      try { if (res.body && res.body.cancel) await res.body.cancel(); } catch (e) {}
+      return base;
+    }
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!data || typeof data !== 'object' || Array.isArray(data) || data.ok !== true) {
+      base.state = 'error';
+      base.error = 'bad_response';
+      return base;
+    }
+    base.ok = true;
+    base.state = 'ok';
+    base.version = typeof data.version === 'string' ? data.version.replace(/[^0-9A-Za-z._-]/g, '').slice(0, 20) : '';
+    base.rooms = biseoIntOrNull(data.rooms);
+    base.messages = biseoIntOrNull(data.messages);
+    base.pushEnabled = typeof data.pushEnabled === 'boolean' ? data.pushEnabled : null;
+    base.uptimeSec = biseoIntOrNull(data.uptimeSec);
+    biseoCache = { at: Date.now(), value: base };
+    return base;
+  } catch (e) {
+    base.status = null;
+    base.state = 'down';
+    base.error = isTimeoutErr(e) ? 'timeout' : 'unavailable';
+    base.latencyMs = Math.max(0, Date.now() - started);
+    return base;
+  }
+}
+
 /* ── GitHub 최근 커밋 ────────────────────────────────────────────── */
 let ghCache = null;   // { at, value } — 짧은 캐시로 API 요청 한도 보호
 
@@ -538,6 +617,8 @@ module.exports = {
   MES_LIMITS,
   MES_SEED_APPS,
   MES_SERVICES,
+  MES_BISEO,
+  MES_BISEO_TIMEOUT_MS,
   MES_CHANNELS,
   MES_GITHUB_REPO,
   MES_GITHUB_COMMITS_URL,
@@ -560,5 +641,6 @@ module.exports = {
   validateSyncPayload,
   checkService,
   checkAllServices,
+  fetchBiseotalkHealth,
   fetchGithubCommits
 };

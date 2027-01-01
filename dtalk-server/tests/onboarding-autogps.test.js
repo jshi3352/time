@@ -217,7 +217,7 @@ function staticChecks() {
   section('A3. 버전·캐시');
   ok(sw.includes("const CACHE = 'dongnetalk-v32'"), 'sw.js 캐시 dongnetalk-v32');
   ok(html.includes('app.js?v=20261228-6') && html.includes('styles.css?v=20261228-6'), 'index.html 자산 ?v=20261228-6');
-  ok(admin.includes('admin.js?v=20261231-3') && admin.includes('admin.css?v=20261231-3') && admin.includes('styles.css?v=20261228-6'), 'admin.html 자산 ?v=20261228-6');
+  ok(admin.includes('admin.js?v=20270102-1') && admin.includes('admin.css?v=20270102-1') && admin.includes('styles.css?v=20261228-6'), 'admin.html 자산 ?v=20261228-6');
 
   section('A4. Google 가입 버튼 색상 구분 — Google 블루 + 4색 G');
   ok(/\.btn-google\{[^}]*background:#1A73E8/.test(css), 'styles.css .btn-google 배경 = Google 블루 #1A73E8');

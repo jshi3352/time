@@ -11,7 +11,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="fonts/pretendard.css?v=1.3.9">
 <link rel="stylesheet" href="styles.css?v=20261228-6">
-<link rel="stylesheet" href="admin.css?v=20261231-3">
+<link rel="stylesheet" href="admin.css?v=20270102-1">
 </head>
 <body class="ad-body">
 <div class="ad-shell" id="ad-shell">
@@ -164,6 +164,22 @@
         <div class="ad-mes-app-grid" id="mes-apps"><p class="ad-mes-loading">불러오는 중…</p></div>
       </section>
 
+      <!-- 💬 비서톡 (biseotalk.com) 관리 -->
+      <section class="ad-card ad-mes-biseo-card" id="mes-biseo-card" aria-labelledby="mes-biseo-title">
+        <div class="ad-card-head ad-mes-card-head">
+          <div>
+            <h2 id="mes-biseo-title">💬 비서톡 <span class="ad-chip">biseotalk.com · :3007</span> <span class="ad-badge" id="mes-biseo-badge">–</span></h2>
+            <p>AI 비서 단톡방 <b>비서톡</b>의 공개 상태를 홈서버가 대신 조회해 보여 줘요(<code>/api/health</code>). 방 내용·토큰·회원 정보는 가져오지 않으며, 비서톡 관리자 페이지는 비서톡 서버의 <b>단일 관리자 잠금</b>을 그대로 따라요.</p>
+          </div>
+          <div class="ad-btn-row ad-mes-biseo-links">
+            <a class="ad-btn line sm" href="https://biseotalk.com" target="_blank" rel="noopener noreferrer">비서톡 열기 ↗</a>
+            <a class="ad-btn solid sm" href="https://biseotalk.com/admin.html" target="_blank" rel="noopener noreferrer">비서톡 관리자 열기 ↗</a>
+            <a class="ad-btn line sm" href="https://biseotalk.com/guides/" target="_blank" rel="noopener noreferrer">가이드 허브 ↗</a>
+          </div>
+        </div>
+        <div class="ad-mes-biseo" id="mes-biseo"><p class="ad-mes-loading">불러오는 중…</p></div>
+      </section>
+
       <div class="ad-grid-2 ad-mes-bottom">
         <!-- GitHub 최근 커밋 -->
         <section class="ad-card">
@@ -186,6 +202,47 @@
           <div class="ad-mes-channels" id="mes-channels"><p class="ad-mes-loading">불러오는 중…</p></div>
         </section>
       </div>
+
+      <!-- 🔑 AI API 키 발급 바로가기 -->
+      <section class="ad-card ad-mes-aikey-card" id="mes-aikeys-card" aria-labelledby="mes-aikeys-title">
+        <div class="ad-card-head ad-mes-card-head">
+          <div>
+            <h2 id="mes-aikeys-title">🔑 AI API 키 발급 바로가기</h2>
+            <p>AI 기능에 연결할 때 쓰는 제공자별 <b>공식</b> API 키 발급 페이지예요. 새 탭에서 열리고, 키는 대개 발급 직후 한 번만 전체가 보이니 안전한 곳에 보관하세요.</p>
+          </div>
+          <span class="ad-mes-aikey-count">공식 발급처 3곳</span>
+        </div>
+        <div class="ad-mes-aikey-grid" id="mes-aikeys">
+          <article class="ad-mes-aikey" data-ai="gemini">
+            <div class="ad-mes-aikey-top">
+              <span class="ad-mes-aikey-ic is-gemini" aria-hidden="true">💎</span>
+              <div class="ad-mes-aikey-name"><h3>Gemini</h3><span>aistudio.google.com</span></div>
+              <span class="ad-badge resolved">무료 키 가능</span>
+            </div>
+            <p class="ad-mes-aikey-desc">구글 AI 스튜디오에서 제미나이 API 키를 발급해요. 무료 키로 시작할 수 있고, 무료 키는 만 18세 이상만 발급되며 입력한 내용이 Google 서비스 개선(학습)에 쓰일 수 있어요.</p>
+            <a class="ad-mes-aikey-btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">발급하러 가기 <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="ad-mes-aikey" data-ai="openai">
+            <div class="ad-mes-aikey-top">
+              <span class="ad-mes-aikey-ic is-openai" aria-hidden="true">🟢</span>
+              <div class="ad-mes-aikey-name"><h3>ChatGPT</h3><span>platform.openai.com</span></div>
+              <span class="ad-badge">사용량 결제</span>
+            </div>
+            <p class="ad-mes-aikey-desc">OpenAI 플랫폼 콘솔에서 API 키를 발급해요. 사용량 기반 결제라 콘솔에서 예산·지출 한도를 함께 걸어 두는 걸 권해요.</p>
+            <a class="ad-mes-aikey-btn" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">발급하러 가기 <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="ad-mes-aikey" data-ai="claude">
+            <div class="ad-mes-aikey-top">
+              <span class="ad-mes-aikey-ic is-claude" aria-hidden="true">🟠</span>
+              <div class="ad-mes-aikey-name"><h3>Claude</h3><span>console.anthropic.com</span></div>
+              <span class="ad-badge">사용량 결제</span>
+            </div>
+            <p class="ad-mes-aikey-desc">Anthropic 콘솔에서 Claude API 키를 발급해요. 긴 글·문서 정리에 강점이 있고 사용량 기반 결제예요.</p>
+            <a class="ad-mes-aikey-btn" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">발급하러 가기 <span aria-hidden="true">↗</span></a>
+          </article>
+        </div>
+        <p class="ad-mes-aikey-foot">결제·무료 범위·정책은 제공자가 바꿀 수 있으니 발급 전에 각 공식 페이지의 최신 안내를 확인하세요.</p>
+      </section>
     </section>
 
     <!-- ── 🌐 브라우저 모니터 ── -->
@@ -840,6 +897,6 @@
 </div>
 
 <div class="ad-toast" id="ad-toast" role="status" aria-live="polite"></div>
-<script src="admin.js?v=20261231-3"></script>
+<script src="admin.js?v=20270102-1"></script>
 </body>
 </html>

@@ -2167,6 +2167,60 @@
     }).join('') + '</ul>';
   }
 
+  /* 💬 비서톡(biseotalk.com) 공개 상태 — 방 개수·메시지·푸시 여부만 보여 준다(내용·토큰 없음) */
+  function mesBiseoUptime(sec) {
+    var s = Number(sec);
+    if (!isFinite(s) || s < 0) return '';
+    if (s < 60) return Math.floor(s) + '초';
+    if (s < 3600) return Math.floor(s / 60) + '분';
+    if (s < 86400) return Math.floor(s / 3600) + '시간 ' + Math.floor((s % 3600) / 60) + '분';
+    return Math.floor(s / 86400) + '일 ' + Math.floor((s % 86400) / 3600) + '시간';
+  }
+  function mesRenderBiseo() {
+    var el = $('#mes-biseo'); if (!el) return;
+    var badge = $('#mes-biseo-badge');
+    if (!MES_UI.data) {
+      if (badge) { badge.textContent = '–'; badge.className = 'ad-badge'; }
+      el.innerHTML = mesLoadingHtml('비서톡 공개 상태를 불러오는 중…');
+      return;
+    }
+    var b = MES_UI.data.biseotalk || null;
+    if (!b) {
+      if (badge) { badge.textContent = '상태 없음'; badge.className = 'ad-badge'; }
+      el.innerHTML = '<div class="ad-mes-biseo-fallback"><p>비서톡 상태 정보를 받지 못했어요. <b>실시간 재점검</b>을 눌러 다시 확인해 주세요.</p>' +
+        '<a href="https://biseotalk.com" target="_blank" rel="noopener noreferrer">비서톡 열기 ↗</a></div>';
+      return;
+    }
+    var info = mesStateInfo(b.state);
+    if (badge) {
+      badge.textContent = b.state === 'ok' ? 'online' : (b.state === 'error' ? ('오류' + (b.status ? ' ' + b.status : '')) : '연결 안 됨');
+      badge.className = 'ad-badge ' + info.tone;
+    }
+    if (b.state !== 'ok') {
+      var why = b.error === 'timeout' ? '응답 시간 초과' : (b.error === 'bad_response' ? '응답 형식 오류' : (b.status ? 'HTTP ' + b.status : '연결 실패'));
+      var siteHref = mesSafeUrl(b.siteUrl) || 'https://biseotalk.com';
+      el.innerHTML = '<div class="ad-mes-biseo-fallback">' +
+        '<p><b>지금 비서톡 상태를 불러오지 못했어요.</b> (' + esc(why) + ') 잠시 후 <b>실시간 재점검</b>을 눌러 다시 확인하거나 비서톡을 직접 열어 주세요.</p>' +
+        '<a href="' + esc(siteHref) + '" target="_blank" rel="noopener noreferrer">비서톡 열기 ↗</a>' +
+      '</div>';
+      return;
+    }
+    var pushText = b.pushEnabled === true ? '활성' : (b.pushEnabled === false ? '꺼짐' : '–');
+    var pushCls = b.pushEnabled === true ? 'is-on' : (b.pushEnabled === false ? 'is-off' : '');
+    var dash = '–';
+    var meta = [];
+    if (b.version) meta.push('비서톡 v' + esc(b.version));
+    if (b.uptimeSec !== null && b.uptimeSec !== undefined) meta.push('가동 ' + esc(mesBiseoUptime(b.uptimeSec)));
+    meta.push('공개 /api/health · HTTP ' + esc(b.status) + ' · ' + esc(b.latencyMs) + 'ms' + (b.cached ? ' · 캐시' : ''));
+    el.innerHTML = '<div class="ad-mes-biseo-grid">' +
+      '<div class="ad-mes-bstat is-ok"><span>서비스 상태</span><b>online</b><small class="ad-mes-bstat-sub">HTTP ' + esc(b.status) + ' · ' + esc(b.latencyMs) + 'ms</small></div>' +
+      '<div class="ad-mes-bstat"><span>방 개수</span><b>' + (b.rooms === null || b.rooms === undefined ? dash : mesNum(b.rooms) + '<small>개</small>') + '</b><small class="ad-mes-bstat-sub">rooms</small></div>' +
+      '<div class="ad-mes-bstat"><span>메시지 수</span><b>' + (b.messages === null || b.messages === undefined ? dash : mesNum(b.messages) + '<small>개</small>') + '</b><small class="ad-mes-bstat-sub">messages</small></div>' +
+      '<div class="ad-mes-bstat ' + pushCls + '"><span>푸시 알림</span><b>' + esc(pushText) + '</b><small class="ad-mes-bstat-sub">pushEnabled</small></div>' +
+    '</div>' +
+    '<p class="ad-mes-biseo-meta">' + meta.join(' · ') + '</p>';
+  }
+
   function renderMes(skipAutoLoad) {
     var panel = $('#panel-mes'); if (!panel) return;
     var errBox = $('#mes-error');
@@ -2179,6 +2233,7 @@
     mesRenderKpis();
     mesRenderServices();
     mesRenderApps();
+    mesRenderBiseo();
     mesRenderGithub();
     mesRenderChannels();
     if (!MES_UI.data && !skipAutoLoad && !MES_UI.loading && !MES_UI.error) mesLoad(false);

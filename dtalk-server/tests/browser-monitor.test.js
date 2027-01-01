@@ -188,7 +188,7 @@ async function main() {
   ok(adminHtml.includes('id="bm-tabs"') && adminHtml.includes('id="bm-capture"') && adminHtml.includes('캡처 새로고침'), 'admin.html 탭 목록 · 캡처 새로고침');
   ok(adminHtml.includes('id="bm-auto"') && adminHtml.includes('자동 갱신(5초)'), 'admin.html 자동 갱신(5초) 토글');
   ok(adminHtml.includes('id="bm-shot-img"') && adminHtml.includes('id="bm-activity"'), 'admin.html 미리보기 이미지 · 활동 로그');
-  ok(adminHtml.includes('admin.js?v=20261231-3') && adminHtml.includes('admin.css?v=20261231-3'), 'admin.html 자산 버전 ?v=20261231-3');
+  ok(adminHtml.includes('admin.js?v=20270102-1') && adminHtml.includes('admin.css?v=20270102-1'), 'admin.html 자산 버전 ?v=20270102-1');
   ok(adminJs.includes("'/api/admin/browser/status'") && adminJs.includes("'/api/admin/browser/check-logins'"), 'admin.js status · check-logins 호출');
   ok(adminJs.includes("'/api/admin/browser/screenshot'") && adminJs.includes("'/api/admin/browser/tabs/close'") && adminJs.includes("'/api/admin/browser/activity'"), 'admin.js screenshot · tabs/close · activity 호출');
   ok(adminJs.includes('function renderBrowser') && adminJs.includes('function bmCheckLogins') && adminJs.includes('function bmCapture') && adminJs.includes('function bmCloseTab'), 'admin.js 브라우저 모니터 렌더·확인·캡처·닫기 구현');
@@ -478,7 +478,7 @@ async function main() {
       eq(rr.status, 200, pth + ' → 200');
       ok(html.includes('data-tab="browser"') && html.includes('🌐 브라우저 모니터'), pth + ' 브라우저 모니터 탭');
       ok(html.includes('id="panel-browser"'), pth + ' #panel-browser 패널');
-      ok(html.includes('admin.js?v=20261231-3') && html.includes('admin.css?v=20261231-3'), pth + ' 자산 ?v=20261231-3');
+      ok(html.includes('admin.js?v=20270102-1') && html.includes('admin.css?v=20270102-1'), pth + ' 자산 ?v=20270102-1');
       ok(!html.includes('BROWSER_AGENT_TOKEN') && !html.includes(TEST_TOKEN), pth + ' 토큰 없음');
     }
 
