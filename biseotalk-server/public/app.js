@@ -251,8 +251,11 @@
       ),
       el('span', { class: 'my-rooms-resume-go', 'aria-hidden': 'true' }, '→')
     );
+    /* 2027-01-01 UX — 마지막 방은 위 이어하기 카드가 대신하므로 아래 목록에서 빼 중복을 없앤다.
+       rooms 1개: 이어하기 카드(+ 빼기 ×)만 · 2개 이상: 이어하기 카드 + 나머지 '다른 방' 목록 */
+    const others = rooms.slice(1);
     const list = el('div', { class: 'my-rooms-list' });
-    for (const r of rooms) {
+    for (const r of others) {
       const tplInfo = S.templates.find((t) => t.id === r.template);
       const sub = (tplInfo ? tplInfo.name : (r.template || '방')) + ' · ' + (r.role === 'owner' ? '방장' : '멤버') + ' · ' + fmtAgo(r.lastVisitedAt);
       list.append(el('div', { class: 'my-room-card', 'data-room-id': r.roomId },
@@ -270,14 +273,26 @@
         }, '×')
       ));
     }
+    /* 이어하기 카드 옆의 작은 × — 목록에서만 빼고 방은 그대로 둔다 */
+    const resumeRemove = el('button', {
+      class: 'my-rooms-resume-remove', type: 'button', 'data-remove-room': latest.roomId,
+      'aria-label': (latest.title || '방') + ' 목록에서 빼기', title: '목록에서 빼기 (방은 그대로 남아요)',
+      onClick: (ev) => { ev.stopPropagation(); removeMyRoom(latest.roomId); },
+    }, '×');
+    const resumeRow = el('div', { class: 'my-rooms-resume-row' + (others.length ? '' : ' my-rooms-resume-row-solo') }, resumeBtn, resumeRemove);
     box.append(
       el('div', { class: 'my-rooms-head' },
         el('h2', { class: 'my-rooms-title', text: '내 방 목록' }),
         el('span', { class: 'my-rooms-sub', text: '이 브라우저에 자동으로 기억해요' })
       ),
-      resumeBtn,
-      list
+      resumeRow
     );
+    if (others.length) {
+      box.append(
+        el('div', { class: 'my-rooms-other-label', text: '다른 방 · ' + others.length + '개' }),
+        list
+      );
+    }
     if (!S.loginUser) box.append(keyBackupTipNode('my-rooms-key-tip'));
     box.hidden = false;
   }
@@ -399,6 +414,13 @@
         el('button', { class: 'auth-logout', id: 'btn-logout', type: 'button', 'aria-label': 'Google 로그아웃', onClick: logoutGoogle }, '로그아웃')
       );
       slot.append(chip);
+      /* 🛠️ 관리자에게만 보이는 관리자 페이지 버튼 — ADMIN_EMAIL 일치(서버 /api/me isAdmin===true)일 때만 DOM 에 만든다 */
+      if (S.loginUser.isAdmin === true) {
+        slot.append(el('a', { class: 'admin-link', id: 'btn-admin-link', href: '/admin.html', title: '관리자 페이지로 이동', 'aria-label': '관리자 페이지 열기' },
+          el('span', { class: 'admin-link-icon', 'aria-hidden': 'true' }, '🛠️'),
+          el('span', { class: 'admin-link-text', text: ' 관리자' })
+        ));
+      }
       return;
     }
     if (S.authStatus.googleEnabled) {

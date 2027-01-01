@@ -1448,7 +1448,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-11') && home.text.includes('styles.css?v=20270101-11') && home.text.includes('markdown.js?v=20270101-11') && home.text.includes('theme.js?v=20270101-11'), '정적 자산 버전 쿼리 갱신(?v=20270101-11)');
+    ok(home.text.includes('app.js?v=20270101-12') && home.text.includes('styles.css?v=20270101-12') && home.text.includes('markdown.js?v=20270101-12') && home.text.includes('theme.js?v=20270101-12'), '정적 자산 버전 쿼리 갱신(?v=20270101-12)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -2417,7 +2417,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270101-11') && pageHtml.includes('/theme.js?v=20270101-11') && pageHtml.includes('/share.js?v=20270101-11'), '공유 페이지 정적 자산 ?v=20270101-11');
+    ok(pageHtml.includes('/share.css?v=20270101-12') && pageHtml.includes('/theme.js?v=20270101-12') && pageHtml.includes('/share.js?v=20270101-12'), '공유 페이지 정적 자산 ?v=20270101-12');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -4058,7 +4058,10 @@ async function abTests() {
       const otherLogin = await loginAs('other@gmail.com', 'sub-other');
       ok(otherLogin.cbLoc.startsWith('/?login=s_'), '일반 로그인은 /?login= 으로 이동');
       const otherTok = otherLogin.token;
-      eq((await cB.req('GET', '/api/me', undefined, { token: otherTok })).status, 200, '타인 세션 /api/me 200 (로그인 자체는 정상)');
+      const meOther = await cB.req('GET', '/api/me', undefined, { token: otherTok });
+      eq(meOther.status, 200, '타인 세션 /api/me 200 (로그인 자체는 정상)');
+      eq(meOther.data.user && meOther.data.user.isAdmin, false, '26-B isAdmin: 비관리자(타인) 세션은 isAdmin false');
+      ok(!meOther.text.toLowerCase().includes('admin@example.com') && !/admin_?email/i.test(meOther.text), '26-B 비관리자 /api/me 응답에 ADMIN_EMAIL 값·키 미노출');
       const ovOther = await cB.req('GET', '/api/admin/overview', undefined, { token: otherTok });
       eq(ovOther.status, 403, '타인 이메일 overview 403');
       eq(ovOther.data.error, 'forbidden', '403 오류 코드 forbidden');
@@ -4076,6 +4079,11 @@ async function abTests() {
       ok(adminLogin.cbLoc.startsWith('/admin.html?login=s_'), 'next=admin 로그인은 /admin.html?login=세션 으로 이동');
       const adminTok = adminLogin.token;
       ok(adminTok.startsWith('s_') && adminTok.length > 30, '관리자 세션 토큰 발급');
+      const meAdmin = await cB.req('GET', '/api/me', undefined, { token: adminTok });
+      eq(meAdmin.status, 200, '26-B isAdmin: 관리자 세션 /api/me 200');
+      eq(meAdmin.data.user && meAdmin.data.user.isAdmin, true, '26-B isAdmin: ADMIN_EMAIL 과 대소문자·공백 정규화 일치하는 로그인만 isAdmin true');
+      ok(typeof meAdmin.data.user.isAdmin === 'boolean' && !/admin_?email/i.test(meAdmin.text), '26-B 관리자 /api/me 에도 ADMIN_EMAIL 설정값·키를 따로 싣지 않음(isAdmin 불리언만)');
+      eq((await cB.req('GET', '/api/me')).status, 401, '26-B isAdmin: 무인증 /api/me 401 (isAdmin 필드 없음)');
       // 관리자 이메일 대소문자·공백 정규화 (ADMIN_EMAIL=' Admin@Example.com ' ↔ 로그인 'admin@example.com')
       const ov = await cB.req('GET', '/api/admin/overview', undefined, { token: adminTok });
       eq(ov.status, 200, '관리자 overview 200');
@@ -4268,7 +4276,7 @@ async function abTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270101-11"></script>'), 'index.html: theme.js?v=20270101-11 로드');
+    ok(html.includes('<script src="/theme.js?v=20270101-12"></script>'), 'index.html: theme.js?v=20270101-12 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -4400,6 +4408,178 @@ async function abTests() {
     ok(!/<script(?![^>]*\bsrc=)/i.test(html) && !/\son[a-z]+="/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음 유지');
     ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js: CSP script-src unsafe-inline 미추가 유지');
     ok(cardSrc.includes('markdownLib.render(body)') && cardSrc.includes('content="noindex"') && !/<script(?![^>]*\bsrc=)/i.test(cardSrc), 'lib/sharecard.js: 서버 렌더 마크다운 · noindex · 인라인 스크립트 없음');
+  })();
+
+  // 31. 2027-01-01 UX — 내 방 목록 중복 제거 · 관리자 전용 🛠️ 관리자 버튼 (app.js 렌더 함수를 가짜 DOM 으로 실제 실행)
+  (() => {
+    section('31. UX — 마지막 방 이어하기 vs 내 방 목록 중복 제거 · 관리자에게만 보이는 🛠️ 관리자 버튼 (#btn-admin-link)');
+    const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+    const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+
+    function sliceFn(name, endMarker) {
+      const a = jsSrc.indexOf('function ' + name + '(');
+      const b = a >= 0 ? jsSrc.indexOf(endMarker, a) : -1;
+      return a >= 0 && b > a ? jsSrc.slice(a, b) : '';
+    }
+    const myRoomsFnSrc = sliceFn('renderMyRooms', '  async function openMyRoom(entry) {');
+    const authSlotFnSrc = sliceFn('renderAuthSlot', '  /* ── API ──');
+    ok(myRoomsFnSrc.length > 800 && myRoomsFnSrc.includes('rooms.slice(1)'), 'app.js: renderMyRooms 소스 추출(중복 제거 로직 포함)');
+    ok(authSlotFnSrc.length > 500 && authSlotFnSrc.includes('btn-admin-link'), 'app.js: renderAuthSlot 소스 추출(관리자 버튼 포함)');
+
+    /* 가짜 DOM 노드 — el(tag, props, ...kids) / clear / append 만 구현 */
+    function makeEl(tag, props, ...kids) {
+      const n = { tag, props: props || {}, children: [], append(...more) { this.children.push(...more); } };
+      const push = (k) => { if (k === null || k === undefined || k === false) return; if (Array.isArray(k)) k.forEach(push); else n.children.push(k); };
+      kids.forEach(push);
+      return n;
+    }
+    function walk(node, out) {
+      out = out || [];
+      if (!node || typeof node !== 'object') return out;
+      out.push(node);
+      for (const c of node.children || []) walk(c, out);
+      return out;
+    }
+    function all(root) { return walk(root, []); }
+    function byClass(root, cls) { return all(root).filter((n) => n.props && String(n.props.class || '').split(/\s+/).includes(cls)); }
+    function byId(root, id) { return all(root).filter((n) => n.props && n.props.id === id); }
+    function textOf(node) {
+      if (typeof node === 'string') return node;
+      if (!node || !node.children) return '';
+      const own = node.props && typeof node.props.text === 'string' ? node.props.text : '';
+      return own + node.children.map(textOf).join('');
+    }
+    function countText(root, text) { return all(root).filter((n) => n.props && n.props.text === text).length; }
+    function makeBox() { return { hidden: true, children: [], append(...n) { this.children.push(...n); } }; }
+
+    /* ── 31-A. renderMyRooms ── */
+    const box = makeBox();
+    const s1 = { S: { myRooms: [], templates: [{ id: 'meeting', name: '업무 회의' }, { id: 'travel', name: '여행' }], loginUser: null } };
+    const renderMyRooms = new Function('S', 'el', 'clear', 'fmtAgo', 'sortedMyRooms', 'openMyRoom', 'removeMyRoom', 'keyBackupTipNode', '$',
+      myRoomsFnSrc + '\nreturn renderMyRooms;')(
+      s1.S, makeEl, (b) => { b.children = []; }, () => '방금 전',
+      () => [...s1.S.myRooms].sort((a, b) => (b.lastVisitedAt || 0) - (a.lastVisitedAt || 0)),
+      () => {}, () => {}, (id) => makeEl('p', { class: 'key-backup-tip', id }), (sel) => (sel === '#my-rooms' ? box : null)
+    );
+
+    /* 0개 — 숨김(빈 상자 없음) */
+    s1.S.myRooms = [];
+    renderMyRooms();
+    ok(box.hidden === true && box.children.length === 0, '내 방 0개: #my-rooms 숨김 유지(빈 박스 없음)');
+
+    /* 1개 — 이어하기 카드만, 아래 .my-rooms-list 에 같은 방 중복 없음 */
+    s1.S.myRooms = [{ roomId: 'r1', title: '업무 회의', template: 'meeting', emoji: '💼', role: 'owner', lastVisitedAt: 5000 }];
+    renderMyRooms();
+    ok(box.hidden === false, '내 방 1개: #my-rooms 표시');
+    eq(byClass(box, 'my-rooms-list').length, 0, '내 방 1개: .my-rooms-list 자체를 만들지 않음(중복 카드 0)');
+    eq(byClass(box, 'my-room-card').length, 0, '내 방 1개: .my-room-card 0개');
+    eq(byId(box, 'my-rooms-resume').length, 1, '내 방 1개: ▶ 마지막 방 이어하기 카드 1개');
+    eq(countText(box, '업무 회의'), 1, '내 방 1개: 화면에 "업무 회의" 제목은 정확히 1번만(중복 없음)');
+    eq(byClass(box, 'my-rooms-resume-remove').length, 1, '내 방 1개: 이어하기 카드 옆 작은 × (목록에서 빼기)');
+    eq(byClass(box, 'my-rooms-resume-remove')[0].props['data-remove-room'], 'r1', '내 방 1개: × 버튼이 그 방 id 를 가리킴');
+    eq(byClass(box, 'key-backup-tip').length, 1, '비로그인: 열쇠 백업 안내 유지(1개)');
+
+    /* 1개 + 로그인 — 열쇠 백업 안내 없음 */
+    s1.S.loginUser = { name: '성환', email: 'jshi516@gmail.com', isAdmin: false };
+    renderMyRooms();
+    eq(byClass(box, 'key-backup-tip').length, 0, 'Google 로그인 중: 열쇠 백업 안내 없음');
+    eq(countText(box, '업무 회의'), 1, 'Google 로그인 중 1개 방: 여전히 제목 1번만');
+
+    /* 2개 — 이어하기(최신) + '다른 방' 목록에는 나머지 1개만 (rooms[0] 제외) */
+    s1.S.myRooms = [
+      { roomId: 'r-old', title: '제주 여행', template: 'travel', emoji: '✈️', role: 'member', lastVisitedAt: 3000 },
+      { roomId: 'r-new', title: '업무 회의', template: 'meeting', emoji: '💼', role: 'owner', lastVisitedAt: 9000 },
+    ];
+    renderMyRooms();
+    const resume = byId(box, 'my-rooms-resume');
+    eq(resume.length, 1, '내 방 2개: 이어하기 카드 1개');
+    ok(textOf(resume[0]).includes('업무 회의'), '내 방 2개: 이어하기 카드는 가장 최근 방(업무 회의)');
+    const lists2 = byClass(box, 'my-rooms-list');
+    eq(lists2.length, 1, '내 방 2개: 다른 방 목록(.my-rooms-list) 1개');
+    const cards = byClass(box, 'my-room-card');
+    eq(cards.length, 1, '내 방 2개: .my-room-card 는 나머지 1개만');
+    eq(cards[0].props['data-room-id'], 'r-old', '내 방 2개: 목록 카드는 rooms[0] 이 아닌 나머지 방(r-old)');
+    ok(!all(lists2[0]).some((n) => n.props && n.props['data-room-id'] === 'r-new'), '내 방 2개: .my-rooms-list 안에 rooms[0](r-new) 없음');
+    eq(countText(box, '업무 회의'), 1, '내 방 2개: 최신 방 제목은 이어하기 카드에만 1번');
+    eq(countText(box, '제주 여행'), 1, '내 방 2개: 나머지 방 제목은 목록에만 1번');
+    const otherLabel = byClass(box, 'my-rooms-other-label');
+    ok(otherLabel.length === 1 && textOf(otherLabel[0]).includes('다른 방'), '내 방 2개: "다른 방" 구분 라벨 표시');
+    ok(otherLabel.length === 1 && textOf(otherLabel[0]).includes('1개'), '내 방 2개: 다른 방 개수 표시(1개)');
+    const order = box.children.map((c) => c.props && c.props.class);
+    ok(order.indexOf('my-rooms-head') === 0 && order.indexOf('my-rooms-resume-row') === 1 && order.indexOf('my-rooms-other-label') === 2 && order.indexOf('my-rooms-list') === 3, '내 방 2개: 헤더 → 이어하기 → 다른 방 라벨 → 목록 순서');
+
+    /* 3개 — 목록에는 나머지 2개 */
+    s1.S.myRooms.push({ roomId: 'r-mid', title: '회의록 정리', template: 'meeting', emoji: '📝', role: 'owner', lastVisitedAt: 6000 });
+    renderMyRooms();
+    eq(byClass(box, 'my-room-card').length, 2, '내 방 3개: 목록 카드 2개(나머지)');
+    ok(!byClass(box, 'my-room-card').some((c) => c.props['data-room-id'] === 'r-new'), '내 방 3개: 최신 방은 목록에서 제외');
+    ok(byClass(box, 'my-rooms-other-label')[0] && textOf(byClass(box, 'my-rooms-other-label')[0]).includes('2개'), '내 방 3개: 다른 방 2개 라벨');
+
+    /* ── 31-B. renderAuthSlot — isAdmin === true 일 때만 #btn-admin-link ── */
+    const slot = makeBox();
+    const s2 = { S: { loginUser: null, authStatus: { googleEnabled: true } } };
+    const renderAuthSlot = new Function('S', '$', 'el', 'clear', 'googleGlyph', 'logoutGoogle',
+      authSlotFnSrc + '\nreturn renderAuthSlot;')(
+      s2.S, (sel) => (sel === '#auth-slot' ? slot : null), makeEl, (b) => { b.children = []; },
+      () => makeEl('svg', { class: 'google-g' }), () => {}
+    );
+
+    /* 비로그인 — 버튼 없음 */
+    renderAuthSlot();
+    eq(byId(slot, 'btn-admin-link').length, 0, '비로그인: #btn-admin-link DOM 에 없음');
+    eq(byId(slot, 'btn-google-login').length, 1, '비로그인(구글 켜짐): Google 로그인 버튼만');
+
+    /* 관리자 로그인 — 프로필 칩 바로 옆에 🛠️ 관리자 링크 */
+    s2.S.loginUser = { name: '성환', email: 'jshi516@gmail.com', isAdmin: true };
+    renderAuthSlot();
+    const adminLinks = byId(slot, 'btn-admin-link');
+    eq(adminLinks.length, 1, '관리자 로그인(isAdmin:true): #btn-admin-link 1개 렌더');
+    eq(adminLinks[0].tag, 'a', '관리자 버튼은 <a> 링크');
+    eq(adminLinks[0].props.href, '/admin.html', '관리자 버튼 href="/admin.html"');
+    eq(textOf(adminLinks[0]).trim(), '🛠️ 관리자', '관리자 버튼 라벨 "🛠️ 관리자"');
+    eq(slot.children.length, 2, '관리자 로그인: 프로필 칩 + 관리자 버튼 2개');
+    ok(slot.children[0].props && slot.children[0].props.id === 'auth-chip' && slot.children[1].props.id === 'btn-admin-link', '관리자 버튼이 Google 프로필 칩 바로 오른쪽에 배치');
+    ok(adminLinks[0].props['aria-label'] && adminLinks[0].props.title, '관리자 버튼 aria-label·title 포함(접근성)');
+
+    /* 로그아웃 — 즉시 DOM 에서 사라짐 */
+    s2.S.loginUser = null;
+    renderAuthSlot();
+    eq(byId(slot, 'btn-admin-link').length, 0, '로그아웃 후: #btn-admin-link 즉시 제거');
+    ok(!JSON.stringify(slot).includes('btn-admin-link') && !JSON.stringify(slot).includes('admin-link'), '로그아웃 후: DOM 트리에 관리자 버튼 흔적 없음');
+
+    /* 비관리자 — isAdmin false · 값 없음 · 문자열 "true" 모두 버튼 없음 */
+    for (const [label, lu] of [
+      ['isAdmin:false', { name: '일반', email: 'other@gmail.com', isAdmin: false }],
+      ['isAdmin 없음', { name: '일반', email: 'other@gmail.com' }],
+      ['isAdmin:"true"(문자열)', { name: '일반', email: 'other@gmail.com', isAdmin: 'true' }],
+      ['isAdmin:1', { name: '일반', email: 'other@gmail.com', isAdmin: 1 }],
+    ]) {
+      s2.S.loginUser = lu;
+      renderAuthSlot();
+      eq(byId(slot, 'btn-admin-link').length, 0, '비관리자(' + label + '): #btn-admin-link DOM 에 없음');
+      eq(byId(slot, 'auth-chip').length, 1, '비관리자(' + label + '): 프로필 칩은 정상 표시');
+      ok(!JSON.stringify(slot).includes('admin-link') && !textOf(slot).includes('관리자 페이지'), '비관리자(' + label + '): 관리자 버튼·문구 DOM 에 없음');
+    }
+
+    /* 관리자 → 일반 로그인으로 바뀌면 버튼 제거 */
+    s2.S.loginUser = { name: '성환', email: 'jshi516@gmail.com', isAdmin: true };
+    renderAuthSlot();
+    eq(byId(slot, 'btn-admin-link').length, 1, '관리자 재로그인: 버튼 다시 표시');
+    s2.S.loginUser = { name: '다른 사람', email: 'other@gmail.com', isAdmin: false };
+    renderAuthSlot();
+    eq(byId(slot, 'btn-admin-link').length, 0, '관리자→비관리자 전환: 버튼 제거');
+
+    /* 정적 마커 — 서버 isAdmin 계산 · index.html 동적 전용 · CSS 다크/라이트/모바일 */
+    ok(serverSrc.includes("app.get('/api/me'") && /const isAdmin = Boolean\(adminEnabled && s\.user\.email && String\(s\.user\.email\)\.toLowerCase\(\) === adminEmail\)/.test(serverSrc), 'server.js: /api/me 가 adminEmail 과 대소문자 비교해 isAdmin 불리언 계산');
+    ok(!serverSrc.includes('/api/me\', (req, res) => {\n    const s = resolveSession(req);\n    if (!s) return sendError(res, 401, \'login_required\', \'로그인이 필요해요.\');\n    res.json({ ok: true, user: { id: s.user.id, name: s.user.name, email: s.user.email, picture: s.user.picture, adminEmail') && !/user:\s*\{[^}]*adminEmail\s*:/.test(serverSrc), 'server.js: /api/me 응답에 ADMIN_EMAIL 값을 내려주지 않음(isAdmin 불리언만)');
+    ok(serverSrc.includes('function requireAdmin') && serverSrc.includes("if (!email || email !== adminEmail) return sendError(res, 403, 'forbidden'"), 'server.js: /api/admin/* requireAdmin 서버 보호 그대로 유지');
+    ok(!html.includes('btn-admin-link') && !html.includes('admin-link'), 'index.html: 관리자 버튼은 정적 HTML 에 없음(로그인 후 JS 가 관리자에게만 생성)');
+    ok(!/<script(?![^>]*\bsrc=)/i.test(html) && !/\son[a-z]+="[^"]*"/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP 유지)');
+    ok(jsSrc.includes("id: 'btn-admin-link', href: '/admin.html'") && jsSrc.includes("if (S.loginUser.isAdmin === true)"), 'app.js: isAdmin === true 일 때만 /admin.html 링크 생성');
+    for (const sel of ['.admin-link {', '#view-landing .admin-link {', 'html[data-theme="light"] #view-landing .admin-link {', '.admin-link-text { display: none; }', '.auth-slot:has(.admin-link) .auth-email { display: none; }', '.auth-slot:has(.admin-link) .auth-sync { display: none; }']) ok(cssSrc.includes(sel), 'styles.css 관리자 버튼 스타일(다크/라이트/모바일): ' + sel);
+    for (const sel of ['.my-rooms-resume-row {', '.my-rooms-resume-row-solo {', '.my-rooms-resume-remove {', '.my-rooms-other-label {', 'html[data-theme="light"] #view-landing .my-rooms-resume-remove {', 'html[data-theme="light"] #view-landing .my-rooms-other-label {', '.my-rooms-resume-row-solo { margin-bottom: 0; }']) ok(cssSrc.includes(sel), 'styles.css 내 방 목록 중복 제거 레이아웃: ' + sel);
   })();
 
   await serverTests(mock);

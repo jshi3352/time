@@ -1456,7 +1456,9 @@ async function createBiseoServer(options) {
   app.get('/api/me', (req, res) => {
     const s = resolveSession(req);
     if (!s) return sendError(res, 401, 'login_required', '로그인이 필요해요.');
-    res.json({ ok: true, user: { id: s.user.id, name: s.user.name, email: s.user.email, picture: s.user.picture } });
+    /* 🛠️ 관리자 여부 — ADMIN_EMAIL 과 로그인 이메일이 같을 때만 true (값 자체는 내려주지 않음 · /api/admin/* 는 서버 requireAdmin 이 계속 막는다) */
+    const isAdmin = Boolean(adminEnabled && s.user.email && String(s.user.email).toLowerCase() === adminEmail);
+    res.json({ ok: true, user: { id: s.user.id, name: s.user.name, email: s.user.email, picture: s.user.picture, isAdmin } });
   });
 
   /* 공개 전역 공지 배너 — 켜져 있을 때만 문구를 내려준다 (기본 OFF) */
