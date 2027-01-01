@@ -1449,7 +1449,50 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-15') && home.text.includes('styles.css?v=20270101-15') && home.text.includes('markdown.js?v=20270101-15') && home.text.includes('theme.js?v=20270101-15'), '정적 자산 버전 쿼리 갱신(?v=20270101-15)');
+    ok(home.text.includes('app.js?v=20270102-1') && home.text.includes('styles.css?v=20270102-1') && home.text.includes('markdown.js?v=20270102-1') && home.text.includes('theme.js?v=20270102-1'), '정적 자산 버전 쿼리 갱신(?v=20270102-1)');
+
+    /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
+    {
+      const robots = await anon.req('GET', '/robots.txt');
+      eq(robots.status, 200, 'GET /robots.txt 200');
+      ok((robots.headers.get('content-type') || '').includes('text/plain'), 'robots.txt Content-Type text/plain');
+      ok(robots.text.includes('User-agent: *') && robots.text.includes('Allow: /'), 'robots.txt User-agent * · Allow /');
+      for (const dis of ['Disallow: /api/', 'Disallow: /admin.html', 'Disallow: /s/']) ok(robots.text.includes(dis), 'robots.txt ' + dis);
+      ok(robots.text.includes('Sitemap: https://biseotalk.com/sitemap.xml'), 'robots.txt Sitemap 절대 주소');
+
+      const sitemap = await anon.req('GET', '/sitemap.xml');
+      eq(sitemap.status, 200, 'GET /sitemap.xml 200');
+      ok((sitemap.headers.get('content-type') || '').includes('xml'), 'sitemap.xml XML Content-Type');
+      const sm = sitemap.text.trim();
+      ok(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>') && sm.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">') && sm.endsWith('</urlset>'), 'sitemap.xml 올바른 XML 골격');
+      ok((sm.match(/<url>/g) || []).length === 1 && (sm.match(/<\/url>/g) || []).length === 1, 'sitemap.xml <url> 항목 1개·태그 균형');
+      ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<lastmod>2027-01-02</lastmod>') && sm.includes('<changefreq>weekly</changefreq>') && sm.includes('<priority>1.0</priority>'), 'sitemap.xml https://biseotalk.com/ · lastmod 2027-01-02 · weekly · 1.0');
+
+      const html = home.text;
+      ok(html.includes('<link rel="canonical" href="https://biseotalk.com/">'), 'index.html canonical https://biseotalk.com/');
+      ok(html.includes('<meta name="description" content="결론·담당자·할 일이 남는 초간단 AI 회의방. 가입 없이 이름만 쓰고 제미나이·챗GPT·클로드·피클·뮤즈를 한 방에 모아 대화하고 자동 회의록과 할 일 보드까지 정리하세요.">'), 'index.html meta description 최신 문구');
+      const seoTags = [
+        '<meta property="og:type" content="website">',
+        '<meta property="og:site_name" content="비서톡">',
+        '<meta property="og:title" content="비서톡 — 한 방에 모이는 나만의 AI 비서 팀">',
+        '<meta property="og:description" content="결론·담당자·할 일이 남는 초간단 AI 회의방. 무료로 시작하고 자동 회의록·할 일 보드·공유 카드까지 한 번에 정리하세요.">',
+        '<meta property="og:url" content="https://biseotalk.com/">',
+        '<meta name="twitter:card" content="summary">',
+        '<meta name="twitter:title" content="비서톡 — 한 방에 모이는 나만의 AI 비서 팀">',
+        '<meta name="twitter:description" content="결론·담당자·할 일이 남는 초간단 AI 회의방">',
+      ];
+      for (const tag of seoTags) ok(html.includes(tag), 'index.html SEO/OG 태그: ' + tag.slice(0, 48));
+      const headMatch = /<head>([\s\S]*?)<\/head>/i.exec(html);
+      const head = headMatch ? headMatch[1] : '';
+      ok(head.includes('<link rel="canonical"') && head.includes('property="og:title"') && head.includes('name="twitter:card"'), 'SEO·OG 태그가 <head> 안에 위치');
+      ok(!head.includes('셋톡') && !html.includes('셋톡'), 'SEO 태그(및 첫 화면)에 비교 문구 "셋톡" 없음');
+      ok(!/og:(?:title|description)" content="[^"]*(?:대안|비교|vs\.?)/i.test(head), 'OG 문구에 대안·비교 표현 없음');
+      // 관리자 페이지는 이미 robots noindex, nofollow (파일 무수정 확인)
+      const adminHtml = fs.readFileSync(path.join(ROOT, 'public/admin.html'), 'utf8');
+      ok(adminHtml.includes('<meta name="robots" content="noindex, nofollow">'), 'admin.html 에 meta robots noindex, nofollow');
+      // robots/sitemap 파일 자체도 정적 파일로 존재
+      ok(fs.existsSync(path.join(ROOT, 'public/robots.txt')) && fs.existsSync(path.join(ROOT, 'public/sitemap.xml')), 'public/robots.txt · public/sitemap.xml 파일 존재');
+    }
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -2414,11 +2457,12 @@ async function abTests() {
     ok((page.headers.get('content-security-policy') || '').includes("script-src 'self'") && !/script-src[^;]*'unsafe-inline'/.test(page.headers.get('content-security-policy') || ''), '공유 페이지 CSP 유지(script-src self · unsafe-inline 없음)');
     ok((page.headers.get('x-robots-tag') || '').includes('noindex'), '공유 페이지 X-Robots-Tag noindex');
     ok(pageHtml.includes('<meta name="robots" content="noindex">') && pageHtml.includes('property="og:title"') && pageHtml.includes('property="og:description"'), '공유 페이지 noindex + OG 메타');
+    ok(pageHtml.includes('<link rel="canonical" href="' + base + '/s/' + shareId + '">') && pageHtml.includes('<meta property="og:url" content="' + base + '/s/' + shareId + '">'), '공유 페이지 canonical·og:url 은 요청이 들어온 실제 도메인 기준(로컬 개발 포함)');
     ok(pageHtml.includes('AB 검증방'), '공유 페이지에 방 제목 표시');
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270101-15') && pageHtml.includes('/theme.js?v=20270101-15') && pageHtml.includes('/share.js?v=20270101-15'), '공유 페이지 정적 자산 ?v=20270101-15');
+    ok(pageHtml.includes('/share.css?v=20270102-1') && pageHtml.includes('/theme.js?v=20270102-1') && pageHtml.includes('/share.js?v=20270102-1'), '공유 페이지 정적 자산 ?v=20270102-1');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -4303,7 +4347,7 @@ async function abTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270101-15"></script>'), 'index.html: theme.js?v=20270101-15 로드');
+    ok(html.includes('<script src="/theme.js?v=20270102-1"></script>'), 'index.html: theme.js?v=20270102-1 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -4628,7 +4672,7 @@ async function abTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270101-15') && html.includes('styles.css?v=20270101-15') && html.includes('theme.js?v=20270101-15') && html.includes('markdown.js?v=20270101-15'), 'index.html: 정적 자산 ?v=20270101-15');
+    ok(html.includes('app.js?v=20270102-1') && html.includes('styles.css?v=20270102-1') && html.includes('theme.js?v=20270102-1') && html.includes('markdown.js?v=20270102-1'), 'index.html: 정적 자산 ?v=20270102-1');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');

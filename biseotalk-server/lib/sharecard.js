@@ -141,7 +141,12 @@ function renderShareHtml(share) {
   const bodyHtml = markdownLib.render(body);
   const title = String(s.roomTitle || '회의록');
   const desc = excerptOf(highlights.conclusion[0] || body, 150) || '비서톡 회의록 공유 카드';
-  const v = '20270101-15';
+  const v = '20270102-1';
+  // 공유 카드 주소(og:url·canonical) — 요청이 들어온 실제 도메인 기준(로컬 개발 http://localhost:포트 도 그대로 동작).
+  // · baseUrl 검증: http/https 절대 주소만 허용하고 끝 슬래시는 제거. shareId 는 base64url 문자만 허용.
+  const base = typeof s.baseUrl === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(s.baseUrl) ? s.baseUrl.replace(/\/+$/, '') : '';
+  const sid = typeof s.shareId === 'string' && /^[A-Za-z0-9_-]+$/.test(s.shareId) ? s.shareId : '';
+  const shareUrl = base && sid ? base + '/s/' + sid : '';
   const hlHtml = hasHighlights(highlights)
     ? '<section class="share-highlights" id="share-highlights" aria-label="회의록 핵심 요약">'
       + ['conclusion', 'assignee', 'due', 'actions'].map((k) => highlightSectionHtml(k, highlights[k])).join('')
@@ -158,6 +163,7 @@ function renderShareHtml(share) {
     + '  <meta property="og:site_name" content="비서톡">\n'
     + '  <meta property="og:title" content="' + escapeHtml(title) + ' · 회의록 정리">\n'
     + '  <meta property="og:description" content="' + escapeHtml(desc) + '">\n'
+    + (shareUrl ? '  <link rel="canonical" href="' + escapeHtml(shareUrl) + '">\n  <meta property="og:url" content="' + escapeHtml(shareUrl) + '">\n' : '')
     + '  <meta name="twitter:card" content="summary">\n'
     + '  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 100 100\'%3E%3Ctext y=\'.9em\' font-size=\'90\'%3E%F0%9F%93%8B%3C/text%3E%3C/svg%3E">\n'
     + '  <script src="/theme.js?v=' + v + '"></script>\n'
@@ -189,7 +195,7 @@ function renderShareHtml(share) {
 function renderShareNotFoundHtml() {
   return '<!DOCTYPE html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<meta name="robots" content="noindex"><title>공유 카드를 찾을 수 없어요 · 비서톡</title>'
-    + '<script src="/theme.js?v=20270101-15"></script><link rel="stylesheet" href="/share.css?v=20270101-15"></head>'
+    + '<script src="/theme.js?v=20270102-1"></script><link rel="stylesheet" href="/share.css?v=20270102-1"></head>'
     + '<body><main class="share-wrap share-missing"><div class="share-card"><div class="share-missing-emoji" aria-hidden="true">🔒</div>'
     + '<h1 class="share-title">공유 카드를 찾을 수 없어요</h1>'
     + '<p class="share-meta">방장이 공유를 취소했거나 주소가 올바르지 않아요.</p>'

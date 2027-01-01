@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin.html
+Disallow: /s/
+Sitemap: https://biseotalk.com/sitemap.xml

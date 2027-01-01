@@ -2643,7 +2643,7 @@ async function createBiseoServer(options) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     if (!row) return res.status(404).send(sharecard.renderShareNotFoundHtml());
-    res.status(200).send(sharecard.renderShareHtml({ roomTitle: row.room_title, body: row.body, createdAt: row.created_at, shareId: row.share_id }));
+    res.status(200).send(sharecard.renderShareHtml({ roomTitle: row.room_title, body: row.body, createdAt: row.created_at, shareId: row.share_id, baseUrl: publicBaseUrl(req) }));
   });
   app.get('/admin.html', (req, res) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0');
