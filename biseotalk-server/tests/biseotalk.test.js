@@ -1448,7 +1448,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-12') && home.text.includes('styles.css?v=20270101-12') && home.text.includes('markdown.js?v=20270101-12') && home.text.includes('theme.js?v=20270101-12'), '정적 자산 버전 쿼리 갱신(?v=20270101-12)');
+    ok(home.text.includes('app.js?v=20270101-13') && home.text.includes('styles.css?v=20270101-13') && home.text.includes('markdown.js?v=20270101-13') && home.text.includes('theme.js?v=20270101-13'), '정적 자산 버전 쿼리 갱신(?v=20270101-13)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -2417,7 +2417,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270101-12') && pageHtml.includes('/theme.js?v=20270101-12') && pageHtml.includes('/share.js?v=20270101-12'), '공유 페이지 정적 자산 ?v=20270101-12');
+    ok(pageHtml.includes('/share.css?v=20270101-13') && pageHtml.includes('/theme.js?v=20270101-13') && pageHtml.includes('/share.js?v=20270101-13'), '공유 페이지 정적 자산 ?v=20270101-13');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -3628,9 +3628,9 @@ async function abTests() {
     }
   })();
 
-  // 23. 📖 초보자 사용 가이드 (초보자·비전공자용 쉬운 설명 6개 섹션)
+  // 23. 📖 초보자 사용 가이드 (초보자·비전공자용 쉬운 설명 6개 섹션 · 2027-01-01 최신 기능 전면 반영)
   (() => {
-    section('23. 📖 초보자 사용 가이드 — 홈/채팅방 버튼 · 6개 섹션 · 쉬운 말 · 보안 안내');
+    section('23. 📖 초보자 사용 가이드 — 6개 섹션 · 테마/상태 배지/할 일/핵심 메모/공유 카드/계속 보관/웹훅 안내 · 웹훅 모달 초보자 안내');
     const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
     const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
@@ -3644,29 +3644,43 @@ async function abTests() {
     ok(jsSrc.includes("id: 'btn-guide-side'") && jsSrc.includes("el('h2', { text: '방 정보' })"), 'app.js: 사이드바 "방 정보" 아래 📖 사용 가이드 버튼');
     ok(jsSrc.includes("id: 'btn-guide-settings'") && jsSrc.includes('처음이신가요?'), 'app.js: ⚙ 설정 모달에서도 📖 사용 가이드 열기(모바일 390px)');
 
-    // 6개 섹션 데이터
-    ok((jsSrc.match(/\bid: '(start|api|ext|meeting|tools|faq)', emoji:/g) || []).length === 6, '가이드 섹션 데이터 정확히 6개');
-    for (const sid of ['start', 'api', 'ext', 'meeting', 'tools', 'faq']) ok(new RegExp("id: '" + sid + "', emoji:").test(jsSrc), '가이드 섹션: ' + sid);
+    // 6개 섹션 데이터 — 2027-01-01 기준 최신 구성 (start · theme · api · meeting · tools · faq)
+    ok((jsSrc.match(/\bid: '(start|theme|api|meeting|tools|faq)', emoji:/g) || []).length === 6, '가이드 섹션 데이터 정확히 6개');
+    for (const sid of ['start', 'theme', 'api', 'meeting', 'tools', 'faq']) ok(new RegExp("id: '" + sid + "', emoji:").test(jsSrc), '가이드 섹션: ' + sid);
+    for (const dead of ['ext']) ok(!new RegExp("id: '" + dead + "', emoji:").test(jsSrc), '가이드 섹션: 예전 ' + dead + ' 섹션은 api 로 통합');
 
-    // 1~6 섹션 핵심 내용 (쉬운 한국어)
+    // 1~6 섹션 핵심 내용 (쉬운 한국어 · 빠진 기능 없음)
     const mustHave = [
-      '30초 시작하기', '가입·비밀번호 없이', '내 방 목록', '방 나가기', '방 없애기',
-      '1~3초 칼답 AI 붙이기 (내 API 키)', 'Gemini', '무료 키 가능', 'ChatGPT', 'Claude', '공식 발급 링크',
+      // 1) 시작하기 & 내 방 목록 & Google 로그인
+      '30초 시작하기', '가입·비밀번호 없이', '내 방 목록', '마지막 방 이어하기', '내 목록에서만', '방 대화는 그대로 남아 있어요', 'Google 로그인', '기기끼리', '동기화', '브라우저 데이터를 지우면', '초대 링크로 들어오기', '방 나가기', '방 없애기',
+      // 2) 화면·테마 & 모바일 편의
+      '화면 테마 & 모바일 편의', '라이트', '다크', '새로고침해도 그대로 유지', '입력창이 화면 아래에 고정', '할 일 보드는 접었다 펼칠 수 있어요',
+      // 3) AI 비서 초대 & 응답 상태 배지 & 웹훅(개발자용)
+      'AI 비서 초대 & 응답 상태 배지', '🔑 내 API 키', 'Gemini', '무료 키 가능', 'ChatGPT', 'Claude', '공식 발급 링크', '실시간 스트리밍', 'SSE', '복붙 중계', '외부 비서 초대', '연결 문구 만들기', '한 줄 문구 복사', 'MCP',
+      '⚡ 즉시 응답', '⏱ 주기 확인', '피클(5분)', '뮤즈(10분)', '🛠️ 작업 중', '✅ 완료', '마지막으로 확인한 시각', '✏️', '역할', '권한', '읽기만', '읽고 쓰기',
+      '웹훅', '개발자용', '비워 두면 돼요', '정상적으로 작동해요', 'GET /api/ext/stream', 'X-Biseo-Signature', 'HMAC-SHA256',
       '암호화해 저장', '다시는 화면에 보여 주지 않아요', '만 18세 이상', '학습',
-      '피클 · 뮤즈 · 클로드 초대하기 (외부 비서)', '외부 비서 초대', '연결 문구 만들기', '한 줄 문구 복사',
-      '5~10분마다 방 확인해 줘', '방 확인해 줘', '1초 즉시 푸시가 안 돼요', 'b_...', 'k=...', '캡처에 안 보이게 가려 주세요',
-      '회의 모드 & 자동 회의록', '🟢 회의 시작', '⏹ 회의 종료', '회의 끝내자', '📋 회의록', '결론', '할 일', '다음 안건', '👑 왕관 버튼', '팀장 지정 끝',
-      '대화 편리 기능 모음', '본문·작성자·파일명', '인용 상자를 누르면 원문으로 이동', '원문 그대로 클립보드', '최대 10MB', '실행 파일(.exe 등)은 자동으로 차단', '폰에서도 새 글 알림',
-      '자주 묻는 질문 (FAQ)', '외부 비서(뮤즈·피클)를 꼭 앱 켜 둬야 하나요?', '열쇠를 잘못 입력했다고 나와요', '앞뒤 공백·줄바꿈 없이', '대화 기록은 언제까지 남나요?', '보관 기간(1 · 7 · 30 · 90일, 또는 ♾ 계속 보관)', '♾ 계속 보관**을 고르면 자동으로 지워지지 않아요', '첨부파일까지 자동으로 지워져요', '실시간 1초 답장은 어떻게 쓰나요?',
-      '📥 대화 백업', '방 설정이나 사이드바 방 정보의 [📥 대화 백업 (.md)]', '✏️ 사이드바의 비서 옆 ✏️ 버튼',
+      '솔직히 말하면', '5~10분마다 방 확인해 줘', '방 확인해 줘', '1초 즉시 푸시가 안 돼요', 'b_...', 'k=...', '캡처에 안 보이게 가려 주세요',
+      // 4) 회의 모드 · 할 일 보드 · 핵심 메모 · 공유 카드
+      '회의 모드 · 할 일 보드 · 핵심 메모 · 공유 카드', '🟢 회의 시작', '⏹ 회의 종료', '회의 끝내자', '📋 회의록', '[결론 / 담당자 / 기한 / 다음 행동]', '결론', '담당자', '기한', '다음 행동', '전체 회의록 보기', '👑 왕관 버튼', '팀장 지정 끝',
+      '할 일 보드', '＋ 할 일', '체크박스', '자동으로 담겨요', '핵심 메모', '최대 2000자', '공유 카드', '읽기 전용', '/s/...', '취소',
+      // 5) 보관·백업·편의 기능
+      '계속 보관', '1일 · 7일 · 30일 · 90일', '📥 대화 백업 (.md)', '📥 대화 백업 (.txt)', '검색', '본문·작성자·파일명', '인용 상자를 누르면 원문으로 이동', '원문 그대로 클립보드', '마크다운', '최대 10MB', '실행 파일(.exe 등)은 자동으로 차단', '웹 푸시', '폰에서도 새 글 알림',
+      // 6) 보안·FAQ·관리자
+      '보안 · 자주 묻는 질문 (FAQ)', '피클·뮤즈 원래 채팅방으로 자동 전송되나요?', '웹훅 주소나 서명 비밀값은 어디서 받나요?', '열쇠를 잘못 입력했다고 나와요', '앞뒤 공백·줄바꿈 없이', '대화 기록은 언제까지 남나요?', '보관 기간(1 · 7 · 30 · 90일, 또는 ♾ 계속 보관)', '♾ 계속 보관**을 고르면 자동으로 지워지지 않아요', '첨부파일까지 자동으로 지워져요', '실시간 1초 답장은 어떻게 쓰나요?', '관리자 로그인', '일반 사용자에게는 보이지 않아요',
+      '내 방 목록에서 ×를 눌렀는데 대화가 사라지나요?', '공유 카드 링크를 받은 사람도 방에 들어올 수 있나요?', '주소창을 가려',
     ];
     const guideStart = jsSrc.indexOf('const GUIDE_SECTIONS = [');
     const guideSrc = guideStart >= 0 ? jsSrc.slice(guideStart, jsSrc.indexOf('function guideRichNodes')) : '';
     ok(guideSrc.length > 1000, 'GUIDE_SECTIONS 데이터 블록 추출');
     for (const t of mustHave) ok(guideSrc.includes(t), '가이드 문구: ' + t);
-    ok((guideSrc.match(/\bq: '/g) || []).length === 4, 'FAQ 질문 4개');
-    ok(!guideSrc.includes('WebSocket') && !guideSrc.includes('localhost') && !guideSrc.includes('REST') && !guideSrc.includes('MCP'), '가이드 본문에 어려운 개발 용어(WebSocket·REST·localhost·MCP) 없음');
+    ok((guideSrc.match(/\bq: '/g) || []).length === 8, 'FAQ 질문 8개 (자동 전송·앱 켜기·웹훅 출처·열쇠 오류·보관 기간·실시간 답장·×·공유 카드)');
+    // 개발 용어는 '개발자용 안내' 팁 박스 안에만 — 초보자 본문은 쉬운 말 유지
+    const nonDevGuideSrc = guideSrc.replace(/kind: 'dev'[^\n]*/g, '');
+    ok(!/WebSocket|localhost|REST|MCP|SSE|API\/ext/.test(nonDevGuideSrc), '가이드 초보자 본문에 어려운 개발 용어(WebSocket·REST·localhost·MCP·SSE) 없음');
+    ok(guideSrc.includes("kind: 'dev'") && guideSrc.includes('개발자용 안내') && guideSrc.includes('GET /api/ext/stream'), '봇 개발자용 고급 안내는 개발자용 팁 박스 1줄로 분리');
     ok(jsSrc.includes('**솔직히 말하면**'), '외부 비서 즉시 푸시 미지원 솔직한 안내');
+    ok(guideSrc.includes('웹훅은 직접 서버를 운영하는 개발자를 위한 선택 기능') || guideSrc.includes('**개발자용 선택 기능**이에요'), '가이드: 웹훅은 개발자용 선택 기능 안내');
 
     // 모달 동작·접근성
     ok(jsSrc.includes('function openGuide(') && jsSrc.includes("modalShell('📖 사용 가이드'"), 'openGuide(): "📖 사용 가이드" 모달 함수');
@@ -3678,8 +3692,20 @@ async function abTests() {
     ok(guideCode.length > 1000 && !guideCode.includes('innerHTML'), '가이드 코드에 innerHTML 사용 없음');
     ok(jsSrc.includes("const guideRoomBtn = $('#btn-guide')"), '헤더 가이드 버튼 이벤트 연결');
 
-    // 스타일
-    for (const c of ['.guide-btn', '.modal.modal-guide', '.guide-nav', '.guide-nav-btn', '.guide-item', '.guide-head', '.guide-panel', '.guide-steps', '.guide-rows', '.guide-faq', '.guide-tipbox', '.guide-key', '.guide-room-btn', '.side-guide-btn', '.set-guide-btn']) ok(cssSrc.includes(c), 'styles.css 가이드 스타일: ' + c);
+    // 🔔 웹훅 알림 설정 모달 — 초보자 안내 상자 + 접히는 개발자용 안내 (기능 100% 유지)
+    ok(jsSrc.includes("openWebhookModal(b)") && jsSrc.includes("modalShell('웹훅 알림 설정 · ' + bot.name"), '웹훅 알림 설정 모달 유지');
+    ok(jsSrc.includes('💡 일반 사용자·피클/뮤즈 연결 시에는 비워 두세요!'), '웹훅 모달 초보자 안내 제목');
+    ok(jsSrc.includes('웹훅은 직접 서버를 운영하는 개발자를 위한 선택 기능이에요. 비워 두셔도 방 대화·회의록·외부 비서 연결은 정상적으로 작동해요.'), '웹훅 모달 초보자 안내 본문');
+    ok(jsSrc.includes("class: 'webhook-beginner-callout', id: 'webhook-beginner-callout'"), '웹훅 모달 상단 초보자 안내 상자');
+    ok(jsSrc.includes("el('details', { class: 'webhook-dev-details', id: 'webhook-dev-details' }") && jsSrc.includes("el('summary', {}, '개발자용 안내 보기 (서명 비밀값 · 서명 확인 방법)')"), '기술 안내는 접히는 <details> 개발자용 안내 보기 안에');
+    ok(jsSrc.includes('X-Biseo-Signature(HMAC-SHA256)') && jsSrc.includes('localhost·사설 IP·http 불가'), '서명·SSRF 기술 안내는 개발자용 접기 안에 유지');
+    ok(jsSrc.includes("id: 'webhook-url'") && jsSrc.includes("id: 'webhook-secret'") && jsSrc.includes("id: 'btn-webhook-save'") && jsSrc.includes("id: 'btn-webhook-clear'"), '웹훅 주소·비밀값 입력과 저장·해제 버튼 100% 유지');
+    ok(jsSrc.includes("api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots/' + encodeURIComponent(bot.id), { method: 'PATCH', body })") && jsSrc.includes("{ method: 'PATCH', body: { webhookUrl: '' } }"), '웹훅 저장·해제 PATCH API 호출 그대로 유지');
+    ok(jsSrc.includes("(개발자용 · 선택)") && jsSrc.indexOf('(개발자용 · 선택)') > 0, '외부 비서 초대·수정의 웹훅 주소도 개발자용 선택 항목으로 안내');
+
+    // 스타일 (라이트 + 다크)
+    for (const c of ['.guide-btn', '.modal.modal-guide', '.guide-nav', '.guide-nav-btn', '.guide-item', '.guide-head', '.guide-panel', '.guide-steps', '.guide-rows', '.guide-faq', '.guide-tipbox', '.guide-key', '.guide-room-btn', '.side-guide-btn', '.set-guide-btn', '.guide-tipbox.dev', '.webhook-beginner-callout', '.webhook-callout-title', '.webhook-callout-text', '.webhook-dev-details']) ok(cssSrc.includes(c), 'styles.css 스타일: ' + c);
+    ok(cssSrc.includes('html[data-theme="dark"] .webhook-beginner-callout') && cssSrc.includes('html[data-theme="dark"] .webhook-dev-details') && cssSrc.includes('html[data-theme="dark"] .guide-tipbox.dev'), 'styles.css 다크 테마: 웹훅 초보자 안내·개발자용 상세·개발자 팁 박스');
     ok(cssSrc.includes('@media (min-width: 761px) { .guide-room-btn { display: inline-grid; } }'), '모바일 390px에서는 헤더 📖 아이콘을 숨겨 헤더가 꽉 차지 않게 함');
     ok(cssSrc.includes('.guide-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }'), '모바일 가이드 목차 2열');
     ok(cssSrc.includes('.guide-tipbox.secure') && cssSrc.includes('.guide-tipbox.warn'), '안심(초록)·주의(주황) 안내 상자 스타일');
@@ -4276,7 +4302,7 @@ async function abTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270101-12"></script>'), 'index.html: theme.js?v=20270101-12 로드');
+    ok(html.includes('<script src="/theme.js?v=20270101-13"></script>'), 'index.html: theme.js?v=20270101-13 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');

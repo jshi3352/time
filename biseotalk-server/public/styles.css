@@ -2048,3 +2048,40 @@ html[data-theme="dark"] .set-share-link { color: #A5B4FC; }
   .todo-panel { animation: none; }
   .my-rooms-resume, .my-rooms-resume-remove, .admin-link { transition: none; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   2027-01-01 📖 사용 가이드 최신화 · 🔔 웹훅 모달 초보자 안내
+   ※ 라이트(기본)와 다크(html[data-theme="dark"]) 모두 대비 읽힘 유지
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* 개발자용 안내 팁 박스(가이드) */
+.guide-tipbox.dev { background: #f3f5fa; border-color: #d8dcea; color: #4b5273; }
+.guide-tipbox.dev strong { color: #2f3655; }
+html[data-theme="dark"] .guide-tipbox.dev { background: rgba(148, 163, 184, .12); border-color: rgba(148, 163, 184, .3); color: var(--dk-text-2); }
+html[data-theme="dark"] .guide-tipbox.dev strong { color: var(--dk-text); }
+
+/* 웹훅 알림 설정 모달 — 초보자 안내 상자 + 접히는 개발자용 안내 */
+.webhook-beginner-callout {
+  background: #eef7ff; border: 1.5px solid #b9dcff; border-radius: 14px;
+  padding: 11px 13px; margin: 2px 0 12px;
+}
+.webhook-callout-title { font-size: 13.5px; font-weight: 800; color: #0b4a8f; line-height: 1.45; word-break: keep-all; }
+.webhook-callout-text { margin-top: 4px; font-size: 12.3px; line-height: 1.6; color: #28527d; word-break: keep-all; overflow-wrap: anywhere; }
+.webhook-dev-details { margin: 4px 0 0; border: 1px solid var(--line-strong); border-radius: 12px; background: #fafbff; padding: 8px 11px; }
+.webhook-dev-details > summary { cursor: pointer; font-size: 12px; font-weight: 800; color: #5b6385; line-height: 1.5; word-break: keep-all; }
+.webhook-dev-details > summary:focus-visible { outline: 3px solid rgba(79, 70, 229, .35); outline-offset: 2px; border-radius: 6px; }
+.webhook-dev-details[open] > summary { margin-bottom: 8px; color: #3b4363; }
+.webhook-dev-details .field { margin-top: 4px; }
+.webhook-dev-details .field-hint { margin-top: 8px; }
+
+html[data-theme="dark"] .webhook-beginner-callout { background: rgba(34, 211, 238, .1); border-color: rgba(34, 211, 238, .44); }
+html[data-theme="dark"] .webhook-callout-title { color: #B9F1FF; }
+html[data-theme="dark"] .webhook-callout-text { color: #A8D8E8; }
+html[data-theme="dark"] .webhook-dev-details { background: rgba(255, 255, 255, .04); border-color: var(--dk-line-strong); }
+html[data-theme="dark"] .webhook-dev-details > summary { color: var(--dk-text-2); }
+html[data-theme="dark"] .webhook-dev-details[open] > summary { color: var(--dk-text); }
+
+@media (max-width: 420px) {
+  .webhook-callout-title { font-size: 13px; }
+  .webhook-callout-text { font-size: 11.8px; }
+}
