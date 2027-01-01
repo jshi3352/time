@@ -10,6 +10,7 @@
   const MY_ROOMS_KEY = 'biseotalk_my_rooms_v1';
   const NOTIFY_KEY = 'biseo.notify';
   const SESSION_KEY = 'biseo.session';
+  const THEME_KEY = 'biseotalk_theme';
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const ALLOWED_FILE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf', 'txt', 'md', 'csv', 'json', 'xlsx', 'docx', 'hwp'];
   const BLOCKED_FILE_EXTS = ['exe', 'bat', 'sh', 'js', 'mjs', 'cjs', 'html', 'htm', 'svg', 'com', 'cmd', 'msi', 'ps1', 'vbs', 'scr', 'jar', 'php', 'jsp', 'asp', 'dll'];
@@ -403,6 +404,43 @@
       throw err;
     }
     return data;
+  }
+
+  /* ── 🌓 다크/라이트 모드 토글 ─────────────────────────────────────────
+     저장된 선택(localStorage biseotalk_theme)은 theme.js 가 첫 페인트 전에 적용한다.
+     기본값은 다크 — 버튼의 aria-pressed 로 현재 다크 모드 여부를 알린다. */
+  function currentTheme() {
+    return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  }
+  function syncThemeButtons() {
+    const dark = currentTheme() === 'dark';
+    const icon = dark ? '☀️' : '🌙';
+    const text = dark ? '라이트' : '다크';
+    const action = dark ? '라이트 모드로 전환' : '다크 모드로 전환';
+    for (const sel of ['#btn-theme-landing', '#btn-theme-room']) {
+      const btn = $(sel);
+      if (!btn) continue;
+      btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      btn.setAttribute('title', action);
+      const ic = btn.querySelector('.theme-toggle-icon');
+      if (ic) ic.textContent = icon;
+      const tx = btn.querySelector('.theme-toggle-text');
+      if (tx) tx.textContent = text;
+    }
+  }
+  function applyTheme(theme, opts) {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+    document.documentElement.style.colorScheme = t;
+    if (!opts || opts.persist !== false) {
+      try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* ignore */ }
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'light' ? '#EEF1F8' : '#07080F');
+    syncThemeButtons();
+  }
+  function toggleTheme() {
+    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
   }
 
   /* ── 화면 전환 ────────────────────────────────────────────────────── */
@@ -3282,6 +3320,10 @@
     if (homeBtn) homeBtn.addEventListener('click', () => { if (S.room) goHome(); });
     const guideLandingBtn = $('#btn-guide-landing');
     if (guideLandingBtn) guideLandingBtn.addEventListener('click', () => openGuide('start'));
+    for (const themeSel of ['#btn-theme-landing', '#btn-theme-room']) {
+      const themeBtn = $(themeSel);
+      if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
+    }
     const guideRoomBtn = $('#btn-guide');
     if (guideRoomBtn) guideRoomBtn.addEventListener('click', () => openGuide('start'));
     const aiBtn = $('#btn-ai-invite');
@@ -3322,6 +3364,7 @@
   }
 
   window.addEventListener('DOMContentLoaded', () => {
+    applyTheme(currentTheme(), { persist: false });
     bindEvents();
     boot();
   });

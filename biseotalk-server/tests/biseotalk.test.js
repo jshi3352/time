@@ -1445,7 +1445,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-9') && home.text.includes('styles.css?v=20270101-9') && home.text.includes('markdown.js?v=20270101-9'), '정적 자산 버전 쿼리 갱신(?v=20270101-9)');
+    ok(home.text.includes('app.js?v=20270101-10') && home.text.includes('styles.css?v=20270101-10') && home.text.includes('markdown.js?v=20270101-10') && home.text.includes('theme.js?v=20270101-10'), '정적 자산 버전 쿼리 갱신(?v=20270101-10)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -3900,8 +3900,9 @@ async function p1Tests() {
     ok(cssSrc.includes('@media (prefers-reduced-motion: reduce)') && cssSrc.includes('.marquee-track { animation: none;'), 'prefers-reduced-motion: reduce — 마퀴·오로라·미리보기 정적 표시');
     ok(cssSrc.includes('#view-landing .landing-top .brand-pill { display: none; }') && cssSrc.includes('#view-landing .landing-top-right .guide-btn-text { display: none; }'), '모바일 390px: 다크 랜딩 헤더 컴팩트 규칙 유지');
     const darkStart = cssSrc.indexOf('다크 네온 AI 워크스페이스 랜딩 (2027-01-01)');
-    const darkBlock = darkStart >= 0 ? cssSrc.slice(darkStart) : '';
-    ok(darkBlock.length > 5000 && !/#view-(room|join)[\s.,:{]/.test(darkBlock.slice(darkBlock.indexOf('*/') + 2)) && !darkBlock.includes('.bubble'), '다크 스타일은 #view-landing 전용 — 채팅방(#view-room)·입장(#view-join) 미변경');
+    const darkEnd = cssSrc.indexOf('다크·라이트 모드 사용자 토글 (2027-01-01)');
+    const darkBlock = darkStart >= 0 ? cssSrc.slice(darkStart, darkEnd > darkStart ? darkEnd : cssSrc.length) : '';
+    ok(darkBlock.length > 5000 && !/#view-(room|join)[\s.,:{]/.test(darkBlock.slice(darkBlock.indexOf('*/') + 2)) && !darkBlock.includes('.bubble'), '다크 랜딩 블록은 #view-landing 전용 — 채팅방(#view-room)·입장(#view-join) 미변경');
     ok(darkBlock.includes('body:not([data-view]), body[data-view="landing"] { background: var(--dn-bg); }'), '랜딩일 때만 body 다크 배경(다른 화면은 기존 밝은 배경 유지)');
 
     // app.js 라이브 미리보기 연출 · 모션 줄이기 존중
@@ -3912,6 +3913,104 @@ async function p1Tests() {
     const lpStart = jsSrc.indexOf('function playLivePreview()');
     const lpSrc = lpStart >= 0 ? jsSrc.slice(lpStart, jsSrc.indexOf('/* ══════════════════════════════════════════════════════════════════\n     랜딩 (이름 + 템플릿 + 방 만들기)')) : '';
     ok(lpSrc.length > 200 && !lpSrc.includes('api(') && !lpSrc.includes('fetch('), 'app.js: 미리보기는 실제 방 API 호출 없음(순수 UI 연출)');
+  })();
+
+  // 28. 🌓 다크·라이트 모드 사용자 토글 (기본 다크 · 첫 페인트 전 적용 · CSP 유지)
+  (() => {
+    section('28. 🌓 다크·라이트 모드 토글 — 테마 부트스트랩 · 토글 버튼 · 다크 채팅방 · 라이트 랜딩');
+    const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const jsSrc = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+    const themeSrc = fs.readFileSync(path.join(ROOT, 'public/theme.js'), 'utf8');
+    const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+
+    // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
+    ok(html.includes('<script src="/theme.js?v=20270101-10"></script>'), 'index.html: theme.js?v=20270101-10 로드');
+    ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
+    ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
+    ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
+    ok(!/\son[a-z]+="[^"]*"/i.test(html), 'index.html: 인라인 이벤트 핸들러 없음');
+    ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js: CSP script-src 에 unsafe-inline 미추가(기존 그대로)');
+
+    // theme.js — 저장된 선택 우선 · 기본 다크 · dataset.theme/colorScheme/meta theme-color
+    ok(themeSrc.includes("THEME_KEY = 'biseotalk_theme'"), 'theme.js: 저장 키 biseotalk_theme');
+    ok(themeSrc.includes("var theme = 'dark'") && themeSrc.includes("saved === 'light' || saved === 'dark'"), 'theme.js: 저장값이 없거나 잘못되면 기본 다크');
+    ok(themeSrc.includes('document.documentElement.dataset.theme = theme'), 'theme.js: <html data-theme> 적용');
+    ok(themeSrc.includes('document.documentElement.style.colorScheme = theme'), 'theme.js: colorScheme 동기화');
+    ok(themeSrc.includes("'#EEF1F8' : '#07080F'"), 'theme.js: 테마별 theme-color 메타 갱신');
+    ok(themeSrc.includes('window.localStorage.getItem(THEME_KEY)') && themeSrc.includes('try {') && themeSrc.includes('} catch (e)'), 'theme.js: localStorage 예외 안전 처리');
+
+    // 랜딩 헤더 토글 버튼 — Google 로그인 바로 옆 · 가이드 버튼 앞
+    ok(/<button id="btn-theme-landing" class="theme-toggle theme-landing-btn" type="button" aria-label="다크 모드 토글" title="라이트 모드로 전환" aria-pressed="true">/.test(html), 'index.html: 랜딩 헤더 토글 버튼(aria-label·title·aria-pressed)');
+    ok(html.includes('<span class="theme-toggle-icon" aria-hidden="true">☀️</span><span class="theme-toggle-text">라이트</span>'), 'index.html: 랜딩 토글 아이콘 ☀️ + 라벨 "라이트"');
+    ok(html.indexOf('id="auth-slot"') < html.indexOf('id="btn-theme-landing"') && html.indexOf('id="btn-theme-landing"') < html.indexOf('id="btn-guide-landing"'), 'index.html: 랜딩 헤더 Google 로그인 → 테마 토글 → 가이드 순서');
+    ok(html.indexOf('id="btn-theme-landing"') > html.indexOf('<header class="landing-top">') && html.indexOf('id="btn-theme-landing"') < html.indexOf('</header>'), 'index.html: 랜딩 토글이 header.landing-top 안');
+
+    // 채팅방 헤더 토글 버튼
+    ok(/<button id="btn-theme-room" class="icon-btn theme-room-btn" type="button" aria-label="다크 모드 토글" title="라이트 모드로 전환" aria-pressed="true">/.test(html), 'index.html: 채팅방 헤더 토글 버튼(aria-label·title·aria-pressed)');
+    ok(html.indexOf('class="rh-actions"') < html.indexOf('id="btn-theme-room"') && html.indexOf('id="btn-theme-room"') < html.indexOf('id="btn-search"'), 'index.html: 채팅방 토글이 rh-actions 안 · 검색 버튼 앞');
+    ok((html.match(/id="btn-theme-room"/g) || []).length === 1 && (html.match(/id="btn-theme-landing"/g) || []).length === 1, 'index.html: 토글 버튼은 랜딩·채팅방 각 1개');
+
+    // app.js — 테마 상태·토글·저장·버튼 동기화
+    ok(jsSrc.includes("const THEME_KEY = 'biseotalk_theme'") && jsSrc.includes("localStorage.setItem(THEME_KEY, t)"), 'app.js: localStorage biseotalk_theme 저장');
+    ok(jsSrc.includes('function currentTheme()') && jsSrc.includes("=== 'light' ? 'light' : 'dark'"), 'app.js: currentTheme — 기본 다크');
+    ok(jsSrc.includes('function applyTheme(theme, opts)') && jsSrc.includes("opts.persist !== false"), 'app.js: applyTheme(저장 여부 옵션)');
+    ok(jsSrc.includes('function toggleTheme()') && jsSrc.includes("currentTheme() === 'dark' ? 'light' : 'dark'"), 'app.js: toggleTheme — 다크↔라이트');
+    ok(jsSrc.includes('function syncThemeButtons()') && jsSrc.includes("btn.setAttribute('aria-pressed', dark ? 'true' : 'false')") && jsSrc.includes("btn.setAttribute('title', action)"), 'app.js: 토글 버튼 aria-pressed·title 동기화');
+    ok(jsSrc.includes("const icon = dark ? '☀️' : '🌙'") && jsSrc.includes("const text = dark ? '라이트' : '다크'"), 'app.js: 아이콘 ☀️/🌙 · 라벨 라이트/다크 전환');
+    ok(jsSrc.includes("for (const sel of ['#btn-theme-landing', '#btn-theme-room'])") && jsSrc.includes("themeBtn.addEventListener('click', toggleTheme)"), 'app.js: 랜딩·채팅방 토글 클릭 연결');
+    ok(jsSrc.includes("meta.setAttribute('content', t === 'light' ? '#EEF1F8' : '#07080F')") && jsSrc.includes("document.documentElement.dataset.theme = t"), 'app.js: dataset.theme·meta theme-color 갱신');
+    ok(jsSrc.includes('applyTheme(currentTheme(), { persist: false });\n    bindEvents();'), 'app.js: DOMContentLoaded 에서 저장값 없이 현재 테마 동기화');
+
+    // CSS — 라이트 랜딩 팔레트
+    for (const sel of [
+      'html[data-theme="light"] #view-landing .grad-text',
+      'html[data-theme="light"] #view-landing .hero-title',
+      'html[data-theme="light"] #view-landing .live-preview',
+      'html[data-theme="light"] #view-landing .lp-human',
+      'html[data-theme="light"] #view-landing .create-card',
+      'html[data-theme="light"] #view-landing .template-card.selected',
+      'html[data-theme="light"] #view-landing #btn-create',
+      'html[data-theme="light"] #view-landing .ai-pill',
+      'html[data-theme="light"] #view-landing .bento-card',
+      'html[data-theme="light"] #view-landing .my-rooms',
+      'html[data-theme="light"] #view-landing .google-btn',
+      'html[data-theme="light"] #view-landing .theme-toggle',
+    ]) ok(cssSrc.includes(sel), 'styles.css 라이트 랜딩 오버라이드: ' + sel);
+    ok(cssSrc.includes('html[data-theme="light"] #view-landing {') && cssSrc.includes('html[data-theme="light"] body[data-view="landing"]'), 'styles.css: 라이트 테마 랜딩 배경·본문 밝은 톤');
+
+    // CSS — 다크 채팅방·모달 팔레트
+    for (const sel of [
+      'html[data-theme="dark"] body[data-view="room"]',
+      'html[data-theme="dark"] .room-shell',
+      'html[data-theme="dark"] .chat-pane',
+      'html[data-theme="dark"] .room-header',
+      'html[data-theme="dark"] .bubble-ai',
+      'html[data-theme="dark"] .bubble-human',
+      'html[data-theme="dark"] .bubble-conclusion',
+      'html[data-theme="dark"] .bubble-summary',
+      'html[data-theme="dark"] .bubble-body.md .md-code',
+      'html[data-theme="dark"] .composer',
+      'html[data-theme="dark"] .composer-wrap',
+      'html[data-theme="dark"] .sidebar',
+      'html[data-theme="dark"] .side-card',
+      'html[data-theme="dark"] .todo-board',
+      'html[data-theme="dark"] .todo-item',
+      'html[data-theme="dark"] .meeting-bar',
+      'html[data-theme="dark"] .modal-root',
+      'html[data-theme="dark"] .modal {',
+      'html[data-theme="dark"] .guide-item',
+      'html[data-theme="dark"] .guide-tipbox',
+      'html[data-theme="dark"] .guide-nav-btn.active',
+      'html[data-theme="dark"] .provider-card',
+      'html[data-theme="dark"] .set-title',
+      'html[data-theme="dark"] .danger-zone',
+    ]) ok(cssSrc.includes(sel), 'styles.css 다크 채팅방·모달 오버라이드: ' + sel);
+    ok(cssSrc.includes('--dk-bg: #0B0D18') && cssSrc.includes('--dk-text: #F4F6FF') && cssSrc.includes('--dk-violet: #8B7CFF') && cssSrc.includes('--dk-cyan: #22D3EE'), 'styles.css: 다크 테마 토큰(--dk-*)');
+    ok(cssSrc.includes('html[data-theme="dark"] .bubble-human .bubble-body.md code') && cssSrc.includes('html[data-theme="dark"] .bubble-human .msg-act-btn'), 'styles.css: 사람 말풍선 내부 규칙 다크에서도 유지');
+    ok(cssSrc.includes(':is(#view-room, .modal-root) .input') && cssSrc.includes(':is(#view-room, .modal-root) select.input option'), 'styles.css: 다크 입력·셀렉트(채팅방·모달 한정)');
+    ok(cssSrc.includes('.theme-toggle {') && cssSrc.includes('html[data-theme="light"] #view-landing .theme-toggle {') && cssSrc.includes('#view-landing .theme-toggle-text { display: none; }'), 'styles.css: 토글 버튼 스타일 + 모바일 620px 이하 아이콘 컴팩트');
+    ok(cssSrc.includes('html[data-theme="dark"] .room-shell') && !cssSrc.includes('html[data-theme="dark"] #view-join'), 'styles.css: 다크 스타일은 채팅방·모달에만 — 입장 화면(#view-join) 밝은 카드 유지');
   })();
 
   await serverTests(mock);

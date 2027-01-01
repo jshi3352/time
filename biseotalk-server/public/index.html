@@ -7,7 +7,9 @@
   <meta name="description" content="가입 없이 이름만 쓰고 시작하는 AI 비서 단톡방. 친구도, 제미나이·챗GPT·클로드도 한 방에.">
   <meta name="theme-color" content="#07080F">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/styles.css?v=20270101-9">
+  <!-- 첫 페인트 전에 저장된 테마 적용 (CSP script-src 'self' 유지 · 외부 동기 스크립트) -->
+  <script src="/theme.js?v=20270101-10"></script>
+  <link rel="stylesheet" href="/styles.css?v=20270101-10">
 </head>
 <body>
   <div id="app">
@@ -34,6 +36,7 @@
           <div class="landing-top-right">
             <!-- Google 로그인 / 로그인 후 프로필 칩 — 첫 화면 상단 우측 (스크롤 없이 바로 보임) -->
             <div id="auth-slot" class="auth-slot" aria-label="Google 로그인"></div>
+            <button id="btn-theme-landing" class="theme-toggle theme-landing-btn" type="button" aria-label="다크 모드 토글" title="라이트 모드로 전환" aria-pressed="true"><span class="theme-toggle-icon" aria-hidden="true">☀️</span><span class="theme-toggle-text">라이트</span></button>
             <button id="btn-guide-landing" class="guide-btn" type="button" aria-label="사용 가이드 열기" title="처음이신가요? 쉬운 사용 가이드">📖 <span class="guide-btn-text">사용 가이드</span></button>
             <span class="brand-pill">가입 없이 · 이름만</span>
           </div>
@@ -232,6 +235,7 @@
               </div>
             </div>
             <div class="rh-actions">
+              <button id="btn-theme-room" class="icon-btn theme-room-btn" type="button" aria-label="다크 모드 토글" title="라이트 모드로 전환" aria-pressed="true"><span class="theme-toggle-icon" aria-hidden="true">☀️</span></button>
               <button id="btn-search" class="icon-btn" type="button" aria-label="대화 검색" title="대화 검색" aria-pressed="false">🔍</button>
               <button id="btn-notify" class="icon-btn" type="button" aria-label="브라우저 알림" title="브라우저 알림 꺼짐" aria-pressed="false">🔕</button>
               <button id="btn-ai-invite" class="btn btn-primary btn-sm" type="button">🤖 AI 초대</button>
@@ -288,7 +292,7 @@
   <div id="modal-root" class="modal-root" hidden></div>
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
-  <script src="/markdown.js?v=20270101-9"></script>
-  <script src="/app.js?v=20270101-9"></script>
+  <script src="/markdown.js?v=20270101-10"></script>
+  <script src="/app.js?v=20270101-10"></script>
 </body>
 </html>
