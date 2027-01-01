@@ -115,8 +115,14 @@ function buildBasicMinutes(opts) {
   else if (o.noAi) lines.push('- 내 API 키로 연결된 AI 비서가 없어 자동 요약은 하지 못했어요. 아래 발언 목록으로 직접 정리해 주세요.');
   else lines.push('- 자동 요약을 만들지 못했어요. 아래 발언 목록을 참고해 주세요.');
   lines.push('');
-  lines.push('**할 일 체크리스트**');
-  lines.push('- [ ] 회의에서 정한 할 일을 여기에 적어 주세요');
+  lines.push('**담당자**');
+  lines.push('- (대화에서 정한 담당자를 적어 주세요 · 없으면 "정해지지 않음")');
+  lines.push('');
+  lines.push('**기한**');
+  lines.push('- (대화에서 정한 기한을 적어 주세요 · 없으면 "정해지지 않음")');
+  lines.push('');
+  lines.push('**다음 행동**');
+  lines.push('- [ ] 담당자 · 할 일 (기한: YYYY-MM-DD)');
   lines.push('');
   lines.push('**발언 목록**');
   if (!list.length) {
@@ -132,4 +138,116 @@ function buildBasicMinutes(opts) {
   return { body: lines.join('\n'), participants, messageCount: list.length, duration };
 }
 
-module.exports = { isMeetingEndCommand, fmtKst, fmtDuration, meetingInfo, buildTranscript, buildBasicMinutes };
+module.exports = { isMeetingEndCommand, fmtKst, fmtDuration, meetingInfo, buildTranscript, buildBasicMinutes, parseActionItems, normalizeDueDate };
+
+/* ═══════════════════════════════════════════════════════════════════════
+   v5 P1 — 회의록 [결론 / 담당자 / 기한 / 다음 행동] 에서 할 일 항목 추출
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/** '2027-1-5' · '2027.01.05' · '2027/1/5' → 'YYYY-MM-DD' (날짜가 아니면 '') */
+function normalizeDueDate(raw) {
+  const s = String(raw === undefined || raw === null ? '' : raw).trim();
+  if (!s) return '';
+  const m = /(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(s);
+  if (!m) return '';
+  const y = Number(m[1]); const mo = Number(m[2]); const d = Number(m[3]);
+  if (!(y >= 2000 && y <= 2100) || !(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return '';
+  return String(y) + '-' + pad2(mo) + '-' + pad2(d);
+}
+
+function cleanSectionName(line) {
+  let s = String(line || '').trim();
+  s = s.replace(/^#{1,6}\s*/, '');
+  s = s.replace(/^\*\*/, '').replace(/\*\*\s*$/, '').replace(/^__/, '').replace(/__\s*$/, '');
+  s = s.replace(/^[\[【]\s*/, '').replace(/\s*[\]】]\s*$/, '');
+  s = s.replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '');
+  s = s.replace(/[:：]\s*$/, '').trim();
+  return s;
+}
+
+const ACTION_SECTION_RE = /^(다음\s*행동|할\s*일|할\s*일\s*체크\s*리스트|해야\s*할\s*일|액션\s*아이템|action\s*items?|to\s*-?\s*do|todo)$/i;
+const SKIP_SECTION_RE = /^(발언\s*목록|대화\s*기록|참석자|참여|일시)$/i;
+
+function parseTodoLine(raw) {
+  let s = String(raw || '').replace(/\r/g, '').trim();
+  s = s.replace(/^[-*•]\s*/, '');
+  s = s.replace(/^\[\s*[xX✓✔]?\s*\]\s*/, ''); // 체크박스 표시 제거
+  s = s.replace(/^\d+[.)]\s*/, '');
+  s = s.replace(/\*\*/g, '').replace(/__/g, '').trim();
+  if (!s) return null;
+  if (/^[(（]/.test(s)) return null; // 자리표시 안내 줄
+  if (/YYYY[-./]MM[-./]DD/i.test(s)) return null; // 양식 예시 줄
+  // 기한 추출 — (기한: 2027-01-05) · 기한: 2027-01-05 · 마감 2027.1.5 · (~2027-01-05) · (2027-01-05)
+  let dueDate = '';
+  const dueRe = /(?:\(|\s|^)(?:기한|마감일?|due)\s*[:：]?\s*([^)\n]{1,30})\)?/i;
+  const dm = dueRe.exec(s);
+  if (dm) {
+    const normalized = normalizeDueDate(dm[1]);
+    if (normalized || /^(없음|미정|없어요|정해지지\s*않음)/.test(String(dm[1]).trim())) {
+      dueDate = normalized;
+      s = (s.slice(0, dm.index) + ' ' + s.slice(dm.index + dm[0].length)).replace(/\(\s*\)/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    }
+  }
+  if (!dueDate) {
+    const trailing = /[（(]\s*(\d{4}[-./]\d{1,2}[-./]\d{1,2})\s*[)）]\s*$/.exec(s);
+    if (trailing) {
+      dueDate = normalizeDueDate(trailing[1]);
+      if (dueDate) s = s.slice(0, trailing.index).replace(/[~～\-–—]\s*$/, '').trim();
+    }
+  }
+  // 담당자 추출 — '담당자 · 할 일' (가운데점 구분). 담당자가 비었거나 없으면 ''
+  let assignee = '';
+  let title = s;
+  const sep = /^(.{1,20}?)\s*[·•]\s*(.+)$/.exec(s);
+  if (sep) { assignee = sep[1].trim(); title = sep[2].trim(); }
+  // '담당: 성환' / '담당자: 성환' 표기
+  const am = /^(?:담당자?|담당)\s*[:：]\s*(.{1,20})/.exec(title);
+  if (!assignee && am) { assignee = am[1].trim(); title = title.slice(am[0].length).replace(/^\s*[·•\-:]?\s*/, '').trim(); }
+  title = title.replace(/^[-–—:·•]\s*/, '').replace(/\s{2,}/g, ' ').trim();
+  if (!title) return null;
+  if (/^(없음|정해지지\s*않음|없어요|미정)$/.test(title)) return null;
+  if (/여기에\s*적어\s*주세요|적어\s*주세요|할\s*일을\s*여기/.test(title)) return null;
+  return { title: title.slice(0, 120), assignee: assignee.replace(/님$/, '').slice(0, 20), dueDate };
+}
+
+/** 회의록 본문에서 할 일 항목([{ title, assignee, dueDate }]) 추출 — 다음 행동/할 일 섹션 우선, 없으면 체크박스 전체 */
+function parseActionItems(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const isHeadingLine = (ln) => /^\s*(?:\*\*[^*]+\*\*\s*[:：]?|#{1,6}\s+.*|__[^_]+__\s*[:：]?)\s*$/.test(ln);
+  const actionItems = [];
+  const looseCheckboxes = [];
+  let section = '';
+  let skipSection = false;
+  for (const ln of lines) {
+    const t = ln.trim();
+    if (!t) continue;
+    if (isHeadingLine(t)) {
+      section = cleanSectionName(t);
+      skipSection = SKIP_SECTION_RE.test(section);
+      // 한 줄 제목에 이어서 내용이 붙은 경우(**다음 행동** - [ ] ...)는 아래에서 처리하지 않고 건너뜀
+      continue;
+    }
+    const inAction = ACTION_SECTION_RE.test(section) && !skipSection;
+    const isCheckbox = /^[-*•]?\s*\[[\s[xX✓✔]*\]/.test(t);
+    const isBullet = /^[-*•]\s+/.test(t);
+    if (inAction) {
+      if (isCheckbox || isBullet) {
+        const item = parseTodoLine(t);
+        if (item) actionItems.push(item);
+      }
+    } else if (isCheckbox && !skipSection) {
+      const item = parseTodoLine(t);
+      if (item) looseCheckboxes.push(item);
+    }
+  }
+  const src = actionItems.length ? actionItems : looseCheckboxes;
+  const seen = new Set();
+  const out = [];
+  for (const it of src) {
+    const key = it.title.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(it);
+  }
+  return out;
+}

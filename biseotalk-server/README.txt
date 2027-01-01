@@ -156,6 +156,38 @@
       - 내 API 키 AI 행의 ✏️ 버튼 → 역할 설명 수정 (PATCH /api/rooms/:id/assistants/:aid · 이름·키·연결은 그대로)
   · 방 설정 모달 맨 위 "처음이신가요? 📖 사용 가이드 보기" 버튼 (모바일 390px 에서 가이드 진입)
 
+▶ v5 P1 업그레이드 (실시간 스트리밍 · 할 일 보드 · 방 핵심 메모 · 회의록 양식)
+  [1. ⚡ SSE 실시간 스트리밍 (내 API 키 AI 답변)]
+   · Gemini(:streamGenerateContent?alt=sse) · OpenAI(stream:true) · Claude(stream:true) 스트리밍 호출
+   · WebSocket 이벤트: assistant_stream_start → assistant_stream_chunk(조각) → assistant_stream_end(저장된 최종 메시지)
+       - 방 참여자 전원에게 타자 치듯 실시간 전달 · 완료 후 기존 message 이벤트로 최종 저장본 게시(중복 저장 0)
+       - 스트림 도중 오류: assistant_stream_end { ok:false, error } + 시스템 경고 · 저장 안 함
+   · 안전 폴백: 스트림 400 등 실패 시 비스트리밍 callAI 1회 폴백 · 401/403/429/타임아웃은 재호출 없이 친절한 오류
+       - 스트림 요청에 JSON 으로 답하는 공급자/프록시도 한 덩어리 delta 로 정상 처리
+   · UI: 스트리밍 말풍선(.streaming-row · .stream-cursor ▍) → 완료 시 최종 말풍선으로 교체(복사/답장 버튼 표시)
+   · 검증: 로컬 모의 SSE HTTP 서버로 조각 순서·경계(줄 분할·주석·[DONE])·완료 저장·오류·폴백·방 격리 확인
+  [2. ✅ 할 일 보드 (채팅방 상단 고정 · 접힘/펼침)]
+   · DB: room_todos (id, room_id, title, assignee, due_date, done, source_msg_id, created_at, updated_at) 자동 생성
+   · API(방 멤버/방장 인증 · 타 방 401/404 · 무인증 401):
+       GET /api/rooms/:id/todos · POST /api/rooms/:id/todos · PATCH /api/rooms/:id/todos/:tid · DELETE /api/rooms/:id/todos/:tid
+       POST /api/rooms/:id/todos/import { messageId }  ← 회의록 메시지의 할 일을 한 번에 담기(제목 중복 방지)
+     검증: 제목 120자 · 담당자 20자 · 기한 YYYY-MM-DD(실제 날짜) · 방당 200개 제한 · 변경 시 todos_updated 브로드캐스트
+   · UI: 회의 배너 아래 컴팩트 바([✅ 할 일 보드 · 완료 n/m] 접기/펼치기 + [＋ 할 일])
+       - 항목: 완료 체크 · 제목 · 담당자(👤) · 기한(📅) · ✏️ 편집 · ✕ 삭제 · 접힌 상태 남은 첫 할 일 미리보기
+       - 제목·담당자·메모는 textContent 로만 렌더(XSS 차단) · 모바일 390px 가로 넘침 0
+  [3. 📌 방 핵심 메모 (컨텍스트 요약 고정)]
+   · DB: rooms.core_memo (TEXT 기본 "") 자동 마이그레이션(ensureColumn · 구DB 데이터 무손실)
+   · API: PATCH /api/rooms/:id { coreMemo } — 방장만 200 · 멤버 403 owner_only · 최대 2000자(초과 400 too_long) · room_updated 브로드캐스트
+   · UI: 사이드바 "📌 핵심 메모" 카드(멤버 보기 · 방장 [✏️ 편집] → 모달) · ⚙ 방 설정 모달에서 보기/편집(방장)
+   · AI 자동 반영: 일반 AI 답변 · 팀장 AI · 회의록 시스템 프롬프트에 "방 핵심 메모"로 자동 포함
+   · 외부 비서 REST(GET /api/ext/room) · MCP read_room_messages 응답 room.coreMemo · todos 메타에도 노출
+  [4. 📋 회의록 양식 강화 — [결론 / 담당자 / 기한 / 다음 행동]]
+   · AI 회의록 프롬프트·기본 회의록 모두 **결론** · **담당자** · **기한** · **다음 행동**(- [ ] 담당자 · 할 일 (기한: YYYY-MM-DD)) 구조
+   · 회의 종료 시 회의록의 다음 행동 항목을 할 일 보드에 자동 추가(제목 기준 중복 방지 · source_msg_id = 회의록 메시지 id · meta.todosAdded)
+   · 회의록 말풍선에 [📋 할 일로 담기] 버튼(다시 눌러도 중복 0) + "✅ 할 일 보드에 N개 담았어요" 표시
+   · 📥 대화 내보내기(.md/.txt)에 "📌 방 핵심 메모" · "✅ 할 일 보드(총 n개 · 완료 m개, 완료 여부/담당자/기한)" 섹션 포함
+  · v5 P1 자동 검증: tests/biseotalk.test.js (1406건 → 1667건 · 신규 261건) · Playwright E2E tools/test_biseotalk_e2e.py 464건 + tools/test_biseotalk_p1_e2e.py 79건
+
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
   · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store

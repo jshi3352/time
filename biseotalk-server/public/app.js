@@ -18,7 +18,9 @@
   const S = {
     templates: [], providers: [], selectedTemplate: 'travel',
     room: null, me: null, token: '', isOwner: false,
-    members: [], assistants: [], externalBots: [], messages: [],
+    members: [], assistants: [], externalBots: [], messages: [], todos: [],
+    todoOpen: null, todoAdding: false, todoEditing: null,
+    streams: new Map(),
     onlineIds: new Set(), pending: new Map(),
     ws: null, wsAttempts: 0, reconnectTimer: null, left: false,
     modal: null, confirm: null, join: null,
@@ -590,6 +592,7 @@
     if (Array.isArray(data.members)) S.members = data.members;
     if (Array.isArray(data.assistants)) S.assistants = data.assistants;
     if (Array.isArray(data.externalBots)) S.externalBots = data.externalBots;
+    if (Array.isArray(data.todos)) S.todos = data.todos;
     if (Array.isArray(data.messages)) {
       if (opts && opts.replaceMessages) S.messages = data.messages;
       else if (!S.messages.length) S.messages = data.messages;
@@ -632,6 +635,7 @@
   function renderAllRoom() {
     renderHeader();
     renderMeetingBar();
+    renderTodoBoard();
     renderGuide();
     renderAssistants();
     renderMessages();
@@ -763,6 +767,222 @@
       applyState(res);
       toast(next ? '회의 중 AI 자동 호출을 켰어요.' : '회의 중 AI 자동 호출을 껐어요.');
     } catch (e) { toast(e.message || '바꾸지 못했어요.'); }
+  }
+
+  /* ── v5 P1: 할 일 보드 (상단 고정 · 추가/완료 체크/담당자/기한/편집) ── */
+  function todoCounts() {
+    const total = S.todos.length;
+    const done = S.todos.filter((t) => t.done).length;
+    return { total, done, open: total - done };
+  }
+  function setTodosFromRes(res) {
+    if (res && Array.isArray(res.todos)) S.todos = res.todos;
+  }
+  async function addTodoFromForm() {
+    const titleEl = $('#todo-title-input');
+    const assigneeEl = $('#todo-assignee-input');
+    const dueEl = $('#todo-due-input');
+    if (!titleEl) return;
+    const title = titleEl.value.trim();
+    if (!title) { toast('할 일 내용을 적어 주세요.'); try { titleEl.focus(); } catch (e) { /* ignore */ } return; }
+    const body = { title, assignee: assigneeEl ? assigneeEl.value.trim() : '', dueDate: dueEl ? dueEl.value : '' };
+    const btn = $('#todo-add-save');
+    if (btn) { btn.disabled = true; btn.textContent = '추가하는 중…'; }
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/todos', { method: 'POST', body });
+      setTodosFromRes(res);
+      S.todoAdding = false;
+      S.todoOpen = true;
+      renderTodoBoard();
+      toast('✅ 할 일을 추가했어요.');
+    } catch (e) {
+      toast(e.message || '할 일을 추가하지 못했어요.');
+      if (btn) { btn.disabled = false; btn.textContent = '추가'; }
+    }
+  }
+  async function patchTodo(id, body, opts) {
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/todos/' + encodeURIComponent(id), { method: 'PATCH', body });
+      setTodosFromRes(res);
+      if (!(opts && opts.keepEditing)) S.todoEditing = null;
+      renderTodoBoard();
+      if (opts && opts.toast) toast(opts.toast);
+    } catch (e) { toast(e.message || '할 일을 바꾸지 못했어요.'); renderTodoBoard(); }
+  }
+  async function deleteTodo(t) {
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/todos/' + encodeURIComponent(t.id), { method: 'DELETE' });
+      setTodosFromRes(res);
+      if (S.todoEditing === t.id) S.todoEditing = null;
+      renderTodoBoard();
+      toast('할 일을 지웠어요.');
+    } catch (e) { toast(e.message || '할 일을 지우지 못했어요.'); }
+  }
+  function saveTodoEdit(id) {
+    const titleEl = $('#todo-edit-title');
+    const assigneeEl = $('#todo-edit-assignee');
+    const dueEl = $('#todo-edit-due');
+    if (!titleEl) return;
+    const title = titleEl.value.trim();
+    if (!title) { toast('할 일 내용을 적어 주세요.'); try { titleEl.focus(); } catch (e) { /* ignore */ } return; }
+    patchTodo(id, { title, assignee: assigneeEl ? assigneeEl.value.trim() : '', dueDate: dueEl ? dueEl.value : '' }, { toast: '✅ 할 일을 저장했어요.' });
+  }
+  function bindTodoEnter(input, fn) {
+    if (!input) return;
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); fn(); }
+      if (ev.key === 'Escape') { ev.preventDefault(); S.todoAdding = false; S.todoEditing = null; renderTodoBoard(); }
+    });
+  }
+  function todoRow(t) {
+    if (S.todoEditing === t.id) {
+      const titleEl = el('input', { class: 'input todo-input todo-edit-title', id: 'todo-edit-title', type: 'text', maxlength: '120', autocomplete: 'off', value: t.title, 'aria-label': '할 일 내용' });
+      const assigneeEl = el('input', { class: 'input todo-input todo-edit-assignee', id: 'todo-edit-assignee', type: 'text', maxlength: '20', autocomplete: 'off', value: t.assignee || '', placeholder: '담당자', 'aria-label': '담당자' });
+      const dueEl = el('input', { class: 'input todo-input todo-edit-due', id: 'todo-edit-due', type: 'date', value: t.dueDate || '', 'aria-label': '기한' });
+      const saveBtn = el('button', { class: 'btn btn-primary btn-xs', id: 'todo-edit-save', type: 'button', onClick: () => saveTodoEdit(t.id) }, '저장');
+      const cancelBtn = el('button', { class: 'btn btn-ghost btn-xs', id: 'todo-edit-cancel', type: 'button', onClick: () => { S.todoEditing = null; renderTodoBoard(); } }, '취소');
+      bindTodoEnter(titleEl, () => saveTodoEdit(t.id));
+      bindTodoEnter(assigneeEl, () => saveTodoEdit(t.id));
+      return el('div', { class: 'todo-item todo-editing', 'data-todo-id': t.id },
+        el('div', { class: 'todo-edit-row' }, titleEl),
+        el('div', { class: 'todo-edit-row todo-edit-meta' }, assigneeEl, dueEl),
+        el('div', { class: 'todo-edit-actions' }, cancelBtn, saveBtn)
+      );
+    }
+    const check = el('input', { class: 'todo-check', id: 'todo-check-' + t.id, type: 'checkbox', 'data-todo-id': t.id, 'aria-label': t.title + ' 완료 체크' });
+    check.checked = !!t.done;
+    check.addEventListener('change', () => patchTodo(t.id, { done: check.checked }));
+    const meta = [];
+    if (t.assignee) meta.push(el('span', { class: 'todo-meta-chip todo-assignee', text: '👤 ' + t.assignee }));
+    if (t.dueDate) meta.push(el('span', { class: 'todo-meta-chip todo-due', text: '📅 ' + t.dueDate }));
+    if (t.done) meta.push(el('span', { class: 'todo-meta-chip todo-done-chip', text: '✓ 완료' }));
+    return el('div', { class: 'todo-item' + (t.done ? ' done' : ''), 'data-todo-id': t.id },
+      el('label', { class: 'todo-check-wrap' }, check),
+      el('div', { class: 'todo-main' },
+        el('div', { class: 'todo-title', text: t.title }),
+        meta.length ? el('div', { class: 'todo-meta' }, meta) : null
+      ),
+      el('div', { class: 'todo-item-actions' },
+        el('button', { class: 'mini-btn todo-edit-btn', id: 'todo-edit-' + t.id, type: 'button', title: '할 일 수정', 'aria-label': t.title + ' 수정', onClick: () => { S.todoEditing = t.id; S.todoAdding = false; renderTodoBoard(); try { const i = $('#todo-edit-title'); if (i) i.focus(); } catch (e) { /* ignore */ } } }, '✏️'),
+        el('button', { class: 'mini-btn todo-del-btn', id: 'todo-del-' + t.id, type: 'button', title: '할 일 삭제', 'aria-label': t.title + ' 삭제', onClick: () => deleteTodo(t) }, '✕')
+      )
+    );
+  }
+  function todoAddForm() {
+    const titleEl = el('input', { class: 'input todo-input', id: 'todo-title-input', type: 'text', maxlength: '120', autocomplete: 'off', placeholder: '할 일 (예: 견적서 보내기)', 'aria-label': '새 할 일 내용' });
+    const assigneeEl = el('input', { class: 'input todo-input', id: 'todo-assignee-input', type: 'text', maxlength: '20', autocomplete: 'off', placeholder: '담당자 (예: 성환)', 'aria-label': '새 할 일 담당자' });
+    const dueEl = el('input', { class: 'input todo-input', id: 'todo-due-input', type: 'date', 'aria-label': '새 할 일 기한' });
+    const saveBtn = el('button', { class: 'btn btn-primary btn-xs', id: 'todo-add-save', type: 'button', onClick: addTodoFromForm }, '추가');
+    const cancelBtn = el('button', { class: 'btn btn-ghost btn-xs', id: 'todo-add-cancel', type: 'button', onClick: () => { S.todoAdding = false; renderTodoBoard(); } }, '취소');
+    bindTodoEnter(titleEl, addTodoFromForm);
+    bindTodoEnter(assigneeEl, addTodoFromForm);
+    return el('div', { class: 'todo-add-form', id: 'todo-add-form' },
+      el('div', { class: 'todo-edit-row' }, titleEl),
+      el('div', { class: 'todo-edit-row todo-edit-meta' }, assigneeEl, dueEl),
+      el('div', { class: 'todo-edit-actions' }, cancelBtn, saveBtn)
+    );
+  }
+  function renderTodoBoard() {
+    const bar = $('#todo-board');
+    if (!bar) return;
+    if (!S.room) { bar.hidden = true; clear(bar); return; }
+    clear(bar);
+    const c = todoCounts();
+    const open = S.todoOpen === null ? S.todos.length > 0 : !!S.todoOpen;
+    bar.hidden = false;
+    bar.classList.toggle('open', open);
+    bar.append(el('div', { class: 'todo-bar-head' },
+      el('button', {
+        class: 'todo-toggle', id: 'todo-toggle', type: 'button', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': 'todo-panel',
+        title: '할 일 보드 접기/펄치기',
+        onClick: () => { S.todoOpen = !open; renderTodoBoard(); },
+      },
+        el('span', { class: 'todo-bar-ico', 'aria-hidden': 'true' }, '✅'),
+        el('span', { class: 'todo-bar-title', text: '할 일 보드' }),
+        el('span', { class: 'todo-bar-count', id: 'todo-count', text: c.total ? ('완료 ' + c.done + '/' + c.total + (c.open ? ' · 남은 ' + c.open : '')) : '비어 있음' }),
+        el('span', { class: 'todo-chev', 'aria-hidden': 'true', text: open ? '▴' : '▾' })
+      ),
+      el('button', {
+        class: 'todo-add-toggle', id: 'todo-add-btn', type: 'button', title: '할 일 추가',
+        onClick: () => { S.todoOpen = true; S.todoAdding = true; S.todoEditing = null; renderTodoBoard(); try { const i = $('#todo-title-input'); if (i) i.focus(); } catch (e) { /* ignore */ } },
+      }, '＋ 할 일')
+    ));
+    if (!open) {
+      const first = S.todos.find((t) => !t.done);
+      if (first) bar.append(el('div', { class: 'todo-compact', id: 'todo-compact', text: '• ' + first.title + (first.assignee ? ' · ' + first.assignee : '') + (first.dueDate ? ' · 📅 ' + first.dueDate : '') }));
+      return;
+    }
+    const panel = el('div', { class: 'todo-panel', id: 'todo-panel' });
+    if (!S.todos.length) panel.append(el('p', { class: 'todo-empty', id: 'todo-empty', text: '아직 할 일이 없어요. [＋ 할 일]로 첫 할 일을 추가해 보세요.' }));
+    else {
+      const list = el('div', { class: 'todo-list', id: 'todo-list' });
+      for (const t of S.todos) list.append(todoRow(t));
+      panel.append(list);
+    }
+    if (S.todoAdding) panel.append(todoAddForm());
+    bar.append(panel);
+  }
+  async function importSummaryTodos(m) {
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/todos/import', { method: 'POST', body: { messageId: m.id } });
+      setTodosFromRes(res);
+      S.todoOpen = true;
+      renderTodoBoard();
+      if (res.added > 0) toast('✅ 할 일 보드에 ' + res.added + '개 담았어요.' + (res.skipped ? ' (이미 있는 ' + res.skipped + '개는 건너뜀)' : ''));
+      else if (!res.items) toast('회의록에서 담을 할 일 항목을 찾지 못했어요.');
+      else toast('이미 할 일 보드에 있어요. (' + res.skipped + '개 건너뜀)');
+    } catch (e) { toast(e.message || '할 일로 담지 못했어요.'); }
+  }
+
+  /* ── v5 P1: 방 핵심 메모 (사이드바 보기 · 방장 편집 모달) ─────────── */
+  function coreMemoText() { return String((S.room && S.room.coreMemo) || ''); }
+  function openMemoModal() {
+    if (!S.isOwner || !S.room) return;
+    S.modal = { type: 'memo' };
+    const ta = el('textarea', { class: 'input memo-textarea', id: 'memo-input', rows: '5', maxlength: '2000', placeholder: '예: 이 방의 목표, 지켜야 할 규칙, 주요 일정 — AI가 답할 때 항상 기억해요' });
+    ta.value = coreMemoText();
+    const cnt = el('span', { class: 'memo-count', id: 'memo-count', text: ta.value.length + ' / 2000' });
+    ta.addEventListener('input', () => { cnt.textContent = ta.value.length + ' / 2000'; });
+    const err = el('p', { class: 'form-error', id: 'memo-error', hidden: true });
+    const saveBtn = el('button', { class: 'btn btn-primary', id: 'btn-memo-save', type: 'button' }, '저장');
+    saveBtn.addEventListener('click', async () => {
+      err.hidden = true;
+      saveBtn.disabled = true; saveBtn.textContent = '저장하는 중…';
+      try {
+        const res = await api('/api/rooms/' + encodeURIComponent(S.room.id), { method: 'PATCH', body: { coreMemo: ta.value } });
+        applyState(res);
+        closeModal();
+        toast('📌 핵심 메모를 저장했어요.');
+      } catch (e) {
+        err.textContent = e.message || '저장하지 못했어요.';
+        err.hidden = false;
+        saveBtn.disabled = false; saveBtn.textContent = '저장';
+      }
+    });
+    const modal = modalShell('📌 방 핵심 메모', '방의 목표·규칙처럼 AI가 답할 때 항상 기억할 핵심 맥락이에요 (방장만 편집 · 최대 2000자)', () => el('div', { class: 'modal-body' },
+      el('div', { class: 'field' }, ta),
+      err,
+      el('div', { class: 'memo-modal-foot' }, cnt,
+        el('div', { class: 'modal-actions' },
+          el('button', { class: 'btn btn-ghost', id: 'btn-memo-cancel', type: 'button', onClick: closeModal }, '취소'),
+          saveBtn
+        )
+      )
+    ));
+    modal.setAttribute('id', 'memo-modal');
+    setTimeout(() => { try { ta.focus(); } catch (e) { /* ignore */ } }, 60);
+  }
+  function coreMemoCard() {
+    const memo = coreMemoText();
+    const card = el('div', { class: 'side-card side-memo-card', id: 'core-memo-card' },
+      el('div', { class: 'side-head' },
+        el('h2', { text: '📌 핵심 메모' }),
+        S.isOwner ? el('button', { class: 'btn btn-soft btn-xs', id: 'btn-edit-memo', type: 'button', title: '핵심 메모 편집', onClick: openMemoModal }, '✏️ 편집') : null
+      )
+    );
+    if (memo) card.append(el('p', { class: 'side-memo-text', id: 'core-memo-text', text: memo }));
+    else card.append(el('p', { class: 'side-memo-empty', id: 'core-memo-empty', text: S.isOwner ? '핵심 메모가 비어 있어요. 방의 목표·규칙처럼 AI가 항상 기억할 내용을 적어 두면 답변이 더 정확해져요.' : '아직 핵심 메모가 없어요.' }));
+    return card;
   }
 
   /* ── 메시지 렌더 ─────────────────────────────────────────────────── */
@@ -927,6 +1147,7 @@
       );
     }
     const isHuman = m.authorType === 'human';
+    const streaming = !!m.streaming;
     const mine = isHuman && S.me && m.authorId === S.me.id;
     const quote = replyQuoteNode(m);
     const bodyWrap = el('div', { class: 'bubble-body' });
@@ -937,8 +1158,11 @@
       if (quote) kids.push(quote);
       if (hasBody) kids.push(bodyWrap);
       if (att) kids.push(att);
-      kids.push(el('div', { class: 'msg-time', text: fmtTime(m.createdAt) }));
-      kids.push(bubbleActions(m, !isHuman));
+      if (streaming) kids.push(el('span', { class: 'stream-cursor', 'aria-hidden': 'true' }, '▍'));
+      if (!streaming) {
+        kids.push(el('div', { class: 'msg-time', text: fmtTime(m.createdAt) }));
+        kids.push(bubbleActions(m, !isHuman));
+      }
       return kids;
     }
     if (isHuman) {
@@ -971,14 +1195,23 @@
       isSummary ? null : (isExternal ? el('span', { class: 'badge badge-external', text: extMeta.emoji + ' ' + extMeta.name + ' · 외부' })
         : ((!meta.relay || provider !== 'manual') ? el('span', { class: 'badge badge-' + pc, text: providerShort(provider) }) : null))
     );
-    return el('div', { class: 'msg-row ai' + (isSummary ? ' summary-row' : ''), 'data-msg-id': m.id },
+    const summaryExtra = isSummary ? el('div', { class: 'bubble-extra' },
+      meta.todosAdded > 0 ? el('span', { class: 'summary-todo-note', text: '✅ 할 일 보드에 ' + meta.todosAdded + '개 담았어요' }) : null,
+      el('button', {
+        class: 'btn btn-soft btn-xs btn-summary-import', type: 'button', 'data-summary-id': m.id,
+        title: '회의록의 할 일 항목을 할 일 보드에 담기 (중복은 건너뜀)',
+        onClick: () => importSummaryTodos(m),
+      }, '📋 할 일로 담기')
+    ) : null;
+    return el('div', { class: 'msg-row ai' + (isSummary ? ' summary-row' : '') + (streaming ? ' streaming-row' : ''), 'data-msg-id': m.id, 'data-stream-id': streaming ? m.streamId : null },
       isSummary
         ? el('div', { class: 'avatar avatar-summary', 'aria-hidden': 'true' }, '📋')
         : el('div', { class: 'avatar provider-' + pc + (isConclusion ? ' lead' : ''), 'aria-hidden': 'true' }, isConclusion ? '👑' : (isExternal ? extMeta.emoji : providerGlyph(provider))),
       el('div', { class: 'msg-col' },
-        el('div', { class: 'bubble bubble-ai' + (isConclusion ? ' bubble-conclusion' : '') + (isSummary ? ' bubble-summary' : '') },
+        el('div', { class: 'bubble bubble-ai' + (isConclusion ? ' bubble-conclusion' : '') + (isSummary ? ' bubble-summary' : '') + (streaming ? ' bubble-streaming' : '') },
           head,
-          inner()
+          inner(),
+          summaryExtra
         )
       )
     );
@@ -1012,6 +1245,12 @@
       ));
     } else {
       for (const m of list) box.append(renderMessage(m));
+    }
+    if (!filtering && S.streams.size) {
+      for (const st of S.streams.values()) {
+        if (st.meta && st.meta.kind === 'conclusion' && S.streams.size > 1) continue;
+        box.append(renderMessage(st));
+      }
     }
     for (const [id, name] of (filtering ? [] : S.pending)) {
       box.append(el('div', { class: 'msg-row ai thinking-row', 'data-thinking': id },
@@ -1670,6 +1909,7 @@
       for (const a of S.assistants) aiList.append(sideAssistantRow(a));
       for (const b of extBots) aiList.append(sideExternalBotRow(b));
     }
+    sb.append(coreMemoCard());
     sb.append(el('div', { class: 'side-card' },
       el('div', { class: 'side-head' }, el('h2', { text: 'AI 비서' }), el('button', { class: 'btn btn-soft btn-xs', id: 'side-invite-btn', type: 'button', onClick: () => openAiModal('') }, '+ 초대')),
       aiList
@@ -2509,6 +2749,38 @@
       el('button', { class: 'btn btn-soft set-guide-btn', id: 'btn-guide-settings', type: 'button', onClick: () => openGuide('start') }, '📖 사용 가이드 보기')
     ));
 
+    /* 📌 방 핵심 메모 (방장 편집 · 멤버 보기) */
+    const memoVal = coreMemoText();
+    const memoSec = el('div', { class: 'set-section set-memo', id: 'set-memo-section' }, el('div', { class: 'set-title' }, el('span', { text: '📌 방 핵심 메모' })));
+    if (S.isOwner) {
+      const ta = el('textarea', { class: 'input memo-textarea', id: 'set-core-memo', rows: '3', maxlength: '2000', placeholder: '방의 목표·규칙처럼 AI가 항상 참고할 핵심 맥락 (예: 이번 달 목표는 견적 10건)' });
+      ta.value = memoVal;
+      const cnt = el('span', { class: 'memo-count', id: 'set-memo-count', text: memoVal.length + ' / 2000' });
+      ta.addEventListener('input', () => { cnt.textContent = ta.value.length + ' / 2000'; });
+      const saveMemoBtn = el('button', { class: 'btn btn-soft btn-xs', id: 'btn-save-memo', type: 'button' }, '저장');
+      saveMemoBtn.addEventListener('click', async () => {
+        saveMemoBtn.disabled = true; saveMemoBtn.textContent = '저장중…';
+        try {
+          const res = await api('/api/rooms/' + encodeURIComponent(S.room.id), { method: 'PATCH', body: { coreMemo: ta.value } });
+          applyState(res);
+          toast('📌 핵심 메모를 저장했어요.');
+        } catch (e) {
+          toast(e.message || '핵심 메모를 저장하지 못했어요.');
+          saveMemoBtn.disabled = false; saveMemoBtn.textContent = '저장';
+        }
+      });
+      memoSec.append(
+        el('p', { class: 'set-desc', text: '방의 목표·규칙처럼 AI가 답할 때 항상 참고할 핵심 맥락이에요. 회의록에도 반영되고, 방장만 편집할 수 있어요.' }),
+        ta,
+        el('div', { class: 'memo-edit-row' }, cnt, saveMemoBtn)
+      );
+    } else {
+      memoSec.append(el('p', { class: 'set-desc', text: '방장이 정한 핵심 메모예요. AI가 답할 때 항상 참고해요.' }));
+      if (memoVal) memoSec.append(el('div', { class: 'set-memo-read', id: 'set-memo-read', text: memoVal }));
+      else memoSec.append(el('p', { class: 'set-desc', id: 'set-memo-empty', text: '아직 핵심 메모가 없어요.' }));
+    }
+    body.append(memoSec);
+
     /* 보관 기간 */
     const expSec = el('div', { class: 'set-section' }, el('div', { class: 'set-title' }, el('span', { text: '대화 보관 기간' })));
     if (S.isOwner) {
@@ -2683,13 +2955,48 @@
       }
     } else if (d.type === 'ai_status') {
       if (d.state === 'thinking') S.pending.set(d.assistantId, d.name);
-      else S.pending.delete(d.assistantId);
+      else {
+        S.pending.delete(d.assistantId);
+        for (const [sid, st] of S.streams) { if (st.assistantId === d.assistantId) S.streams.delete(sid); }
+      }
       renderMessages();
+    } else if (d.type === 'assistant_stream_start') {
+      S.pending.delete(d.assistantId);
+      S.streams.set(d.streamId, {
+        id: 's_' + d.streamId, streamId: d.streamId, authorType: 'ai', authorId: d.assistantId, authorName: d.name || 'AI',
+        body: '', meta: Object.assign({ kind: 'ai', provider: d.provider || 'manual' }, d.meta || {}),
+        createdAt: Date.now(), streaming: true,
+      });
+      renderMessages();
+    } else if (d.type === 'assistant_stream_chunk') {
+      let st = S.streams.get(d.streamId);
+      if (!st) {
+        st = {
+          id: 's_' + d.streamId, streamId: d.streamId, authorType: 'ai', authorId: d.assistantId, authorName: d.name || 'AI',
+          body: '', meta: { kind: 'ai', provider: d.provider || 'manual' }, createdAt: Date.now(), streaming: true,
+        };
+        S.streams.set(d.streamId, st);
+      }
+      st.body += String(d.delta || '');
+      S.pending.delete(d.assistantId);
+      const stick = nearBottom();
+      renderMessages();
+      if (stick) scrollToBottom(true);
+    } else if (d.type === 'assistant_stream_end') {
+      S.streams.delete(d.streamId);
+      S.pending.delete(d.assistantId);
+      if (d.ok && d.message) addMessage(d.message);
+      else renderMessages();
+    } else if (d.type === 'todos_updated') {
+      S.todos = Array.isArray(d.todos) ? d.todos : [];
+      if (S.todoEditing && !S.todos.some((t) => t.id === S.todoEditing)) S.todoEditing = null;
+      renderTodoBoard();
     } else if (d.type === 'room_updated') {
       mergeRoomUpdate(d.room || {});
       if (Array.isArray(d.members)) S.members = d.members;
       if (Array.isArray(d.assistants)) S.assistants = d.assistants;
       if (Array.isArray(d.externalBots)) S.externalBots = d.externalBots;
+      if (Array.isArray(d.todos)) S.todos = d.todos;
       renderAllRoom();
     } else if (d.type === 'meeting_state') {
       applyMeetingState(d.meeting);
@@ -2751,6 +3058,7 @@
     if (S.ws) { try { S.ws.onclose = null; S.ws.close(); } catch (e) { /* ignore */ } S.ws = null; }
     S.room = null; S.me = null; S.token = ''; S.isOwner = false;
     S.members = []; S.assistants = []; S.externalBots = []; S.messages = []; S.pending.clear(); S.onlineIds = new Set();
+    S.todos = []; S.todoOpen = null; S.todoAdding = false; S.todoEditing = null; S.streams.clear();
     S.replyTo = null; S.pendingAttachment = null; S.uploading = false;
     S.meetingSummarizing = false; S.push.triedFor = '';
     clearTimeout(S.searchTimer);
@@ -2759,6 +3067,7 @@
     S.fileCache = new Map();
     renderReplyBar();
     renderAttachPreview();
+    renderTodoBoard();
     const sbar = $('#search-bar'); if (sbar) sbar.hidden = true;
     const sinp = $('#search-input'); if (sinp) sinp.value = '';
     const sbtn = $('#btn-search'); if (sbtn) { sbtn.classList.remove('active'); sbtn.setAttribute('aria-pressed', 'false'); }

@@ -647,7 +647,7 @@ async function serverTests(mock) {
     await waitFor(async () => mock.calls.length >= 1, 4000, 'gemini mock call');
     eq(mock.calls.length, 1, 'Gemini 호출 1회');
     const gCall = mock.calls[0];
-    ok(gCall.url.startsWith('https://generativelanguage.googleapis.com/v1beta/models/') && gCall.url.endsWith(':generateContent'), 'Gemini 공식 generateContent 엔드포인트 호출');
+    ok(gCall.url.startsWith('https://generativelanguage.googleapis.com/v1beta/models/') && gCall.url.endsWith(':streamGenerateContent?alt=sse'), 'Gemini 스트리밍(SSE) 엔드포인트 호출 (:streamGenerateContent?alt=sse)');
     ok(!gCall.url.includes(GEMINI_KEY), 'Gemini URL 에 API 키를 넣지 않는다(헤더 사용)');
     eq(gCall.headers['x-goog-api-key'], GEMINI_KEY, '복호화한 Gemini 키를 헤더로 전달');
     const gText = JSON.stringify(gCall.body);
@@ -1445,7 +1445,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270101-5') && home.text.includes('styles.css?v=20270101-5') && home.text.includes('markdown.js?v=20270101-5'), '정적 자산 버전 쿼리 갱신(?v=20270101-5)');
+    ok(home.text.includes('app.js?v=20270101-6') && home.text.includes('styles.css?v=20270101-6') && home.text.includes('markdown.js?v=20270101-6'), '정적 자산 버전 쿼리 갱신(?v=20270101-6)');
     // 📖 초보자 사용 가이드: 홈·채팅방 진입 버튼
     ok(home.text.includes('id="btn-guide-landing"'), 'index.html 에 홈 헤더 📖 사용 가이드 버튼');
     ok(home.text.includes('id="btn-guide"') && home.text.includes('guide-room-btn'), 'index.html 에 채팅방 헤더 📖 사용 가이드 버튼');
@@ -1490,6 +1490,670 @@ async function serverTests(mock) {
     await srv.close();
   }
   return { dataDir, port };
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   25. v5 P1 — SSE 스트리밍 · 할 일 보드 · 방 핵심 메모 · 회의록 양식
+   ═══════════════════════════════════════════════════════════════════ */
+function startSseMock() {
+  const httpMod = require('http');
+  const state = { requests: [], base: '', server: null };
+  const minutesText = '📋 회의록\n\n**결론**\n- 예산 10% 절감에 합의했어요\n- 다음 주까지 수정안 공유\n\n**담당자**\n- 성환: 예산안 수정\n- 제미나이: 비교표 정리\n\n**기한**\n- 2027-01-05까지 수정안\n\n**다음 행동**\n- [ ] 성환 · 수정 예산안 공유 (기한: 2027-01-05)\n- [ ] 제미나이 · 절감안 비교표 작성 (기한: 2027-01-07)\n';
+  const lastLineOf = (t) => String(t || '').split(/\n+/).filter((x) => x.trim()).pop() || String(t || '');
+  const pickMarker = (t) => {
+    const line = lastLineOf(t);
+    const ms = ['P1_MIDFAIL', 'P1_FALLBACK', 'P1_JSON', 'P1_EMPTY', 'P1_401'];
+    let best = ''; let idx = -1;
+    for (const m of ms) { const i = line.lastIndexOf(m); if (i > idx) { idx = i; best = m; } }
+    return best;
+  };
+  const server = httpMod.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', async () => {
+      let body = {};
+      try { body = JSON.parse(raw || '{}'); } catch (e) { body = {}; }
+      const url = new URL(req.url, 'http://127.0.0.1');
+      const pathname = url.pathname;
+      state.requests.push({ url: url.href, pathname, headers: req.headers, body, raw });
+      const sendJson = (status, obj) => {
+        const buf = Buffer.from(JSON.stringify(obj), 'utf8');
+        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': buf.length });
+        res.end(buf);
+      };
+      const writeSse = async (events) => {
+        res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive' });
+        for (const ev of events) {
+          if (ev.split) {
+            const mid = Math.max(1, Math.floor(ev.data.length / 2));
+            res.write(ev.data.slice(0, mid));
+            await sleep(12);
+            res.write(ev.data.slice(mid));
+          } else res.write(ev.data);
+          await sleep(ev.delay === undefined ? 8 : ev.delay);
+        }
+        res.end();
+      };
+      try {
+        if (pathname.includes('/v1beta/models/')) {
+          const sys = (((body.system_instruction || {}).parts || [{}])[0] || {}).text || '';
+          const contents25 = body.contents || [];
+          const lastC25g = contents25[contents25.length - 1] || {};
+          const textAll = (lastC25g.parts || []).map((p) => (p && p.text) || '').join('\n') || JSON.stringify(lastC25g);
+          const isStream = pathname.includes(':streamGenerateContent');
+          if (sys.includes('회의록 담당')) {
+            if (!isStream) return sendJson(200, { candidates: [{ content: { parts: [{ text: minutesText }] } }] });
+            return writeSse([{ data: 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: minutesText }] } }] }) + '\n\n' }]);
+          }
+          if (!isStream) {
+            const txt = textAll.includes('P1_FALLBACK') ? '폴백 응답입니다' : '스트림 응답입니다';
+            return sendJson(200, { candidates: [{ content: { parts: [{ text: txt }] } }] });
+          }
+          const gmk = pickMarker(textAll);
+          if (gmk === 'P1_JSON') return sendJson(200, { candidates: [{ content: { parts: [{ text: '단일 JSON 응답' }] } }] });
+          if (gmk === 'P1_401') return sendJson(401, { error: { message: 'bad key ' + String(req.headers['x-goog-api-key'] || '') } });
+          if (gmk === 'P1_MIDFAIL') return writeSse([{ data: 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: '부분 응답' }] } }] }) + '\n\n' }, { data: 'data: ' + JSON.stringify({ type: 'error', error: { message: 'stream boom' } }) + '\n\n' }]);
+          if (gmk === 'P1_EMPTY') return writeSse([{ data: 'data: [DONE]\n\n' }]);
+          return writeSse([
+            { data: 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: '안녕' }] } }] }) + '\n\n', split: true },
+            { data: ': keep-alive\n\n', delay: 4 },
+            { data: 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: '하세요' }] } }] }) + '\n\n' },
+            { data: 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: '! 반갑습니다' }] } }] }) + '\n\n' },
+          ]);
+        }
+        if (pathname === '/v1/chat/completions') {
+          const msgs25 = body.messages || [];
+          const lastU25 = [...msgs25].reverse().find((m) => m && m.role === 'user');
+          const textAll = String((lastU25 && lastU25.content) || '');
+          const apiKey = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+          const isStream = !!body.stream;
+          const omk = pickMarker(textAll);
+          if (omk === 'P1_401') return sendJson(401, { error: { message: 'bad key ' + apiKey } });
+          if (omk === 'P1_FALLBACK' && isStream) return sendJson(400, { error: { message: 'stream not supported' } });
+          if (omk === 'P1_JSON') return sendJson(200, { choices: [{ message: { role: 'assistant', content: '단일 JSON 응답' } }] });
+          if (!isStream) return sendJson(200, { choices: [{ message: { role: 'assistant', content: '폴백 응답입니다' } }] });
+          if (omk === 'P1_MIDFAIL') return writeSse([{ data: 'data: ' + JSON.stringify({ choices: [{ delta: { content: '부분' } }] }) + '\n\n' }, { data: 'data: ' + JSON.stringify({ error: { message: 'stream boom' } }) + '\n\n' }]);
+          if (omk === 'P1_EMPTY') return writeSse([{ data: 'data: [DONE]\n\n' }]);
+          return writeSse([
+            { data: 'data: ' + JSON.stringify({ choices: [{ delta: { content: '하나' } }] }) + '\n\n' },
+            { data: 'data: ' + JSON.stringify({ choices: [{ delta: { content: '둘' } }] }) + '\n\n' },
+            { data: 'data: [DONE]\n\n' },
+          ]);
+        }
+        if (pathname === '/v1/messages') {
+          const msgsC25 = body.messages || [];
+          const lastC25 = [...msgsC25].reverse().find((m) => m && m.role === 'user');
+          const textAll = String((lastC25 && lastC25.content) || '');
+          const cmk = pickMarker(textAll);
+          if (cmk === 'P1_401') return sendJson(401, { error: { message: 'bad key ' + String(req.headers['x-api-key'] || '') } });
+          if (!body.stream) return sendJson(200, { content: [{ type: 'text', text: '폴백 응답입니다' }] });
+          if (cmk === 'P1_MIDFAIL') return writeSse([{ data: 'event: content_block_delta\ndata: ' + JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '부분' } }) + '\n\n' }]);
+          return writeSse([
+            { data: 'event: message_start\ndata: ' + JSON.stringify({ type: 'message_start', message: { id: 'm1' } }) + '\n\n' },
+            { data: 'event: content_block_start\ndata: ' + JSON.stringify({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }) + '\n\n' },
+            { data: 'event: content_block_delta\ndata: ' + JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '클로드' } }) + '\n\n' },
+            { data: 'event: content_block_delta\ndata: ' + JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: ' 조각' } }) + '\n\n' },
+            { data: 'event: content_block_stop\ndata: ' + JSON.stringify({ type: 'content_block_stop', index: 0 }) + '\n\n' },
+            { data: 'event: message_stop\ndata: ' + JSON.stringify({ type: 'message_stop' }) + '\n\n' },
+          ]);
+        }
+        sendJson(404, { error: { message: 'not found ' + pathname } });
+      } catch (e) {
+        try { res.end(); } catch (e2) { /* ignore */ }
+      }
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      state.base = 'http://127.0.0.1:' + server.address().port;
+      state.server = server;
+      resolve(state);
+    });
+  });
+}
+
+async function p1Tests() {
+  /* ── 25-A. 스트리밍 어댑터 단위 + 로컬 모의 SSE 서버 ─────────────── */
+  section('25-A. v5 P1 SSE 스트리밍 어댑터 (Gemini · OpenAI · Claude · 비스트리밍 폴백 · 오류)');
+  const sse = await startSseMock();
+  const envSse = { BISEO_GEMINI_BASE: sse.base, BISEO_OPENAI_BASE: sse.base, BISEO_CLAUDE_BASE: sse.base };
+  try {
+    const gsReq = aiLib.buildStreamRequest({ provider: 'gemini', apiKey: 'AIzaStreamKey', system: 'sys', messages: [{ role: 'user', text: 'hi' }], env: envSse });
+    ok(gsReq.url === sse.base + '/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse', 'buildStreamRequest Gemini: :streamGenerateContent?alt=sse', gsReq.url);
+    eq(gsReq.headers['x-goog-api-key'], 'AIzaStreamKey', 'Gemini 스트림 키는 헤더로');
+    ok(gsReq.headers.accept === 'text/event-stream', 'Gemini 스트림 accept 헤더');
+    ok(!gsReq.url.includes('AIzaStreamKey'), 'Gemini 스트림 URL 에 키 미노출');
+    const osReq = aiLib.buildStreamRequest({ provider: 'openai', apiKey: 'sk-stream', system: 'sys', messages: [{ role: 'user', text: 'hi' }], env: envSse });
+    eq(osReq.url, sse.base + '/v1/chat/completions', 'OpenAI 스트림 URL 동일');
+    eq(osReq.body.stream, true, 'OpenAI 스트림 본문 stream:true');
+    ok(!('stream' in aiLib.buildRequest({ provider: 'openai', apiKey: 'sk-stream', system: 'sys', messages: [{ role: 'user', text: 'hi' }], env: envSse }).body), '기존 buildRequest(비스트리밍) 본문에는 stream 없음');
+    const csReq = aiLib.buildStreamRequest({ provider: 'claude', apiKey: 'sk-ant-stream', system: 'sys', messages: [{ role: 'user', text: 'hi' }], env: envSse });
+    eq(csReq.url, sse.base + '/v1/messages', 'Claude 스트림 URL 동일');
+    eq(csReq.body.stream, true, 'Claude 스트림 본문 stream:true');
+    eq(csReq.body.system, 'sys', 'Claude 스트림 system 유지');
+    eq(csReq.headers['anthropic-version'], '2023-06-01', 'Claude 스트림 anthropic-version 유지');
+
+    eq(aiLib.extractStreamDelta('gemini', { candidates: [{ content: { parts: [{ text: '가' }, { text: '나' }] } }] }), '가나', 'extractStreamDelta Gemini 파트 합침');
+    eq(aiLib.extractStreamDelta('openai', { choices: [{ delta: { content: '다' } }] }), '다', 'extractStreamDelta OpenAI delta');
+    eq(aiLib.extractStreamDelta('openai', { choices: [{ delta: {} }] }), '', 'extractStreamDelta OpenAI 빈 delta');
+    eq(aiLib.extractStreamDelta('claude', { type: 'content_block_delta', delta: { type: 'text_delta', text: '라' } }), '라', 'extractStreamDelta Claude text_delta');
+    eq(aiLib.extractStreamDelta('claude', { type: 'message_start', message: {} }), '', 'extractStreamDelta Claude 비텍스트 이벤트 무시');
+
+    let deltas = [];
+    let out = await aiLib.streamAI({ provider: 'gemini', apiKey: 'AIzaStreamKey', system: 'sys', messages: [{ role: 'user', text: '안녕' }], env: envSse, onDelta: (d) => deltas.push(d) });
+    eq(out, '안녕하세요! 반갑습니다', 'Gemini SSE 전체 텍스트 조합');
+    eq(deltas.join('|'), '안녕|하세요|! 반갑습니다', 'Gemini SSE 조각 순서·경계 보존(줄 분할·주석 무시)');
+
+    deltas = [];
+    out = await aiLib.streamAI({ provider: 'openai', apiKey: 'sk-stream-key', system: 'sys', messages: [{ role: 'user', text: 'openai 스트림' }], env: envSse, onDelta: (d) => deltas.push(d) });
+    eq(out, '하나둘', 'OpenAI SSE 전체 텍스트([DONE] 제외)');
+    eq(deltas.join('|'), '하나|둘', 'OpenAI SSE 조각 순서');
+
+    deltas = [];
+    out = await aiLib.streamAI({ provider: 'claude', apiKey: 'sk-ant-stream-key', system: 'sys', messages: [{ role: 'user', text: 'claude 스트림' }], env: envSse, onDelta: (d) => deltas.push(d) });
+    eq(out, '클로드 조각', 'Claude SSE 전체 텍스트');
+    eq(deltas.join('|'), '클로드| 조각', 'Claude SSE 조각 순서');
+
+    deltas = [];
+    out = await aiLib.streamAI({ provider: 'openai', apiKey: 'sk-stream-key', system: 'sys', messages: [{ role: 'user', text: 'P1_JSON' }], env: envSse, onDelta: (d) => deltas.push(d) });
+    eq(out, '단일 JSON 응답', '스트림 요청에 JSON 응답 오면 그대로 처리(비스트리밍 공급자 폴백)');
+    ok(deltas.length === 1 && deltas[0] === '단일 JSON 응답', 'JSON 응답은 한 덩어리 delta 로 전달');
+
+    let stErr = null;
+    try {
+      await aiLib.streamAI({ provider: 'openai', apiKey: 'sk-SECRETKEY-P1', system: 'sys', messages: [{ role: 'user', text: 'P1_401' }], env: envSse });
+    } catch (e) { stErr = e; }
+    ok(stErr && stErr.code === 'http_401' && stErr.message.includes('API 키가 올바르지'), 'SSE 401 → 친절한 AIError(http_401)', stErr && stErr.message);
+    ok(stErr && !stErr.message.includes('SECRETKEY-P1'), '스트림 오류 메시지에 API 키 평문 미노출');
+
+    stErr = null;
+    deltas = [];
+    try {
+      await aiLib.streamAI({ provider: 'gemini', apiKey: 'AIzaStreamKey', system: 'sys', messages: [{ role: 'user', text: 'P1_MIDFAIL' }], env: envSse, onDelta: (d) => deltas.push(d) });
+    } catch (e) { stErr = e; }
+    ok(stErr && stErr.code === 'stream_error' && stErr.message.includes('stream boom'), 'SSE 오류 이벤트 → AIError(stream_error)');
+    ok(deltas.length === 1 && deltas[0] === '부분 응답', '오류 이벤트 전까지 받은 조각은 onDelta 로 전달');
+
+    stErr = null;
+    try {
+      await aiLib.streamAI({ provider: 'openai', apiKey: 'sk-stream-key', system: 'sys', messages: [{ role: 'user', text: 'P1_EMPTY' }], env: envSse });
+    } catch (e) { stErr = e; }
+    ok(stErr && stErr.code === 'empty', '빈 스트림([DONE]만) → AIError(empty)');
+
+    /* ── 25-B. 회의록 양식 파서 · 핵심 메모 프롬프트 단위 ──────────── */
+    section('25-B. v5 P1 회의록 [결론/담당자/기한/다음 행동] 파서 · 핵심 메모 프롬프트');
+    const minutesSample = '📋 회의록\n\n**결론**\n- 예산 10% 절감에 합의했어요\n\n**담당자**\n- 성환: 예산안 수정\n\n**기한**\n- 2027-01-05까지 수정안\n\n**다음 행동**\n- [ ] 성환 · 수정 예산안 공유 (기한: 2027-01-05)\n- [ ] 제미나이 · 절감안 비교표 작성 (기한: 2027-01-07)\n- [ ] 민수 · 발표 자료 준비 (기한 없음)\n\n**다음 안건**\n- 출시 일정 확정\n';
+    const items1 = meetingLib.parseActionItems(minutesSample);
+    eq(items1.length, 3, '회의록 다음 행동 체크박스 3개 추출(다음 안건 제외)');
+    eq(items1[0].title, '수정 예산안 공유', '항목1 제목');
+    eq(items1[0].assignee, '성환', '항목1 담당자');
+    eq(items1[0].dueDate, '2027-01-05', '항목1 기한');
+    eq(items1[1].title, '절감안 비교표 작성', '항목2 제목');
+    eq(items1[1].assignee, '제미나이', '항목2 담당자');
+    eq(items1[1].dueDate, '2027-01-07', '항목2 기한');
+    eq(items1[2].title, '발표 자료 준비', '항목3 제목(기한 없음 제거)');
+    eq(items1[2].dueDate, '', '항목3 기한 없음 → 빈 값');
+    ok(!items1.some((it) => it.title.includes('기한')), '제목에 기한 표시가 남지 않음');
+
+    const oldItems = meetingLib.parseActionItems('📋 회의록\n\n**결론**\n- 정리됨\n\n**할 일 체크리스트**\n- [ ] 성환 · 예산안 정리\n\n**다음 안건**\n- 일정 확정');
+    eq(oldItems.length, 1, '구 양식(할 일 체크리스트)도 추출');
+    eq(oldItems[0].assignee, '성환', '구 양식 담당자 분리');
+    eq(oldItems[0].title, '예산안 정리', '구 양식 제목');
+    eq(oldItems[0].dueDate, '', '구 양식 기한 없음');
+
+    const dupItems = meetingLib.parseActionItems('**다음 행동**\n- [ ] 성환 · 예산안 정리\n- [ ] 성환 · 예산안 정리\n- [ ] ');
+    eq(dupItems.length, 1, '같은 제목 항목은 한 번만 추출(중복 제거)');
+
+    const bm25 = meetingLib.buildBasicMinutes({ startedAt: 1000, endedAt: 1000 + 25 * 60000, startedBy: '성환', ownerName: '성환', messages: [{ authorName: '성환', body: '안건 하나' }], noAi: true });
+    ok(bm25.body.includes('**결론**') && bm25.body.includes('**담당자**') && bm25.body.includes('**기한**') && bm25.body.includes('**다음 행동**'), '기본 회의록 v5 양식(결론·담당자·기한·다음 행동)');
+    eq(meetingLib.parseActionItems(bm25.body).length, 0, '기본 회의록 자리표시 줄은 할 일로 추출하지 않음');
+
+    eq(meetingLib.normalizeDueDate('2027-1-5'), '2027-01-05', 'normalizeDueDate 2027-1-5');
+    eq(meetingLib.normalizeDueDate('2027.01.07'), '2027-01-07', 'normalizeDueDate 2027.01.07');
+    eq(meetingLib.normalizeDueDate('다음 주'), '', 'normalizeDueDate 날짜 아님 → 빈 값');
+    eq(meetingLib.normalizeDueDate('2027-13-40'), '', 'normalizeDueDate 잘못된 월/일 → 빈 값');
+
+    const memoPrompt25 = aiLib.buildAssistantSystemPrompt({ assistant: { name: '제미나이', roleDesc: '일정' }, room: { title: '업무 회의', core_memo: '이번 달 목표: 견적 10건' }, template: templates.getTemplate('meeting') });
+    ok(memoPrompt25.includes('방 핵심 메모') && memoPrompt25.includes('이번 달 목표: 견적 10건'), 'AI 시스템 프롬프트에 방 핵심 메모 자동 포함');
+    ok(!aiLib.buildAssistantSystemPrompt({ assistant: { name: 'A' }, room: { title: '방' }, template: null }).includes('방 핵심 메모'), '핵심 메모가 없으면 프롬프트에 미포함');
+    const minPrompt25 = aiLib.buildMeetingMinutesSystemPrompt({ assistant: { name: '제미나이', roleDesc: '회의록' }, room: { title: '업무 회의', core_memo: '예산 10% 절감 목표' }, template: templates.getTemplate('meeting'), stats: { participants: ['성환'], messageCount: 3 } });
+    ok(minPrompt25.includes('예산 10% 절감 목표') && minPrompt25.includes('**결론**') && minPrompt25.includes('**담당자**') && minPrompt25.includes('**기한**') && minPrompt25.includes('**다음 행동**'), '회의록 프롬프트: 핵심 메모 + [결론/담당자/기한/다음 행동] 양식');
+    ok(minPrompt25.includes('회의록 담당') && minPrompt25.includes('[ ] 담당자 · 할 일'), '회의록 프롬프트에 체크박스 할 일 형식 유지');
+    const leadPrompt25 = aiLib.buildTeamLeadSystemPrompt({ assistant: { name: '제미나이', roleDesc: '팀장' }, room: { title: '업무 회의', core_memo: '핵심 규칙 공유' }, template: templates.getTemplate('meeting') });
+    ok(leadPrompt25.includes('핵심 규칙 공유'), '팀장 AI 프롬프트에도 핵심 메모 포함');
+
+    /* ── 25-C. 서버 통합 — 실제 SSE 서버로 WebSocket 실시간 스트리밍 ── */
+    section('25-C. v5 P1 서버 통합: 실시간 스트리밍(WebSocket) · 폴백 · 오류 · 회의록 자동 할 일');
+    const sseReqMark = sse.requests.length;
+    const dir25 = tmpDir();
+    const s25 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir25, silent: true, env: { BISEO_GEMINI_BASE: sse.base, BISEO_OPENAI_BASE: sse.base, BISEO_CLAUDE_BASE: sse.base } });
+    const { port: p25 } = await s25.start();
+    const base25 = 'http://127.0.0.1:' + p25;
+    const anon25 = httpClient(base25);
+    const mk25 = await anon25.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: 'v5 스트리밍 방', expiresDays: 0 }, { noAuth: true });
+    eq(mk25.status, 201, '스트리밍 방 생성 201');
+    eq(mk25.data.room.coreMemo, '', '새 방 coreMemo 기본 빈 문자열');
+    ok(Array.isArray(mk25.data.todos) && mk25.data.todos.length === 0, '새 방 todos 빈 배열');
+    const rid25 = mk25.data.room.id;
+    const owner25 = httpClient(base25); owner25.token = mk25.data.ownerKey;
+    const j25 = await anon25.req('POST', '/api/rooms/' + rid25 + '/join', { name: '민수', invite: mk25.data.inviteCode }, { noAuth: true });
+    eq(j25.status, 201, '멤버 입장 201');
+    const mem25 = httpClient(base25); mem25.token = j25.data.token;
+    const GKEY25 = 'AIzaSyP1GEMINIKEY1234567890abcd';
+    const OKEY25 = 'sk-P1OPENAIKEY1234567890abcd';
+    const CKEY25 = 'sk-ant-P1CLAUDEKEY1234567890abcd';
+    const addG25 = await owner25.req('POST', '/api/rooms/' + rid25 + '/assistants', { provider: 'gemini', name: '제미나이', roleDesc: '일정', apiKey: GKEY25 });
+    eq(addG25.status, 201, '스트리밍 방 제미나이 초대 201');
+    const addO25 = await owner25.req('POST', '/api/rooms/' + rid25 + '/assistants', { provider: 'openai', name: '챗GPT', roleDesc: '예산', apiKey: OKEY25 });
+    eq(addO25.status, 201, '스트리밍 방 챗GPT 초대 201');
+    const addC25 = await owner25.req('POST', '/api/rooms/' + rid25 + '/assistants', { provider: 'claude', name: '클로드', roleDesc: '검토', apiKey: CKEY25 });
+    eq(addC25.status, 201, '스트리밍 방 클로드 초대 201');
+
+    const otherRoom25 = await anon25.req('POST', '/api/rooms', { name: '외부인', template: 'free', title: '다른 방' }, { noAuth: true });
+    const other25 = httpClient(base25); other25.token = otherRoom25.data.ownerKey;
+    const wsO25 = await wsConnect(base25, rid25, mk25.data.ownerKey);
+    const wsM25 = await wsConnect(base25, rid25, j25.data.token);
+    const wsX25 = await wsConnect(base25, otherRoom25.data.room.id, otherRoom25.data.ownerKey);
+
+    /* Gemini 실시간 스트림 */
+    let markO = wsO25.mark();
+    const markM = wsM25.mark();
+    const markX = wsX25.mark();
+    const sendG25 = await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '@제미나이 스트리밍 테스트' });
+    eq(sendG25.status, 201, '@제미나이 스트리밍 메시지 201');
+    const stEd = await wsO25.wait((e) => e.type === 'assistant_stream_start' && e.name === '제미나이', { from: markO, label: 'gemini stream start' });
+    ok(stEd.streamId && stEd.assistantId && stEd.provider === 'gemini', 'assistant_stream_start: streamId·assistantId·provider');
+    ok(stEd.meta && stEd.meta.kind === 'ai' && stEd.meta.provider === 'gemini', 'assistant_stream_start 에 최종 메시지 meta 포함');
+    const endG25 = await wsO25.wait((e) => e.type === 'assistant_stream_end' && e.streamId === stEd.streamId, { from: markO, label: 'gemini stream end', timeout: 8000 });
+    const chunksG25 = wsO25.events.slice(markO).filter((e) => e.type === 'assistant_stream_chunk' && e.streamId === stEd.streamId);
+    eq(chunksG25.length, 3, 'Gemini 스트림 청크 3개 실시간 전달');
+    eq(chunksG25.map((c) => c.delta).join('|'), '안녕|하세요|! 반갑습니다', 'Gemini 청크 순서·내용 보존');
+    eq(endG25.ok, true, 'assistant_stream_end ok:true');
+    ok(endG25.message && endG25.message.body === '안녕하세요! 반갑습니다' && endG25.message.authorName === '제미나이', 'assistant_stream_end 에 저장된 최종 메시지 포함');
+    const msgEvG25 = await wsO25.wait((e) => e.type === 'message' && e.message.id === endG25.message.id, { from: markO, label: 'gemini final message event' });
+    const evSlice = wsO25.events.slice(markO);
+    const iStart = evSlice.indexOf(stEd);
+    const iLastChunk = Math.max(...chunksG25.map((c) => evSlice.indexOf(c)));
+    const iEnd = evSlice.indexOf(endG25);
+    const iMsg = evSlice.indexOf(msgEvG25);
+    ok(iStart >= 0 && iStart < iLastChunk && iLastChunk < iEnd && iEnd < iMsg, '이벤트 순서: start → chunk들 → end → message');
+    ok(evSlice.some((e) => e.type === 'ai_status' && e.name === '제미나이' && e.state === 'thinking'), '기존 ai_status thinking 이벤트 유지');
+    const doneG25 = await wsO25.wait((e) => e.type === 'ai_status' && e.name === '제미나이' && e.state === 'done', { from: markO, label: 'gemini done' });
+    ok(!!doneG25, '기존 ai_status done 이벤트 유지');
+
+    const memStart = await wsM25.wait((e) => e.type === 'assistant_stream_start' && e.streamId === stEd.streamId, { from: markM, label: '멤버 stream start' });
+    const memEnd = await wsM25.wait((e) => e.type === 'assistant_stream_end' && e.streamId === stEd.streamId, { from: markM, label: '멤버 stream end', timeout: 8000 });
+    const memChunks = wsM25.events.slice(markM).filter((e) => e.type === 'assistant_stream_chunk' && e.streamId === stEd.streamId);
+    ok(!!memStart && memEnd.ok === true && memChunks.length === 3 && memChunks.map((c) => c.delta).join('') === '안녕하세요! 반갑습니다', '방 참여자 전원(멤버)에게 같은 스트림 실시간 전달');
+    await sleep(120);
+    eq(wsX25.events.slice(markX).filter((e) => /^assistant_stream_/.test(e.type)).length, 0, '다른 방 WebSocket 에는 스트림 이벤트 미전달(방 격리)');
+
+    const stG25 = await owner25.req('GET', '/api/rooms/' + rid25);
+    const aiG25 = stG25.data.messages.filter((m) => m.authorType === 'ai' && m.authorName === '제미나이');
+    eq(aiG25.length, 1, '스트림 완료 후 AI 메시지는 1건만 저장(중복 저장 없음)');
+    eq(aiG25[0].body, '안녕하세요! 반갑습니다', '저장된 AI 메시지 본문 = 스트림 전체 텍스트');
+    ok(aiG25[0].meta.provider === 'gemini' && aiG25[0].meta.kind === 'ai', '저장된 AI 메시지 meta(provider·kind) 유지');
+    ok(!JSON.stringify(aiG25[0]).includes(GKEY25), '저장된 메시지에 API 키 미노출');
+
+    /* OpenAI 실시간 스트림 */
+    markO = wsO25.mark();
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '@챗GPT 오픈AI 스트림 보여줘' });
+    const endO25 = await wsO25.wait((e) => e.type === 'assistant_stream_end' && e.name === '챗GPT' && e.ok === true, { from: markO, label: 'openai end', timeout: 8000 });
+    const chunksO25 = wsO25.events.slice(markO).filter((e) => e.type === 'assistant_stream_chunk' && e.name === '챗GPT');
+    eq(chunksO25.map((c) => c.delta).join('|'), '하나|둘', 'OpenAI SSE 청크 2개 순서 보존');
+    eq(endO25.message.body, '하나둘', 'OpenAI 스트림 최종 메시지 ([DONE] 미포함)');
+
+    /* Claude 실시간 스트림 */
+    markO = wsO25.mark();
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '@클로드 클로드 스트림 보여줘' });
+    const endC25 = await wsO25.wait((e) => e.type === 'assistant_stream_end' && e.name === '클로드' && e.ok === true, { from: markO, label: 'claude end', timeout: 8000 });
+    const chunksC25 = wsO25.events.slice(markO).filter((e) => e.type === 'assistant_stream_chunk' && e.name === '클로드');
+    eq(chunksC25.map((c) => c.delta).join('|'), '클로드| 조각', 'Claude SSE 청크 순서 보존');
+    eq(endC25.message.body, '클로드 조각', 'Claude 스트림 최종 메시지');
+
+    /* 스트림 요청에 JSON 응답(비스트리밍 공급자) */
+    markO = wsO25.mark();
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '@제미나이 P1_JSON' });
+    const endJ25 = await wsO25.wait((e) => e.type === 'assistant_stream_end' && e.name === '제미나이' && e.ok === true, { from: markO, label: 'json end', timeout: 8000 });
+    const chunksJ25 = wsO25.events.slice(markO).filter((e) => e.type === 'assistant_stream_chunk' && e.name === '제미나이');
+    ok(chunksJ25.length === 1 && chunksJ25[0].delta === '단일 JSON 응답' && endJ25.message.body === '단일 JSON 응답', 'JSON 응답은 조각 1개로 스트림 처리(깨짐 없음)');
+
+    /* 스트림 400 → 비스트리밍 폴백 */
+    markO = wsO25.mark();
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '@챗GPT P1_FALLBACK' });
+    const fbEv25 = await wsO25.wait((e) => e.type === 'message' && e.message.authorType === 'ai' && e.message.authorName === '챗GPT', { from: markO, label: 'fallback message', timeout: 8000 });
+    eq(fbEv25.message.body, '폴백 응답입니다', '스트림 400 → 비스트리밍 폴백으로 정상 답변 게시');
+    await sleep(150);
+    eq(wsO25.events.slice(markO).filter((e) => /^assistant_stream_/.test(e.type)).length, 0, '폴백 경로에서는 빈 스트림 이벤트 없이 최종 메시지만');
+    eq(wsO25.events.slice(markO).filter((e) => e.type === 'message' && e.message.meta && e.message.meta.kind === 'ai_error').length, 0, '폴백 성공 시 오류 안내 없음');
+    const fbReq = sse.requests.slice(sseReqMark).filter((r) => r.pathname === '/v1/chat/completions' && JSON.stringify(r.body).includes('P1_FALLBACK'));
+    ok(fbReq.length === 2 && fbReq[0].body.stream === true && !fbReq[1].body.stream, '스트림 요청 실패 후 stream:false 비스트리밍 요청 1회 폴백');
+
+    /* 스트림 401 → 폴백 없이 친절한 오류(키 미노출) */
+    markO = wsO25.mark();
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '@챗GPT P1_401' });
+    const err40125 = await wsO25.wait((e) => e.type === 'message' && e.message.authorType === 'system' && e.message.meta.kind === 'ai_error', { from: markO, label: '401 error', timeout: 8000 });
+    ok(err40125.message.body.includes('응답을 받지 못했어요') && err40125.message.body.includes('API 키가 올바르지'), '스트림 401 → 친절한 오류 안내');
+    ok(!err40125.message.body.includes(OKEY25), '스트림 오류 안내에 API 키 평문 미노출');
+    eq(wsO25.events.slice(markO).filter((e) => /^assistant_stream_(start|chunk)/.test(e.type)).length, 0, '첫 조각 전 401 오류 → 빈 스트림 말풍선 이벤트 없음');
+    eq(sse.requests.slice(sseReqMark).filter((r) => JSON.stringify(r.body).includes('P1_401') && r.pathname === '/v1/chat/completions').length, 1, '401 오류는 비스트리밍 폴백 재호출 없음(1회 요청)');
+
+    /* 스트림 도중 오류 → stream_end ok:false + 저장 안 함 */
+    markO = wsO25.mark();
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '@챗GPT P1_MIDFAIL' });
+    const midEnd25 = await wsO25.wait((e) => e.type === 'assistant_stream_end' && e.name === '챗GPT' && e.ok === false, { from: markO, label: 'midfail end', timeout: 8000 });
+    ok(typeof midEnd25.error === 'string' && midEnd25.error.length > 0, '스트림 도중 오류 → assistant_stream_end ok:false + 오류 사유');
+    const midChunks25 = wsO25.events.slice(markO).filter((e) => e.type === 'assistant_stream_chunk' && e.name === '챗GPT');
+    ok(midChunks25.length >= 1 && midChunks25.map((c) => c.delta).join('').includes('부분'), '오류 전까지 받은 조각은 전달');
+    const midErr25 = await wsO25.wait((e) => e.type === 'message' && e.message.authorType === 'system' && e.message.meta.kind === 'ai_error', { from: markO, label: 'midfail system error', timeout: 8000 });
+    ok(midErr25.message.body.includes('챗GPT'), '스트림 도중 오류 후 시스템 경고 게시');
+    await sleep(120);
+    const afterMid25 = await owner25.req('GET', '/api/rooms/' + rid25);
+    ok(!afterMid25.data.messages.some((m) => m.authorType === 'ai' && m.authorName === '챗GPT' && String(m.body).includes('부분')), '오류로 끝난 스트림은 AI 메시지로 저장되지 않음');
+
+    /* 핵심 메모 → AI 시스템 프롬프트(실제 스트림 요청 캡처) */
+    const MEMO25 = '이번 달 목표: 견적 10건 · 예산 10% 절감 · 담당 규칙: 매일 오전 보고';
+    const patchMemo25 = await owner25.req('PATCH', '/api/rooms/' + rid25, { coreMemo: MEMO25 });
+    eq(patchMemo25.status, 200, '핵심 메모 PATCH 200');
+    eq(patchMemo25.data.room.coreMemo, MEMO25, '핵심 메모 저장 값 일치');
+    markO = wsO25.mark();
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '@제미나이 메모 확인해 줘' });
+    await wsO25.wait((e) => e.type === 'assistant_stream_end' && e.name === '제미나이' && e.ok === true, { from: markO, label: 'memo prompt stream', timeout: 8000 });
+    const memoReq = [...sse.requests.slice(sseReqMark)].reverse().find((r) => r.pathname.includes('streamGenerateContent') && JSON.stringify(r.body).includes('메모 확인해 줘'));
+    ok(!!memoReq, '핵심 메모 확인용 스트림 요청 캡처');
+    const memoReqSys = memoReq ? (((((memoReq.body.system_instruction || {}).parts || [])[0]) || {}).text || '') : '';
+    ok(memoReqSys.includes('방 핵심 메모') && memoReqSys.includes(MEMO25), '실제 AI 스트림 요청 시스템 프롬프트에 핵심 메모 자동 포함');
+    ok(!memoReqSys.includes(GKEY25), 'AI 요청 본문에 API 키 평문 미노출');
+
+    /* 회의록 자동 생성 → [결론/담당자/기한/다음 행동] → 할 일 보드 자동 추가(중복 방지) */
+    eq((await owner25.req('POST', '/api/rooms/' + rid25 + '/meeting/start', {})).status, 200, '회의 시작 200');
+    markO = wsO25.mark();
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '이번 달 마케팅 예산안 검토해 줘' });
+    await waitFor(async () => !s25.busyRooms.has(rid25), 12000, 'meeting auto replies done');
+    markO = wsO25.mark();
+    const endM25 = await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '회의 끝내자' });
+    ok(endM25.status === 201 && endM25.data.meetingEnding === true, '회의 종료 키워드 → meetingEnding true');
+    const sumEv25 = await wsO25.wait((e) => e.type === 'message' && e.message.meta && e.message.meta.kind === 'meeting_summary', { from: markO, label: 'meeting summary', timeout: 10000 });
+    const sumMsg25 = sumEv25.message;
+    eq(sumMsg25.meta.mode, 'ai', '회의록 mode ai');
+    ok(sumMsg25.body.includes('**결론**') && sumMsg25.body.includes('**담당자**') && sumMsg25.body.includes('**기한**') && sumMsg25.body.includes('**다음 행동**'), '회의록 본문에 결론·담당자·기한·다음 행동 구조');
+    eq(sumMsg25.meta.todoItems, 2, '회의록에서 할 일 항목 2개 인식');
+    eq(sumMsg25.meta.todosAdded, 2, '회의록 할 일 2개 → 할 일 보드에 자동 추가');
+    const todosAfterMeet = await mem25.req('GET', '/api/rooms/' + rid25 + '/todos');
+    eq(todosAfterMeet.data.todos.length, 2, '할 일 보드에 2개 저장');
+    eq(todosAfterMeet.data.todos[0].title, '수정 예산안 공유', '자동 추가 항목1 제목');
+    eq(todosAfterMeet.data.todos[0].assignee, '성환', '자동 추가 항목1 담당자');
+    eq(todosAfterMeet.data.todos[0].dueDate, '2027-01-05', '자동 추가 항목1 기한');
+    eq(todosAfterMeet.data.todos[0].sourceMsgId, sumMsg25.id, '자동 추가 항목의 sourceMsgId = 회의록 메시지 id');
+    ok(todosAfterMeet.data.todos[0].done === false, '자동 추가 항목은 미완료 상태');
+    eq(todosAfterMeet.data.todos[1].assignee, '제미나이', '자동 추가 항목2 담당자');
+    eq(todosAfterMeet.data.todos[1].dueDate, '2027-01-07', '자동 추가 항목2 기한');
+    await waitFor(async () => wsO25.events.slice(markO).some((e) => e.type === 'todos_updated' && e.todos && e.todos.length === 2), 4000, 'todos_updated broadcast after meeting');
+    ok(true, '회의록 자동 추가 시 todos_updated WebSocket 브로드캐스트(todos_updated)');
+
+    /* 두 번째 회의 — 같은 할 일은 중복 추가 안 함 */
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/meeting/start', {});
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '두 번째 회의 안건 확인' });
+    await waitFor(async () => !s25.busyRooms.has(rid25), 12000, 'second meeting auto replies done');
+    markO = wsO25.mark();
+    await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '회의 끝내자' });
+    const sumEv25b = await wsO25.wait((e) => e.type === 'message' && e.message.meta && e.message.meta.kind === 'meeting_summary', { from: markO, label: 'second meeting summary', timeout: 10000 });
+    eq(sumEv25b.message.meta.todoItems, 2, '두 번째 회의록에서도 할 일 2개 인식');
+    eq(sumEv25b.message.meta.todosAdded, 0, '이미 있는 할 일은 중복 추가 0개');
+    eq((await owner25.req('GET', '/api/rooms/' + rid25 + '/todos')).data.todos.length, 2, '할 일 보드 개수 그대로 2개(중복 방지)');
+
+    /* 회의록 [할 일로 담기] 가져오기 API — 구 양식 메시지에서 중복 건너뛰고 새 항목만 추가 */
+    const oldMinMsg25 = await owner25.req('POST', '/api/rooms/' + rid25 + '/messages', { body: '📋 회의록\n\n**결론**\n- 정리\n\n**할 일 체크리스트**\n- [ ] 성환 · 수정 예산안 공유\n- [ ] 민수 · 발표 자료 준비 (기한: 2027-01-10)\n\n**다음 안건**\n- 일정 확정' });
+    eq(oldMinMsg25.status, 201, '구 양식 회의록 메시지 201');
+    const imp1 = await mem25.req('POST', '/api/rooms/' + rid25 + '/todos/import', { messageId: oldMinMsg25.data.message.id });
+    eq(imp1.status, 200, '회의록 [할 일로 담기] 200');
+    eq(imp1.data.items, 2, '가져오기: 회의록에서 할 일 2개 인식');
+    eq(imp1.data.added, 1, '가져오기: 새 항목 1개만 추가');
+    eq(imp1.data.skipped, 1, '가져오기: 이미 있는 항목 1개 건너뜀');
+    eq(imp1.data.todos.length, 3, '가져오기 후 할 일 3개');
+    const impNew = imp1.data.todos.find((t) => t.title === '발표 자료 준비');
+    ok(impNew && impNew.assignee === '민수' && impNew.dueDate === '2027-01-10' && impNew.sourceMsgId === oldMinMsg25.data.message.id, '가져온 항목 담당자·기한·sourceMsgId 저장');
+    const imp2 = await mem25.req('POST', '/api/rooms/' + rid25 + '/todos/import', { messageId: oldMinMsg25.data.message.id });
+    ok(imp2.status === 200 && imp2.data.added === 0 && imp2.data.skipped === 2 && imp2.data.todos.length === 3, '같은 회의록 다시 담기 → 중복 0개 추가');
+    eq((await mem25.req('POST', '/api/rooms/' + rid25 + '/todos/import', {})).status, 400, '가져오기 messageId 없음 400');
+    eq((await mem25.req('POST', '/api/rooms/' + rid25 + '/todos/import', { messageId: 'm_nonexistent' })).status, 404, '가져오기 없는 메시지 404');
+    eq((await anon25.req('POST', '/api/rooms/' + rid25 + '/todos/import', { messageId: oldMinMsg25.data.message.id }, { noAuth: true })).status, 401, '가져오기 무인증 401');
+    eq((await other25.req('POST', '/api/rooms/' + rid25 + '/todos/import', { messageId: oldMinMsg25.data.message.id })).status, 401, '가져오기 다른 방 열쇠 401');
+    await wsO25.close(); await wsM25.close(); await wsX25.close();
+    await s25.close();
+
+    /* ── 25-D. 할 일 보드 CRUD · 핵심 메모 · 내보내기 · MCP · 마이그레이션 ── */
+    section('25-D. v5 P1 할 일 보드 API(인증·격리·길이/XSS) · 핵심 메모 PATCH · 내보내기 · 외부 MCP · 구DB 마이그레이션');
+    const mockD = createMockAI();
+    const sD = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: mockD.fetch, silent: true, env: {} });
+    const { port: pD } = await sD.start();
+    const baseD = 'http://127.0.0.1:' + pD;
+    try {
+      const anonD = httpClient(baseD);
+      const rcD = await anonD.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '할 일 방' }, { noAuth: true });
+      const roomD = rcD.data.room.id;
+      const ownD = httpClient(baseD); ownD.token = rcD.data.ownerKey;
+      const jD = await anonD.req('POST', '/api/rooms/' + roomD + '/join', { name: '민수', invite: rcD.data.inviteCode }, { noAuth: true });
+      const memD = httpClient(baseD); memD.token = jD.data.token;
+      const rcB = await anonD.req('POST', '/api/rooms', { name: '다른사람', template: 'free', title: '다른 방' }, { noAuth: true });
+      const roomB = rcB.data.room.id;
+      const ownB = httpClient(baseD); ownB.token = rcB.data.ownerKey;
+      const wsD = await wsConnect(baseD, roomD, rcD.data.ownerKey);
+
+      /* 할 일 목록 조회 — 인증·격리 */
+      eq((await anonD.req('GET', '/api/rooms/' + roomD + '/todos', undefined, { noAuth: true })).status, 401, '할 일 목록 무인증 401');
+      eq((await ownB.req('GET', '/api/rooms/' + roomD + '/todos')).status, 401, '다른 방 열쇠로 할 일 목록 401 (방 격리)');
+      const list0 = await memD.req('GET', '/api/rooms/' + roomD + '/todos');
+      ok(list0.status === 200 && list0.data.ok === true && Array.isArray(list0.data.todos) && list0.data.todos.length === 0, '멤버도 할 일 목록 200 · 처음엔 빈 배열');
+
+      /* 할 일 추가 — 멤버/방장, 브로드캐스트 */
+      let wsMark = wsD.mark();
+      eq((await anonD.req('POST', '/api/rooms/' + roomD + '/todos', { title: '무인증' }, { noAuth: true })).status, 401, '할 일 추가 무인증 401');
+      eq((await ownB.req('POST', '/api/rooms/' + roomD + '/todos', { title: '다른 방' })).status, 401, '다른 방 열쇠로 할 일 추가 401');
+      const td1 = await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: '견적서 보내기' });
+      eq(td1.status, 201, '멤버가 할 일 추가 201');
+      ok(td1.data.todo.id && td1.data.todo.title === '견적서 보내기' && td1.data.todo.assignee === '' && td1.data.todo.dueDate === '' && td1.data.todo.done === false, '새 할 일 기본값(담당자·기한 빈 값 · 미완료)');
+      eq(td1.data.todo.roomId, roomD, '할 일 roomId 일치');
+      ok(td1.data.todo.sourceMsgId === null && typeof td1.data.todo.createdAt === 'number' && typeof td1.data.todo.updatedAt === 'number', '할 일 sourceMsgId null · createdAt/updatedAt 숫자');
+      const td1Ev = await wsD.wait((e) => e.type === 'todos_updated' && e.todos && e.todos.length === 1, { from: wsMark, label: 'todos_updated add' });
+      ok(td1Ev.todos[0].title === '견적서 보내기', '할 일 추가 시 todos_updated WebSocket 브로드캐스트');
+      const td2 = await ownD.req('POST', '/api/rooms/' + roomD + '/todos', { title: '예산안 정리', assignee: '성환', dueDate: '2027-01-05', done: true });
+      eq(td2.status, 201, '방장이 담당자·기한·완료 포함 할 일 추가 201');
+      ok(td2.data.todo.assignee === '성환' && td2.data.todo.dueDate === '2027-01-05' && td2.data.todo.done === true, '담당자·기한·완료 저장');
+      const td2id = td2.data.todo.id;
+
+      /* 입력 검증 — 길이 · 형식 */
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', {})).status, 400, '할 일 제목 없음 400');
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', {})).data.error, 'title_required', '할 일 제목 없음 오류 코드');
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: '   ' })).status, 400, '할 일 공백 제목 400');
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: 123 })).status, 400, '할 일 제목 숫자 400');
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: 'x'.repeat(121) })).status, 400, '할 일 제목 120자 초과 400');
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: 'x'.repeat(121) })).data.error, 'too_long', '할 일 제목 초과 오류 코드');
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: 'ok', assignee: 'a'.repeat(21) })).status, 400, '담당자 20자 초과 400');
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: 'ok', assignee: 5 })).status, 400, '담당자 숫자 400');
+      for (const badDue of ['2027-13-40', '2027-02-30', '내일', '2027/01/05', '20270105']) {
+        eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: 'ok', dueDate: badDue })).status, 400, '기한 형식 오류 400: ' + badDue);
+      }
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: 'ok', dueDate: '2027-02-30' })).data.error, 'bad_due_date', '기한 형식 오류 코드');
+      eq((await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: 'ok', sourceMsgId: 'm_none' })).status, 400, '없는 sourceMsgId 400');
+      const tdLongOk = await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: 't'.repeat(120), assignee: 'a'.repeat(20), dueDate: '2027-12-31' });
+      eq(tdLongOk.status, 201, '제목 120자·담당자 20자 경계값 허용 201');
+
+      /* XSS 입력 — 원문은 JSON 문자열로만 저장(브라우저는 textContent 렌더) */
+      const XSS_T = '<img src=x onerror=alert(1)>';
+      const xssTodo = await memD.req('POST', '/api/rooms/' + roomD + '/todos', { title: XSS_T, assignee: '<b>x</b>' });
+      eq(xssTodo.status, 201, 'XSS 문자열 제목 201');
+      eq(xssTodo.data.todo.title, XSS_T, 'XSS 문자열은 그대로 JSON 텍스트로 저장(서버 실행 없음)');
+      eq(xssTodo.data.todo.assignee, '<b>x</b>', 'XSS 담당자 문자열 그대로 저장');
+      ok((xssTodo.headers.get('content-type') || '').includes('application/json'), '할 일 응답 Content-Type application/json');
+
+      /* 할 일 수정 — 완료 체크·담당자·기한·제목 */
+      wsMark = wsD.mark();
+      const pt1 = await memD.req('PATCH', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, { done: true });
+      eq(pt1.status, 200, '할 일 완료 체크 PATCH 200');
+      eq(pt1.data.todo.done, true, '할 일 완료 체크 done true');
+      ok(pt1.data.todo.updatedAt >= pt1.data.todo.createdAt, '수정 시 updatedAt 갱신');
+      const pt2 = await memD.req('PATCH', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, { title: '견적서 보내기 (수정)', assignee: '민수', dueDate: '2027-01-09' });
+      ok(pt2.status === 200 && pt2.data.todo.title === '견적서 보내기 (수정)' && pt2.data.todo.assignee === '민수' && pt2.data.todo.dueDate === '2027-01-09' && pt2.data.todo.done === true, '할 일 제목·담당자·기한 수정 PATCH 200');
+      const pt3 = await memD.req('PATCH', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, { dueDate: '', assignee: '' });
+      ok(pt3.status === 200 && pt3.data.todo.dueDate === '' && pt3.data.todo.assignee === '', '기한·담당자 빈 값으로 지우기');
+      const pt4 = await memD.req('PATCH', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, { done: false });
+      eq(pt4.data.todo.done, false, '완료 체크 해제 done false');
+      await wsD.wait((e) => e.type === 'todos_updated' && e.todos && e.todos.length >= 2, { from: wsMark, label: 'todos_updated patch' });
+      ok(true, '할 일 수정 시 todos_updated 브로드캐스트');
+      eq((await memD.req('PATCH', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, { title: '' })).status, 400, '할 일 제목 빈 값 수정 400');
+      eq((await memD.req('PATCH', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, { title: 'x'.repeat(121) })).status, 400, '할 일 제목 120자 초과 수정 400');
+      eq((await memD.req('PATCH', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, { dueDate: '2027-13-01' })).status, 400, '기한 형식 오류 수정 400');
+      eq((await memD.req('PATCH', '/api/rooms/' + roomD + '/todos/td_nope', { done: true })).status, 404, '없는 할 일 수정 404');
+      eq((await anonD.req('PATCH', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, { done: true }, { noAuth: true })).status, 401, '할 일 수정 무인증 401');
+      eq((await ownB.req('PATCH', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, { done: true })).status, 401, '다른 방 열쇠로 할 일 수정 401');
+
+      /* 할 일 삭제 */
+      const del1 = await memD.req('DELETE', '/api/rooms/' + roomD + '/todos/' + tdLongOk.data.todo.id);
+      ok(del1.status === 200 && del1.data.deleted === true, '할 일 삭제 200');
+      ok(!del1.data.todos.some((t) => t.id === tdLongOk.data.todo.id), '삭제 후 목록에서 사라짐');
+      eq((await memD.req('DELETE', '/api/rooms/' + roomD + '/todos/' + tdLongOk.data.todo.id)).status, 404, '이미 지운 할 일 삭제 404');
+      eq((await anonD.req('DELETE', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id, undefined, { noAuth: true })).status, 401, '할 일 삭제 무인증 401');
+      eq((await ownB.req('DELETE', '/api/rooms/' + roomD + '/todos/' + td1.data.todo.id)).status, 401, '다른 방 열쇠로 할 일 삭제 401');
+
+      /* 타 방 할 일 격리 */
+      const bTodo = await ownB.req('POST', '/api/rooms/' + roomB + '/todos', { title: 'B 방 할 일' });
+      eq(bTodo.status, 201, 'B 방 할 일 추가 201');
+      eq((await ownD.req('PATCH', '/api/rooms/' + roomD + '/todos/' + bTodo.data.todo.id, { done: true })).status, 404, 'A 방 경로로 B 방 할 일 수정 404 (격리)');
+      eq((await ownD.req('DELETE', '/api/rooms/' + roomD + '/todos/' + bTodo.data.todo.id)).status, 404, 'A 방 경로로 B 방 할 일 삭제 404 (격리)');
+      const bList = await ownB.req('GET', '/api/rooms/' + roomB + '/todos');
+      ok(bList.data.todos.length === 1 && bList.data.todos[0].title === 'B 방 할 일', 'B 방 할 일 목록에는 B 것만');
+
+      /* 방 삭제 시 할 일도 함께 삭제 */
+      const rcC = await anonD.req('POST', '/api/rooms', { name: '정리', template: 'free', title: '삭제할 방' }, { noAuth: true });
+      const ownC = httpClient(baseD); ownC.token = rcC.data.ownerKey;
+      await ownC.req('POST', '/api/rooms/' + rcC.data.room.id + '/todos', { title: '같이 지워질 할 일' });
+      eq((await ownC.req('DELETE', '/api/rooms/' + rcC.data.room.id)).status, 200, '할 일 있는 방 삭제 200');
+      const leftC = sD.db.get('SELECT COUNT(*) AS n FROM room_todos WHERE room_id = ?', [rcC.data.room.id]);
+      eq(leftC.n, 0, '방 삭제 시 그 방 room_todos 도 함께 삭제');
+
+      /* 핵심 메모 PATCH — 방장만 200 · 멤버 403 · 길이 · WS 브로드캐스트 */
+      eq(rcD.data.room.coreMemo, '', '처음 방 coreMemo 빈 문자열');
+      wsMark = wsD.mark();
+      const MEMO_D = '올해 목표: 견적 10건\n지켜야 할 규칙: 보고는 매일 오전';
+      const pm1 = await ownD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: MEMO_D });
+      eq(pm1.status, 200, '방장 핵심 메모 PATCH 200');
+      eq(pm1.data.room.coreMemo, MEMO_D, '핵심 메모 저장 · 응답 반영');
+      const memoEv = await wsD.wait((e) => e.type === 'room_updated' && e.room && e.room.coreMemo === MEMO_D, { from: wsMark, label: 'room_updated coreMemo' });
+      ok(!!memoEv, '핵심 메모 변경 시 room_updated WebSocket 브로드캐스트');
+      const stD1 = await memD.req('GET', '/api/rooms/' + roomD);
+      eq(stD1.data.room.coreMemo, MEMO_D, '멤버도 핵심 메모 조회 가능');
+      const pmMem = await memD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: '멤버가 바꾸기' });
+      eq(pmMem.status, 403, '멤버는 핵심 메모 수정 403');
+      eq(pmMem.data.error, 'owner_only', '멤버 핵심 메모 수정 오류 코드 owner_only');
+      eq((await ownD.req('GET', '/api/rooms/' + roomD)).data.room.coreMemo, MEMO_D, '멤버 시도 후 핵심 메모 그대로');
+      eq((await ownD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: 'x'.repeat(2001) })).status, 400, '핵심 메모 2000자 초과 400');
+      eq((await ownD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: 'x'.repeat(2001) })).data.error, 'too_long', '핵심 메모 초과 오류 코드');
+      eq((await ownD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: 123 })).status, 400, '핵심 메모 숫자 타입 400');
+      eq((await ownD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: 'x'.repeat(2000) })).status, 200, '핵심 메모 2000자 경계값 허용 200');
+      const pmTitle = await ownD.req('PATCH', '/api/rooms/' + roomD, { title: '할 일 방 (수정)' });
+      ok(pmTitle.status === 200 && pmTitle.data.room.coreMemo.length === 2000, '다른 설정(title) 변경 시 핵심 메모 보존');
+      const XSS_MEMO = '<script>window.__xss=1</script> 핵심 메모';
+      const pmXss = await ownD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: XSS_MEMO });
+      ok(pmXss.status === 200 && pmXss.data.room.coreMemo === XSS_MEMO, 'XSS 문자열 핵심 메모도 JSON 텍스트로만 저장');
+      ok((pmXss.headers.get('content-type') || '').includes('application/json'), '핵심 메모 응답 Content-Type application/json');
+      const pmClear = await ownD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: '' });
+      ok(pmClear.status === 200 && pmClear.data.room.coreMemo === '', '핵심 메모 빈 값으로 지우기 200');
+
+      /* 📥 대화 내보내기 — 핵심 메모 + 할 일 보드 섹션 */
+      await ownD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: '방 핵심 요약: 예산 10% 절감' });
+      // 현재 방 할 일: td1(견적서 보내기 (수정), 미완료) + td2(예산안 정리, 완료 · 성환 · 2027-01-05) + xssTodo
+      const expMdD = await memD.req('GET', '/api/rooms/' + roomD + '/export?format=md');
+      eq(expMdD.status, 200, '멤버 내보내기 .md 200');
+      ok(expMdD.text.includes('## 📌 방 핵심 메모') && expMdD.text.includes('방 핵심 요약: 예산 10% 절감'), '.md 내보내기에 방 핵심 메모 섹션 포함');
+      ok(expMdD.text.includes('## ✅ 할 일 보드 (총 3개 · 완료 1개)'), '.md 내보내기에 할 일 보드 요약(총/완료) 포함');
+      ok(expMdD.text.includes('- [x] 예산안 정리 · 담당: 성환 · 기한: 2027-01-05 · 완료'), '.md 내보내기 완료 할 일(체크·담당자·기한) 표시');
+      ok(expMdD.text.includes('- [ ] 견적서 보내기 (수정) · 담당: 없음 · 기한: 없음'), '.md 내보내기 미완료 할 일 표시');
+      const expTxtD = await ownD.req('GET', '/api/rooms/' + roomD + '/export?format=txt');
+      ok(expTxtD.text.includes('[방 핵심 메모]') && expTxtD.text.includes('방 핵심 요약: 예산 10% 절감'), '.txt 내보내기에 방 핵심 메모 섹션 포함');
+      ok(expTxtD.text.includes('[할 일 보드] 총 3개 · 완료 1개'), '.txt 내보내기에 할 일 보드 요약 포함');
+      ok(expTxtD.text.includes('- [x] 예산안 정리 · 담당: 성환 · 기한: 2027-01-05 · 완료') && expTxtD.text.includes('- [ ] 견적서 보내기 (수정) · 담당: 없음 · 기한: 없음'), '.txt 내보내기 할 일 항목(완료/담당/기한) 표시');
+
+      /* ── 외부 비서 REST · MCP read_room_messages 메타에 핵심 메모·할 일 노출 ── */
+      const ebD = await ownD.req('POST', '/api/rooms/' + roomD + '/external-bots', { name: '피클', preset: 'pickle', permission: 'read_write' });
+      eq(ebD.status, 201, '외부 비서 생성 201');
+      const extD = httpClient(baseD); extD.token = ebD.data.token;
+      await ownD.req('PATCH', '/api/rooms/' + roomD, { coreMemo: '외부 비서도 읽을 핵심 메모' });
+      const extRoomD = await extD.req('GET', '/api/ext/room');
+      ok(extRoomD.status === 200 && extRoomD.data.room.coreMemo === '외부 비서도 읽을 핵심 메모', '외부 비서 REST 방 정보에 coreMemo 포함');
+      ok(Array.isArray(extRoomD.data.todos) && extRoomD.data.todos.length === 3, '외부 비서 REST 응답에 todos 목록 포함');
+      const mcpReadD = await anonD.req('POST', '/api/mcp', { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'read_room_messages', arguments: {} } }, { token: ebD.data.token });
+      const scD = mcpReadD.data && mcpReadD.data.result && mcpReadD.data.result.structuredContent;
+      ok(mcpReadD.status === 200 && scD && scD.room && scD.room.coreMemo === '외부 비서도 읽을 핵심 메모', 'MCP read_room_messages 메타 room.coreMemo 노출');
+      ok(scD && Array.isArray(scD.todos) && scD.todos.some((t) => t.title === '예산안 정리' && t.done === true && t.assignee === '성환'), 'MCP read_room_messages 메타 todos 노출(완료·담당·기한)');
+      ok(mcpReadD.data.result.content[0].text.includes('외부 비서도 읽을 핵심 메모'), 'MCP 텍스트 본문에도 핵심 메모 포함');
+      ok(!mcpReadD.data.result.content[0].text.includes(rcD.data.ownerKey), 'MCP 응답에 방장 열쇠 미노출');
+
+      /* 빈 핵심 메모·할 일 없음 내보내기 문구 */
+      const rcE = await anonD.req('POST', '/api/rooms', { name: '빈방', template: 'free', title: '빈 방' }, { noAuth: true });
+      const ownE = httpClient(baseD); ownE.token = rcE.data.ownerKey;
+      const expEmptyMd = await ownE.req('GET', '/api/rooms/' + rcE.data.room.id + '/export?format=md');
+      ok(expEmptyMd.text.includes('## 📌 방 핵심 메모') && expEmptyMd.text.includes('_핵심 메모가 없어요._') && expEmptyMd.text.includes('_할 일이 없어요._'), '빈 방 .md 내보내기: 핵심 메모/할 일 없음 안내');
+      const expEmptyTxt = await ownE.req('GET', '/api/rooms/' + rcE.data.room.id + '/export?format=txt');
+      ok(expEmptyTxt.text.includes('[방 핵심 메모]') && expEmptyTxt.text.includes('(핵심 메모 없음)') && expEmptyTxt.text.includes('(할 일 없음)'), '빈 방 .txt 내보내기: 핵심 메모/할 일 없음 안내');
+      await wsD.close();
+    } finally {
+      await sD.close();
+    }
+
+    /* 구DB(핵심 메모 컬럼·room_todos 테이블 없음) 자동 마이그레이션 — 기존 데이터 보존 */
+    const { openDB: openDB25 } = require('../lib/db');
+    const dirOld = tmpDir();
+    const oldFile = path.join(dirOld, 'biseotalk.sqlite');
+    const oldOwnerKey = 'o_oldmemoownerkey1234567890abcdef';
+    const oldMemberToken = 'm_oldmemoownerkey1234567890abcdef';
+    let dbOld = await openDB25(oldFile);
+    dbOld.run("INSERT INTO rooms (id,title,template,owner_name,owner_member_id,owner_key_hash,invite_code,invite_version,expires_days,team_lead_id,created_at) VALUES ('roldmemo1','업무 회의','meeting','성환','uold1','" + cryptoSvc.sha256(oldOwnerKey) + "','ABCDEFGHJ2',1,30,NULL,111)");
+    dbOld.run("INSERT INTO members (id,room_id,name,token_hash,role,joined_at) VALUES ('uold1','roldmemo1','성환','" + cryptoSvc.sha256(oldMemberToken) + "','owner',111)");
+    dbOld.run("INSERT INTO messages (id,room_id,author_type,author_id,author_name,body,meta,created_at) VALUES ('moldmemo1','roldmemo1','human','uold1','성환','옛 메시지 보존 확인','{}',222)");
+    dbOld.db.run('DROP TABLE room_todos');
+    dbOld.db.run('ALTER TABLE rooms DROP COLUMN core_memo');
+    dbOld.save(); dbOld.close();
+    const sOld = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dirOld, fetchImpl: createMockAI().fetch, silent: true, env: {} });
+    const { port: pOld } = await sOld.start();
+    const baseOld = 'http://127.0.0.1:' + pOld;
+    try {
+      const roomCols25 = sOld.db.all('PRAGMA table_info(rooms)').map((c) => c.name);
+      ok(roomCols25.includes('core_memo'), '구DB rooms 에 core_memo 컬럼 자동 추가(무손실 마이그레이션)');
+      ok(sOld.db.all('PRAGMA table_info(room_todos)').length > 0, '구DB 에 room_todos 테이블 자동 생성');
+      const oldRow25 = sOld.db.get('SELECT * FROM rooms WHERE id = ?', ['roldmemo1']);
+      ok(oldRow25 && oldRow25.title === '업무 회의' && (oldRow25.core_memo === '' || oldRow25.core_memo === null), '구DB 기존 방 데이터 보존 + core_memo 기본 빈 값');
+      ok(!!sOld.db.get('SELECT id FROM messages WHERE id = ?', ['moldmemo1']), '구DB 기존 메시지 보존');
+      const oldOwn25 = httpClient(baseOld); oldOwn25.token = oldOwnerKey;
+      const oldSt25 = await oldOwn25.req('GET', '/api/rooms/roldmemo1');
+      ok(oldSt25.status === 200 && oldSt25.data.room.coreMemo === '' && Array.isArray(oldSt25.data.todos) && oldSt25.data.todos.length === 0, '마이그레이션 후 기존 방 열쇠로 접속 · coreMemo "" · todos []');
+      eq((await oldOwn25.req('PATCH', '/api/rooms/roldmemo1', { coreMemo: '마이그레이션 후 새 메모' })).status, 200, '구DB 방에도 핵심 메모 저장 200');
+      eq((await oldOwn25.req('POST', '/api/rooms/roldmemo1/todos', { title: '구DB 할 일', assignee: '성환', dueDate: '2027-02-01' })).status, 201, '구DB 방에도 할 일 추가 201');
+      const oldSt25b = await oldOwn25.req('GET', '/api/rooms/roldmemo1');
+      ok(oldSt25b.data.room.coreMemo === '마이그레이션 후 새 메모' && oldSt25b.data.todos.length === 1 && oldSt25b.data.todos[0].title === '구DB 할 일', '구DB 방 핵심 메모·할 일 저장 유지');
+    } finally {
+      await sOld.close();
+    }
+
+    /* 정적 소스 점검 — v5 P1 UI/이벤트 연결 */
+    section('25-E. v5 P1 UI·이벤트 정적 점검 (index.html · app.js · styles.css)');
+    const html25 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+    const js25 = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+    const css25 = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+    ok(html25.includes('id="todo-board"'), 'index.html: 할 일 보드 상단 바 #todo-board');
+    ok(html25.indexOf('id="meeting-bar"') < html25.indexOf('id="todo-board"') && html25.indexOf('id="todo-board"') < html25.indexOf('id="messages"'), 'index.html: 할 일 보드는 회의 배너 아래 · 메시지 위에 배치');
+    for (const tok of ['assistant_stream_start', 'assistant_stream_chunk', 'assistant_stream_end']) ok(js25.includes(tok), 'app.js: WebSocket 스트림 이벤트 처리 ' + tok);
+    for (const tok of ['renderTodoBoard', 'todos_updated', 'todo-add-btn', 'todo-toggle', 'todo-edit-save', 'todo-del-btn', 'btn-summary-import', 'importSummaryTodos']) ok(js25.includes(tok), 'app.js: 할 일 보드 UI/동작 ' + tok);
+    ok(js25.includes("text: t.title") && !/todo-title[^\n]*innerHTML/.test(js25), 'app.js: 할 일 제목은 textContent(text:)로만 렌더(XSS 차단)');
+    for (const tok of ['core-memo-card', 'btn-edit-memo', 'memo-modal', 'btn-memo-save', 'set-core-memo', 'btn-save-memo', 'set-memo-read', 'openMemoModal']) ok(js25.includes(tok), 'app.js: 핵심 메모 UI/모달 ' + tok);
+    ok(js25.includes("text: memo") && !/side-memo-text[^\n]*innerHTML/.test(js25), 'app.js: 핵심 메모도 textContent 로만 렌더');
+    ok(js25.includes('stream-cursor') && js25.includes('bubble-streaming'), 'app.js: 스트리밍 말풍선·커서 표시');
+    for (const tok of ['.todo-board', '.todo-item', '.todo-check', '.stream-cursor', '.bubble-extra', '.side-memo-text', '.memo-textarea', '.set-memo-read']) ok(css25.includes(tok), 'styles.css: v5 P1 스타일 ' + tok);
+    ok(css25.includes('.todo-board {') && css25.includes('@media (max-width: 420px)') && css25.includes('.todo-input { width: 100%; min-width: 0;'), 'styles.css: 모바일 390px 할 일 입력 가로 넘침 방지');
+    ok(!js25.includes('innerHTML = md.render') || js25.includes('BiseoMarkdown.render 는 HTML escape 를 먼저 수행'), 'app.js: 기존 안전 마크다운 원칙 유지');
+  } finally {
+    try { await new Promise((r) => sse.server.close(r)); } catch (e) { /* ignore */ }
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -1783,7 +2447,7 @@ async function serverTests(mock) {
       ok(bm17.body.includes('**참여** 성환, 민수'), '기본 회의록 참여자');
       ok(bm17.body.includes('**발언** 2건'), '기본 회의록 발언 건수');
       ok(bm17.body.includes('25분'), '기본 회의록 소요 시간');
-      ok(bm17.body.includes('**할 일 체크리스트**') && bm17.body.includes('- [ ]'), '기본 회의록 할 일 체크리스트');
+      ok(bm17.body.includes('**결론**') && bm17.body.includes('**담당자**') && bm17.body.includes('**기한**') && bm17.body.includes('**다음 행동**') && bm17.body.includes('- [ ]'), '기본 회의록 v5 양식(결론·담당자·기한·다음 행동)');
       ok(bm17.body.includes('예산을 10% 줄이기로 했어요') && bm17.body.includes('일정은 다음 주로 잡죠'), '기본 회의록 발언 목록');
       ok(bm17.body.includes('AI 비서가 없어 자동 요약은 하지 못했어요'), '기본 회의록 사실 안내(AI 없음)');
       ok(markdownLib.render('- [ ] 할 일 하나\n- [x] 한 일').includes('☐ 할 일 하나') && markdownLib.render('- [x] 한 일').includes('☑ 한 일'), '마크다운 체크리스트 ☐/☑ 표시');
@@ -2078,7 +2742,7 @@ async function serverTests(mock) {
       ok(body.includes('**참여** 성환, 민수'), '기본 회의록 참여자(사람 멤버)');
       ok(body.includes('**발언** 2건'), '기본 회의록 발언 2건');
       ok(body.includes('예산은 10% 줄이기로 합시다') && body.includes('일정은 다음 주 화요일로 해요'), '기본 회의록 발언 목록 포함');
-      ok(body.includes('할 일 체크리스트'), '기본 회의록 할 일 체크리스트');
+      ok(body.includes('할 일 체크리스트') || (body.includes('결론') && body.includes('담당자') && body.includes('기한') && body.includes('다음 행동')), '기본 회의록 v5 양식(결론·담당자·기한·다음 행동)');
     }
   })();
 
@@ -2895,6 +3559,7 @@ async function serverTests(mock) {
   })();
 
   await serverTests(mock);
+  await p1Tests();
 
   console.log('\n════════════════════════════════════════');
   console.log('통과 ' + pass + '건 · 실패 ' + fail + '건');

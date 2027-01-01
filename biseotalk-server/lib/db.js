@@ -24,8 +24,21 @@ CREATE TABLE IF NOT EXISTS rooms (
   meeting_started_at INTEGER,
   meeting_started_by TEXT,
   meeting_start_seq INTEGER,
-  meeting_auto_reply INTEGER NOT NULL DEFAULT 1
+  meeting_auto_reply INTEGER NOT NULL DEFAULT 1,
+  core_memo TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS room_todos (
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  assignee TEXT NOT NULL DEFAULT '',
+  due_date TEXT NOT NULL DEFAULT '',
+  done INTEGER NOT NULL DEFAULT 0,
+  source_msg_id TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_todos_room ON room_todos(room_id);
 CREATE TABLE IF NOT EXISTS members (
   id TEXT PRIMARY KEY,
   room_id TEXT NOT NULL,
@@ -159,6 +172,8 @@ class BiseoDB {
     ensureColumn(this, 'rooms', 'meeting_started_by', 'TEXT');
     ensureColumn(this, 'rooms', 'meeting_start_seq', 'INTEGER');
     ensureColumn(this, 'rooms', 'meeting_auto_reply', 'INTEGER NOT NULL DEFAULT 1');
+    // v5 P1 업그레이드: 방 핵심 메모(rooms.core_memo) — 구DB에도 데이터 손실 없이 추가
+    ensureColumn(this, 'rooms', 'core_memo', "TEXT NOT NULL DEFAULT ''");
     ensureColumn(this, 'external_bots', 'webhook_url', 'TEXT');
     ensureColumn(this, 'external_bots', 'webhook_secret_enc', 'TEXT');
     this.save();
