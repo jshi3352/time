@@ -1485,6 +1485,7 @@ async function serverTests(mock) {
       const headMatch = /<head>([\s\S]*?)<\/head>/i.exec(html);
       const head = headMatch ? headMatch[1] : '';
       ok(head.includes('<link rel="canonical"') && head.includes('property="og:title"') && head.includes('name="twitter:card"'), 'SEO·OG 태그가 <head> 안에 위치');
+      ok(head.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />'), 'index.html head 안에 Google Search Console 소유권 확인 메타 태그 유지');
       ok(!head.includes('셋톡') && !html.includes('셋톡'), 'SEO 태그(및 첫 화면)에 비교 문구 "셋톡" 없음');
       ok(!/og:(?:title|description)" content="[^"]*(?:대안|비교|vs\.?)/i.test(head), 'OG 문구에 대안·비교 표현 없음');
       // 관리자 페이지는 이미 robots noindex, nofollow (파일 무수정 확인)
