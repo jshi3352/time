@@ -4039,6 +4039,35 @@ async function abTests() {
       const ac = await cA.req('GET', '/admin.css');
       eq(ac.status, 200, '/admin.css 200');
       ok(ac.text.includes('@media (max-width: 760px)') && ac.text.includes('.rooms-table'), 'admin.css 모바일 대응(테이블 → 카드)');
+
+      /* 🔗 검색 등록 · 수익화 바로가기 — 로그인한 대시보드 안에만 존재 (비인증 화면엔 없음) */
+      const dashStart = ah.text.indexOf('id="admin-dashboard"');
+      const dashEnd = ah.text.indexOf('<!-- 강제 삭제 확인 모달 -->');
+      ok(dashStart > 0 && dashEnd > dashStart, 'admin.html: 대시보드 영역 경계 확인');
+      const dashHtml = ah.text.slice(dashStart, dashEnd);
+      const beforeLogin = ah.text.slice(0, dashStart);
+      ok(!beforeLogin.includes('search.google.com/search-console') && !beforeLogin.includes('www.google.com/adsense') && !beforeLogin.includes('searchadvisor.naver.com'), '비인증(로그인 전) 화면에는 외부 바로가기 없음');
+      const extLinks = [
+        ['https://search.google.com/search-console', '🔍 구글 서치콘솔 (검색 등록)'],
+        ['https://www.google.com/adsense/', '💰 구글 애드센스'],
+        ['https://searchadvisor.naver.com/', '🟢 네이버 서치어드바이저'],
+      ];
+      for (const [href, label] of extLinks) {
+        const anchorRe = new RegExp('<a [^>]*href="' + href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>([\\s\\S]*?)<\\/a>');
+        const m = anchorRe.exec(dashHtml);
+        ok(!!m, '대시보드 안 외부 바로가기 링크: ' + href + ' (target=_blank · rel=noopener noreferrer)');
+        ok(!!m && m[1].includes(label), '외부 바로가기 라벨: ' + label);
+      }
+      ok(dashHtml.includes('검색 등록 · 수익화 바로가기') && dashHtml.includes('links-panel'), '대시보드에 검색 등록 · 수익화 바로가기 섹션');
+      ok(dashHtml.includes('사이트맵:') && dashHtml.includes('https://biseotalk.com/sitemap.xml') && dashHtml.includes('robots.txt:') && dashHtml.includes('https://biseotalk.com/robots.txt'), '바로가기 아래 사이트맵·robots.txt 안내 줄');
+      ok(/<a [^>]*href="https:\/\/biseotalk\.com\/sitemap\.xml"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>https:\/\/biseotalk\.com\/sitemap\.xml<\/a>/.test(dashHtml), '사이트맵 링크 새 탭·noopener noreferrer');
+      ok(/<a [^>]*href="https:\/\/biseotalk\.com\/robots\.txt"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*>https:\/\/biseotalk\.com\/robots\.txt<\/a>/.test(dashHtml), 'robots.txt 링크 새 탭·noopener noreferrer');
+      for (const sel of ['.links-panel', '.quick-links', '.quick-link {', '.quick-link-label', '.quick-link-desc', '.links-helper']) ok(ac.text.includes(sel), 'admin.css 바로가기 스타일: ' + sel);
+      {
+        const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
+        ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
+      }
+      ok(ah.text.includes('/admin.css?v=20270102-2'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-2)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
