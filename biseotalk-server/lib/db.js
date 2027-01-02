@@ -192,6 +192,17 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   PRIMARY KEY (user_id, message_id)
 );
 CREATE INDEX IF NOT EXISTS idx_webhook_events_user_time ON webhook_events(user_id, received_at);
+/* 2027-01-02 — 📡 실시간 전달 로그 (방향 · 상태 · HTTP 코드 · 시각 · 짧은 대상 라벨만 · 본문/URL/토큰/시크릿 절대 저장 안 함) */
+CREATE TABLE IF NOT EXISTS delivery_logs (
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL,
+  direction TEXT NOT NULL DEFAULT 'in',
+  target_label TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'ok',
+  http_code TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_delivery_logs_room ON delivery_logs(room_id, created_at);
 `;
 
 /** 구버전 DB 파일에 빠진 컬럼을 안전하게 추가한다 (데이터 손실 0) */

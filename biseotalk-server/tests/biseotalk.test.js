@@ -1451,7 +1451,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270102-6') && home.text.includes('styles.css?v=20270102-6') && home.text.includes('markdown.js?v=20270102-6') && home.text.includes('theme.js?v=20270102-6'), '정적 자산 버전 쿼리 갱신(?v=20270102-6)');
+    ok(home.text.includes('app.js?v=20270102-7') && home.text.includes('styles.css?v=20270102-7') && home.text.includes('markdown.js?v=20270102-7') && home.text.includes('theme.js?v=20270102-7'), '정적 자산 버전 쿼리 갱신(?v=20270102-7)');
 
     /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
     {
@@ -2466,7 +2466,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270102-6') && pageHtml.includes('/theme.js?v=20270102-6') && pageHtml.includes('/share.js?v=20270102-6'), '공유 페이지 정적 자산 ?v=20270102-6');
+    ok(pageHtml.includes('/share.css?v=20270102-7') && pageHtml.includes('/theme.js?v=20270102-7') && pageHtml.includes('/share.js?v=20270102-7'), '공유 페이지 정적 자산 ?v=20270102-7');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -2772,7 +2772,7 @@ async function adsPwaTests() {
 
     // 9) 정적 마커 — 관리자 카드 · ads.js · cookie.js · PWA · 약관 페이지
     const ah = await c.req('GET', '/admin.html', undefined, { noAuth: true });
-    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-6', '/admin.js?v=20270102-6']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
+    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-7', '/admin.js?v=20270102-7']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
     ok(ah.text.indexOf('ads-panel') > ah.text.indexOf('links-panel') && ah.text.indexOf('ads-panel') < ah.text.indexOf('전역 상단 공지 배너'), 'admin.html: 애드센스 카드가 바로가기 카드 아래·공지 배너 위');
     const aj = (await c.req('GET', '/admin.js', undefined, { noAuth: true })).text;
     for (const tok of ['/api/admin/ads', '/api/admin/ads/parse', 'saveAds', 'extractSnippet', 'updateAdsUI', 'applyAdsForm', 'AD_SLOT_KEYS', 'ads-slot-', 'btn-save-ads', 'btn-ads-extract', 'defaultAds']) ok(aj.includes(tok), 'admin.js 애드센스 마커: ' + tok);
@@ -2812,7 +2812,7 @@ async function adsPwaTests() {
     ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<loc>https://biseotalk.com/privacy.html</loc>') && sm.includes('<loc>https://biseotalk.com/terms.html</loc>') && sm.includes('<loc>https://biseotalk.com/cookies.html</loc>'), 'sitemap.xml 에 / + 정책 3장 포함');
 
     // index.html — 푸터·쿠키 설정 버튼·광고 자리·PWA 메타
-    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-6', '/ads.js?v=20270102-6', '/pwa.js?v=20270102-6', '/cookie.css?v=20270102-6']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
+    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-7', '/ads.js?v=20270102-7', '/pwa.js?v=20270102-7', '/cookie.css?v=20270102-7']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
     ok(home.text.indexOf('id="ad-slot-home-footer"') > home.text.indexOf('class="bento"') && home.text.indexOf('id="ad-slot-home-footer"') < home.text.indexOf('landing-footer'), 'index.html: 첫 화면 하단 광고 자리가 Bento 아래·푸터 위');
     ok(home.text.indexOf('id="ad-slot-room-top"') > home.text.indexOf('room-header') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('id="messages"') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('class="composer-wrap"'), 'index.html: 채팅방 상단 광고 자리가 헤더 아래·입력창 멀리 위');
     ok(!/<script(?![^>]*\bsrc=)/i.test(home.text) && !/\son[a-z]+="/i.test(home.text), 'index.html 인라인 스크립트/핸들러 없음 유지');
@@ -2821,7 +2821,7 @@ async function adsPwaTests() {
 
     // 공유 카드 렌더에 약관 푸터·광고 자리·외부 스크립트
     const shareHtml = sharecardLib.renderShareHtml({ roomTitle: '테스트 회의', body: '**결론**\n- 하나', createdAt: Date.now(), shareId: 'abcDEF1234567890', baseUrl: 'https://biseotalk.com' });
-    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-6', '/ads.js?v=20270102-6', '/cookie.css?v=20270102-6', '/share.css?v=20270102-6', '/share.js?v=20270102-6']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
+    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-7', '/ads.js?v=20270102-7', '/cookie.css?v=20270102-7', '/share.css?v=20270102-7', '/share.js?v=20270102-7']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
     ok(!/<script(?![^>]*\bsrc=)/i.test(shareHtml) && !/\son[a-z]+="/i.test(shareHtml), '공유 카드 페이지 인라인 스크립트/핸들러 없음');
     ok(!shareHtml.includes('k=') && !shareHtml.includes('token_hash'), '공유 카드 페이지에 금지값(k=·token_hash) 없음');
 
@@ -2870,7 +2870,7 @@ async function adsPwaTests() {
    34. 📚 애드센스 승인 보강 — 가이드 허브·실전 8편·소개·FAQ·내비·사이트맵
    ═══════════════════════════════════════════════════════════════════ */
 async function guidesContentTests() {
-  const V4 = '20270102-6';
+  const V4 = '20270102-7';
   const ARTICLES = [
     ['/guides/ai-assistant-group-chat.html', 2800, ['여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법', '역할 분담', '핵심 메모', '할 일 보드', '공유 카드', '실패 패턴']],
     ['/guides/mcp-external-ai-guide.html', 2800, ['MCP', '우체통', 'POST /api/mcp', 'read_room_messages', 'send_room_message', '/api/ext/stream', '방 열쇠', 'SHA-256']],
@@ -4585,7 +4585,7 @@ async function guidesContentTests() {
         const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
         ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
       }
-      ok(ah.text.includes('/admin.css?v=20270102-6'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-6)');
+      ok(ah.text.includes('/admin.css?v=20270102-7'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-7)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
@@ -4894,7 +4894,7 @@ async function guidesContentTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270102-6"></script>'), 'index.html: theme.js?v=20270102-6 로드');
+    ok(html.includes('<script src="/theme.js?v=20270102-7"></script>'), 'index.html: theme.js?v=20270102-7 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -5223,7 +5223,7 @@ async function guidesContentTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270102-6') && html.includes('styles.css?v=20270102-6') && html.includes('theme.js?v=20270102-6') && html.includes('markdown.js?v=20270102-6'), 'index.html: 정적 자산 ?v=20270102-6');
+    ok(html.includes('app.js?v=20270102-7') && html.includes('styles.css?v=20270102-7') && html.includes('theme.js?v=20270102-7') && html.includes('markdown.js?v=20270102-7'), 'index.html: 정적 자산 ?v=20270102-7');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -5659,15 +5659,15 @@ async function guidesContentTests() {
 
     /* ── 35-A. i18n.js 로드 · 기본 html lang="ko" · SEO 메타 그대로 ── */
     ok(html.includes('<html lang="ko">'), 'index.html 기본 <html lang="ko"> 유지(서버 SEO 원문 그대로)');
-    ok(html.includes('<script src="/i18n.js?v=20270102-6"></script>'), 'index.html: i18n.js?v=20270102-6 동기 로드');
+    ok(html.includes('<script src="/i18n.js?v=20270102-7"></script>'), 'index.html: i18n.js?v=20270102-7 동기 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/i18n.js') && html.indexOf('/i18n.js') < html.indexOf('/styles.css') && html.indexOf('/i18n.js') < html.indexOf('</head>'), 'index.html: theme.js → i18n.js → styles.css 순서 · <head> 안 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=\s*"/i.test(html), 'index.html: 인라인 <script>·인라인 핸들러 0 (CSP script-src self 유지)');
     ok(html.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />') && html.includes('<link rel="canonical" href="https://biseotalk.com/">'), 'index.html: 서치콘솔 인증 메타 · canonical 보존');
     ok(html.includes('<meta name="description" content="결론·담당자·할 일이 남는 초간단 AI 회의방. 가입 없이 이름만 쓰고 제미나이·챗GPT·클로드·피클·뮤즈를 한 방에 모아 대화하고 자동 회의록과 할 일 보드까지 정리하세요.">'), 'index.html: 메타 description 보존');
     ok(!html.includes('셋톡') && !i18nSrc.includes('셋톡') && !jsSrc.includes('셋톡'), '"셋톡" 문구 0 (HTML · i18n.js · app.js)');
     ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js CSP script-src: self + 공식 도메인만 · unsafe-inline 없음(그대로)');
-    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-6'"), 'sw.js 캐시 버전 20270102-6 갱신');
-    ok(html.includes('/styles.css?v=20270102-6') && html.includes('/app.js?v=20270102-6') && html.includes('/cookie.js?v=20270102-6'), 'index.html 정적 자산 ?v=20270102-6 갱신');
+    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-7'"), 'sw.js 캐시 버전 20270102-7 갱신');
+    ok(html.includes('/styles.css?v=20270102-7') && html.includes('/app.js?v=20270102-7') && html.includes('/cookie.js?v=20270102-7'), 'index.html 정적 자산 ?v=20270102-7 갱신');
 
     /* ── 35-B. 언어 토글 버튼 — 랜딩·채팅방 헤더 테마 토글 옆 ── */
     ok(/<button id="btn-lang-landing" class="lang-toggle lang-landing-btn" type="button"[^>]*data-lang-toggle>/.test(html), 'index.html: 랜딩 헤더 #btn-lang-landing (data-lang-toggle)');
@@ -5835,15 +5835,15 @@ async function guidesContentTests() {
     const { port: p35 } = await s35.start();
     try {
       const base = 'http://127.0.0.1:' + p35;
-      const rj = await fetch(base + '/i18n.js?v=20270102-6');
+      const rj = await fetch(base + '/i18n.js?v=20270102-7');
       const body = await rj.text();
-      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-6 → 200');
+      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-7 → 200');
       ok((rj.headers.get('content-type') || '').includes('javascript') && body.includes('window.BiseoI18n'), '/i18n.js: JS Content-Type + BiseoI18n 노출');
       const rh = await fetch(base + '/');
       const hb = await rh.text();
-      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-6'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
-      const rc = (await fetch(base + '/cookie.js?v=20270102-6'));
-      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-6 → 200');
+      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-7'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
+      const rc = (await fetch(base + '/cookie.js?v=20270102-7'));
+      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-7 → 200');
       const ra = await fetch(base + '/api/ads/config');
       const aj = await ra.json();
       eq(aj.enabled, false, '/api/ads/config {"enabled":false} 유지');
@@ -6310,6 +6310,307 @@ async function guidesContentTests() {
       ok(app36.includes('function resyncRoomAfterWsHello') && app36.includes('resyncRoomAfterWsHello();') && app36.includes('S.resyncBusy'), 'app.js: WS (재)연결 직후 놓친 메시지 보충(폴링 아님)');
     } catch (e) {
       ok(false, '36 개인 웹훅 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
+    }
+  })();
+
+
+  /* ══════════════════════════════════════════════════════════════════════
+     37. 📡 실시간 전달 창 — 발신/수신 로그 · 토큰/본문/URL 미노출 · 조회 API 권한·20건 · WS delivery_log · 왼쪽 독립 열/접힘/모바일 칩/i18n
+     ══════════════════════════════════════════════════════════════════════ */
+  await (async () => {
+    section('37. 📡 실시간 전달 창 — 발신/수신 로그 · 보안(토큰/본문/URL 0) · 조회 API 권한·최대 20건 · WS delivery_log · 왼쪽 독립 열/모바일 칩/i18n');
+    try {
+      /* ── 37-A. 구버전 DB → delivery_logs 테이블 자동 생성(기존 데이터 보존) ── */
+      {
+        const dirOld37 = tmpDir();
+        const oldFile37 = path.join(dirOld37, 'biseotalk.sqlite');
+        const SQL37 = await initSqlJs({ locateFile: (f) => path.join(path.dirname(require.resolve('sql.js')), f) });
+        const raw37 = new SQL37.Database();
+        raw37.exec("CREATE TABLE rooms (id TEXT PRIMARY KEY, title TEXT NOT NULL, template TEXT NOT NULL, owner_name TEXT NOT NULL, owner_member_id TEXT NOT NULL, owner_key_hash TEXT NOT NULL, invite_code TEXT NOT NULL, invite_version INTEGER NOT NULL DEFAULT 1, expires_days INTEGER NOT NULL DEFAULT 30, team_lead_id TEXT, created_at INTEGER NOT NULL);");
+        raw37.run("INSERT INTO rooms (id, title, template, owner_name, owner_member_id, owner_key_hash, invite_code, created_at) VALUES ('r_old37','옛 방 37','free','성환','u_old','hash_old','INVITEOLD37', 1700000000000)");
+        fs.writeFileSync(oldFile37, Buffer.from(raw37.export()));
+        raw37.close();
+        const dbOld37 = await dbLib.openDB(oldFile37);
+        try {
+          const tables37 = dbOld37.all("SELECT name FROM sqlite_master WHERE type='table'").map((r) => r.name);
+          ok(tables37.includes('delivery_logs'), '구DB 에 delivery_logs 테이블 자동 생성');
+          const cols37 = dbOld37.all('PRAGMA table_info(delivery_logs)').map((c) => c.name);
+          ok(['id', 'room_id', 'direction', 'target_label', 'status', 'http_code', 'created_at'].every((c) => cols37.includes(c)), 'delivery_logs 컬럼 구성(id·room_id·direction·target_label·status·http_code·created_at)');
+          ok(!cols37.some((c) => /body|url|token|secret|payload/i.test(c)), 'delivery_logs 에 본문·URL·토큰·시크릿 컬럼 없음');
+          eq(dbOld37.get('SELECT title FROM rooms WHERE id = ?', ['r_old37']).title, '옛 방 37', '구DB 기존 방 데이터 보존');
+          const idxs37 = dbOld37.all("SELECT name FROM sqlite_master WHERE type='index'").map((r) => r.name);
+          ok(idxs37.includes('idx_delivery_logs_room'), 'delivery_logs 인덱스 생성');
+        } finally { dbOld37.close(); }
+      }
+
+      /* ── 37-B. 서버 통합 — 발신(out) 200/500/timeout · 수신(in) 200/중복/422/400/403/429/401 · WS delivery_log ── */
+      const mock37 = createMockAI();
+      const gUsers37 = {
+        'code-a': { sub: 'sub-a-37', email: 'a37@example.test', name: '성환' },
+        'code-b': { sub: 'sub-b-37', email: 'b37@example.test', name: '민수' },
+      };
+      const router37 = async (url, init) => {
+        const u = String(url);
+        if (u.startsWith('https://oauth2.googleapis.com/token')) {
+          const body = new URLSearchParams(String((init && init.body) || ''));
+          const usr = gUsers37[body.get('code')] || gUsers37['code-a'];
+          const payload = { iss: 'https://accounts.google.com', aud: 'cid37.apps.googleusercontent.com', sub: usr.sub, email: usr.email, name: usr.name, picture: '', exp: Math.floor(Date.now() / 1000) + 3600 };
+          const idt = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify(payload)).toString('base64url') + '.sig';
+          return jsonRes(200, { id_token: idt });
+        }
+        if (u.startsWith('https://hooks.example.test/')) {
+          if (u.includes('/fail')) return jsonRes(500, { error: 'fail' });
+          if (u.includes('/slow')) { const er = new Error('timeout'); er.name = 'TimeoutError'; throw er; }
+          return jsonRes(200, { ok: true });
+        }
+        return mock37.fetch(url, init);
+      };
+      const lookup37 = async (host) => [{ address: '93.184.216.34', family: 4 }];
+      const dir37 = tmpDir();
+      const env37 = { GOOGLE_CLIENT_ID: 'cid37.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'secret37' };
+      const s37 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir37, fetchImpl: router37, silent: true, env: env37, dnsLookup: lookup37, webhookTimeoutMs: 400, webhookRateLimit: 5, webhookRateWindowMs: 60000, wsPingIntervalMs: 100 });
+      const st37 = await s37.start();
+      const b37 = 'http://127.0.0.1:' + st37.port;
+      const anon37 = httpClient(b37);
+
+      async function loginAs37(code) {
+        const go = await fetch(b37 + '/api/auth/google/start', { redirect: 'manual' });
+        const state = new URL(go.headers.get('location') || 'http://x/').searchParams.get('state');
+        const cb = await fetch(b37 + '/api/auth/google/callback?code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(state), { redirect: 'manual' });
+        const loc = cb.headers.get('location') || '';
+        const m = /login=([^&]+)/.exec(loc);
+        return m ? decodeURIComponent(m[1]) : '';
+      }
+
+      try {
+        const sessA37 = await loginAs37('code-a');
+        const sessB37 = await loginAs37('code-b');
+        ok(sessA37.startsWith('s_') && sessB37.startsWith('s_'), '37: 두 Google 사용자 세션 발급(목업 OAuth)');
+
+        const crA37 = await anon37.req('POST', '/api/rooms', { name: '성환', template: 'meeting', title: '업무 회의 37' });
+        const crB37 = await anon37.req('POST', '/api/rooms', { name: '민수', template: 'free', title: '민수 방 37' });
+        const roomA37 = crA37.data.room.id, keyA37 = crA37.data.ownerKey;
+        const roomB37 = crB37.data.room.id, keyB37 = crB37.data.ownerKey;
+        const ownerA37 = httpClient(b37); ownerA37.token = keyA37;
+        const ownerB37 = httpClient(b37); ownerB37.token = keyB37;
+        eq((await anon37.req('PUT', '/api/me/rooms', { rooms: [{ roomId: roomA37, title: '업무 회의 37', template: 'meeting', emoji: '💼', role: 'owner', key: keyA37, invite: crA37.data.inviteCode, lastVisitedAt: Date.now() }] }, { token: sessA37 })).status, 200, '37: A 내 방 목록(owner) 동기화 200');
+        eq((await anon37.req('PUT', '/api/me/rooms', { rooms: [{ roomId: roomB37, title: '민수 방 37', template: 'free', emoji: '💬', role: 'owner', key: keyB37, invite: crB37.data.inviteCode, lastVisitedAt: Date.now() }] }, { token: sessB37 })).status, 200, '37: B 내 방 목록(owner) 동기화 200');
+
+        /* 외부 비서 3명(200 ok · 500 fail · timeout) — 발신 웹훅 */
+        const botOk37 = await ownerA37.req('POST', '/api/rooms/' + roomA37 + '/external-bots', { name: '피클', webhookUrl: 'https://hooks.example.test/ok37', webhookSecret: 'secret-delivery-37' });
+        const botFail37 = await ownerA37.req('POST', '/api/rooms/' + roomA37 + '/external-bots', { name: '뮤즈', webhookUrl: 'https://hooks.example.test/fail37', webhookSecret: 'secret-delivery-37b' });
+        const botSlow37 = await ownerA37.req('POST', '/api/rooms/' + roomA37 + '/external-bots', { name: '느린이', webhookUrl: 'https://hooks.example.test/slow37' });
+        eq(botOk37.status, 201, '37: 웹훅 봇 피클 생성 201');
+        eq(botFail37.status, 201, '37: 웹훅 봇 뮤즈 생성 201');
+        eq(botSlow37.status, 201, '37: 웹훅 봇 느린이 생성 201');
+
+        /* 개인 웹훅 발급 (수신용) */
+        const c37 = await anon37.req('POST', '/api/user/webhook', {}, { token: sessA37 });
+        eq(c37.status, 201, '37: A 개인 웹훅 발급 201');
+        const token37 = String(c37.data.webhook.url || '').split('/api/webhooks/boss/')[1] || '';
+        ok(personalWebhookLib.isTokenFormat(token37), '37: 개인 웹훅 토큰 형식(whk_)');
+
+        /* 조회 API 권한 */
+        eq((await anon37.req('GET', '/api/rooms/' + roomA37 + '/delivery-logs', undefined, { noAuth: true })).status, 401, '37: 미인증 delivery-logs → 401');
+        eq((await anon37.req('GET', '/api/rooms/' + roomA37 + '/delivery-logs', undefined, { token: keyB37 })).status, 401, '37: 남의 방 열쇠로 조회 → 401');
+        eq((await anon37.req('GET', '/api/rooms/r_missing37/delivery-logs', undefined, { noAuth: true })).status, 404, '37: 없는 방 delivery-logs → 404');
+        const empty37 = await ownerA37.req('GET', '/api/rooms/' + roomA37 + '/delivery-logs');
+        eq(empty37.status, 200, '37: 방장 delivery-logs 조회 200');
+        ok(Array.isArray(empty37.data.logs) && empty37.data.logs.length === 0, '37: 처음에는 전달 기록 0건');
+
+        /* WS 연결 — 방 A(구독) · 방 B(다른 방에는 새지 않음) */
+        const ws37 = await wsConnect(b37, roomA37, keyA37);
+        await ws37.wait((e) => e.type === 'hello', { label: 'hello37' });
+        const wsB37 = await wsConnect(b37, roomB37, keyB37);
+        await wsB37.wait((e) => e.type === 'hello', { label: 'hello37b' });
+        const waitDelivery37 = async (pred, label, fromIdx, timeout) => {
+          const end = Date.now() + (timeout || 5000);
+          const from = fromIdx === undefined ? 0 : fromIdx;
+          while (Date.now() < end) {
+            for (let i = from; i < ws37.events.length; i++) {
+              const e = ws37.events[i];
+              if (e && e.type === 'delivery_log' && pred(e.log, e)) return e.log;
+            }
+            await sleep(20);
+          }
+          ok(false, '37: WS delivery_log 대기 시간 초과 — ' + label);
+          return null;
+        };
+
+        /* 발신: 메시지 1건 → 봇 3명에게 비차단 POST → sending(시작) → ok 200 / failed 500 / failed timeout */
+        const SECRET_BODY37 = '아주 비밀스러운 메시지 본문 37-UNIQUE-BODY';
+        let mark37 = ws37.mark();
+        const msg37 = await ownerA37.req('POST', '/api/rooms/' + roomA37 + '/messages', { body: SECRET_BODY37 });
+        eq(msg37.status, 201, '37: 메시지 전송 201 → 발신 웹훅 3개 발사');
+        const outSend37 = await waitDelivery37((l) => l.direction === 'out' && l.status === 'sending' && l.targetLabel === '피클', '발신 시작(sending)', mark37);
+        ok(!!outSend37 && outSend37.httpCode === '' && outSend37.direction === 'out', '37: 발신 시작 로그(direction=out · status=sending · 대상 라벨=봇 이름)');
+        const outOk37 = await waitDelivery37((l) => l.direction === 'out' && l.status === 'ok' && l.targetLabel === '피클', '발신 완료 ok 200', mark37);
+        ok(!!outOk37 && outOk37.httpCode === '200' && outOk37.id === (outSend37 && outSend37.id), '37: 발신 완료 로그(status=ok · httpCode=200 · 같은 기록 갱신)');
+        const outFail37 = await waitDelivery37((l) => l.direction === 'out' && l.status === 'failed' && l.targetLabel === '뮤즈', '발신 실패 500', mark37);
+        ok(!!outFail37 && outFail37.httpCode === '500', '37: 발신 실패 로그(status=failed · httpCode=500)');
+        const outSlow37 = await waitDelivery37((l) => l.direction === 'out' && l.status === 'failed' && l.targetLabel === '느린이', '발신 실패 timeout', mark37);
+        ok(!!outSlow37 && outSlow37.httpCode === 'timeout', '37: 발신 시간초과 로그(status=failed · httpCode=timeout)');
+        ok(Object.keys(outOk37 || {}).sort().join(',') === 'createdAt,direction,httpCode,id,status,targetLabel', '37: WS 로그 객체는 6개 안전 필드만(id·direction·targetLabel·status·httpCode·createdAt)');
+
+        /* 수신: 개인 웹훅 — 200 accepted → ok 200 / 중복 → duplicate 200 / 민감 422 / 너무 긺 400 / 남의 방 403 / 429 / 꺼짐 401 */
+        const INBOUND_BODY37 = '개인 웹훅으로 들어온 비밀 본문 37-INBOUND-UNIQUE';
+        mark37 = ws37.mark();
+        const inOkRes37 = await anon37.req('POST', '/api/webhooks/boss/' + token37, { roomId: roomA37, sender: '최종보스', messageId: 'dl-in-37-1', body: INBOUND_BODY37 }, { noAuth: true });
+        eq(inOkRes37.status, 200, '37: 개인 웹훅 수신 200');
+        const inOk37 = await waitDelivery37((l) => l.direction === 'in' && l.status === 'ok' && l.httpCode === '200', '수신 완료 ok 200', mark37);
+        ok(!!inOk37 && inOk37.targetLabel === '개인 연결 주소', '37: 수신 완료 로그(direction=in · status=ok · httpCode=200 · 대상 라벨=개인 연결 주소)');
+
+        mark37 = ws37.mark();
+        const inDupRes37 = await anon37.req('POST', '/api/webhooks/boss/' + token37, { roomId: roomA37, sender: '최종보스', messageId: 'dl-in-37-1', body: INBOUND_BODY37 }, { noAuth: true });
+        ok(inDupRes37.status === 200 && inDupRes37.data.duplicate === true, '37: 같은 messageId 재수신 → 200 duplicate');
+        const inDup37 = await waitDelivery37((l) => l.direction === 'in' && l.status === 'duplicate', '수신 중복 duplicate', mark37);
+        ok(!!inDup37 && inDup37.httpCode === '200', '37: 중복 스킵 로그(direction=in · status=duplicate · httpCode=200)');
+
+        mark37 = ws37.mark();
+        const inSensRes37 = await anon37.req('POST', '/api/webhooks/boss/' + token37, { roomId: roomA37, sender: '최종보스', messageId: 'dl-in-37-2', body: '내 주민등록번호는 900101-1234567 이야' }, { noAuth: true });
+        eq(inSensRes37.status, 422, '37: 민감정보 포함 수신 → 422');
+        const inSens37 = await waitDelivery37((l) => l.direction === 'in' && l.status === 'failed' && l.httpCode === '422', '수신 실패 422', mark37);
+        ok(!!inSens37, '37: 민감정보 차단 실패 로그(direction=in · status=failed · httpCode=422)');
+
+        mark37 = ws37.mark();
+        const inLongRes37 = await anon37.req('POST', '/api/webhooks/boss/' + token37, { roomId: roomA37, sender: '최종보스', messageId: 'dl-in-37-3', body: 'x'.repeat(4100) }, { noAuth: true });
+        eq(inLongRes37.status, 400, '37: 4000자 초과 수신 → 400');
+        const inLong37 = await waitDelivery37((l) => l.direction === 'in' && l.status === 'failed' && l.httpCode === '400', '수신 실패 400', mark37);
+        ok(!!inLong37, '37: 길이 초과 실패 로그(httpCode=400)');
+
+        mark37 = ws37.mark();
+        const inForbidRes37 = await anon37.req('POST', '/api/webhooks/boss/' + token37, { roomId: roomB37, sender: '최종보스', messageId: 'dl-in-37-4', body: '남의 방으로 보내기' }, { noAuth: true });
+        eq(inForbidRes37.status, 403, '37: 남의 방 roomId 수신 → 403');
+        const inForbid37 = await waitDelivery37((l) => l.direction === 'in' && l.status === 'failed' && l.httpCode === '403', '수신 실패 403', mark37);
+        ok(!!inForbid37, '37: 남의 방 거절 실패 로그(httpCode=403 · 남의 방이 아닌 내 방에 기록)');
+
+        mark37 = ws37.mark();
+        const inRateRes37 = await anon37.req('POST', '/api/webhooks/boss/' + token37, { roomId: roomA37, sender: '최종보스', messageId: 'dl-in-37-5', body: '요청 제한 넘기기' }, { noAuth: true });
+        eq(inRateRes37.status, 429, '37: 분당 요청 제한 초과 → 429');
+        const inRate37 = await waitDelivery37((l) => l.direction === 'in' && l.status === 'failed' && l.httpCode === '429', '수신 실패 429', mark37);
+        ok(!!inRate37, '37: 요청 제한 실패 로그(httpCode=429)');
+
+        eq((await anon37.req('PATCH', '/api/user/webhook', { isActive: false }, { token: sessA37 })).status, 200, '37: 연결 끄기 PATCH 200');
+        mark37 = ws37.mark();
+        const inOffRes37 = await anon37.req('POST', '/api/webhooks/boss/' + token37, { roomId: roomA37, sender: '최종보스', messageId: 'dl-in-37-6', body: '꺼진 주소로 보내기' }, { noAuth: true });
+        eq(inOffRes37.status, 401, '37: 꺼진 연결 주소 수신 → 401');
+        const inOff37 = await waitDelivery37((l) => l.direction === 'in' && l.status === 'failed' && l.httpCode === '401', '수신 실패 401', mark37);
+        ok(!!inOff37, '37: 꺼짐(401) 실패 로그');
+        eq((await anon37.req('PATCH', '/api/user/webhook', { isActive: true }, { token: sessA37 })).status, 200, '37: 연결 다시 켜기 PATCH 200');
+
+        /* 다른 방(roomB) WS 로는 delivery_log 가 새지 않는다 */
+        ok(!wsB37.events.some((e) => e && e.type === 'delivery_log'), '37: 다른 방 WebSocket 에 delivery_log 미전송(방 격리)');
+
+        /* 조회 API — 목록 내용·최신순·안전 필드만·비밀값 0 */
+        const api37 = await ownerA37.req('GET', '/api/rooms/' + roomA37 + '/delivery-logs?limit=20');
+        eq(api37.status, 200, '37: GET delivery-logs?limit=20 → 200');
+        const logs37 = api37.data.logs || [];
+        ok(logs37.length >= 10 && logs37.length <= 20, '37: 최근 전달 기록 반환(' + logs37.length + '건 ≤ 20)');
+        let sorted37 = true;
+        for (let i = 1; i < logs37.length; i++) if ((logs37[i - 1].createdAt || 0) < (logs37[i].createdAt || 0)) sorted37 = false;
+        ok(sorted37, '37: 최신순(createdAt 내림차순) 정렬');
+        ok(logs37.some((l) => l.direction === 'out' && l.status === 'ok' && l.httpCode === '200' && l.targetLabel === '피클'), '37: 조회 목록에 발신 완료(피클·200) 포함');
+        ok(logs37.some((l) => l.direction === 'in' && l.status === 'duplicate' && l.httpCode === '200'), '37: 조회 목록에 수신 중복(duplicate·200) 포함');
+        ok(logs37.some((l) => l.direction === 'in' && l.status === 'failed' && l.httpCode === '422'), '37: 조회 목록에 수신 실패(422) 포함');
+        ok(logs37.every((l) => Object.keys(l).sort().join(',') === 'createdAt,direction,httpCode,id,status,targetLabel'), '37: 조회 항목도 6개 안전 필드만');
+        const logsRaw37 = JSON.stringify(logs37);
+        ok(!logsRaw37.includes(SECRET_BODY37) && !logsRaw37.includes(INBOUND_BODY37), '37: 전달 기록에 메시지 본문 미포함(발신·수신)');
+        ok(!logsRaw37.includes('hooks.example.test') && !logsRaw37.includes('/api/webhooks/boss') && !logsRaw37.includes('secret-delivery-37'), '37: 전달 기록에 웹훅 URL·서명 시크릿 미포함');
+        ok(!logsRaw37.includes(token37) && !logsRaw37.includes('whk_'), '37: 전달 기록에 whk_ 토큰 미포함');
+        ok(!api37.text.includes(token37) && !api37.text.includes('whk_') && !api37.text.includes('secret-delivery-37') && !api37.text.includes(INBOUND_BODY37), '37: API 응답 원문에도 토큰·시크릿·본문 0');
+        const wsLogs37Raw = JSON.stringify(ws37.events.filter((e) => e && e.type === 'delivery_log'));
+        ok(wsLogs37Raw.length > 0 && !wsLogs37Raw.includes(SECRET_BODY37) && !wsLogs37Raw.includes(INBOUND_BODY37) && !wsLogs37Raw.includes('hooks.example.test') && !wsLogs37Raw.includes('secret-delivery-37') && !wsLogs37Raw.includes(token37) && !wsLogs37Raw.includes('whk_'), '37: WS delivery_log 이벤트에도 본문·URL·토큰·시크릿 0');
+        const rows37 = s37.db.all('SELECT * FROM delivery_logs WHERE room_id = ?', [roomA37]);
+        const rowsRaw37 = JSON.stringify(rows37);
+        ok(rows37.length >= 10 && !rowsRaw37.includes(SECRET_BODY37) && !rowsRaw37.includes(INBOUND_BODY37) && !rowsRaw37.includes('hooks.example.test') && !rowsRaw37.includes('secret-delivery-37') && !rowsRaw37.includes(token37), '37: delivery_logs DB 행에도 본문·URL·토큰·시크릿 0');
+        ok(!fs.readFileSync(path.join(dir37, 'biseotalk.sqlite')).includes(Buffer.from(token37)), '37: DB 파일 어디에도 whk_ 토큰 평문 없음');
+
+        const lim37 = await ownerA37.req('GET', '/api/rooms/' + roomA37 + '/delivery-logs?limit=5');
+        ok(lim37.status === 200 && lim37.data.logs.length === 5 && lim37.data.logs[0].id === logs37[0].id, '37: limit=5 → 최신 5건');
+
+        /* 방별 최대 50건 유지 · 기본 20건 · 상한 50건 */
+        for (let i = 0; i < 60; i++) {
+          s37.db.run('INSERT INTO delivery_logs (id, room_id, direction, target_label, status, http_code, created_at) VALUES (?,?,?,?,?,?,?)',
+            ['dlseed' + i, roomB37, 'in', '개인 연결 주소', 'ok', '200', Date.now() - 60000 + i]);
+        }
+        const bDefault37 = await ownerB37.req('GET', '/api/rooms/' + roomB37 + '/delivery-logs');
+        ok(bDefault37.status === 200 && bDefault37.data.logs.length === 20, '37: limit 없으면 기본 20건');
+        const bMax37 = await ownerB37.req('GET', '/api/rooms/' + roomB37 + '/delivery-logs?limit=999');
+        ok(bMax37.status === 200 && bMax37.data.logs.length === 50, '37: limit 상한 50건');
+        const cB37 = await anon37.req('POST', '/api/user/webhook', {}, { token: sessB37 });
+        const tokenB37 = String(cB37.data.webhook.url || '').split('/api/webhooks/boss/')[1] || '';
+        const bIn37 = await anon37.req('POST', '/api/webhooks/boss/' + tokenB37, { roomId: roomB37, sender: '최종보스', messageId: 'dl-in-b-37-1', body: 'B 방 수신' }, { noAuth: true });
+        eq(bIn37.status, 200, '37: B 개인 웹훅 수신 200');
+        const cntB37 = s37.db.get('SELECT COUNT(*) AS n FROM delivery_logs WHERE room_id = ?', [roomB37]);
+        ok(cntB37 && cntB37.n === 50, '37: 방별 최대 50건 유지 — 오래된 기록 자동 정리(' + (cntB37 && cntB37.n) + ')');
+        const bAfter37 = await ownerB37.req('GET', '/api/rooms/' + roomB37 + '/delivery-logs?limit=1');
+        ok(bAfter37.status === 200 && bAfter37.data.logs.length === 1 && bAfter37.data.logs[0].direction === 'in' && bAfter37.data.logs[0].status === 'ok', '37: 새 수신 기록이 가장 위(최신)에 반영');
+
+        /* 방 삭제 시 전달 기록도 정리 */
+        eq((await ownerB37.req('DELETE', '/api/rooms/' + roomB37)).status, 200, '37: B 방 삭제 200');
+        const cntAfterDel37 = s37.db.get('SELECT COUNT(*) AS n FROM delivery_logs WHERE room_id = ?', [roomB37]);
+        ok(cntAfterDel37 && cntAfterDel37.n === 0, '37: 방 삭제 시 delivery_logs 도 함께 정리');
+
+        await ws37.close();
+        await wsB37.close();
+      } finally {
+        await s37.close();
+      }
+
+      /* ── 37-C. 정적 검증 — 왼쪽 독립 열/접힘/모바일 칩/시트/토스트/i18n/다크·라이트 CSS ── */
+      const server37 = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+      const db37 = fs.readFileSync(path.join(ROOT, 'lib/db.js'), 'utf8');
+      const app37 = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+      const html37 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+      const css37 = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+      const i18n37 = require(path.join(ROOT, 'public/i18n.js'));
+
+      for (const m of [
+        "app.get('/api/rooms/:id/delivery-logs'", "type: 'delivery_log'", 'DELIVERY_LOG_MAX_PER_ROOM = 50', 'DELIVERY_LOG_DEFAULT_LIMIT = 20',
+        'function serializeDeliveryLog', 'function pushDeliveryLog', 'function updateDeliveryLog', 'function sanitizeDeliveryCode', 'function sanitizeDeliveryLabel',
+        "pushDeliveryLog(roomId, { direction: 'out', targetLabel: bot.name, status: 'sending'", "updateDeliveryLog(roomId, log.id, { status: ok ? 'ok' : 'failed'",
+        "logInboundDelivery(room.id, 'ok', 200)", "logInboundDelivery(room.id, 'duplicate', 200)", "logInboundDelivery(room.id, 'failed', 422)", "logInboundDelivery(room.id, 'failed', 400)", "logInboundDelivery(fbRoom, 'failed', 403)", "logInboundDelivery(inboundLogRoom(userId, personalWebhook.normalizeInbound(req.body).roomId), 'failed', 429)", "logInboundDelivery(inboundLogRoom(row.user_id, personalWebhook.normalizeInbound(req.body).roomId), 'failed', 401)",
+        "db.run('DELETE FROM delivery_logs WHERE room_id = ?', [roomId])",
+      ]) ok(server37.includes(m), 'server.js 실시간 전달 로그 마커: ' + m.slice(0, 64));
+      ok(db37.includes('CREATE TABLE IF NOT EXISTS delivery_logs') && db37.includes('idx_delivery_logs_room') && db37.includes('target_label TEXT') && db37.includes('http_code TEXT'), 'lib/db.js: delivery_logs 테이블·인덱스 정의');
+      ok(!/delivery_logs[\s\S]{0,500}(body TEXT|url TEXT|token|secret)/i.test(db37.slice(db37.indexOf('CREATE TABLE IF NOT EXISTS delivery_logs'), db37.indexOf('CREATE TABLE IF NOT EXISTS delivery_logs') + 420)), 'lib/db.js: delivery_logs 에 본문·URL·토큰·시크릿 컬럼 없음');
+
+      for (const m of [
+        "DELIVERY_OPEN_KEY = 'biseotalk_delivery_open'", 'const DELIVERY_MAX = 20;', 'function isDeliveryWide', "min-width: 1100px", 'function readDeliveryOpen', 'function saveDeliveryOpen',
+        'function loadDeliveryLogs', "api('/api/rooms/' + encodeURIComponent(roomId) + '/delivery-logs?limit=' + DELIVERY_MAX)",
+        'function deliveryPhrase', 'function deliveryItemNode', 'function renderDeliveryList', 'function renderDeliveryPanel', 'function openDeliveryDetail', 'function closeDeliverySheet', 'function toggleDeliveryPanel', 'function deliveryToast', 'function onDeliveryLogWs',
+        "d.type === 'delivery_log'", 'onDeliveryLogWs(d.log)', "localStorage.setItem(DELIVERY_OPEN_KEY, open ? '1' : '0')",
+        "'#btn-delivery-toggle', '#btn-delivery-close', '#delivery-chip', '#delivery-sheet-close', '#delivery-sheet-backdrop'",
+        "tr('연결 주소로 보냈어요')", "tr('잘 도착했어요')", "tr('신호가 잘 들어왔어요')", "tr('이미 받은 신호라 건너뛰었어요')", "tr('못 보냈어요 · 다시 시도')", "tr('개인 연결 주소')", "tr('아직 전달 기록이 없어요')", "tr('눌러서 자세히 보기')",
+        "'data-delivery-toast': '1'", "'data-delivery-failed': '1'", "'data-delivery-status': st", 'deliverySheetOpen',
+      ]) ok(app37.includes(m), 'app.js 실시간 전달 창 마커: ' + m.slice(0, 60));
+      ok(!/whk_[A-Za-z0-9_-]{8,}/.test(app37) && !/whk_[A-Za-z0-9_-]{8,}/.test(html37), '프론트 코드에 whk_ 토큰 리터럴 없음');
+      ok(!/innerHTML\s*=\s*[^;]*delivery/i.test(app37), 'app.js: 전달 로그는 innerHTML 미사용(textContent 로만 표시)');
+
+      for (const m of [
+        'id="delivery-panel"', 'id="btn-delivery-toggle"', 'id="delivery-badge"', 'id="delivery-body"', 'id="delivery-list"', 'id="btn-delivery-close"',
+        'id="delivery-mobile-bar"', 'id="delivery-chip"', 'id="delivery-chip-last"', 'id="delivery-chip-badge"', 'id="delivery-sheet"', 'id="delivery-sheet-list"', 'id="delivery-sheet-close"', 'id="delivery-sheet-backdrop"',
+      ]) ok(html37.includes(m), 'index.html 실시간 전달 창 마커: ' + m);
+      ok(html37.indexOf('id="delivery-panel"') < html37.indexOf('<section class="chat-pane">') && html37.indexOf('id="delivery-panel"') > html37.indexOf('<div class="room-shell">'), 'index.html: 왼쪽 실시간 전달 창이 room-shell 첫 번째 열(채팅창 앞)');
+      ok(html37.indexOf('id="delivery-mobile-bar"') > html37.indexOf('</header>', html37.indexOf('class="room-header"')) && html37.indexOf('id="delivery-mobile-bar"') < html37.indexOf('id="messages"'), 'index.html: 모바일 상태 칩이 상단(헤더 바로 아래·메시지 위)');
+      ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html37) && !/\son[a-z]+\s*=\s*"/i.test(html37), 'index.html: 인라인 스크립트·인라인 핸들러 0 유지(CSP)');
+
+      for (const c of [
+        '.delivery-panel { display: none; }', 'grid-template-columns: auto minmax(0, 1fr) 318px', '.delivery-panel.collapsed { width: 48px; }', '.delivery-panel:not(.collapsed) { width: 282px; }',
+        '.delivery-panel.collapsed .delivery-body { display: none; }', '.delivery-mobile-bar', '.delivery-chip', '.delivery-badge', '.delivery-sheet', '.delivery-sheet-card', '.delivery-list', '.delivery-item', '.delivery-item.failed',
+        '.toast.delivery-toast.failed', '.delivery-toast', 'html[data-theme="dark"] .delivery-panel', 'html[data-theme="dark"] .delivery-item', 'html[data-theme="dark"] .delivery-sheet-card', 'html[data-theme="dark"] .delivery-chip',
+      ]) ok(css37.includes(c), 'styles.css 실시간 전달 창 스타일: ' + c);
+      ok(/@media \(min-width: 1100px\) \{[\s\S]{0,500}\.room-shell \{ grid-template-columns: auto minmax\(0, 1fr\) 318px/.test(css37), 'styles.css: ≥1100px 3열 그리드(왼쪽 열 | 채팅 | 우측 패널) — fixed/absolute 덮개 아님');
+      ok(!/\.delivery-panel\s*\{[^}]*position:\s*(fixed|absolute)/.test(css37) && !/\.delivery-panel\.collapsed\s*\{[^}]*position:\s*(fixed|absolute)/.test(css37), 'styles.css: 왼쪽 전달 창은 fixed/absolute 아님(독립 열)');
+
+      ok(i18n37.EN['실시간 전달'] === 'Live delivery' && i18n37.EN['실시간 전달 창'] === 'Live delivery panel' && i18n37.EN['실시간 전달 기록'] === 'Live delivery log', 'EN: 실시간 전달 창 제목·라벨');
+      ok(i18n37.EN['연결 주소로 보냈어요'] === 'Sent to the connection address' && i18n37.EN['잘 도착했어요'] === 'Arrived safely', 'EN: 발신 시작/완료 문구');
+      ok(i18n37.EN['신호가 잘 들어왔어요'] === 'Signal received safely' && i18n37.EN['이미 받은 신호라 건너뛰었어요'] === 'Already received — skipped' && i18n37.EN['못 보냈어요 · 다시 시도'] === 'Could not send · Try again', 'EN: 수신·중복·실패 문구');
+      ok(i18n37.EN['개인 연결 주소'] === 'Private connection URL' && String(i18n37.EN['{kind} 1건 · {phrase} · {time}']).includes('{kind}') && String(i18n37.EN['{kind} 1건 · {phrase} · {time}']).includes('{phrase}') && String(i18n37.EN['{kind} 1건 · {phrase} · {time}']).includes('{time}'), 'EN: 대상 라벨·타임라인 문장 자리표시자');
+      ok(Object.values(i18n37.EN).every((v) => !/[\uac00-\ud7a3]/.test(String(v))), 'EN 사전 전체에 한글 잔존 0 유지(실시간 전달 창)');
+      /* i18n.js 의 tr 키 누락 검사는 35-F 가 app.js 전체를 다시 훑는다 */
+    } catch (e) {
+      ok(false, '37 실시간 전달 창 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
     }
   })();
 

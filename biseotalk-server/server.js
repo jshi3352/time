@@ -319,6 +319,7 @@ async function createBiseoServer(options) {
     db.run('DELETE FROM members WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM user_rooms WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM shared_summaries WHERE room_id = ?', [roomId]);
+    db.run('DELETE FROM delivery_logs WHERE room_id = ?', [roomId]);
     db.run('DELETE FROM rooms WHERE id = ?', [roomId]);
     busyRooms.delete(roomId);
     broadcast(roomId, { type: 'room_deleted' });
@@ -1271,6 +1272,98 @@ async function createBiseoServer(options) {
     return runSequentialReplies(roomId, apiAIs.slice(0, MAX_ORCHESTRATION_STEPS), { triggerName: actor.name, meeting: true });
   }
 
+  /* ── 📡 실시간 전달 로그 (2027-01-02) ─────────────────────────────────
+     왼쪽 독립 실시간 전달 창 · 모바일 상태 칩/시트/토스트용 타임라인.
+     · 저장·전송 필드: 방향(in/out) · 상태(ok/duplicate/failed/sending) · HTTP 코드 · 시각 · 짧은 대상 라벨 뿐
+     · 메시지 본문 · 웹훅 URL · whk_ 토큰 · 서명 시크릿은 절대 저장·브로드캐스트·노출하지 않는다 */
+  const DELIVERY_LOG_MAX_PER_ROOM = 50;
+  const DELIVERY_LOG_DEFAULT_LIMIT = 20;
+  const DELIVERY_IN_TARGET = '개인 연결 주소';
+  const DELIVERY_STATUSES = ['ok', 'duplicate', 'failed', 'sending'];
+
+  function serializeDeliveryLog(row) {
+    return {
+      id: row.id,
+      direction: row.direction === 'out' ? 'out' : 'in',
+      targetLabel: row.target_label || '',
+      status: row.status || 'ok',
+      httpCode: row.http_code || '',
+      createdAt: row.created_at,
+    };
+  }
+  /** HTTP 코드는 3자리 숫자 또는 timeout · network 같은 짧은 영문 토큰만 허용 */
+  function sanitizeDeliveryCode(v) {
+    const s = String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+    if (!s) return '';
+    if (/^[0-9]{3}$/.test(s)) return s;
+    if (/^[a-z][a-z0-9_]{1,31}$/.test(s)) return s;
+    return '';
+  }
+  /** 짧은 대상 라벨 (봇 표시 이름 또는 '개인 연결 주소' · 최대 40자 · 비밀값 없음) */
+  function sanitizeDeliveryLabel(v) {
+    const s = cleanText(String(v || ''), 40).replace(/[\r\n\t]+/g, ' ').trim();
+    return s || '연결 주소';
+  }
+  function listDeliveryLogs(roomId, limit) {
+    const n = Math.max(1, Math.min(DELIVERY_LOG_MAX_PER_ROOM, Math.floor(Number(limit) || DELIVERY_LOG_DEFAULT_LIMIT)));
+    return db.all('SELECT * FROM delivery_logs WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?', [roomId, n]).map(serializeDeliveryLog);
+  }
+  /** 새 전달 기록 1건 추가 + 방 WebSocket 으로 { type:'delivery_log', log } 브로드캐스트 */
+  function pushDeliveryLog(roomId, entry) {
+    if (!roomId) return null;
+    if (!db.get('SELECT id FROM rooms WHERE id = ?', [roomId])) return null;
+    const e = entry || {};
+    const dir = e.direction === 'out' ? 'out' : 'in';
+    const status = DELIVERY_STATUSES.includes(e.status) ? e.status : 'ok';
+    const id = e.id || cryptoSvc.randomId('dl', 8);
+    const t = typeof e.createdAt === 'number' ? e.createdAt : now();
+    db.run('INSERT INTO delivery_logs (id, room_id, direction, target_label, status, http_code, created_at) VALUES (?,?,?,?,?,?,?)',
+      [id, roomId, dir, sanitizeDeliveryLabel(e.targetLabel), status, sanitizeDeliveryCode(e.httpCode), t]);
+    try {
+      const cnt = db.get('SELECT COUNT(*) AS n FROM delivery_logs WHERE room_id = ?', [roomId]);
+      if (cnt && cnt.n > DELIVERY_LOG_MAX_PER_ROOM) {
+        db.run('DELETE FROM delivery_logs WHERE room_id = ? AND rowid NOT IN (SELECT rowid FROM delivery_logs WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)',
+          [roomId, roomId, DELIVERY_LOG_MAX_PER_ROOM]);
+      }
+    } catch (err) { /* 오래된 기록 정리 실패는 무시 */ }
+    const row = db.get('SELECT * FROM delivery_logs WHERE id = ?', [id]);
+    if (!row) return null;
+    const log = serializeDeliveryLog(row);
+    broadcast(roomId, { type: 'delivery_log', log });
+    return log;
+  }
+  /** 전달 완료/실패로 같은 기록의 상태·HTTP 코드만 갱신 + 브로드캐스트 */
+  function updateDeliveryLog(roomId, id, patch) {
+    if (!roomId || !id) return null;
+    const row = db.get('SELECT * FROM delivery_logs WHERE id = ? AND room_id = ?', [id, roomId]);
+    if (!row) return null;
+    const p = patch || {};
+    const status = DELIVERY_STATUSES.includes(p.status) ? p.status : row.status;
+    const code = p.httpCode !== undefined ? sanitizeDeliveryCode(p.httpCode) : row.http_code;
+    db.run('UPDATE delivery_logs SET status = ?, http_code = ? WHERE id = ? AND room_id = ?', [status, code, id, roomId]);
+    const log = serializeDeliveryLog(db.get('SELECT * FROM delivery_logs WHERE id = ?', [id]));
+    broadcast(roomId, { type: 'delivery_log', log });
+    return log;
+  }
+  /** 수신 실패(401/403/400/422/429 등)를 기록할 방 — 소유한 방이 확인될 때만 */
+  function inboundLogRoom(userId, hintRoomId) {
+    if (hintRoomId) {
+      const r = roomOwnedByUser(userId, hintRoomId);
+      if (r) return r.id;
+    }
+    const row = db.get('SELECT last_room_id FROM user_webhooks WHERE user_id = ?', [userId]);
+    const last = row && row.last_room_id;
+    if (last) {
+      const r2 = roomOwnedByUser(userId, last);
+      if (r2) return r2.id;
+    }
+    return '';
+  }
+  function logInboundDelivery(roomId, status, httpCode) {
+    if (!roomId) return null;
+    return pushDeliveryLog(roomId, { direction: 'in', targetLabel: DELIVERY_IN_TARGET, status, httpCode: String(httpCode === undefined || httpCode === null ? '' : httpCode), createdAt: now() });
+  }
+
   /* ── 아웃바운드 웹훅 ──────────────────────────────────────────────── */
   function fireWebhooks(roomId, event, payload) {
     const bots = db.all("SELECT * FROM external_bots WHERE room_id = ? AND enabled = 1 AND webhook_url IS NOT NULL AND webhook_url <> ''", [roomId]);
@@ -1280,12 +1373,19 @@ async function createBiseoServer(options) {
       try { if (bot.webhook_secret_enc) secret = cryptoSvc.decrypt(bot.webhook_secret_enc, masterKey); } catch (e) { secret = ''; }
       const deliveryId = cryptoSvc.randomId('whd_', 8);
       const body = Object.assign({ event, deliveryId }, payload || {});
+      /* 발신 시작 — 화면에는 '연결 주소로 보냈어요' 로 보인다 (대상은 봇 표시 이름만) */
+      const log = pushDeliveryLog(roomId, { direction: 'out', targetLabel: bot.name, status: 'sending', httpCode: '', createdAt: now() });
       webhookSvc.deliver({
         url: bot.webhook_url, secret, event, payload: body, deliveryId,
         fetchImpl, timeoutMs: webhookTimeoutMs, lookup: dnsLookup, nowMs: now(),
       }).then((r) => {
-        if (!r.ok && !silent) console.warn('[biseotalk] webhook 실패 bot=' + bot.id + ' event=' + event + ' ' + (r.error || ('http_' + r.status)));
-      }).catch(() => { /* 실패 격리 */ });
+        const ok = !!(r && r.ok);
+        const code = (r && r.status ? String(r.status) : '') || (r && r.error ? String(r.error) : (ok ? '200' : 'failed'));
+        if (log) updateDeliveryLog(roomId, log.id, { status: ok ? 'ok' : 'failed', httpCode: code });
+        if (!ok && !silent) console.warn('[biseotalk] webhook 실패 bot=' + bot.id + ' event=' + event + ' ' + (r && (r.error || ('http_' + r.status))));
+      }).catch(() => {
+        if (log) updateDeliveryLog(roomId, log.id, { status: 'failed', httpCode: 'network' });
+      });
     }
     return bots.length;
   }
@@ -1759,6 +1859,15 @@ async function createBiseoServer(options) {
       }
     } catch (e) { if (!silent) console.error('[biseotalk] meeting/message error:', cryptoSvc.scrubSecret(e && e.message, '')); }
     res.status(201).json({ ok: true, message: msg, meetingEnding, meetingAutoCalled });
+  });
+
+  /* 📡 실시간 전달 로그 조회 — 방 권한(requireAuth) 필요 · 최신순 최대 50건(기본 20건) · 본문/URL/토큰 없음 */
+  app.get('/api/rooms/:id/delivery-logs', (req, res) => {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const limit = Math.max(1, Math.min(DELIVERY_LOG_MAX_PER_ROOM, Math.floor(Number(req.query.limit) || DELIVERY_LOG_DEFAULT_LIMIT)));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, logs: listDeliveryLogs(req.params.id, limit), limit, serverNow: now() });
   });
 
   /* 대화 검색 — 본문 · 작성자 · 첨부파일명 (현재 방 안에서만) */
@@ -2863,6 +2972,7 @@ async function createBiseoServer(options) {
     if (!row || !cryptoSvc.equalHash(token, row.token_hash)) return sendError(res, 401, 'invalid_webhook', '연결 주소가 올바르지 않거나 꺼져 있어요.');
     if (row.is_active !== 1) {
       recordPersonalWebhookResult(row.user_id, 401, 'inactive', t);
+      logInboundDelivery(inboundLogRoom(row.user_id, personalWebhook.normalizeInbound(req.body).roomId), 'failed', 401);
       return sendError(res, 401, 'webhook_inactive', '이 연결 주소는 지금 꺼져 있어요.');
     }
     const userId = row.user_id;
@@ -2870,18 +2980,23 @@ async function createBiseoServer(options) {
     const rl = personalWhLimiter.hit(userId);
     if (!rl.allowed) {
       recordPersonalWebhookResult(userId, 429, 'rate_limited', t);
+      logInboundDelivery(inboundLogRoom(userId, personalWebhook.normalizeInbound(req.body).roomId), 'failed', 429);
       res.setHeader('Retry-After', String(rl.retryAfterSec));
       return sendError(res, 429, 'rate_limited', '요청이 너무 잦아요. 잠시 뒤에 다시 보내 주세요.', { retryAfterSec: rl.retryAfterSec });
     }
     const parsed = personalWebhook.normalizeInbound(req.body);
     if (!parsed.roomId) {
       recordPersonalWebhookResult(userId, 400, 'bad_request', t);
+      logInboundDelivery(inboundLogRoom(userId, ''), 'failed', 400);
       return sendError(res, 400, 'room_id_required', 'roomId 를 함께 보내 주세요.');
     }
     // roomId 가 이 사용자 소유 방인지 검증 — 소유자가 아니면 403
     const room = roomOwnedByUser(userId, parsed.roomId);
     if (!room) {
-      recordPersonalWebhookResult(userId, 403, 'forbidden_room', t, { roomId: parsed.roomId });
+      // 남의 방에는 기록하지 않는다 — 소유한 다른 방(마지막으로 쓴 방)이 있을 때만 403 실패를 남긴다
+      const fbRoom = inboundLogRoom(userId, '');
+      recordPersonalWebhookResult(userId, 403, 'forbidden_room', t);
+      logInboundDelivery(fbRoom, 'failed', 403);
       return sendError(res, 403, 'not_room_owner', '이 연결 주소의 주인이 소유한 방이 아니에요.');
     }
     // sender 가 '최종보스' 일 때만 처리 — AI 비서·시스템 답장(sender 가 최종보스가 아님)은 절대 처리하지 않는다
@@ -2891,12 +3006,14 @@ async function createBiseoServer(options) {
     }
     if (parsed.tooLong) {
       recordPersonalWebhookResult(userId, 400, 'too_long', t, { roomId: parsed.roomId });
+      logInboundDelivery(room.id, 'failed', 400);
       return sendError(res, 400, 'too_long', '메시지는 4000자 안으로 보내 주세요.');
     }
     if (parsed.body) {
       const safety = checkSensitive(parsed.body);
       if (safety.blocked) {
         recordPersonalWebhookResult(userId, 422, 'sensitive_blocked', t, { roomId: parsed.roomId });
+        logInboundDelivery(room.id, 'failed', 422);
         return sendError(res, 422, 'sensitive_blocked', '민감정보가 들어 있어 처리하지 않았어요. ' + safety.reason, { safetyCode: safety.code, safetyLabel: safety.label });
       }
     }
@@ -2905,6 +3022,7 @@ async function createBiseoServer(options) {
       const seen = db.get('SELECT * FROM webhook_events WHERE user_id = ? AND message_id = ?', [userId, parsed.messageId]);
       if (seen) {
         recordPersonalWebhookResult(userId, 200, 'duplicate', t, { roomId: parsed.roomId, messageId: seen.created_message_id || parsed.messageId });
+        logInboundDelivery(room.id, 'duplicate', 200);
         return res.json({ ok: true, accepted: false, duplicate: true, messageId: seen.created_message_id || parsed.messageId, roomId: room.id });
       }
     }
@@ -2920,6 +3038,7 @@ async function createBiseoServer(options) {
       if (cnt && cnt.n > 500) db.run('DELETE FROM webhook_events WHERE user_id = ? AND rowid NOT IN (SELECT rowid FROM webhook_events WHERE user_id = ? ORDER BY received_at DESC LIMIT 500)', [userId, userId]);
     } catch (e) { /* 오래된 이벤트 정리 실패는 무시 */ }
     recordPersonalWebhookResult(userId, 200, parsed.body ? 'accepted' : 'signal', t, { roomId: room.id, messageId: msgId });
+    logInboundDelivery(room.id, 'ok', 200);
     // 검증 통과 → 즉시 200 OK. 실제 처리(저장·브로드캐스트·AI 호출)는 setImmediate 로 넘겨 타임아웃을 막는다
     res.status(200).json({ ok: true, accepted: true, messageId: msgId, roomId: room.id, signalOnly: !parsed.body });
     setImmediate(() => {

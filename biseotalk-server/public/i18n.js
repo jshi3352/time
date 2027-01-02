@@ -785,6 +785,29 @@
     "**Google 로그인**을 한 뒤 첫 화면 위 **[🔌 내 전용 연결 주소]**나 방 설정의 **[🔌 내 전용 연결 주소]**에서 만들 수 있어요. ① 주소 만들기 → ② 복사하기 → ③ 연결할 자동화 도구에 붙여넣기, 세 단계면 끝나요. **선택 기능**이라 일반 채팅·'내 API 키' AI는 설정 없이 바로 돼요.": "After **signing in with Google**, create it from **[🔌 My private connection URL]** at the top of the home screen or **[🔌 My private connection URL]** in room settings. Three steps: ① create the address → ② copy it → ③ paste it into the automation tool you want to connect. It's an **optional feature** — regular chat and 'My API key' AIs work without any setup.",
     "주소 관리": "Manage address",
     "이 기능은 외부에서 신호를 보내는 자동화 도구/봇과 연결할 때 쓰는 선택 기능이에요. 일반 채팅이나 '내 API 키' AI는 설정 없이 바로 됩니다.": "This is an optional feature for connecting to automation tools or bots that send signals from outside. Regular chat and 'My API key' AIs work right away without any setup.",
+
+    /* ── 📡 실시간 전달 창 · 모바일 상태 칩/시트/토스트 (2027-01-02) ── */
+    "실시간 전달": "Live delivery",
+    "실시간 전달 창": "Live delivery panel",
+    "실시간 전달 창 열기": "Open live delivery panel",
+    "실시간 전달 창 접기": "Collapse live delivery panel",
+    "실시간 전달 기록": "Live delivery log",
+    "최근 20건 · 내용은 보이지 않아요": "Latest 20 · message content is hidden",
+    "메시지 내용·연결 주소·열쇠는 표시하지 않아요": "Message content, connection URLs, and keys are never shown",
+    "접기": "Collapse",
+    "메시지": "Message",
+    "신호": "Signal",
+    "보냄": "Sent",
+    "받음": "Received",
+    "개인 연결 주소": "Private connection URL",
+    "연결 주소로 보냈어요": "Sent to the connection address",
+    "잘 도착했어요": "Arrived safely",
+    "신호가 잘 들어왔어요": "Signal received safely",
+    "이미 받은 신호라 건너뛰었어요": "Already received — skipped",
+    "못 보냈어요 · 다시 시도": "Could not send · Try again",
+    "{kind} 1건 · {phrase} · {time}": "{kind} 1 · {phrase} · {time}",
+    "아직 전달 기록이 없어요": "No delivery records yet",
+    "눌러서 자세히 보기": "Tap for details",
   };
 
   function detectLang() {

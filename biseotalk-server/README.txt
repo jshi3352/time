@@ -231,6 +231,27 @@
   · 안내: 피클·뮤즈 같은 외부 앱 AI 는 앱 쪽 실시간 수신 입구가 없어 웹훅을 켜도 즉시 답장이 안 될 수 있음(주기 확인 약 5~10분)
           → 인앱 가이드 · 개인 웹훅 모달/발급 팝업 · 기존 외부 웹훅 모달/저장 안내 3곳 + 공개 가이드에 표시
 
+▶ 📡 실시간 전달 창 · 전달 로그 (delivery_logs) — 2027-01-02 추가
+  [목적] 웹훅 발신/수신이 실제로 도착했는지 확인할 수 있게 채팅방 왼쪽에 독립된 실시간 전달 타임라인을 보여 준다
+  [레이아웃 — PC ≥1100px] [왼쪽 실시간 전달 창] | [가운데 채팅창] | [우측 사이드바] 3열 그리드
+   · position: fixed/absolute 덮개 아님(독립 열) — 채팅창과 절대 겹치지 않음(flex/grid)
+   · 기본 접힘: 48px 슬림 레일(📡 세로 라벨 + 새 전달 숫자 배지) → 클릭 시 282px 열
+   · 열림/닫힘 상태는 localStorage 'biseotalk_delivery_open' 에 기억
+  [모바일 <1100px] 상단 작은 상태 칩(최근 상태 문구 + 새 전달 숫자 배지) → 누르면 전용 시트(최근 20건)
+   · 전달 이벤트마다 2~3초 토스트 — 실패 토스트만 눌러 자세히 보기(시트/패널 열기)
+  [표시 — 쉬운 한국어 · KO/EN i18n]
+   · 최신 20건 타임라인(최신 위) · WebSocket { type:'delivery_log', log } 로 폴링 없이 즉시 갱신
+   · 발신 시작/완료 "연결 주소로 보냈어요" / "잘 도착했어요" · 수신 완료 "신호가 잘 들어왔어요"
+   · 중복 스킵 "이미 받은 신호라 건너뛰었어요" · 실패 "못 보냈어요 · 다시 시도" + 작은 응답 코드(200/401/403/422/429/500/timeout …)
+   · 예: "메시지 1건 · 잘 도착했어요 · 11:32" + 200 · "신호 1건 · 신호가 잘 들어왔어요 · 11:32" + 200
+  [보안 — 절대 원칙] 저장·WS·화면 어디에도 메시지 본문 전체 · 웹훅 URL · whk_ 토큰 · 서명 시크릿 없음
+   · delivery_logs 컬럼은 id·room_id·direction(in|out)·target_label(짧은 라벨)·status(ok|duplicate|failed|sending)·http_code·created_at 뿐
+   · http_code 는 3자리 숫자 또는 timeout/network 같은 짧은 영문 토큰만 허용(sanitizeDeliveryCode)
+  [기록] fireWebhooks 발신 = sending 시작 → 응답 후 ok/failed + 코드 갱신 · 개인 웹훅 수신 = ok/duplicate/401/403/400/422/429
+        방별 최대 50건 유지(오래된 기록 자동 정리) · 방 삭제 시 함께 삭제
+  [API] GET /api/rooms/:id/delivery-logs?limit=20  (기존 requireAuth 방 권한 · 기본 20 · 상한 50 · 최신순 · no-store)
+  [검증] tests/biseotalk.test.js 섹션 37 · 로컬 Playwright E2E(데스크톱 바운딩 박스 panel.right <= chat.left 실측 · 모바일 칩/시트/토스트)
+
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
   · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store

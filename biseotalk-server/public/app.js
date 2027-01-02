@@ -12,6 +12,8 @@
   const SESSION_KEY = 'biseo.session';
   const THEME_KEY = 'biseotalk_theme';
   const TODO_OPEN_KEY = 'biseotalk_todo_open';
+  const DELIVERY_OPEN_KEY = 'biseotalk_delivery_open';
+  const DELIVERY_MAX = 20;
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const ALLOWED_FILE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf', 'txt', 'md', 'csv', 'json', 'xlsx', 'docx', 'hwp'];
   const BLOCKED_FILE_EXTS = ['exe', 'bat', 'sh', 'js', 'mjs', 'cjs', 'html', 'htm', 'svg', 'com', 'cmd', 'msi', 'ps1', 'vbs', 'scr', 'jar', 'php', 'jsp', 'asp', 'dll'];
@@ -60,6 +62,7 @@
     meetingSummarizing: false,
     push: { subscribed: false, triedFor: '' },
     myWebhook: null, myWebhookLoaded: false, resyncBusy: false,
+    deliveryLogs: [], deliveryOpen: false, deliveryUnread: 0, deliverySheetOpen: false,
   };
 
   /* ── DOM 유틸 ─────────────────────────────────────────────────────── */
@@ -886,6 +889,7 @@
   function enterRoomView() {
     stopVoice();
     showView('room');
+    resetDeliveryPanelForRoom();
     renderAllRoom();
     if (S.room) {
       if (S.isOwner && S.token.startsWith('o_')) {
@@ -897,6 +901,7 @@
       rememberCurrentRoom();
       connectWS();
       maybeAutoSubscribePush();
+      loadDeliveryLogs();
       requestAnimationFrame(() => scrollToBottom(true));
     }
   }
@@ -908,6 +913,7 @@
     renderAssistants();
     renderMessages();
     renderSidebar();
+    renderDeliveryPanel();
     updateLeadBar();
     if (S.modal && S.modal.type === 'settings') renderSettingsModal();
   }
@@ -3885,6 +3891,176 @@
     modal.setAttribute('id', 'mywebhook-modal');
   }
 
+  /* ══════════════════════════════════════════════════════════════════════
+     📡 실시간 전달 창 (2027-01-02) — WebSocket 'delivery_log' 즉시 반영(폴링 없음)
+     · PC(≥1100px): 채팅창과 겹치지 않는 왼쪽 독립 열 · 접힘/펼침 localStorage 기억
+     · 좁은 화면: 상단 상태 칩 → 시트(최근 20건) · 2~3초 토스트(실패만 눌러 자세히)
+     · 방향·상태·HTTP 코드·시각·짧은 대상 라벨만 — 본문·연결 주소·열쇠는 서버가 보내지 않는다
+     ══════════════════════════════════════════════════════════════════════ */
+  function isDeliveryWide() {
+    try { return window.matchMedia('(min-width: 1100px)').matches; } catch (e) { return false; }
+  }
+  function readDeliveryOpen() {
+    try { return localStorage.getItem(DELIVERY_OPEN_KEY) === '1'; } catch (e) { return false; }
+  }
+  function saveDeliveryOpen(open) {
+    try { localStorage.setItem(DELIVERY_OPEN_KEY, open ? '1' : '0'); } catch (e) { /* ignore */ }
+  }
+  function resetDeliveryPanelForRoom() {
+    S.deliveryLogs = [];
+    S.deliveryUnread = 0;
+    S.deliverySheetOpen = false;
+    S.deliveryOpen = readDeliveryOpen();
+  }
+  async function loadDeliveryLogs() {
+    if (!S.room || !S.token || S.left) return;
+    const roomId = S.room.id;
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(roomId) + '/delivery-logs?limit=' + DELIVERY_MAX);
+      if (!S.room || S.room.id !== roomId) return;
+      const logs = Array.isArray(res.logs) ? res.logs : [];
+      S.deliveryLogs = logs.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, DELIVERY_MAX);
+      renderDeliveryPanel();
+    } catch (e) { /* 조용히 — 다음 (재)연결 때 다시 시도 */ }
+  }
+  function deliveryTargetLabel(log) {
+    if (log && log.direction === 'in') return tr('개인 연결 주소');
+    const raw = String((log && log.targetLabel) || '').trim();
+    return raw && raw !== '개인 연결 주소' ? raw : tr('연결 주소');
+  }
+  function deliveryPhrase(log) {
+    const st = log && log.status;
+    if (st === 'sending') return tr('연결 주소로 보냈어요');
+    if (log && log.direction === 'in') {
+      if (st === 'duplicate') return tr('이미 받은 신호라 건너뛰었어요');
+      if (st === 'failed') return tr('못 보냈어요 · 다시 시도');
+      return tr('신호가 잘 들어왔어요');
+    }
+    if (st === 'failed') return tr('못 보냈어요 · 다시 시도');
+    return tr('잘 도착했어요');
+  }
+  function deliveryItemNode(log) {
+    const out = !!(log && log.direction === 'out');
+    const st = (log && log.status) || 'ok';
+    const cls = st === 'failed' ? 'failed' : (st === 'duplicate' ? 'dup' : 'ok');
+    const code = String((log && log.httpCode) || '').slice(0, 24);
+    const kind = out ? tr('메시지') : tr('신호');
+    const phrase = deliveryPhrase(log);
+    const time = fmtTime((log && log.createdAt) || Date.now());
+    const sub = (out ? tr('보냄') + ' → ' : tr('받음') + ' · ') + deliveryTargetLabel(log);
+    return el('li', { class: 'delivery-item ' + cls + (out ? ' out' : ' in'), 'data-delivery-id': (log && log.id) || '', 'data-delivery-status': st, 'data-direction': out ? 'out' : 'in' },
+      el('span', { class: 'delivery-dot', 'aria-hidden': 'true' }),
+      el('div', { class: 'delivery-item-main' },
+        el('p', { class: 'delivery-item-text' },
+          tr('{kind} 1건 · {phrase} · {time}', { kind: kind, phrase: phrase, time: time }),
+          code ? el('span', { class: 'delivery-code', text: code }) : null
+        ),
+        el('p', { class: 'delivery-item-sub', text: sub })
+      )
+    );
+  }
+  function renderDeliveryList(box) {
+    if (!box) return;
+    clear(box);
+    const logs = (S.deliveryLogs || []).slice(0, DELIVERY_MAX);
+    if (!logs.length) {
+      box.append(el('li', { class: 'delivery-empty', text: tr('아직 전달 기록이 없어요') }));
+      return;
+    }
+    for (const log of logs) box.append(deliveryItemNode(log));
+  }
+  function renderDeliveryPanel() {
+    if (!S.room) return;
+    const wide = isDeliveryWide();
+    const unread = Number(S.deliveryUnread) || 0;
+    const badgeText = unread > 9 ? '9+' : String(unread);
+    const panel = $('#delivery-panel');
+    const toggle = $('#btn-delivery-toggle');
+    const body = $('#delivery-body');
+    const badge = $('#delivery-badge');
+    if (panel) panel.classList.toggle('collapsed', !S.deliveryOpen);
+    if (toggle) toggle.setAttribute('aria-expanded', S.deliveryOpen ? 'true' : 'false');
+    if (body) body.hidden = !S.deliveryOpen;
+    if (badge) { badge.hidden = unread <= 0; badge.textContent = badgeText; }
+    /* 좁은 화면: 상단 작은 상태 칩 + 누르면 열리는 시트 */
+    const bar = $('#delivery-mobile-bar');
+    if (bar) bar.hidden = wide;
+    const chip = $('#delivery-chip');
+    const chipBadge = $('#delivery-chip-badge');
+    const chipLast = $('#delivery-chip-last');
+    if (chip) chip.setAttribute('aria-expanded', S.deliverySheetOpen ? 'true' : 'false');
+    if (chipBadge) { chipBadge.hidden = unread <= 0; chipBadge.textContent = badgeText; }
+    if (chipLast) chipLast.textContent = S.deliveryLogs.length ? deliveryPhrase(S.deliveryLogs[0]) : '';
+    const sheet = $('#delivery-sheet');
+    if (sheet) sheet.hidden = !S.deliverySheetOpen;
+    renderDeliveryList($('#delivery-list'));
+    renderDeliveryList($('#delivery-sheet-list'));
+  }
+  function openDeliveryDetail() {
+    if (isDeliveryWide()) {
+      S.deliveryOpen = true; S.deliveryUnread = 0; saveDeliveryOpen(true);
+    } else {
+      S.deliverySheetOpen = true; S.deliveryUnread = 0;
+    }
+    renderDeliveryPanel();
+  }
+  function closeDeliverySheet() {
+    if (!S.deliverySheetOpen) return;
+    S.deliverySheetOpen = false;
+    renderDeliveryPanel();
+  }
+  function toggleDeliveryPanel() {
+    if (isDeliveryWide()) {
+      S.deliveryOpen = !S.deliveryOpen;
+      if (S.deliveryOpen) S.deliveryUnread = 0;
+      saveDeliveryOpen(S.deliveryOpen);
+    } else {
+      S.deliverySheetOpen = !S.deliverySheetOpen;
+      if (S.deliverySheetOpen) S.deliveryUnread = 0;
+    }
+    renderDeliveryPanel();
+  }
+  function deliveryToast(log) {
+    const root = $('#toast-root');
+    if (!root || !log) return;
+    const failed = log.status === 'failed';
+    const code = String(log.httpCode || '').slice(0, 24);
+    const phrase = deliveryPhrase(log);
+    const text = (failed && code) ? (phrase + ' (' + code + ')') : phrase;
+    try { const prev = root.querySelector('[data-delivery-toast="1"]'); if (prev) prev.remove(); } catch (e) { /* ignore */ }
+    const kids = [
+      el('span', { class: 'delivery-toast-ico', 'aria-hidden': 'true' }, failed ? '⚠️' : (log.direction === 'in' ? '📥' : '📤')),
+      el('span', { class: 'delivery-toast-text', text: text }),
+    ];
+    let node;
+    if (failed) {
+      node = el('button', {
+        class: 'toast delivery-toast failed', type: 'button', 'data-delivery-toast': '1', 'data-delivery-failed': '1',
+        title: tr('눌러서 자세히 보기'), 'aria-label': tr('눌러서 자세히 보기') + ' — ' + text,
+        onClick: () => { try { node.remove(); } catch (e) { /* ignore */ } openDeliveryDetail(); },
+      }, kids);
+    } else {
+      node = el('div', { class: 'toast delivery-toast', role: 'status', 'data-delivery-toast': '1' }, kids);
+    }
+    root.append(node);
+    setTimeout(() => { try { node.remove(); } catch (e) { /* ignore */ } }, 3000);
+  }
+  function onDeliveryLogWs(log) {
+    if (!log || !log.id || !S.room) return;
+    if (log.roomId && log.roomId !== S.room.id) return;
+    const prev = S.deliveryLogs.find((x) => x.id === log.id) || null;
+    const next = Object.assign({}, prev || {}, log);
+    if (prev) S.deliveryLogs = S.deliveryLogs.map((x) => (x.id === log.id ? next : x));
+    else S.deliveryLogs.unshift(next);
+    S.deliveryLogs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (S.deliveryLogs.length > DELIVERY_MAX) S.deliveryLogs = S.deliveryLogs.slice(0, DELIVERY_MAX);
+    const statusChanged = !prev || prev.status !== next.status;
+    const visible = isDeliveryWide() ? S.deliveryOpen : S.deliverySheetOpen;
+    if (statusChanged && next.status !== 'sending' && !visible) S.deliveryUnread = Math.min(99, (S.deliveryUnread || 0) + 1);
+    renderDeliveryPanel();
+    if (statusChanged) deliveryToast(next);
+  }
+
   /* ── WebSocket ───────────────────────────────────────────────────── */
   function connectWS() {
     if (!S.room || !S.token || S.left) return;
@@ -3987,6 +4163,8 @@
     } else if (d.type === 'ext_bot_seen') {
       const b = (S.externalBots || []).find((x) => x.id === d.botId);
       if (b) { b.lastSeenAt = d.lastSeenAt; renderSidebar(); renderAssistants(); }
+    } else if (d.type === 'delivery_log') {
+      onDeliveryLogWs(d.log);
     } else if (d.type === 'messages_expired') {
       const ids = new Set(d.ids || []);
       S.messages = S.messages.filter((m) => !ids.has(m.id));
@@ -4020,6 +4198,7 @@
       if (Array.isArray(res.externalBots)) S.externalBots = res.externalBots;
       if (res.room) mergeRoomUpdate(res.room);
       if (added) { renderTodoBoard(); renderHeader(); renderSidebar(); }
+      loadDeliveryLogs();
     } catch (e) { /* 오프라인 등 — 다음 재연결에서 다시 시도 */ }
     finally { S.resyncBusy = false; }
   }
@@ -4217,6 +4396,23 @@
     }
     const guideRoomBtn = $('#btn-guide');
     if (guideRoomBtn) guideRoomBtn.addEventListener('click', () => openGuide('start'));
+    /* 📡 실시간 전달 창 — PC 왼쪽 열 토글·접기 / 모바일 상태 칩·시트 */
+    for (const id of ['#btn-delivery-toggle', '#btn-delivery-close', '#delivery-chip', '#delivery-sheet-close', '#delivery-sheet-backdrop']) {
+      const node = $(id);
+      if (!node) continue;
+      node.addEventListener('click', () => {
+        if (id === '#btn-delivery-toggle') { S.deliveryOpen = true; S.deliveryUnread = 0; saveDeliveryOpen(true); renderDeliveryPanel(); }
+        else if (id === '#btn-delivery-close') { S.deliveryOpen = false; saveDeliveryOpen(false); renderDeliveryPanel(); }
+        else if (id === '#delivery-chip') openDeliveryDetail();
+        else closeDeliverySheet();
+      });
+    }
+    try {
+      const mq = window.matchMedia('(min-width: 1100px)');
+      const onMq = () => { if (isDeliveryWide()) S.deliverySheetOpen = false; renderDeliveryPanel(); };
+      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onMq);
+      else if (typeof mq.addListener === 'function') mq.addListener(onMq);
+    } catch (e) { /* ignore */ }
     const aiBtn = $('#btn-ai-invite');
     if (aiBtn) aiBtn.addEventListener('click', () => openAiModal(''));
     const setBtn = $('#btn-settings');
@@ -4252,7 +4448,8 @@
       });
     }
     document.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape' && S.modal) closeModal();
+      if (ev.key === 'Escape' && S.modal) { closeModal(); return; }
+      if (ev.key === 'Escape' && S.deliverySheetOpen) closeDeliverySheet();
     });
     window.addEventListener('resize', syncAppHeight);
     window.addEventListener('beforeunload', () => { stopVoice(); });
