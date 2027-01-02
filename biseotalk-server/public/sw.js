@@ -7,7 +7,7 @@
      — /api/*, /admin*, /s/*, /ads.txt, /ws, POST 등 비-GET 요청은 절대 캐시하지 않는다.
    ═══════════════════════════════════════════════════════════════════════ */
 
-const SW_CACHE = 'biseotalk-static-20270103-1';
+const SW_CACHE = 'biseotalk-static-20270103-2';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_URLS = [
   OFFLINE_URL,

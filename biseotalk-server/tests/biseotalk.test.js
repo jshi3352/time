@@ -1451,7 +1451,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270103-1') && home.text.includes('styles.css?v=20270103-1') && home.text.includes('markdown.js?v=20270103-1') && home.text.includes('theme.js?v=20270103-1'), '정적 자산 버전 쿼리 갱신(?v=20270103-1)');
+    ok(home.text.includes('app.js?v=20270103-2') && home.text.includes('styles.css?v=20270103-2') && home.text.includes('markdown.js?v=20270103-2') && home.text.includes('theme.js?v=20270103-2'), '정적 자산 버전 쿼리 갱신(?v=20270103-2)');
 
     /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
     {
@@ -1467,7 +1467,7 @@ async function serverTests(mock) {
       ok((sitemap.headers.get('content-type') || '') === 'application/xml; charset=utf-8', 'sitemap.xml Content-Type application/xml; charset=utf-8');
       const sm = sitemap.text.trim();
       ok(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>') && sm.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">') && sm.endsWith('</urlset>'), 'sitemap.xml 올바른 XML 골격');
-      ok((sm.match(/<url>/g) || []).length === 16 && (sm.match(/<\/url>/g) || []).length === 16, 'sitemap.xml <url> 항목 16개(홈+가이드 허브+가이드 8편+소개+FAQ+피드백+정책 3장)·태그 균형');
+      ok((sm.match(/<url>/g) || []).length === 17 && (sm.match(/<\/url>/g) || []).length === 17, 'sitemap.xml <url> 항목 17개(홈+가이드 허브+가이드 9편+소개+FAQ+피드백+정책 3장)·태그 균형');
       ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<lastmod>2027-01-02</lastmod>') && sm.includes('<changefreq>weekly</changefreq>') && sm.includes('<priority>1.0</priority>'), 'sitemap.xml https://biseotalk.com/ · lastmod 2027-01-02 · weekly · 1.0');
       for (const loc of ['https://biseotalk.com/privacy.html', 'https://biseotalk.com/terms.html', 'https://biseotalk.com/cookies.html']) ok(sm.includes('<loc>' + loc + '</loc>'), 'sitemap.xml 정책 페이지 포함: ' + loc);
 
@@ -2466,7 +2466,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270103-1') && pageHtml.includes('/theme.js?v=20270103-1') && pageHtml.includes('/share.js?v=20270103-1'), '공유 페이지 정적 자산 ?v=20270103-1');
+    ok(pageHtml.includes('/share.css?v=20270103-2') && pageHtml.includes('/theme.js?v=20270103-2') && pageHtml.includes('/share.js?v=20270103-2'), '공유 페이지 정적 자산 ?v=20270103-2');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -2772,7 +2772,7 @@ async function adsPwaTests() {
 
     // 9) 정적 마커 — 관리자 카드 · ads.js · cookie.js · PWA · 약관 페이지
     const ah = await c.req('GET', '/admin.html', undefined, { noAuth: true });
-    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270103-1', '/admin.js?v=20270103-1']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
+    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270103-2', '/admin.js?v=20270103-2']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
     ok(ah.text.indexOf('ads-panel') > ah.text.indexOf('links-panel') && ah.text.indexOf('ads-panel') < ah.text.indexOf('전역 상단 공지 배너'), 'admin.html: 애드센스 카드가 바로가기 카드 아래·공지 배너 위');
     const aj = (await c.req('GET', '/admin.js', undefined, { noAuth: true })).text;
     for (const tok of ['/api/admin/ads', '/api/admin/ads/parse', 'saveAds', 'extractSnippet', 'updateAdsUI', 'applyAdsForm', 'AD_SLOT_KEYS', 'ads-slot-', 'btn-save-ads', 'btn-ads-extract', 'defaultAds']) ok(aj.includes(tok), 'admin.js 애드센스 마커: ' + tok);
@@ -2812,7 +2812,7 @@ async function adsPwaTests() {
     ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<loc>https://biseotalk.com/privacy.html</loc>') && sm.includes('<loc>https://biseotalk.com/terms.html</loc>') && sm.includes('<loc>https://biseotalk.com/cookies.html</loc>'), 'sitemap.xml 에 / + 정책 3장 포함');
 
     // index.html — 푸터·쿠키 설정 버튼·광고 자리·PWA 메타
-    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270103-1', '/ads.js?v=20270103-1', '/pwa.js?v=20270103-1', '/cookie.css?v=20270103-1']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
+    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270103-2', '/ads.js?v=20270103-2', '/pwa.js?v=20270103-2', '/cookie.css?v=20270103-2']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
     ok(home.text.indexOf('id="ad-slot-home-footer"') > home.text.indexOf('class="bento"') && home.text.indexOf('id="ad-slot-home-footer"') < home.text.indexOf('landing-footer'), 'index.html: 첫 화면 하단 광고 자리가 Bento 아래·푸터 위');
     ok(home.text.indexOf('id="ad-slot-room-top"') > home.text.indexOf('room-header') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('id="messages"') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('class="composer-wrap"'), 'index.html: 채팅방 상단 광고 자리가 헤더 아래·입력창 멀리 위');
     ok(!/<script(?![^>]*\bsrc=)/i.test(home.text) && !/\son[a-z]+="/i.test(home.text), 'index.html 인라인 스크립트/핸들러 없음 유지');
@@ -2821,7 +2821,7 @@ async function adsPwaTests() {
 
     // 공유 카드 렌더에 약관 푸터·광고 자리·외부 스크립트
     const shareHtml = sharecardLib.renderShareHtml({ roomTitle: '테스트 회의', body: '**결론**\n- 하나', createdAt: Date.now(), shareId: 'abcDEF1234567890', baseUrl: 'https://biseotalk.com' });
-    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270103-1', '/ads.js?v=20270103-1', '/cookie.css?v=20270103-1', '/share.css?v=20270103-1', '/share.js?v=20270103-1']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
+    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270103-2', '/ads.js?v=20270103-2', '/cookie.css?v=20270103-2', '/share.css?v=20270103-2', '/share.js?v=20270103-2']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
     ok(!/<script(?![^>]*\bsrc=)/i.test(shareHtml) && !/\son[a-z]+="/i.test(shareHtml), '공유 카드 페이지 인라인 스크립트/핸들러 없음');
     ok(!shareHtml.includes('k=') && !shareHtml.includes('token_hash'), '공유 카드 페이지에 금지값(k=·token_hash) 없음');
 
@@ -2871,7 +2871,7 @@ async function adsPwaTests() {
    34. 📚 애드센스 승인 보강 — 가이드 허브·실전 8편·소개·FAQ·내비·사이트맵
    ═══════════════════════════════════════════════════════════════════ */
 async function guidesContentTests() {
-  const V4 = '20270103-1';
+  const V4 = '20270103-2';
   const ARTICLES = [
     ['/guides/ai-assistant-group-chat.html', 2800, ['여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법', '역할 분담', '핵심 메모', '할 일 보드', '공유 카드', '실패 패턴']],
     ['/guides/mcp-external-ai-guide.html', 2800, ['MCP', '우체통', 'POST /api/mcp', 'read_room_messages', 'send_room_message', '/api/ext/stream', '방 열쇠', 'SHA-256']],
@@ -2881,6 +2881,7 @@ async function guidesContentTests() {
     ['/guides/ai-prompt-playbook.html', 2800, ['프롬프트', '아이디어 발산', '리스크', '일정', '문서 초안', '회의록', '최종 결정문', '30분 회의']],
     ['/guides/privacy-security-checklist.html', 2800, ['주민등록번호', 'AES-256', '보관 기간', '방 열쇠', '가명', '체크리스트', 'Google AdSense', 'jshi516@gmail.com']],
     ['/guides/webhook-vs-polling-basics.html', 2800, ['웹훅', '주기 확인', '택배', '폴링', 'GET /api/ext/stream', 'Last-Event-ID', 'X-Biseo-Signature', 'SSE']],
+    ['/guides/connect-claude-gemini-codex.html', 2000, ['클로드', 'Gemini CLI', 'Codex CLI', '원클릭', '안녕!', 'claude mcp add', 'gemini mcp add', 'config.toml', '자주 막히는 곳 3가지', 'Authorization: Bearer', 'b_...']],
   ];
   const EXTRA = [
     ['/guides/', 800, ['비서톡 가이드', 'AI 비서 팀 운용', '회의 · 자동화', '연결 · 비용', '보안 · 개인정보', '처음이라면 이 순서로', '약 9분', '약 8분']],
@@ -2976,7 +2977,7 @@ async function guidesContentTests() {
       ok(hub.includes('약 ' + results[p].text.match(/읽는 시간 약 (\d+)분/)[1] + '분'), '허브 읽는 시간이 ' + p + ' 메타와 일치');
     }
     ok(hub.includes('class="cat-chips"') && hub.includes('href="#cat-team"') && hub.includes('href="#cat-meeting"') && hub.includes('href="#cat-connect"') && hub.includes('href="#cat-security"'), '허브 카테고리 칩 4개');
-    ok(hub.includes('class="guide-card"') && (hub.match(/class="guide-card"/g) || []).length === 8, '허브 가이드 카드 8장');
+    ok(hub.includes('class="guide-card"') && (hub.match(/class="guide-card"/g) || []).length === 9, '허브 가이드 카드 9장');
     ok(hub.includes('href="/about.html"') && hub.includes('href="/faq.html"') && hub.includes('href="/"'), '허브 → 소개·FAQ·홈 링크');
 
     // 각 가이드 — 14편? 8편 모두 서로 다른 본문(중복 붙여넣기 아님)
@@ -3018,15 +3019,15 @@ async function guidesContentTests() {
     const sw = (await get('/sw.js')).text;
     ok(sw.includes("const SW_CACHE = 'biseotalk-static-" + V4 + "'"), 'sw.js 캐시 버전 ' + V4);
 
-    // 34-C. 사이트맵 16개 URL · index.html 내비/GSC · 정책 3장 내비
-    section('34-C. 🌐 sitemap.xml 16개 URL · index.html 상단/하단 내비 · 정책 3장 내비');
+    // 34-C. 사이트맵 17개 URL · index.html 내비/GSC · 정책 3장 내비
+    section('34-C. 🌐 sitemap.xml 17개 URL · index.html 상단/하단 내비 · 정책 3장 내비');
     const smRes = await get('/sitemap.xml');
     eq(smRes.status, 200, 'GET /sitemap.xml 200');
     const sm = smRes.text.trim();
-    eq((sm.match(/<url>/g) || []).length, 16, 'sitemap.xml <url> 16개');
-    eq((sm.match(/<\/url>/g) || []).length, 16, 'sitemap.xml </url> 16개');
+    eq((sm.match(/<url>/g) || []).length, 17, 'sitemap.xml <url> 17개');
+    eq((sm.match(/<\/url>/g) || []).length, 17, 'sitemap.xml </url> 17개');
     const locs = (sm.match(/<loc>([^<]+)<\/loc>/g) || []).map((x) => x.replace(/<\/?loc>/g, ''));
-    eq(new Set(locs).size, 16, 'sitemap.xml loc 중복 없음');
+    eq(new Set(locs).size, 17, 'sitemap.xml loc 중복 없음');
     for (const [p] of all) ok(locs.includes('https://biseotalk.com' + p), 'sitemap.xml 포함: ' + p);
     for (const loc of ['https://biseotalk.com/privacy.html', 'https://biseotalk.com/terms.html', 'https://biseotalk.com/cookies.html', 'https://biseotalk.com/feedback.html']) ok(locs.includes(loc), 'sitemap.xml 포함: ' + loc);
     ok(locs.indexOf('https://biseotalk.com/') === 0 && locs.indexOf('https://biseotalk.com/guides/') === 1, 'sitemap.xml 순서: 홈 → 가이드 허브');
@@ -4586,7 +4587,7 @@ async function guidesContentTests() {
         const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
         ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
       }
-      ok(ah.text.includes('/admin.css?v=20270103-1'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270103-1)');
+      ok(ah.text.includes('/admin.css?v=20270103-2'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270103-2)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
@@ -4895,7 +4896,7 @@ async function guidesContentTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270103-1"></script>'), 'index.html: theme.js?v=20270103-1 로드');
+    ok(html.includes('<script src="/theme.js?v=20270103-2"></script>'), 'index.html: theme.js?v=20270103-2 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -5224,7 +5225,7 @@ async function guidesContentTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270103-1') && html.includes('styles.css?v=20270103-1') && html.includes('theme.js?v=20270103-1') && html.includes('markdown.js?v=20270103-1'), 'index.html: 정적 자산 ?v=20270103-1');
+    ok(html.includes('app.js?v=20270103-2') && html.includes('styles.css?v=20270103-2') && html.includes('theme.js?v=20270103-2') && html.includes('markdown.js?v=20270103-2'), 'index.html: 정적 자산 ?v=20270103-2');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -5660,15 +5661,15 @@ async function guidesContentTests() {
 
     /* ── 35-A. i18n.js 로드 · 기본 html lang="ko" · SEO 메타 그대로 ── */
     ok(html.includes('<html lang="ko">'), 'index.html 기본 <html lang="ko"> 유지(서버 SEO 원문 그대로)');
-    ok(html.includes('<script src="/i18n.js?v=20270103-1"></script>'), 'index.html: i18n.js?v=20270103-1 동기 로드');
+    ok(html.includes('<script src="/i18n.js?v=20270103-2"></script>'), 'index.html: i18n.js?v=20270103-2 동기 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/i18n.js') && html.indexOf('/i18n.js') < html.indexOf('/styles.css') && html.indexOf('/i18n.js') < html.indexOf('</head>'), 'index.html: theme.js → i18n.js → styles.css 순서 · <head> 안 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=\s*"/i.test(html), 'index.html: 인라인 <script>·인라인 핸들러 0 (CSP script-src self 유지)');
     ok(html.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />') && html.includes('<link rel="canonical" href="https://biseotalk.com/">'), 'index.html: 서치콘솔 인증 메타 · canonical 보존');
     ok(html.includes('<meta name="description" content="결론·담당자·할 일이 남는 초간단 AI 회의방. 가입 없이 이름만 쓰고 제미나이·챗GPT·클로드·피클·뮤즈를 한 방에 모아 대화하고 자동 회의록과 할 일 보드까지 정리하세요.">'), 'index.html: 메타 description 보존');
     ok(!html.includes('셋톡') && !i18nSrc.includes('셋톡') && !jsSrc.includes('셋톡'), '"셋톡" 문구 0 (HTML · i18n.js · app.js)');
     ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js CSP script-src: self + 공식 도메인만 · unsafe-inline 없음(그대로)');
-    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270103-1'"), 'sw.js 캐시 버전 20270103-1 갱신');
-    ok(html.includes('/styles.css?v=20270103-1') && html.includes('/app.js?v=20270103-1') && html.includes('/cookie.js?v=20270103-1'), 'index.html 정적 자산 ?v=20270103-1 갱신');
+    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270103-2'"), 'sw.js 캐시 버전 20270103-2 갱신');
+    ok(html.includes('/styles.css?v=20270103-2') && html.includes('/app.js?v=20270103-2') && html.includes('/cookie.js?v=20270103-2'), 'index.html 정적 자산 ?v=20270103-2 갱신');
 
     /* ── 35-B. 언어 토글 버튼 — 랜딩·채팅방 헤더 테마 토글 옆 ── */
     ok(/<button id="btn-lang-landing" class="lang-toggle lang-landing-btn" type="button"[^>]*data-lang-toggle>/.test(html), 'index.html: 랜딩 헤더 #btn-lang-landing (data-lang-toggle)');
@@ -5836,15 +5837,15 @@ async function guidesContentTests() {
     const { port: p35 } = await s35.start();
     try {
       const base = 'http://127.0.0.1:' + p35;
-      const rj = await fetch(base + '/i18n.js?v=20270103-1');
+      const rj = await fetch(base + '/i18n.js?v=20270103-2');
       const body = await rj.text();
-      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270103-1 → 200');
+      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270103-2 → 200');
       ok((rj.headers.get('content-type') || '').includes('javascript') && body.includes('window.BiseoI18n'), '/i18n.js: JS Content-Type + BiseoI18n 노출');
       const rh = await fetch(base + '/');
       const hb = await rh.text();
-      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270103-1'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
-      const rc = (await fetch(base + '/cookie.js?v=20270103-1'));
-      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270103-1 → 200');
+      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270103-2'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
+      const rc = (await fetch(base + '/cookie.js?v=20270103-2'));
+      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270103-2 → 200');
       const ra = await fetch(base + '/api/ads/config');
       const aj = await ra.json();
       eq(aj.enabled, false, '/api/ads/config {"enabled":false} 유지');
@@ -6908,10 +6909,10 @@ async function guidesContentTests() {
       const html39 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
       const TV_JSON39 = '{"roomId":"내방ID","sender":"최종보스","messageId":"tv-{{timenow}}","body":"@제미나이 {{ticker}} {{close}} 매수 신호 발생! 짧게 분석해 줘"}';
 
-      /* ── 39-A. 버전 20270103-1 ── */
-      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270103-1'"), '39A: sw.js 캐시 버전 20270103-1');
-      ok(html39.includes('/app.js?v=20270103-1') && html39.includes('/i18n.js?v=20270103-1') && html39.includes('/styles.css?v=20270103-1'), '39A: index.html 정적 자산 ?v=20270103-1');
-      ok(pubGuide39.includes('/guides/guides.css?v=20270103-1') && faq39.includes('/guides/guides.css?v=20270103-1'), '39A: 공개 가이드·FAQ 자산 버전 20270103-1');
+      /* ── 39-A. 버전 20270103-2 ── */
+      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270103-2'"), '39A: sw.js 캐시 버전 20270103-2');
+      ok(html39.includes('/app.js?v=20270103-2') && html39.includes('/i18n.js?v=20270103-2') && html39.includes('/styles.css?v=20270103-2'), '39A: index.html 정적 자산 ?v=20270103-2');
+      ok(pubGuide39.includes('/guides/guides.css?v=20270103-2') && faq39.includes('/guides/guides.css?v=20270103-2'), '39A: 공개 가이드·FAQ 자산 버전 20270103-2');
 
       /* ── 39-B. 인앱 사용 가이드(api 섹션) 트레이딩뷰 카드 ── */
       const guideSrc39 = app39.slice(app39.indexOf('const GUIDE_SECTIONS = ['), app39.indexOf('function guideRichNodes'));
@@ -7325,7 +7326,7 @@ async function guidesContentTests() {
       }
 
       /* ── 41-A. sw.js push 핸들러 — 소스 마커 + vm 실제 실행 ── */
-      ok(swSrc41.includes("const SW_CACHE = 'biseotalk-static-20270103-1'"), '41A: sw.js 캐시 버전 20270103-1');
+      ok(swSrc41.includes("const SW_CACHE = 'biseotalk-static-20270103-2'"), '41A: sw.js 캐시 버전 20270103-2');
       for (const tok of ["const ICON_URL = '/icons/icon-192.png'", 'icon: ICON_URL', 'badge: ICON_URL', 'renotify: true', 'vibrate: [120, 60, 120]', 'timestamp: Date.now()', "tag: String((data && data.tag) || 'biseo')"]) ok(swSrc41.includes(tok), '41A: sw.js push 옵션 소스: ' + tok);
       const swHandlers41 = {};
       const shown41 = [];
@@ -7625,11 +7626,11 @@ async function guidesContentTests() {
       ok(faq42.includes('가 1~3초 만에 답장해요(회의 중이거나 @이름으로 부를 때).'), '42A: 캡션에 1~3초 자동 답장 조건(회의 중이거나 @이름으로 부를 때) 명시');
       ok(faq42.includes('<a href="#q10"') && faq42.includes('<details class="faq-item" id="q10">') && faq42.includes('<summary>Q10.') && faq42.includes('href="/guides/webhook-vs-polling-basics.html"'), '42A: 글로 더 보기 → Q10 전용 앵커(#q10 · details#q10)·웹훅 가이드 링크');
       ok(!faq42.includes('<a href="#g3">외부 AI · MCP 연결 (Q10. 웹훅 주소)</a>'), '42A: 글로 더 보기 링크가 섹션(#g3)이 아니라 Q10 으로 직접 이동');
-      ok(faq42.includes('<script src="/faq.js?v=20270103-1"></script>'), '42A: FAQ 질문 펼침 스크립트 faq.js?v=20270103-1 로드');
+      ok(faq42.includes('<script src="/faq.js?v=20270103-2"></script>'), '42A: FAQ 질문 펼침 스크립트 faq.js?v=20270103-2 로드');
       ok(faq42.indexOf('id="faq-video"') > faq42.indexOf('legal-lead') && faq42.indexOf('id="faq-video"') < faq42.indexOf('guide-toc'), '42A: 영상 카드는 리드 문단 바로 아래·목차 위(상단)');
       ok(!faq42.includes('셋톡'), '42A: FAQ에 "셋톡" 문구 0건');
       ok(!/whk_[A-Za-z0-9]/.test(faq42), '42A: FAQ에 실제 토큰(whk_...) 0건');
-      ok(faq42.includes('/guides/guides.css?v=20270103-1') && faq42.includes('/theme.js?v=20270103-1'), '42A: FAQ 자산 버전 20270103-1');
+      ok(faq42.includes('/guides/guides.css?v=20270103-2') && faq42.includes('/theme.js?v=20270103-2'), '42A: FAQ 자산 버전 20270103-2');
 
       /* 42-A2. faq.js — #q10 앵커로 들어오면 질문을 펼치고 스크롤·강조 */
       for (const t of ["location.hash", "decodeURIComponent", "details.faq-item", "try { id = decodeURIComponent", '.open = true', 'scrollIntoView', "classList.add('is-target')", "classList.remove('is-target')", "addEventListener('hashchange'", "addEventListener('DOMContentLoaded'", "addEventListener('click'", "a[href^=\"#\"]", "addEventListener('toggle'"]) ok(faqJs42.includes(t), '42A2: faq.js 마커: ' + t);
@@ -7660,7 +7661,7 @@ async function guidesContentTests() {
       /* 42-C. CSP media-src · SW 캐시 제외 */
       ok(srv42.includes("media-src 'self'"), "42C: server.js CSP에 media-src 'self' 허용");
       ok(!sw42.includes('biseotalk-faq-shorts.mp4') && !sw42.includes('.mp4'), '42C: sw.js 프리캐시·정적 캐시에 MP4 미포함');
-      ok(sw42.includes("const SW_CACHE = 'biseotalk-static-20270103-1'"), '42C: sw.js SW_CACHE 20270103-1');
+      ok(sw42.includes("const SW_CACHE = 'biseotalk-static-20270103-2'"), '42C: sw.js SW_CACHE 20270103-2');
       ok(/function isStaticAsset\(url\) \{[\s\S]*?return false;\n\}/.test(sw42) && !/isStaticAsset[\s\S]*mp4/.test(sw42), '42C: isStaticAsset 은 css/js/icons/manifest 만 Cache-First(비디오 제외)');
 
       /* 42-D. 스타일 마커 */
@@ -7679,8 +7680,8 @@ async function guidesContentTests() {
         ok(rFaq.status === 200 && faqBody.includes('id="faq-shorts-video"') && faqBody.includes('/media/biseotalk-faq-shorts.mp4'), '42E: GET /faq.html 에 영상 카드 포함');
         ok(faqBody.includes('href="#q10"') && faqBody.includes('id="q10"') && faqBody.includes('🎬 24초 FAQ 영상'), '42E: GET /faq.html 에 새 24초 문구·#q10 앵커 포함');
         ok(String(rFaq.headers.get('content-security-policy') || '').includes("media-src 'self'"), '42E: /faq.html CSP 헤더에 media-src self');
-        const rFaqJs = await fetch(base + '/faq.js?v=20270103-1');
-        ok(rFaqJs.status === 200 && String(rFaqJs.headers.get('content-type') || '').includes('javascript'), '42E: GET /faq.js?v=20270103-1 → 200 javascript');
+        const rFaqJs = await fetch(base + '/faq.js?v=20270103-2');
+        ok(rFaqJs.status === 200 && String(rFaqJs.headers.get('content-type') || '').includes('javascript'), '42E: GET /faq.js?v=20270103-2 → 200 javascript');
       }
     } catch (e) {
       ok(false, '42 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
@@ -7719,7 +7720,7 @@ async function guidesContentTests() {
       const admCss43 = fs.readFileSync(path.join(ROOT, 'public/admin.css'), 'utf8');
       const idxHtml43 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
       const i18nFb = require(path.join(ROOT, 'public/i18n.js'));
-      const V43 = '20270103-1';
+      const V43 = '20270103-2';
       for (const tok of ['id="fb-form"', 'id="fb-name"', 'id="fb-email"', 'id="fb-title"', 'id="fb-body"', 'id="fb-secret"', 'id="fb-website"', 'name="category" value="bug"', 'name="category" value="feature"', 'name="category" value="question"', 'name="category" value="praise"', '🔒 비밀글로 작성', 'API 키·웹훅 주소·비밀번호는 적지 마세요', 'id="fb-list"', 'id="fb-empty"', 'id="fb-filter-category"', 'id="fb-filter-status"', 'id="fb-pagination"', '/api/auth/google/start?next=feedback', '/feedback.css?v=' + V43, '/feedback.js?v=' + V43, 'rel="canonical" href="https://biseotalk.com/feedback.html"', '<a href="/feedback.html" aria-current="page">피드백</a>']) ok(fbHtml.includes(tok), '43B: feedback.html 마커: ' + tok);
       ok(!/<script(?![^>]*\bsrc=)/i.test(fbHtml) && !/\son[a-z]+\s*=\s*"/i.test(fbHtml) && !/\sstyle\s*=\s*"/i.test(fbHtml), '43B: feedback.html 인라인 스크립트·이벤트 핸들러·인라인 style 0');
       for (const tok of ['textContent', "'💬 댓글 '", "'🛡️ 관리자 답변'", "fb-admin-badge", "API 키·웹훅 주소·비밀번호는 적지 마세요", '비밀글로 접수했어요', "'/api/feedback'", "'/api/feedback?'", 'next=feedback', "SESSION_KEY = 'biseo.session'", 'website', 'fb-comment-form', 'toggleComments', 'loadComments', 'submitComment', 'aria-expanded', 'fb-locked-title', '🔒 비밀글입니다.']) ok(fbJs.includes(tok), '43B: feedback.js 마커: ' + tok);
@@ -7743,7 +7744,7 @@ async function guidesContentTests() {
       ok(Object.prototype.hasOwnProperty.call(i18nFb.EN, '피드백') && i18nFb.EN['피드백'] === 'Feedback', '43B: i18n EN 피드백 → Feedback');
       const smXml43 = fs.readFileSync(path.join(ROOT, 'public/sitemap.xml'), 'utf8');
       ok(smXml43.includes('<loc>https://biseotalk.com/feedback.html</loc>'), '43B: sitemap.xml feedback.html 포함');
-      eq((smXml43.match(/<url>/g) || []).length, 16, '43B: sitemap.xml 16 URL');
+      eq((smXml43.match(/<url>/g) || []).length, 17, '43B: sitemap.xml 17 URL');
       ok(fbHtml.includes('/guides/guides.css?v=' + V43) && fbHtml.includes('/theme.js?v=' + V43) && fbHtml.includes('/cookie.js?v=' + V43), '43B: feedback.html 자산 버전 ' + V43);
       const sw43 = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
       ok(sw43.includes("const SW_CACHE = 'biseotalk-static-" + V43 + "'"), '43B: sw.js SW_CACHE ' + V43);
@@ -8098,6 +8099,243 @@ async function guidesContentTests() {
       }
     } catch (e) {
       ok(false, '43 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
+    }
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     44. 🚀 초보자 원클릭 연결 — Claude · Gemini CLI · Codex CLI (2027-01-03)
+     ═══════════════════════════════════════════════════════════════════ */
+  await (async () => {
+    section('44. 🚀 초보자 원클릭 연결(Claude · Gemini CLI · Codex CLI) — 쉬운 탭 3종 · 복사 버튼 · 접히는 개발자 안내 · 공개 가이드 · guides 카드 · sitemap 17 · 실제 토큰 0 · CSP');
+    try {
+      const V44 = '20270103-2';
+      const app44 = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+      const css44 = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+      const guide44 = fs.readFileSync(path.join(ROOT, 'public/guides/connect-claude-gemini-codex.html'), 'utf8');
+      const hub44 = fs.readFileSync(path.join(ROOT, 'public/guides/index.html'), 'utf8');
+      const sm44 = fs.readFileSync(path.join(ROOT, 'public/sitemap.xml'), 'utf8');
+      const faq44 = fs.readFileSync(path.join(ROOT, 'public/faq.html'), 'utf8');
+      const i18n44 = require(path.join(ROOT, 'public/i18n.js'));
+
+      /* ── 44-A. 모달 — 쉬운 탭 3종 · 단계 3개 · 복사 버튼 · 접히는 개발자 안내 ── */
+      ok(app44.includes('const EASY_TOOLS = [') && app44.includes("id: 'claude'") && app44.includes("id: 'gemini'") && app44.includes("id: 'codex'"), '44A: EASY_TOOLS 3종(claude · gemini · codex)');
+      for (const t of ["name: 'Claude'", "name: 'Gemini CLI'", "name: 'Codex CLI'"]) ok(app44.includes(t), '44A: 도구 탭 이름 ' + t);
+      for (const t of ['어디에 연결하세요?', '아래 문구를 [📋 복사]로 복사하세요', "이걸 붙여 넣고 첫 인사로 '안녕!'이라고 써 보세요", 'PC가 꺼져 있어도 1~3초 자동 답장을 원하면 [🔑 내 API 키] 탭을 쓰세요!']) ok(app44.includes(t), '44A: 초보자 3단계 문구: ' + t);
+      for (const t of ["id: 'easy-connect'", "'easy-tool-' + t.id", "id: 'easy-copy-text'", "id: 'btn-easy-copy'", "id: 'easy-status'", "id: 'easy-dev-details'", "el('details'", "tr('🛠 개발자용 상세 보기')", 'easyClaudeApp', "id: 'btn-easy-copy-url'", "id: 'btn-easy-copy-token'", "id: 'btn-easy-dev-copy'"]) ok(app44.includes(t), '44A: 원클릭 UI 마커: ' + t);
+      ok(app44.includes('claude mcp add --transport http biseotalk ') && app44.includes(' --header "Authorization: Bearer '), '44A: Claude Code 복붙 명령 템플릿');
+      ok(app44.includes('gemini mcp add -s user --transport http biseotalk '), '44A: Gemini CLI 복붙 명령 템플릿');
+      ok(app44.includes('node -e "') && app44.includes('[mcp_servers.biseotalk]') && app44.includes('http_headers'), '44A: Codex CLI 설정 한 줄 명령');
+      ok(app44.includes('function easyCommandText') && app44.includes('function easyDevConfigText') && app44.includes('function onEasyMainClick') && app44.includes('function pickEasyTool'), '44A: 원클릭 함수 마커');
+      ok(/easyState\.created = \{ token: res\.token, endpointUrl: res\.endpointUrl/.test(app44), '44A: 발급 직후 토큰을 모달 안에서만 보관');
+      ok(app44.indexOf("el('details'") > 0 && app44.indexOf("id: 'easy-dev-details'") < app44.indexOf('function renderEasy'), '44A: 개발자 안내는 접히는 details');
+      ok(app44.includes("el('p', { class: 'easy-dev-line' }, 'MCP: '") && app44.includes('Streamable HTTP · JSON-RPC 2.0'), '44A: 기술 용어는 개발자 상세(easyDevBody) 안에만');
+      ok(!/innerHTML\b|outerHTML|insertAdjacentHTML|document\.write/.test(app44.slice(app44.indexOf('🚀 초보자 원클릭 연결 카드'), app44.indexOf('async function createExternalBot'))), '44A: 원클릭 UI innerHTML 0 (textContent/el만)');
+      for (const c of ['.easy-connect {', '.easy-tool-row {', '.easy-copy-box {', '.easy-dev-details', '.easy-claude-app {', 'html[data-theme="dark"] .easy-connect', '.ext-advanced-head {', '.guide-more-link {']) ok(css44.includes(c), '44A: styles.css ' + c);
+
+      /* ── 44-B. EN 사전 — 새 문구 번역 ── */
+      for (const k of ['🚀 초보자 원클릭 연결', '어디에 연결하세요?', '🛠 개발자용 상세 보기', "이걸 붙여 넣고 첫 인사로 '안녕!'이라고 써 보세요", '🔗 클로드 · Gemini CLI · Codex CLI 원클릭 연결 — 복사 한 번으로 끝내는 쉬운 가이드', 'Claude Code · Claude 앱', '터미널에서 gemini', '터미널에서 codex']) ok(Object.prototype.hasOwnProperty.call(i18n44.EN, k) && i18n44.EN[k].trim().length > 0, '44B: i18n EN ' + k.slice(0, 30));
+      ok(i18n44.EN['🚀 초보자 원클릭 연결'] === '🚀 One-click setup for beginners', '44B: EN 원클릭 제목');
+      ok(i18n44.EN['어디에 연결하세요?'] === 'Where do you want to connect?', '44B: EN 1단계 질문');
+
+      /* ── 44-C. 인앱 사용 가이드·FAQ 링크 ── */
+      ok(app44.includes("href: '/guides/connect-claude-gemini-codex.html'") && app44.includes("id: 'guide-more-' + sec.id"), '44C: 인앱 사용 가이드에 쉬운 가이드 링크');
+      ok(app44.includes('function guidePanelContent') && app44.includes('sec.more && sec.more.href'), '44C: 가이드 more 링크 렌더');
+      ok(faq44.includes('/guides/connect-claude-gemini-codex.html'), '44C: FAQ → 새 가이드 링크');
+
+      /* ── 44-D. 공개 가이드 페이지 · 허브 카드 · sitemap ── */
+      const gKo44 = guide44.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').match(/[\uac00-\ud7a3]/g) || [];
+      ok(gKo44.length >= 2000, '44D: 새 가이드 한글 본문 2,000자 이상 (실제 ' + gKo44.length + ')');
+      for (const id of ['id="s1"', 'id="s2"', 'id="s3"', 'id="s4"', 'id="s5"', 'id="s6"', 'id="s7"', 'id="s8"']) ok(guide44.includes(id), '44D: 가이드 단계 앵커 ' + id);
+      for (const t of ['준비 — 딱 세 가지만 있으면 돼요', '1단계 — 비서톡 방에서 연결 문구 만들기', '2단계 — [📋 복사] 버튼 한 번', '3단계 — 붙여 넣고 Enter (프로그램별)', '4단계 — 첫 인사로 “안녕!”이라고 말해 보세요', '자주 막히는 곳 3가지', 'PC·프로그램이 켜져 있을 때만 답장해요', 'Claude Code', 'Claude 앱', 'Gemini CLI', 'Codex CLI', '<details class="faq-item" id="s8">', '🛠 개발자용 상세 보기']) ok(guide44.includes(t), '44D: 가이드 문구: ' + t);
+      ok(guide44.includes('<link rel="canonical" href="https://biseotalk.com/guides/connect-claude-gemini-codex.html">') && guide44.includes('/guides/guides.css?v=' + V44) && guide44.includes('/cookie.js?v=' + V44), '44D: canonical · guides.css · cookie.js 버전 ' + V44);
+      ok(!/<script(?![^>]*\bsrc=)/i.test(guide44) && !/\son[a-z]+\s*=\s*"/i.test(guide44) && !/\sstyle\s*=\s*"/i.test(guide44), '44D: 인라인 script·핸들러·style 0 (CSP)');
+      ok(hub44.includes('href="/guides/connect-claude-gemini-codex.html"') && (hub44.match(/class="guide-card"/g) || []).length === 9, '44D: guides/index.html 새 카드 + 9장');
+      ok(hub44.includes('실전 9편') && hub44.includes('전체 9편'), '44D: 허브 문구 9편');
+      ok(sm44.includes('<loc>https://biseotalk.com/guides/connect-claude-gemini-codex.html</loc>') && (sm44.match(/<url>/g) || []).length === 17, '44D: sitemap 17 URL + 새 가이드');
+
+      /* ── 44-E. 실제 토큰 리터럴 0건 · 셋톡 0건 ── */
+      const pubFiles44 = [];
+      (function walk44(d) {
+        for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+          const pth = path.join(d, f.name);
+          if (f.isDirectory()) { if (!['node_modules', 'data', 'media', 'icons'].includes(f.name)) walk44(pth); }
+          else if (/\.(html|js|css|xml|txt|json|md)$/i.test(f.name)) pubFiles44.push(pth);
+        }
+      })(path.join(ROOT, 'public'));
+      const leak44 = [];
+      for (const f of pubFiles44) {
+        const t = fs.readFileSync(f, 'utf8');
+        const m = t.match(/\b(?:b|whk)_[A-Za-z0-9_-]{24,}\b/g);
+        if (m) leak44.push(path.basename(f) + ':' + m[0].slice(0, 6));
+      }
+      ok(leak44.length === 0, '44E: 공개 HTML/JS/CSS 에 실제 토큰(b_/whk_) 리터럴 0건', leak44.join(', '));
+      ok(!app44.includes('셋톡') && !guide44.includes('셋톡') && !i18n44.EN['🚀 초보자 원클릭 연결'].includes('셋톡'), '44E: "셋톡" 문구 0건');
+
+      /* ── 44-F. 명령 생성 · Codex 설정 파일 실제 기록 · /api/mcp 인증 · 가이드 서빙 · CSP ── */
+      const easyFnSrc = app44.slice(app44.indexOf('function easyCommandText'), app44.indexOf('/** 개발자용 상세 보기'));
+      const easyCommandText44 = new Function('EASY_ENDPOINT_DEFAULT', 'return (' + easyFnSrc.trim() + ')')( 'https://biseotalk.com/api/mcp');
+      eq(easyCommandText44('claude', 'https://biseotalk.com/api/mcp', 'b_dummy'), 'claude mcp add --transport http biseotalk https://biseotalk.com/api/mcp --header "Authorization: Bearer b_dummy"', '44F: Claude Code 복붙 명령 그대로');
+      eq(easyCommandText44('gemini', 'https://biseotalk.com/api/mcp', 'b_dummy'), 'gemini mcp add -s user --transport http biseotalk https://biseotalk.com/api/mcp --header "Authorization: Bearer b_dummy"', '44F: Gemini CLI 복붙 명령 그대로');
+      const cmdCodex44 = easyCommandText44('codex', 'https://biseotalk.com/api/mcp', 'b_dummy');
+      ok(cmdCodex44.startsWith('node -e "') && cmdCodex44.endsWith('"') && cmdCodex44.includes('https://biseotalk.com/api/mcp') && cmdCodex44.includes('Bearer b_dummy') && cmdCodex44.includes('[mcp_servers.biseotalk]'), '44F: Codex CLI 복붙 명령 모양');
+      ok(!easyCommandText44('claude', '', '').includes('b_dummy') && easyCommandText44('claude', '', '').includes('b_...'), '44F: 토큰 없을 때는 자리표시자 b_... 만');
+      const codexHome44 = tmpDir();
+      const inner44 = cmdCodex44.slice(cmdCodex44.indexOf('-e "') + 4, -1);
+      const envCodex44 = Object.assign({}, process.env, { HOME: codexHome44, USERPROFILE: codexHome44 });
+      const r44a = require('child_process').spawnSync(process.execPath, ['-e', inner44], { env: envCodex44, encoding: 'utf8' });
+      ok(r44a.status === 0, '44F: Codex 한 줄 명령 실행 성공', (r44a.stderr || '').slice(0, 200));
+      const toml44 = fs.readFileSync(path.join(codexHome44, '.codex', 'config.toml'), 'utf8');
+      ok(toml44.includes('[mcp_servers.biseotalk]') && toml44.includes('url = "https://biseotalk.com/api/mcp"') && toml44.includes('Authorization') && toml44.includes('Bearer b_dummy'), '44F: Codex config.toml 에 비서톡 연결 기록');
+      require('child_process').spawnSync(process.execPath, ['-e', inner44], { env: envCodex44, encoding: 'utf8' });
+      eq((fs.readFileSync(path.join(codexHome44, '.codex', 'config.toml'), 'utf8').match(/\[mcp_servers\.biseotalk\]/g) || []).length, 1, '44F: Codex 명령 두 번 실행해도 설정 한 번만');
+
+      const s44 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), silent: true, env: {} });
+      const st44 = await s44.start();
+      const b44 = 'http://127.0.0.1:' + st44.port;
+      try {
+        const anon44 = httpClient(b44);
+        const room44 = await anon44.req('POST', '/api/rooms', { name: '성환', template: 'meeting' }, { noAuth: true });
+        const rid44 = room44.data.room.id;
+        const own44 = httpClient(b44); own44.token = room44.data.ownerKey;
+        const bot44 = await own44.req('POST', '/api/rooms/' + rid44 + '/external-bots', { name: '클로드', preset: 'claude', permission: 'read_write' });
+        ok(bot44.status === 201 && bot44.data.token && bot44.data.token.startsWith('b_') && bot44.data.endpointUrl === b44 + '/api/mcp', '44F: 원클릭 연결용 외부 비서 생성 201 · 토큰 b_ · MCP 주소');
+        const tok44 = bot44.data.token; const mcp44 = b44 + '/api/mcp';
+        const mcpHeaders44 = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok44 };
+        const init44 = await fetch(mcp44, { method: 'POST', headers: mcpHeaders44, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', clientInfo: { name: 'claude-code-test', version: '1.0' } } }) });
+        const initJ44 = await init44.json();
+        ok(init44.status === 200 && initJ44.result && initJ44.result.serverInfo && initJ44.result.serverInfo.name === 'biseotalk', '44F: Authorization: Bearer 복붙 명령 그대로 /api/mcp initialize 200');
+        const tl44 = await (await fetch(mcp44, { method: 'POST', headers: mcpHeaders44, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) })).json();
+        ok(Array.isArray(tl44.result.tools) && tl44.result.tools.some((t) => t.name === 'read_room_messages') && tl44.result.tools.some((t) => t.name === 'send_room_message'), '44F: tools/list 2종(read_room_messages · send_room_message)');
+        const post44 = await (await fetch(mcp44, { method: 'POST', headers: mcpHeaders44, body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'send_room_message', arguments: { text: '안녕! 첫 인사예요.' } } }) })).json();
+        ok(post44.result && !post44.result.isError && post44.result.structuredContent && post44.result.structuredContent.ok === true, '44F: 첫 인사 send_room_message 성공');
+        const state44 = await own44.req('GET', '/api/rooms/' + rid44);
+        ok(Array.isArray(state44.data.messages) && state44.data.messages.some((m) => m.body === '안녕! 첫 인사예요.'), '44F: 첫 인사가 방 메시지로 남음');
+        const rG44 = await fetch(b44 + '/guides/connect-claude-gemini-codex.html');
+        const gBody44 = await rG44.text();
+        ok(rG44.status === 200 && (rG44.headers.get('content-security-policy') || '').includes("script-src 'self'") && gBody44.includes('클로드 · Gemini CLI · Codex CLI 원클릭 연결 가이드'), '44F: GET 새 가이드 200 · CSP script-src self');
+        const smLive44 = await (await fetch(b44 + '/sitemap.xml')).text();
+        ok(smLive44.includes('/guides/connect-claude-gemini-codex.html') && (smLive44.match(/<url>/g) || []).length === 17, '44F: GET /sitemap.xml 17 URL + 새 가이드');
+        const appLive44 = await fetch(b44 + '/app.js?v=' + V44);
+        ok(appLive44.status === 200 && (await appLive44.text()).includes('easy-connect'), '44F: GET /app.js?v=' + V44 + ' → 원클릭 UI 포함');
+        const rIdx44 = await fetch(b44 + '/');
+        const idxBody44 = await rIdx44.text();
+        ok(idxBody44.includes('/app.js?v=' + V44) && idxBody44.includes('/cookie.js?v=' + V44), '44F: index.html 자산 버전 ' + V44);
+      } finally {
+        await s44.close();
+      }
+    } catch (e) {
+      ok(false, '44 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
+    }
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     45. 🍪 로그인 회원 쿠키 동의 계정 동기화 (2027-01-03)
+     ═══════════════════════════════════════════════════════════════════ */
+  await (async () => {
+    section('45. 🍪 쿠키 동의 계정 동기화 — users 컬럼 마이그레이션 · POST /api/auth/cookie-consent(401/400/200) · /api/me 노출 · 재시작 유지 · cookie.js 로그인 동기화');
+    try {
+      const V45 = '20270103-2';
+      /* ── 45-A. DB 스키마 + 구DB 자동 마이그레이션 ── */
+      const dbNew45 = await dbLib.openDB(path.join(tmpDir(), 'cookie-new.sqlite'));
+      const uCols45 = dbNew45.all('PRAGMA table_info(users)').map((c) => c.name);
+      ok(uCols45.includes('cookie_consent') && uCols45.includes('cookie_consent_at'), '45A: 새 DB users 에 cookie_consent · cookie_consent_at 컬럼');
+      dbNew45.close();
+      const migFile45 = path.join(tmpDir(), 'biseotalk.sqlite');
+      const dbOld45 = await dbLib.openDB(migFile45);
+      dbOld45.db.run('DROP TABLE users');
+      dbOld45.db.run("CREATE TABLE users (id TEXT PRIMARY KEY, google_sub TEXT NOT NULL, email TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', picture TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, last_login_at INTEGER)");
+      dbOld45.db.run("INSERT INTO users (id, google_sub, email, name, picture, created_at, last_login_at) VALUES ('u_old45','sub-old45','old45@example.test','옛회원','',1,1)");
+      dbOld45.save(); dbOld45.close();
+      const dbMig45 = await dbLib.openDB(migFile45);
+      const uColsMig45 = dbMig45.all('PRAGMA table_info(users)').map((c) => c.name);
+      ok(uColsMig45.includes('cookie_consent') && uColsMig45.includes('cookie_consent_at'), '45A: 구DB 재오픈 시 users 에 쿠키 동의 컬럼 자동 추가');
+      const oldRow45 = dbMig45.get('SELECT * FROM users WHERE id = ?', ['u_old45']);
+      ok(oldRow45 && oldRow45.email === 'old45@example.test' && oldRow45.name === '옛회원' && oldRow45.cookie_consent === '' && oldRow45.cookie_consent_at === null, '45A: 기존 회원 행 보존 · 새 컬럼 기본값(빈 값·NULL)');
+      dbMig45.close();
+
+      /* ── 45-B. 서버 통합 — Google 로그인 목업 2명 ── */
+      const gUsers45 = {
+        'code-u45': { sub: 'sub-u45', email: 'u45@example.test', name: '성환45' },
+        'code-v45': { sub: 'sub-v45', email: 'v45@example.test', name: '민수45' },
+      };
+      const mock45 = createMockAI();
+      const router45 = async (url, init) => {
+        if (String(url).startsWith('https://oauth2.googleapis.com/token')) {
+          const body = new URLSearchParams(String((init && init.body) || ''));
+          const usr = gUsers45[body.get('code')] || gUsers45['code-u45'];
+          const payload = { iss: 'https://accounts.google.com', aud: 'cid45.apps.googleusercontent.com', sub: usr.sub, email: usr.email, name: usr.name, picture: '', exp: Math.floor(Date.now() / 1000) + 3600 };
+          const idt = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify(payload)).toString('base64url') + '.sig';
+          return jsonRes(200, { id_token: idt });
+        }
+        return mock45.fetch(url, init);
+      };
+      const env45 = { GOOGLE_CLIENT_ID: 'cid45.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'secret45' };
+      const dataDir45 = tmpDir();
+      const s45 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dataDir45, fetchImpl: router45, silent: true, env: env45 });
+      const st45 = await s45.start();
+      const b45 = 'http://127.0.0.1:' + st45.port;
+      const anon45 = httpClient(b45);
+      async function login45(code) {
+        const go = await fetch(b45 + '/api/auth/google/start', { redirect: 'manual' });
+        const state = new URL(go.headers.get('location') || 'http://x/').searchParams.get('state');
+        const cb = await fetch(b45 + '/api/auth/google/callback?code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(state), { redirect: 'manual' });
+        const loc = cb.headers.get('location') || '';
+        const m = /login=([^&]+)/.exec(loc);
+        return m ? decodeURIComponent(m[1]) : '';
+      }
+      try {
+        const tok45 = await login45('code-u45');
+        const tokV45 = await login45('code-v45');
+        ok(tok45.startsWith('s_') && tokV45.startsWith('s_'), '45B: 회원 U·V Google 로그인 세션 발급');
+        const cU45 = httpClient(b45); cU45.token = tok45;
+        const cV45 = httpClient(b45); cV45.token = tokV45;
+
+        eq((await anon45.req('POST', '/api/auth/cookie-consent', { consent: 'all' }, { noAuth: true })).status, 401, '45B: 비로그인 POST /api/auth/cookie-consent 401');
+        eq((await anon45.req('POST', '/api/auth/cookie-consent', { consent: 'all' }, { token: 's_bogus45' })).status, 401, '45B: 가짜 세션 토큰 401');
+        for (const bad of ['', 'yes', 'ALL', 'essential2', 'none']) {
+          const r = await cU45.req('POST', '/api/auth/cookie-consent', { consent: bad });
+          ok(r.status === 400 && r.data.error === 'bad_cookie_consent', '45B: 잘못된 동의 값 400 (' + JSON.stringify(bad) + ')');
+        }
+        eq((await cU45.req('POST', '/api/auth/cookie-consent', {})).status, 400, '45B: consent 없음 400');
+        eq((await cU45.req('POST', '/api/auth/cookie-consent', { consent: 'all', extra: 'x' })).status, 200, '45B: 여분 필드가 있어도 허용 200');
+        eq(JSON.stringify((await cU45.req('GET', '/api/me')).data.user.cookieConsent), JSON.stringify('all'), '45B: 저장 후 /api/me user.cookieConsent === all');
+        const meAll45 = await cU45.req('GET', '/api/me');
+        ok(Number(meAll45.data.user.cookieConsentAt) > 0, '45B: /api/me user.cookieConsentAt 시각 포함');
+        const rEss45 = await cU45.req('POST', '/api/auth/cookie-consent', { choice: 'essential' });
+        ok(rEss45.status === 200 && rEss45.data.ok === true && rEss45.data.cookieConsent === 'essential' && Number(rEss45.data.cookieConsentAt) > 0, '45B: choice 별칭으로 essential 저장 200');
+        const meEss45 = await cU45.req('GET', '/api/me');
+        ok(meEss45.data.user.cookieConsent === 'essential', '45B: 다시 조회해도 최신 값(essential)');
+        const meV45 = await cV45.req('GET', '/api/me');
+        ok(meV45.data.user.cookieConsent === '' && meV45.data.user.cookieConsentAt === null, '45B: 다른 회원 계정은 영향 없음(빈 값)');
+        const rowU45 = s45.db.get('SELECT cookie_consent, cookie_consent_at FROM users WHERE email = ?', ['u45@example.test']);
+        ok(rowU45.cookie_consent === 'essential' && Number(rowU45.cookie_consent_at) > 0, '45B: DB users 행에 동의·시각 저장');
+        const meResp45 = JSON.stringify((await cU45.req('GET', '/api/me')).data);
+        ok(meResp45.includes('"cookieConsent":"essential"'), '45B: /api/me 응답에 cookieConsent 필드');
+      } finally {
+        await s45.close();
+      }
+      const dbAfter45 = await dbLib.openDB(path.join(dataDir45, 'biseotalk.sqlite'));
+      ok(dbAfter45.get('SELECT cookie_consent FROM users WHERE email = ?', ['u45@example.test']).cookie_consent === 'essential', '45B: 서버 종료 후 파일 DB 에 동의 유지');
+      dbAfter45.close();
+
+      /* ── 45-C. cookie.js — 로그인 회원만 계정 동기화 · 비로그인은 기존 그대로 ── */
+      const ck45 = fs.readFileSync(path.join(ROOT, 'public/cookie.js'), 'utf8');
+      for (const t of ["SESSION_KEY = 'biseo.session'", "'/api/auth/cookie-consent'", "'/api/me'", 'function syncFromServer', 'function pushConsentToAccount', 'function readSessionToken', "Authorization': 'Bearer ' + tok", 'keepalive: true', "source: 'account'", 'syncFromServer: syncFromServer', 'pushConsentToAccount(c);']) ok(ck45.includes(t), '45C: cookie.js 마커: ' + t);
+      ok(ck45.includes('if (!tok) return Promise.resolve(null);') && ck45.includes("if (!tok || (c !== 'all' && c !== 'essential')) return Promise.resolve(false);"), '45C: 비로그인(세션 없음)이면 서버 요청 없음');
+      ok(ck45.includes("var KEY = 'biseotalk_cookie_consent_v1';"), '45C: 기존 localStorage 키(biseotalk_cookie_consent_v1) 호환 유지');
+      ok(ck45.indexOf('if (readSessionToken()) {') > 0 && ck45.indexOf('syncFromServer().then') > 0, '45C: boot 에서 로그인 상태면 계정 동의 동기화');
+      ok(ck45.indexOf('hideBanner();') > 0 && ck45.indexOf('notify(server);') > 0, '45C: 계정 값 적용 시 로컬 저장 + 배너 숨김 + 광고 반영(notify)');
+      ok(!/innerHTML\b|outerHTML|insertAdjacentHTML|document\.write/.test(ck45), '45C: cookie.js innerHTML 0 (textContent/createElement만)');
+      const app45 = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+      ok(app45.includes('window.BiseoCookieConsent.syncFromServer()'), '45C: app.js 로그인 후 쿠키 동의 계정 동기화 호출');
+      const fb45 = fs.readFileSync(path.join(ROOT, 'public/feedback.js'), 'utf8');
+      ok(fb45.includes('window.BiseoCookieConsent.syncFromServer()'), '45C: feedback.js 로그인 후 동기화 호출');
+      const idx45 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+      ok(idx45.includes('/cookie.js?v=' + V45) && idx45.includes('/cookie.css?v=' + V45), '45C: index.html cookie.js/css 버전 ' + V45);
+      const ckCss45 = fs.readFileSync(path.join(ROOT, 'public/cookie.css'), 'utf8');
+      ok(ckCss45.includes('.cookie-banner'), '45C: cookie.css 배너 스타일 유지');
+    } catch (e) {
+      ok(false, '45 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
     }
   })();
 

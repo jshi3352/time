@@ -392,11 +392,39 @@
   [내비 · i18n · sitemap]
    · 첫 화면 상단 내비·푸터 + 공개 문서 14장(소개·FAQ·정책 3장·가이드 9장) 상/하단 내비에 '피드백' 링크 · i18n.js EN '피드백': 'Feedback'
    · sitemap.xml 에 https://biseotalk.com/feedback.html 추가 (15 → 16 URL)
-   · SW_CACHE·정적 자산 버전 20270103-1 일괄 갱신
+   · SW_CACHE·정적 자산 버전 20270103-2 일괄 갱신
   [검증] tests/biseotalk.test.js 섹션 43 추가(308건) — DB 스키마/구DB 마이그레이션 · 마크업/CSP · 공개/비밀글 마스킹 · 이메일·IP해시·user_id 비노출 · 허니팟·레이트리밋(429) ·
          관리자 401/403 · 상태/답변/숨김/삭제 · 댓글 CRUD·is_admin·comment_count · XSS 문자열은 JSON 데이터로만 · sitemap 16 URL
          자동 검증 4978건 통과 · Playwright E2E 61/61 (데스크톱 1280×1000 · 모바일 390×844 · 관리자 페이지 — 임시 DB만 사용, 라이브 DB 무변경)
-         · 스크린샷 downloads/biseotalk_feedback_desktop.png · downloads/biseotalk_feedback_mobile.png · downloads/biseotalk_admin_feedback_desktop.png · ?v=20270103-1
+         · 스크린샷 downloads/biseotalk_feedback_desktop.png · downloads/biseotalk_feedback_mobile.png · downloads/biseotalk_admin_feedback_desktop.png · ?v=20270103-2
+
+  [45] 2027-01-03 🚀 초보자 원클릭 연결(Claude · Gemini CLI · Codex CLI) + 🍪 로그인 회원 쿠키 동의 계정 동기화
+  [public/app.js · styles.css · i18n.js — 🚀 초보자 원클릭 연결 (기존 [🔌 외부 비서 초대] 탭 맨 위)]
+   · [🚀 초보자 원클릭 연결] 카드 — 1단계 "어디에 연결하세요?" 쉬운 탭 3종(🧠 Claude · ✨ Gemini CLI · 💻 Codex CLI)
+   · 2단계 [🔑 방 열쇠 만들고 복사하기] 한 번 → 외부 비서 자동 생성(이름 겹치면 '클로드 2'…) + 내 방 열쇠가 담긴 한 줄 명령 표시·클립보드 자동 복사 → [📋 복사]로 재복사
+     · Claude Code: claude mcp add --transport http biseotalk <주소> --header "Authorization: Bearer b_…"
+     · Gemini CLI: gemini mcp add -s user --transport http biseotalk <주소> --header "Authorization: Bearer b_…"
+     · Codex CLI: node -e "…" 한 줄 — ~/.codex/config.toml 의 [mcp_servers.biseotalk] 를 http_headers 로 안전하게 다시 씀(여러 번 실행해도 1블록)
+     · Claude 탭에는 Claude 앱(PC·웹) 안내(설정 → 커넥터 → 사용자 지정 커넥터 추가 · API 키 · Authorization: Bearer) + [📋 주소 복사] · [📋 열쇠 복사]
+   · 3단계 "이걸 붙여 넣고 첫 인사로 '안녕!'이라고 써 보세요" + 한 줄 차이 안내("PC·프로그램이 켜져 있을 때만 답장해요. PC가 꺼져 있어도 1~3초 자동 답장을 원하면 [🔑 내 API 키] 탭을 쓰세요!")
+   · 기술 용어(Streamable HTTP · JSON-RPC 2.0 · Authorization: Bearer · read_room_messages/send_room_message · 설정 파일 예시 · REST 대안)는 접히는 <details> "🛠 개발자용 상세 보기" 안에만 — 설정 복사 버튼 포함
+   · 실제 방 열쇠(b_…)는 모달에서 발급 직후에만 명령/상세에 담김 · 공개 문서·HTML·JS 에 토큰 리터럴 0건 · innerHTML 0(textContent/el만) · 다크/라이트 CSS · KO/EN 문구 47개 추가
+  [인앱 사용 가이드 · FAQ · 공개 가이드 · sitemap]
+   · 인앱 사용 가이드 'AI 비서 초대' 섹션 맨 아래 → 🔗 /guides/connect-claude-gemini-codex.html 링크 (guide-more-link)
+   · FAQ Q8 · 함께 보면 좋은 글 → 같은 가이드 링크 / 허브 문구 '실전 9편'
+   · 신규 공개 가이드 public/guides/connect-claude-gemini-codex.html — 한글 3,376자(2,000자 이상) · 준비 → 1단계 → 2단계 → 3단계 → 4단계 → 자주 막히는 곳 3가지 → API 키 방식 차이 → 개발자용 상세(details)
+   · guides/index.html 새 카드(초보자 · 원클릭) · 카드 9장 · cat-connect 3 · sitemap.xml 16 → 17 URL · about '9편의 실전 글'
+  [🍪 쿠키 동의 계정 동기화 — lib/db.js · server.js · cookie.js · app.js · feedback.js]
+   · users 테이블에 cookie_consent('' | 'all' | 'essential') · cookie_consent_at 추가 (구DB 는 ensureColumn 안전 마이그레이션 · 기존 행 보존)
+   · GET /api/me → user.cookieConsent · user.cookieConsentAt 포함
+   · POST /api/auth/cookie-consent — 로그인 필수(401) · 'all' | 'essential' 만 허용(400 bad_cookie_consent) · choice 별칭 허용 · 저장 후 { ok:true, cookieConsent, cookieConsentAt }
+   · cookie.js — 로그인 세션(biseo.session)이 있으면 /api/me 로 계정의 동의를 받아 이 기기에 저장하고 배너 숨김(+ notify → 광고 반영 · 계정 값이 이 기기 선택보다 최신이면 계정 값을 따름) · 기기에만 있고 계정이 비어 있으면 1회 계정에 올림 · 버튼 클릭 시 localStorage + 계정에 비동기 저장(실패는 조용히 무시)
+   · 비로그인 방문자는 기존과 동일(localStorage 'biseotalk_cookie_consent_v1' 만 · 서버 요청 0) · app.js·feedback.js 로그인 직후 syncFromServer() 호출
+  [검증] tests/biseotalk.test.js 섹션 44·45 추가 — 44: 탭 3종·3단계 문구·복사 버튼·접히는 details·EN 사전·가이드 링크·공개 가이드 2,000자↑·카드 9장·sitemap 17·토큰 리터럴 0·명령 생성(Claude/Gemini/Codex)·Codex 명령 실제 실행해 config.toml 기록·/api/mcp initialize·첫 인사 send_room_message·CSP
+        45: users 컬럼 마이그레이션·/api/auth/cookie-consent 401/400/200·/api/me 노출·다른 회원 분리·재시작 후 유지·cookie.js 마커·로그인 후 동기화 호출
+         자동 검증 5,169건 통과 · Playwright E2E 96/96 (데스크톱 1280×1000 · 모바일 390×844 · EN 모드 — 임시 DB만 사용, 라이브 DB 무변경 · 콘솔 오류 0 · 가로 넘침 0)
+         · 스크린샷 downloads/biseotalk_easy_cli_connect_desktop.png · downloads/biseotalk_guide_cli_desktop.png · downloads/biseotalk_guide_cli_mobile.png · ?v=20270103-2 (SW_CACHE 포함)
+
 
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함

@@ -110,7 +110,9 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL DEFAULT '',
   picture TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
-  last_login_at INTEGER
+  last_login_at INTEGER,
+  cookie_consent TEXT NOT NULL DEFAULT '',
+  cookie_consent_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS user_sessions (
   token_hash TEXT PRIMARY KEY,
@@ -270,6 +272,9 @@ class BiseoDB {
     ensureColumn(this, 'external_bots', 'last_seen_at', 'INTEGER');
     ensureColumn(this, 'messages', 'seq', 'INTEGER');
     ensureColumn(this, 'rooms', 'last_seq', 'INTEGER NOT NULL DEFAULT 0');
+    // 2027-01-03 — 로그인 계정에 쿠키 동의 저장(폰·PC 어디서 열어도 한 번만 누르면 다시 안 뜸) · 구DB 안전 마이그레이션
+    ensureColumn(this, 'users', 'cookie_consent', "TEXT NOT NULL DEFAULT ''");
+    ensureColumn(this, 'users', 'cookie_consent_at', 'INTEGER');
     this.migrateMessageSeq();
     this.db.run('CREATE INDEX IF NOT EXISTS idx_messages_room_seq ON messages(room_id, seq)');
     this.save();

@@ -127,6 +127,10 @@
     } catch (e) {
       if (e.status === 401) { setSession(''); S.user = null; S.isAdmin = false; }
     }
+    /* 로그인 직후 계정에 저장된 쿠키 동의를 이 기기에도 적용 (2027-01-03) */
+    if (S.user && window.BiseoCookieConsent && typeof window.BiseoCookieConsent.syncFromServer === 'function') {
+      try { window.BiseoCookieConsent.syncFromServer(); } catch (e2) { /* ignore */ }
+    }
   }
   async function logout() {
     const tok = S.session;

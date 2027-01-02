@@ -1622,7 +1622,22 @@ async function createBiseoServer(options) {
     if (!s) return sendError(res, 401, 'login_required', '로그인이 필요해요.');
     /* 🛠️ 관리자 여부 — ADMIN_EMAIL 과 로그인 이메일이 같을 때만 true (값 자체는 내려주지 않음 · /api/admin/* 는 서버 requireAdmin 이 계속 막는다) */
     const isAdmin = Boolean(adminEnabled && s.user.email && String(s.user.email).toLowerCase() === adminEmail);
-    res.json({ ok: true, user: { id: s.user.id, name: s.user.name, email: s.user.email, picture: s.user.picture, isAdmin } });
+    res.json({ ok: true, user: { id: s.user.id, name: s.user.name, email: s.user.email, picture: s.user.picture, isAdmin, cookieConsent: s.user.cookie_consent || '', cookieConsentAt: s.user.cookie_consent_at || null } });
+  });
+
+  /* 🍪 로그인 계정에 쿠키 동의 저장 (2027-01-03) — 'all' | 'essential' 만 허용.
+     폰·PC·다른 브라우저 어디서 열어도 한 번 누르면 다시 배너가 뜨지 않도록 계정에 보관한다. */
+  app.post('/api/auth/cookie-consent', (req, res) => {
+    const s = resolveSession(req);
+    if (!s) return sendError(res, 401, 'login_required', '로그인이 필요해요.');
+    const raw = req.body && (req.body.consent !== undefined ? req.body.consent : req.body.choice);
+    const consent = String(raw === undefined || raw === null ? '' : raw).trim();
+    if (consent !== 'all' && consent !== 'essential') {
+      return sendError(res, 400, 'bad_cookie_consent', "쿠키 동의 값은 'all'(모두 허용) 또는 'essential'(필수만 허용) 중에서 골라 주세요.");
+    }
+    const t = now();
+    db.run('UPDATE users SET cookie_consent = ?, cookie_consent_at = ? WHERE id = ?', [consent, t, s.user.id]);
+    res.json({ ok: true, cookieConsent: consent, cookieConsentAt: t });
   });
 
   /* 공개 전역 공지 배너 — 켜져 있을 때만 문구를 내려준다 (기본 OFF) */

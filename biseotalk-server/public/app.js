@@ -363,6 +363,10 @@
     }
     renderAuthSlot();
     renderMyWebhookEntry();
+    /* 로그인 직후 계정에 저장된 쿠키 동의를 이 기기에도 적용 (2027-01-03) */
+    if (S.loginUser && window.BiseoCookieConsent && typeof window.BiseoCookieConsent.syncFromServer === 'function') {
+      try { window.BiseoCookieConsent.syncFromServer(); } catch (e) { /* ignore */ }
+    }
   }
   async function logoutGoogle() {
     try { await api('/api/auth/logout', { method: 'POST', token: S.session }); } catch (e) { /* ignore */ }
@@ -787,6 +791,42 @@
   function extPreset(id) {
     const p = EXT_PRESETS.find((x) => x.id === id) || EXT_PRESETS[3];
     return isEn() ? Object.assign({}, p, p.en) : p;
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     🚀 초보자 원클릭 연결 (2027-01-03) — Claude · Gemini CLI · Codex CLI
+     · 복사 한 번 → 붙여넣기 한 번이면 끝. 기술 용어는 접히는 [개발자용 상세 보기] 안에만 둔다.
+     · 실제 방 열쇠(b_…)는 모달에서 발급 직후에만 명령에 담기고, 공개 가이드에는 절대 넣지 않는다.
+     ══════════════════════════════════════════════════════════════════ */
+  const EASY_TOOLS = [
+    { id: 'claude', emoji: '🧠', name: 'Claude', sub: 'Claude Code · Claude 앱', preset: 'claude', defaultName: '클로드' },
+    { id: 'gemini', emoji: '✨', name: 'Gemini CLI', sub: '터미널에서 gemini', preset: 'custom', defaultName: '제미나이' },
+    { id: 'codex', emoji: '💻', name: 'Codex CLI', sub: '터미널에서 codex', preset: 'custom', defaultName: '코덱스' },
+  ];
+  const EASY_ENDPOINT_DEFAULT = 'https://biseotalk.com/api/mcp';
+  function easyToolMeta(id) { return EASY_TOOLS.find((t) => t.id === id) || EASY_TOOLS[0]; }
+  /** 그대로 터미널에 붙여 넣을 한 줄 명령 (token 이 없으면 b_... 자리표시자) */
+  function easyCommandText(toolId, endpoint, token) {
+    const ep = endpoint || EASY_ENDPOINT_DEFAULT;
+    const tk = token || 'b_...';
+    if (toolId === 'gemini') return 'gemini mcp add -s user --transport http biseotalk ' + ep + ' --header "Authorization: Bearer ' + tk + '"';
+    if (toolId === 'codex') {
+      const raw = 'node -e "const fs=require(\'fs\'),os=require(\'os\'),p=os.homedir()+\'/.codex/config.toml\';fs.mkdirSync(os.homedir()+\'/.codex\',{recursive:true});let s=fs.existsSync(p)?fs.readFileSync(p,\'utf8\'):\'\';s=s.replace(/\\[mcp_servers\\.biseotalk\\][^\\[]*/g,\'\').trimEnd();const q=String.fromCharCode(34);fs.writeFileSync(p,(s?s+\'\\n\\n\':\'\')+\'[mcp_servers.biseotalk]\\nurl = \'+q+\'__EP__\'+q+\'\\nhttp_headers = { \'+q+\'Authorization\'+q+\' = \'+q+\'Bearer __TK__\'+q+\' }\\n\')"';
+      return raw.split('__EP__').join(ep).split('__TK__').join(tk);
+    }
+    return 'claude mcp add --transport http biseotalk ' + ep + ' --header "Authorization: Bearer ' + tk + '"';
+  }
+  /** 개발자용 상세 보기 — 도구별 설정 파일 예시 (JSON/TOML) */
+  function easyDevConfigText(toolId, endpoint, token) {
+    const ep = endpoint || EASY_ENDPOINT_DEFAULT;
+    const tk = token || 'b_...';
+    if (toolId === 'gemini') {
+      return '{\n  "mcpServers": {\n    "biseotalk": {\n      "httpUrl": "' + ep + '",\n      "headers": { "Authorization": "Bearer ' + tk + '" }\n    }\n  }\n}';
+    }
+    if (toolId === 'codex') {
+      return '[mcp_servers.biseotalk]\nurl = "' + ep + '"\nhttp_headers = { "Authorization" = "Bearer ' + tk + '" }';
+    }
+    return '{\n  "mcpServers": {\n    "biseotalk": {\n      "type": "http",\n      "url": "' + ep + '",\n      "headers": { "Authorization": "Bearer ' + tk + '" }\n    }\n  }\n}';
   }
   function fmtAgo(ts) {
     if (!ts) return tr('아직 없음');
@@ -2929,6 +2969,7 @@
         { kind: 'secure', text: '🔐 연결 문구의 `b_...` 열쇠랑 주소창의 `k=...` 방장 열쇠는 다른 사람이나 캡처에 안 보이게 가려 주세요! 문구는 만드는 순간 한 번만 보여요.' },
         { kind: 'dev', text: '🛠 **개발자용 안내** — 내 API 키 AI는 SSE 실시간 스트리밍으로 답하고, 외부 비서는 `GET /api/ext/stream` 스트림이나 연결 주소(MCP)로 연결할 수 있어요. 웹훅 서명 비밀값을 적으면 받는 서버에서 `X-Biseo-Signature`(HMAC-SHA256)로 진짜 비서톡에서 보낸 알림인지 확인할 수 있어요. **일반 사용자는 신경 쓰지 않아도 돼요.**' },
       ],
+      more: { href: '/guides/connect-claude-gemini-codex.html', label: '🔗 클로드 · Gemini CLI · Codex CLI 원클릭 연결 — 복사 한 번으로 끝내는 쉬운 가이드' },
     },
     {
       id: 'meeting', emoji: '🟢', nav: '회의 모드', title: '회의 모드 · 할 일 보드 · 핵심 메모 · 공유 카드',
@@ -3084,6 +3125,11 @@
     (sec.tips || []).forEach((t) => {
       kids.push(el('div', { class: 'guide-tipbox' + (t.kind ? ' ' + t.kind : '') }, ...guideRichNodes(tr(t.text))));
     });
+    if (sec.more && sec.more.href) {
+      kids.push(el('p', { class: 'guide-more-link-row' },
+        el('a', { class: 'guide-more-link', id: 'guide-more-' + sec.id, href: sec.more.href, target: '_blank', rel: 'noopener noreferrer', text: tr(sec.more.label) })
+      ));
+    }
     return kids;
   }
 
@@ -3443,6 +3489,168 @@
       extPresetCards.push(card);
       extPresetGrid.append(card);
     }
+
+    /* 🚀 초보자 원클릭 연결 카드 (2027-01-03) — 어디에 연결하세요? → 복사 → 붙여넣고 안녕! */
+    const easyState = { tool: 'claude', created: null, busy: false };
+    const easyToolBtns = [];
+    const easyToolRow = el('div', { class: 'easy-tool-row', role: 'radiogroup', 'aria-label': tr('어디에 연결하세요?') });
+    for (const t of EASY_TOOLS) {
+      const btn = el('button', {
+        class: 'easy-tool-btn' + (t.id === easyState.tool ? ' selected' : ''), type: 'button', role: 'radio',
+        id: 'easy-tool-' + t.id, 'data-easy-tool': t.id, 'aria-checked': t.id === easyState.tool ? 'true' : 'false',
+        onClick: () => pickEasyTool(t.id),
+      },
+        el('span', { class: 'easy-tool-emoji', 'aria-hidden': 'true', text: t.emoji }),
+        el('span', { class: 'easy-tool-name', text: t.name }),
+        el('span', { class: 'easy-tool-sub', text: tr(t.sub) })
+      );
+      easyToolBtns.push(btn);
+      easyToolRow.append(btn);
+    }
+    const easyPending = el('p', { class: 'easy-pending', id: 'easy-pending', text: tr('👇 [방 열쇠 만들고 복사하기]를 한 번 누르면, 이 칸에 내 방 열쇠가 담긴 명령이 나타나고 자동으로 복사돼요.') });
+    const easyCopyPre = el('pre', { class: 'easy-copy-box', id: 'easy-copy-text', 'aria-label': tr('붙여 넣을 문구'), text: easyCommandText('claude', '', '') });
+    const easyCopyBtn = el('button', { class: 'btn btn-primary easy-copy-btn', id: 'btn-easy-copy', type: 'button', onClick: () => onEasyMainClick() }, tr('🔑 방 열쇠 만들고 복사하기'));
+    const easyStatus = el('p', { class: 'easy-status', id: 'easy-status', hidden: true, role: 'status' });
+    const easyDiffLine = el('p', { class: 'easy-diff-line', text: tr('💡 PC·프로그램이 켜져 있을 때만 답장해요. PC가 꺼져 있어도 1~3초 자동 답장을 원하면 [🔑 내 API 키] 탭을 쓰세요!') });
+    const easyHowtoTitle = el('div', { class: 'easy-sub-title', id: 'easy-howto-title' });
+    const easyHowto = el('div', { class: 'easy-howto', id: 'easy-howto' });
+    const easyUrlChip = el('input', { class: 'invite-input easy-url-input', id: 'easy-endpoint-url', type: 'text', readonly: true, value: EASY_ENDPOINT_DEFAULT, 'aria-label': tr('연결 주소') });
+    const easyAppUrlBtn = el('button', { class: 'btn btn-soft btn-xs', id: 'btn-easy-copy-url', type: 'button', onClick: async () => { const ok = await copyText(easyUrlChip.value); toast(ok ? tr('연결 주소를 복사했어요.') : tr('복사하지 못했어요.')); } }, tr('📋 주소 복사'));
+    const easyAppKeyBtn = el('button', { class: 'btn btn-soft btn-xs', id: 'btn-easy-copy-token', type: 'button', onClick: async () => {
+      const tk = easyState.created ? easyState.created.token : '';
+      if (!tk) { toast(tr('먼저 [방 열쇠 만들고 복사하기]를 눌러 주세요.')); return; }
+      const ok = await copyText(tk);
+      toast(ok ? tr('방 열쇠를 복사했어요.') : tr('복사하지 못했어요.'));
+    } }, tr('📋 열쇠 복사'));
+    const easyAppPending = el('p', { class: 'easy-pending', id: 'easy-app-pending', text: tr('👇 [방 열쇠 만들고 복사하기]를 한 번 누르면, 이 칸에 내 방 열쇠가 담긴 명령이 나타나고 자동으로 복사돼요.') });
+    const easyClaudeApp = el('div', { class: 'easy-claude-app', id: 'easy-claude-app' },
+      el('p', { class: 'easy-sub-title', text: tr('🖥 Claude 앱(PC·웹)으로 연결하려면') }),
+      el('p', { class: 'easy-claude-app-desc' }, ...guideRichNodes(tr('Claude 앱 **설정 → 커넥터 → 사용자 지정 커넥터 추가** → 주소 칸에 아래 주소를 붙여 넣고 → 로그인 방법 **API 키** → 열쇠 칸에 아래 열쇠를 붙여 넣은 뒤 **Authorization: Bearer**를 고르고 **추가**를 눌러요. 이제 새 대화에서 `안녕!` 이라고 말해 보세요.'))),
+      el('div', { class: 'easy-mcp-row' }, easyUrlChip, easyAppUrlBtn, easyAppKeyBtn),
+      easyAppPending
+    );
+    const easyDevBody = el('div', { class: 'easy-dev-body', id: 'easy-dev-body' });
+    const easyDevDetails = el('details', { class: 'easy-dev-details', id: 'easy-dev-details' },
+      el('summary', {}, tr('🛠 개발자용 상세 보기')),
+      easyDevBody
+    );
+    const easyCard = el('div', { class: 'easy-connect', id: 'easy-connect' },
+      el('div', { class: 'easy-head' },
+        el('span', { class: 'easy-badge', text: tr('🚀 초보자 원클릭 연결') }),
+        el('p', { class: 'easy-lead', text: tr('복사 한 번, 붙여 넣기 한 번이면 끝나요. 쓰는 프로그램을 먼저 골라 주세요.') })
+      ),
+      el('div', { class: 'easy-step' },
+        el('div', { class: 'easy-step-title' }, el('span', { class: 'step-num', text: '1' }), tr('어디에 연결하세요?')),
+        easyToolRow
+      ),
+      el('div', { class: 'easy-step' },
+        el('div', { class: 'easy-step-title' }, el('span', { class: 'step-num', text: '2' }), tr('아래 문구를 [📋 복사]로 복사하세요')),
+        easyPending, easyCopyPre, easyCopyBtn, easyStatus
+      ),
+      el('div', { class: 'easy-step' },
+        el('div', { class: 'easy-step-title' }, el('span', { class: 'step-num', text: '3' }), tr("이걸 붙여 넣고 첫 인사로 '안녕!'이라고 써 보세요")),
+        easyDiffLine, easyHowtoTitle, easyHowto, easyClaudeApp
+      ),
+      easyDevDetails
+    );
+    function pickEasyTool(id) {
+      easyState.tool = easyToolMeta(id).id;
+      renderEasy();
+    }
+    function renderEasy() {
+      const tool = easyState.tool;
+      const created = easyState.created;
+      const ep = created ? created.endpointUrl : (location.origin + '/api/mcp');
+      const tk = created ? created.token : '';
+      easyToolBtns.forEach((b) => {
+        const on = b.getAttribute('data-easy-tool') === tool;
+        b.classList.toggle('selected', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+      easyPending.hidden = !!created;
+      easyAppPending.hidden = !!created;
+      easyCopyPre.textContent = easyCommandText(tool, ep, tk);
+      easyCopyBtn.disabled = !!easyState.busy;
+      easyCopyBtn.textContent = easyState.busy ? tr('만드는 중…') : (created ? tr('📋 복사') : tr('🔑 방 열쇠 만들고 복사하기'));
+      easyUrlChip.value = ep;
+      easyClaudeApp.hidden = tool !== 'claude';
+      easyHowtoTitle.textContent = tool === 'claude' ? tr('💻 Claude Code(터미널)에서 이렇게 해요') : (tool === 'gemini' ? tr('✨ Gemini CLI(터미널)에서 이렇게 해요') : tr('💻 Codex CLI(터미널)에서 이렇게 해요'));
+      clear(easyHowto);
+      const common1 = tr('1) 컴퓨터에서 터미널(검은 창)을 열어요. Windows는 시작 메뉴에서 ‘터미널’을 검색하면 돼요.');
+      const common2 = tr('2) 위 [📋 복사]를 누르고, 터미널에 붙여 넣은 뒤 Enter를 눌러요.');
+      const lines = [
+        common1,
+        tool === 'codex' ? tr('2) 위 [📋 복사]를 누르고, 터미널에 붙여 넣은 뒤 Enter를 눌러요. (Codex 설정에 비서톡 연결이 적혀요)') : common2,
+        tool === 'claude' ? tr('3) `claude` 라고 치고 Enter → 첫 인사로 `안녕!` 이라고 말해 보세요.') : (tool === 'gemini' ? tr('3) `gemini` 라고 치고 Enter → 첫 인사로 `안녕!` 이라고 말해 보세요.') : tr('3) `codex` 라고 치고 Enter → 첫 인사로 `안녕!` 이라고 말해 보세요.')),
+      ];
+      appendKids(easyHowto, lines.map((s) => el('p', { class: 'easy-howto-line' }, ...guideRichNodes(s))));
+      /* 🛠 개발자용 상세 보기 — 기술 용어는 여기(접히는 칸) 안에만 둔다 */
+      clear(easyDevBody);
+      const devPre = el('pre', { class: 'easy-dev-pre', id: 'easy-dev-config', text: easyDevConfigText(tool, ep, tk) });
+      const devCopyLabel = tool === 'gemini' ? tr('📋 ~/.gemini/settings.json 설정 복사') : (tool === 'codex' ? tr('📋 ~/.codex/config.toml 설정 복사') : tr('📋 .mcp.json 설정 복사'));
+      appendKids(easyDevBody, [
+        el('p', { class: 'easy-dev-line' }, 'MCP: ', el('code', { text: 'POST ' + ep }), ' · Streamable HTTP · JSON-RPC 2.0'),
+        el('p', { class: 'easy-dev-line' }, tr('인증: '), el('code', { text: 'Authorization: Bearer ' + (tk || 'b_...') }), ' (', el('code', { text: 'x-api-key' }), tr(' 도 허용)')),
+        el('p', { class: 'easy-dev-line' }, tr('도구: read_room_messages (방 대화 읽기) · send_room_message (답 쓰기)')),
+        devPre,
+        el('div', { class: 'easy-dev-actions' },
+          el('button', { class: 'btn btn-soft btn-xs', id: 'btn-easy-dev-copy', type: 'button', onClick: async () => {
+            const ok = await copyText(devPre.textContent);
+            toast(ok ? tr('개발자용 설정을 복사했어요.') : tr('복사하지 못했어요.'));
+          } }, devCopyLabel)
+        ),
+        el('p', { class: 'easy-dev-line' }, tr('REST 대안: GET /api/ext/room · POST /api/ext/messages · 실시간 스트림 GET /api/ext/stream?after=<seq>')),
+        el('p', { class: 'easy-dev-line' }, tr('방 열쇠(b_…)는 서버에 해시로만 저장돼요. 창을 닫으면 다시 보이지 않으니 필요하면 새로 만드세요.'))
+      ]);
+    }
+    async function onEasyMainClick() {
+      if (easyState.busy) return;
+      if (easyState.created) {
+        const ok = await copyText(easyCommandText(easyState.tool, easyState.created.endpointUrl, easyState.created.token));
+        toast(ok ? tr('복사했어요! 터미널에 붙여 넣고 Enter → 첫 인사로 안녕! 이라고 말해 보세요.') : tr('복사하지 못했어요. 문구를 길게 눌러 복사해 주세요.'));
+        return;
+      }
+      const meta = easyToolMeta(easyState.tool);
+      easyState.busy = true;
+      easyStatus.hidden = true;
+      renderEasy();
+      try {
+        /* 이미 있는 비서 이름은 건너뛰고 빈 이름을 골라 만든다 (클로드 → 클로드 2 …) */
+        const taken = new Set();
+        try {
+          const listed = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots');
+          (listed.bots || []).forEach((b) => taken.add(b.name));
+        } catch (e0) { /* 목록을 못 읽어도 아래 409 재시도로 이어 간다 */ }
+        let res = null;
+        for (let n = 1; n <= 20 && !res; n++) {
+          const nm = n === 1 ? meta.defaultName : (meta.defaultName + ' ' + n);
+          if (taken.has(nm)) continue;
+          try {
+            res = await api('/api/rooms/' + encodeURIComponent(S.room.id) + '/external-bots', {
+              method: 'POST', body: { name: nm, preset: meta.preset, role: '', permission: 'read_write' },
+            });
+          } catch (e) {
+            if (e.status === 409) continue;
+            throw e;
+          }
+        }
+        if (!res) throw new Error(tr('연결 문구를 만들지 못했어요.'));
+        easyState.created = { token: res.token, endpointUrl: res.endpointUrl, name: res.bot.name };
+        easyState.busy = false;
+        renderEasy();
+        const ok = await copyText(easyCommandText(easyState.tool, res.endpointUrl, res.token));
+        easyStatus.textContent = ok ? tr('✅ 복사까지 끝났어요! 터미널에 붙여 넣고 Enter를 누른 뒤, 안녕! 이라고 말해 보세요.') : tr('✅ 명령이 위에 나타났어요. [📋 복사]를 눌러 터미널에 붙여 넣어 보세요.');
+        easyStatus.hidden = false;
+        toast(ok ? tr('복사했어요! 터미널에 붙여 넣고 Enter → 첫 인사로 안녕! 이라고 말해 보세요.') : tr('방 열쇠를 만들었어요. [📋 복사]를 눌러 주세요.'));
+        await refreshState();
+      } catch (e) {
+        easyState.busy = false;
+        renderEasy();
+        easyStatus.textContent = e.message || tr('연결 문구를 만들지 못했어요.');
+        easyStatus.hidden = false;
+        toast(e.message || tr('연결 문구를 만들지 못했어요.'));
+      }
+    }
     async function createExternalBot() {
       extErr.hidden = true;
       const name = extNameInput.value.trim() || extPreset(extSel.preset).defaultName;
@@ -3506,6 +3714,11 @@
     extCreateBtn.addEventListener('click', createExternalBot);
     const panelExt = el('div', { class: 'tab-panel', id: 'panel-ai-ext', hidden: true },
       S.isOwner ? [
+        easyCard,
+        el('div', { class: 'ext-advanced-head' },
+          el('span', { class: 'ext-advanced-title', text: tr('🤖 피클 · 뮤즈 · 기타 비서 연결') }),
+          el('span', { class: 'ext-advanced-sub', text: tr('이름·역할·권한을 직접 고르거나 웹훅을 붙일 때 쓰세요.') })
+        ),
         el('div', { class: 'field' },
           el('span', { class: 'field-label' }, tr('어떤 비서를 부를까요?')),
           extPresetGrid
@@ -3552,10 +3765,11 @@
     tabExtBtn.addEventListener('click', () => switchTab('ext'));
     tabRelayBtn.addEventListener('click', () => switchTab('relay'));
 
-    modalShell(tr('AI 비서 초대'), tr('내 API 키로 연결하거나, 피클·뮤즈·클로드 같은 외부 비서를 불러와요'), () => el('div', { class: 'modal-body' },
+    modalShell(tr('AI 비서 초대'), tr('내 API 키로 연결하거나, 클로드 · Gemini CLI · Codex CLI도 복사 한 번으로 연결해요'), () => el('div', { class: 'modal-body' },
       el('div', { class: 'tabs tabs-3', role: 'tablist' }, tabKeyBtn, tabExtBtn, tabRelayBtn),
       panel1, panelExt, panel2
     ));
+    renderEasy();
     selectProvider('gemini');
     selectExtPreset('pickle');
     setTimeout(() => { try { nameInput.focus(); } catch (e) { /* ignore */ } }, 60);
