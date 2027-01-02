@@ -9,7 +9,42 @@
 const crypto = require('crypto');
 const netguard = require('./netguard');
 
+/* ── 자기 참조 웹훅 차단 (2027-01-02) ─────────────────────────────────────
+   외부 비서 웹훅 칸에 비서톡 자신의 개인 연결 주소(/api/webhooks/boss/...)나
+   비서톡 자기 서버(/api/...)를 넣으면 메시지 1건마다 발신 → 수신 400 왕복이 생긴다.
+   저장 시점(400 self_webhook_not_allowed)과 발신 시점(fireWebhooks) 모두에서 막는다. */
+const SELF_WEBHOOK_ERROR = 'self_webhook_not_allowed';
+const SELF_BLOCKED_REASON = 'self_blocked';
+const SELF_WEBHOOK_MESSAGE = '내 전용 연결 주소(또는 비서톡 자기 주소)는 외부 비서 웹훅 칸에 넣을 수 없어요. 피클·뮤즈 같은 외부 앱은 웹훅을 비워 두시면 됩니다.';
+const SELF_WEBHOOK_HOSTS = ['biseotalk.com', 'www.biseotalk.com', 'biseo.apexscalping.com', 'localhost', '127.0.0.1', '::1', '0.0.0.0'];
+const SELF_BOSS_PATH_RE = /\/api\/webhooks\/boss(?:\/|$|\?|#)/i;
+const SELF_API_PATH_RE = /^\/api(?:\/|$)/i;
+
+function normalizeHost(hostname) {
+  return String(hostname || '').trim().toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
+}
+
+/**
+ * 자기 자신을 가리키는 웹훅 주소인지 검사 (동기 · 실패해도 예외 없음).
+ *  ① 경로에 /api/webhooks/boss/ 가 있으면 호스트와 무관하게 자기 참조
+ *  ② 호스트가 비서톡 본인 서버(biseotalk.com · www · biseo.apexscalping.com · localhost · 127.0.0.1 …)이면서 /api/ 로 향하면 자기 참조
+ */
+function isSelfWebhookUrl(raw) {
+  if (typeof raw !== 'string') return false;
+  const s = raw.trim();
+  if (!s) return false;
+  if (SELF_BOSS_PATH_RE.test(s)) return true;
+  let u;
+  try { u = new URL(s); } catch (e) { return false; }
+  const host = normalizeHost(u.hostname);
+  if (!host || !SELF_WEBHOOK_HOSTS.includes(host)) return false;
+  let path = String(u.pathname || '');
+  try { path = decodeURIComponent(path); } catch (e) { /* 원문 그대로 검사 */ }
+  return SELF_API_PATH_RE.test(path);
+}
+
 function validateWebhookUrl(raw) {
+  if (isSelfWebhookUrl(raw)) return { ok: false, reason: SELF_BLOCKED_REASON };
   return netguard.validatePublicHttpsUrl(raw, { maxLength: 1000 });
 }
 
@@ -58,4 +93,7 @@ async function deliver(opts) {
   return { ok: false, status, error: 'http_' + status };
 }
 
-module.exports = { validateWebhookUrl, signBody, deliver };
+module.exports = {
+  SELF_WEBHOOK_ERROR, SELF_BLOCKED_REASON, SELF_WEBHOOK_MESSAGE, SELF_WEBHOOK_HOSTS,
+  isSelfWebhookUrl, validateWebhookUrl, signBody, deliver,
+};

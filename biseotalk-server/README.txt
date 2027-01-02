@@ -252,6 +252,20 @@
   [API] GET /api/rooms/:id/delivery-logs?limit=20  (기존 requireAuth 방 권한 · 기본 20 · 상한 50 · 최신순 · no-store)
   [검증] tests/biseotalk.test.js 섹션 37 · 로컬 Playwright E2E(데스크톱 바운딩 박스 panel.right <= chat.left 실측 · 모바일 칩/시트/토스트)
 
+▶ 🛡️ 자기 참조 웹훅 차단 — 2027-01-02 추가
+  [문제] 외부 비서 웹훅 칸에 비서톡 자신의 개인 연결 주소(https://biseotalk.com/api/webhooks/boss/whk_…)를 넣으면
+        메시지 1건마다 보냄 → 400 + 받음 → 400 왕복이 4건씩 생김(self-bounce)
+  [차단 규칙 — lib/webhook.js isSelfWebhookUrl · validateWebhookUrl]
+   · 경로에 /api/webhooks/boss/ 가 있으면 호스트와 무관하게 자기 참조(대소문자 무관 · URL 인코딩 포함)
+   · 호스트가 biseotalk.com · www.biseotalk.com · biseo.apexscalping.com · localhost · 127.0.0.1 · [::1] · 0.0.0.0 이면서 /api/ 로 향할 때
+   · 외부 비서 웹훅 저장/수정/초대(POST·PATCH /api/rooms/:id/external-bots) → 400 { error:'self_webhook_not_allowed', message:'내 전용 연결 주소(또는 비서톡 자기 주소)는 외부 비서 웹훅 칸에 넣을 수 없어요. 피클·뮤즈 같은 외부 앱은 웹훅을 비워 두시면 됩니다.' }
+   · 이미 DB 에 저장된 자기 참조 URL 도 fireWebhooks 발신 시점에 스킵(네트워크 요청 0 · 수신 400 0 · failed 로그 1건 http_code='self_blocked') — 임의 삭제 없음
+   · 기존 SSRF 가드(localhost·사설 IP·http → bad_webhook_url)와 조화 — 정상 외부 https://example.com/hook 허용
+  [UI] 외부 비서 웹훅 설정(🔔) · 수정(✏️) · 초대(🔌) 입력칸에 자기 주소 감지 즉시 노란 경고 박스(.webhook-self-warning, id webhook-self-warning / ext-edit-webhook-self-warning / ext-webhook-self-warning)
+       저장 시 서버 400 메시지를 모달 안에 그대로 표시 · 실시간 전달 창은 self_blocked 를 "자기 주소 차단" 으로 표시(KO/EN)
+  [초보자 안내] 인앱 사용 가이드(api 섹션) 첫 행 "🧭 웹훅 주소, 언제 넣나요?" + 공개 가이드 /guides/webhook-vs-polling-basics.html 상단 .wh-quick 표 + FAQ Q10 보강(KO/EN i18n)
+  [검증] tests/biseotalk.test.js 섹션 38 · 로컬 Playwright E2E(경고 즉시 표시 · 400 차단 · 스크린샷 downloads/biseotalk_self_webhook_block.png)
+
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
   · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store

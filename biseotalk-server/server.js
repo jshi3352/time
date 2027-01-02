@@ -1365,10 +1365,25 @@ async function createBiseoServer(options) {
   }
 
   /* ── 아웃바운드 웹훅 ──────────────────────────────────────────────── */
+  /** 외부 비서 웹훅 주소 검증 — 자기 참조 주소(개인 연결 주소·비서톡 자기 서버 /api/)는 400 self_webhook_not_allowed */
+  function validateExternalWebhookInput(raw) {
+    const wv = webhookSvc.validateWebhookUrl(String(raw));
+    if (wv.ok) return { ok: true, url: wv.url };
+    if (wv.reason === webhookSvc.SELF_BLOCKED_REASON) {
+      return { ok: false, code: webhookSvc.SELF_WEBHOOK_ERROR, message: webhookSvc.SELF_WEBHOOK_MESSAGE };
+    }
+    return { ok: false, code: 'bad_webhook_url', message: '웹훅 주소는 공개 https:// 주소만 쓸 수 있어요. (localhost·사설 IP·http 불가)' };
+  }
   function fireWebhooks(roomId, event, payload) {
     const bots = db.all("SELECT * FROM external_bots WHERE room_id = ? AND enabled = 1 AND webhook_url IS NOT NULL AND webhook_url <> ''", [roomId]);
     if (!bots.length) return 0;
     for (const bot of bots) {
+      /* 자기 참조 주소는 예전 DB 에 남아 있어도 발신 자체를 막는다 — 400 왕복 루프 0 */
+      if (webhookSvc.isSelfWebhookUrl(bot.webhook_url)) {
+        pushDeliveryLog(roomId, { direction: 'out', targetLabel: bot.name, status: 'failed', httpCode: webhookSvc.SELF_BLOCKED_REASON, createdAt: now() });
+        if (!silent) console.warn('[biseotalk] webhook 자기 주소 차단 bot=' + bot.id + ' event=' + event);
+        continue;
+      }
       let secret = '';
       try { if (bot.webhook_secret_enc) secret = cryptoSvc.decrypt(bot.webhook_secret_enc, masterKey); } catch (e) { secret = ''; }
       const deliveryId = cryptoSvc.randomId('whd_', 8);
@@ -2236,8 +2251,8 @@ async function createBiseoServer(options) {
     let webhookUrl = '';
     let webhookSecretEnc = null;
     if (body.webhookUrl !== undefined && body.webhookUrl !== null && String(body.webhookUrl).trim() !== '') {
-      const wv = webhookSvc.validateWebhookUrl(String(body.webhookUrl));
-      if (!wv.ok) return sendError(res, 400, 'bad_webhook_url', '웹훅 주소는 공개 https:// 주소만 쓸 수 있어요. (localhost·사설 IP·http 불가)');
+      const wv = validateExternalWebhookInput(String(body.webhookUrl));
+      if (!wv.ok) return sendError(res, 400, wv.code, wv.message);
       webhookUrl = wv.url;
       const sec = typeof body.webhookSecret === 'string' ? body.webhookSecret.trim() : '';
       if (sec && (sec.length < 8 || sec.length > 128)) return sendError(res, 400, 'bad_webhook_secret', '웹훅 서명 비밀값은 8~128자로 정해 주세요.');
@@ -2285,8 +2300,8 @@ async function createBiseoServer(options) {
         webhookUrl = '';
         webhookSecretEnc = null;
       } else {
-        const wv = webhookSvc.validateWebhookUrl(raw);
-        if (!wv.ok) return sendError(res, 400, 'bad_webhook_url', '웹훅 주소는 공개 https:// 주소만 쓸 수 있어요. (localhost·사설 IP·http 불가)');
+        const wv = validateExternalWebhookInput(raw);
+        if (!wv.ok) return sendError(res, 400, wv.code, wv.message);
         webhookUrl = wv.url;
         if (!webhookSecretEnc) webhookSecretEnc = cryptoSvc.encrypt(cryptoSvc.randomToken('whs_', 24), masterKey);
       }

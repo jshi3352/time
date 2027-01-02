@@ -2081,9 +2081,19 @@ html[data-theme="dark"] .webhook-dev-details { background: rgba(255, 255, 255, .
 html[data-theme="dark"] .webhook-dev-details > summary { color: var(--dk-text-2); }
 html[data-theme="dark"] .webhook-dev-details[open] > summary { color: var(--dk-text); }
 
+/* 🛡️ 자기 참조 웹훅 경고 (2027-01-02) — 외부 비서 웹훅 칸에 내 연결 주소·비서톡 자기 주소를 넣었을 때 즉시 표시 */
+.webhook-self-warning {
+  margin-top: 8px; padding: 9px 12px; border-radius: 11px;
+  font-size: 12.3px; font-weight: 700; line-height: 1.55; word-break: keep-all; overflow-wrap: anywhere;
+  color: #92400e; background: #fffbeb; border: 1px solid #fcd34d;
+}
+.webhook-self-warning[hidden] { display: none; }
+html[data-theme="dark"] .webhook-self-warning { color: #FDE68A; background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .45); }
+
 @media (max-width: 420px) {
   .webhook-callout-title { font-size: 13px; }
   .webhook-callout-text { font-size: 11.8px; }
+  .webhook-self-warning { font-size: 11.8px; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════

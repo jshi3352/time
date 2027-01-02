@@ -808,6 +808,13 @@
     "{kind} 1건 · {phrase} · {time}": "{kind} 1 · {phrase} · {time}",
     "아직 전달 기록이 없어요": "No delivery records yet",
     "눌러서 자세히 보기": "Tap for details",
+
+    /* ── 🛡️ 자기 참조 웹훅 차단 (2027-01-02) ── */
+    "내 전용 연결 주소(또는 비서톡 자기 주소)는 외부 비서 웹훅 칸에 넣을 수 없어요. 피클·뮤즈 같은 외부 앱은 웹훅을 비워 두시면 됩니다.": "You cannot use your private connection URL (or BiseoTalk's own address) as an external assistant webhook. External apps such as Pickle and Muse work fine with the webhook left empty.",
+    "자기 주소 차단": "Own address blocked",
+    /* ── 🧭 사용 가이드: 웹훅 주소, 언제 넣나요? 한눈에 정리 (2027-01-02) ── */
+    "🧭 웹훅 주소, 언제 넣나요?": "🧭 When do I enter a webhook URL?",
+    "**피클 · 뮤즈(외부 앱 비서)** → 웹훅을 **비워 두세요!** 건드리지 않아도 주기 확인으로 답장해요. · **제미나이 · 클로드 · 챗지피티** → 웹훅 필요 없어요! **[🤖 AI 초대] → [🔑 내 API 키]** 탭에 API 키만 넣으면 1~3초 실시간 답장. · **Make · Zapier · 직접 만든 자동화 도구** → 이때만 **내 전용 연결 주소**를 그 도구 쪽에 붙여 넣어요. 비서톡 외부 비서 웹훅 칸에 우리 집 주소(`biseotalk.com/api/webhooks/boss/...`)를 넣으면 편지가 나갔다 되돌아오니 넣지 마세요!": "**Pickle · Muse (external app assistants)** → leave the webhook **empty!** They still reply by periodic check without you touching anything. · **Gemini · Claude · ChatGPT** → no webhook needed! Just put your API key in the **[🤖 AI invite] → [🔑 My API key]** tab for 1–3 second live replies. · **Make · Zapier · your own automation tool** → only then paste your **private connection URL** into that tool. If you put our own address (`biseotalk.com/api/webhooks/boss/...`) in BiseoTalk's external assistant webhook field, the letter goes out and bounces right back, so do not enter it!",
   };
 
   function detectLang() {

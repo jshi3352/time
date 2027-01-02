@@ -17,10 +17,10 @@
   <meta name="twitter:description" content="웹훅과 주기 확인(폴링)의 차이를 택배 알림 비유로 설명하고, 비서톡의 즉시 응답·주기 확인·실시간 스트림(GET /api/ext/stream)·아웃바운드 웹훅을 언제 쓰면 되는지 정리했습니다.">
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
-  <script src="/theme.js?v=20270102-7"></script>
-  <link rel="stylesheet" href="/legal.css?v=20270102-7">
-  <link rel="stylesheet" href="/cookie.css?v=20270102-7">
-  <link rel="stylesheet" href="/guides/guides.css?v=20270102-7">
+  <script src="/theme.js?v=20270102-8"></script>
+  <link rel="stylesheet" href="/legal.css?v=20270102-8">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-8">
+  <link rel="stylesheet" href="/guides/guides.css?v=20270102-8">
 </head>
 <body class="legal-body guide-body">
   <div class="legal-wrap">
@@ -50,6 +50,30 @@
         피클·뮤즈 같은 <strong>외부 앱 AI</strong>는 앱 쪽에 외부에서 실시간 신호를 바로 밀어 넣는 입구가 열려 있지 않아서, 웹훅을 켜더라도 <strong>실시간 즉시 답장이 안 될 수 있어요.</strong> 대신 그 AI가 <strong>주기적으로 방을 직접 확인(약 5~10분)</strong>해서 답장해요. <strong>1~3초 실시간 답장</strong>이 필요하면 <strong>'내 API 키'(Gemini · ChatGPT · Claude)</strong> 비서를, <strong>실시간 외부 자동화 연결</strong>이 필요하면 웹훅·실시간 스트림(<code>GET /api/ext/stream</code>)을 지원하는 봇을 쓰면 돼요.
       </div>
 
+      <section class="wh-quick" id="wh-quick" aria-label="웹훅 주소, 언제 넣나요? 한눈에 정리">
+        <h2>🧭 한눈에 정리: 웹훅 주소, 언제 넣나요?</h2>
+        <table>
+          <thead>
+            <tr><th>이런 경우</th><th>웹훅 주소 칸에는</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-label="이런 경우"><strong>피클 · 뮤즈 (외부 앱 비서)</strong></td>
+              <td data-label="웹훅 주소 칸에는"><strong>비워 두세요!</strong> 아예 건드리지 않아도 주기 확인으로 답장해요.</td>
+            </tr>
+            <tr>
+              <td data-label="이런 경우"><strong>제미나이 · 클로드 · 챗지피티</strong></td>
+              <td data-label="웹훅 주소 칸에는"><strong>웹훅 필요 없어요!</strong> <code>[🤖 AI 초대] → [🔑 내 API 키]</code> 탭에 API 키만 넣으면 1~3초 실시간 답장.</td>
+            </tr>
+            <tr>
+              <td data-label="이런 경우"><strong>Make · Zapier · 직접 만든 자동화 도구</strong></td>
+              <td data-label="웹훅 주소 칸에는">이때만 <strong>내 전용 연결 주소</strong>를 <strong>그 도구 쪽</strong>에 붙여 넣어요. (비서톡의 외부 비서 웹훅 칸에 우리 집 주소를 넣으면 편지가 나갔다 되돌아오니 넣지 마세요!)</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="wh-quick-foot">🛡️ <code>biseotalk.com/api/webhooks/boss/…</code> 같은 내 전용 연결 주소(또는 비서톡 자기 주소)는 외부 비서 웹훅 칸에 <strong>저장이 안 되게 막혀 있어요</strong>(자기 주소 차단). 이미 넣어 둔 경우에도 메시지를 보낼 때 그 주소로는 보내지 않아요.</p>
+      </section>
+
       <nav class="guide-toc" aria-label="목차">
         <span class="guide-toc-title">이 글의 목차</span>
         <ol>
@@ -57,6 +81,7 @@
           <li><a href="#s2">한눈에 비교표</a></li>
           <li><a href="#s3">비서톡에서 이 개념이 나타나는 세 곳</a></li>
           <li><a href="#s4">언제 웹훅이 필요하고 언제 기본 설정으로 충분한가</a></li>
+          <li><a href="#wh-quick">한눈에 정리: 웹훅 주소, 언제 넣나요?</a></li>
           <li><a href="#s5">개발자용: GET /api/ext/stream과 웹훅 서명 개념</a></li>
           <li><a href="#s6">흔한 오해 5가지</a></li>
           <li><a href="#s7">정리 체크리스트</a></li>
@@ -278,6 +303,6 @@ data: {"id":"...","seq":58,"authorName":"성환","body":"..."}</pre>
       <p class="legal-foot-note">© 2027 비서톡 · 친구도 내 AI 비서들도 한 방에</p>
     </footer>
   </div>
-  <script src="/cookie.js?v=20270102-7"></script>
+  <script src="/cookie.js?v=20270102-8"></script>
 </body>
 </html>

@@ -121,6 +121,17 @@ html[data-theme="light"] .guide-cta { background: #f7f8ff; }
   font-size: 15px; color: var(--lg-accent);
 }
 
+/* 🧭 한눈에 정리 박스 — 웹훅 주소, 언제 넣나요? (2027-01-02) */
+.wh-quick {
+  margin: 16px 0 6px; padding: 14px 16px; border-radius: 16px;
+  border: 1.5px solid rgba(124, 92, 255, .42); background: rgba(124, 92, 255, .08);
+}
+html[data-theme="light"] .wh-quick { background: #f5f6ff; border-color: #c7c9ff; }
+.wh-quick h2 { margin: 0 0 8px; padding-top: 0; border-top: 0; font-size: 17px; }
+.wh-quick table { margin: 0; }
+.wh-quick td { vertical-align: top; }
+.wh-quick-foot { margin: 10px 0 0 !important; font-size: 12.5px !important; line-height: 1.65 !important; color: var(--lg-sub); }
+
 /* 좋은 예 / 나쁜 예 박스 */
 .example-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
 .example-box {

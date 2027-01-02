@@ -2055,6 +2055,30 @@
     if (i >= 0) S.externalBots[i] = bot; else S.externalBots.push(bot);
     renderSidebar();
   }
+  /* ── 자기 참조 웹훅 차단 (2027-01-02) — 서버 lib/webhook.js 와 같은 판정 ──
+     외부 비서 웹훅 칸에 비서톡 개인 연결 주소(/api/webhooks/boss/…)나 자기 서버(/api/…)를 넣으면
+     메시지마다 400 왕복이 생기므로 입력 즉시 친절한 경고를 보여 주고, 저장은 서버가 400 self_webhook_not_allowed 로 막는다. */
+  const SELF_WEBHOOK_HOSTS_CLIENT = ['biseotalk.com', 'www.biseotalk.com', 'biseo.apexscalping.com', 'localhost', '127.0.0.1', '::1', '0.0.0.0'];
+  function isSelfWebhookUrlClient(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return false;
+    if (/\/api\/webhooks\/boss(?:\/|$|\?|#)/i.test(s)) return true;
+    let u;
+    try { u = new URL(s); } catch (e) { return false; }
+    const host = String(u.hostname || '').toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '');
+    if (!SELF_WEBHOOK_HOSTS_CLIENT.includes(host)) return false;
+    let path = String(u.pathname || '');
+    try { path = decodeURIComponent(path); } catch (e) { /* 원문 그대로 검사 */ }
+    return /^\/api(?:\/|$)/i.test(path);
+  }
+  function webhookSelfWarningNode(input, id) {
+    const warn = el('p', { class: 'webhook-self-warning', id: id, role: 'alert', hidden: true, text: tr('내 전용 연결 주소(또는 비서톡 자기 주소)는 외부 비서 웹훅 칸에 넣을 수 없어요. 피클·뮤즈 같은 외부 앱은 웹훅을 비워 두시면 됩니다.') });
+    const sync = () => { warn.hidden = !isSelfWebhookUrlClient(input.value); };
+    input.addEventListener('input', sync);
+    input.addEventListener('change', sync);
+    sync();
+    return warn;
+  }
   /** v3 — 외부 비서 웹훅 알림 주소 설정 모달 (방장 전용 · https:// 만) */
   async function openWebhookModal(bot) {
     if (!S.isOwner || !S.room) return;
@@ -2115,6 +2139,7 @@
       el('div', { class: 'field' },
         el('label', { class: 'field-label', for: 'webhook-url' }, tr('알림 받을 웹훅 주소 ') + ' ', el('span', { class: 'optional' }, tr('(개발자용 · 선택)'))),
         urlInput,
+        webhookSelfWarningNode(urlInput, 'webhook-self-warning'),
         el('p', { class: 'field-hint', text: tr('직접 만든 서버 주소를 적어요. 일반 사용자는 비워 두고 창을 닫아도 돼요. (https:// 공개 주소만 · 응답 4초 제한)') })
       ),
       el('details', { class: 'webhook-dev-details', id: 'webhook-dev-details' },
@@ -2206,6 +2231,7 @@
       el('div', { class: 'field' },
         el('label', { class: 'field-label', for: 'ext-edit-webhook' }, tr('알림 받을 웹훅 주소 ') + ' ', el('span', { class: 'optional' }, tr('(개발자용 · 선택)'))),
         webhookInput,
+        webhookSelfWarningNode(webhookInput, 'ext-edit-webhook-self-warning'),
         el('p', { class: 'field-hint', text: tr('직접 서버를 운영하는 개발자만 적는 항목이에요. 일반 사용자는 비워 두면 돼요. (비워 두면 웹훅 알림을 꺼요 · https:// 공개 주소만)') })
       ),
       externalAiNoticeBox('ext-edit-external-ai-notice'),
@@ -2766,6 +2792,7 @@
         '**응답 상태 배지 읽는 법** — 비서 이름 옆 배지를 보면 그 비서가 어떻게 답하는지 알 수 있어요. 아래 표를 참고해요.',
       ],
       rows: [
+        { label: '🧭 웹훅 주소, 언제 넣나요?', text: '**피클 · 뮤즈(외부 앱 비서)** → 웹훅을 **비워 두세요!** 건드리지 않아도 주기 확인으로 답장해요. · **제미나이 · 클로드 · 챗지피티** → 웹훅 필요 없어요! **[🤖 AI 초대] → [🔑 내 API 키]** 탭에 API 키만 넣으면 1~3초 실시간 답장. · **Make · Zapier · 직접 만든 자동화 도구** → 이때만 **내 전용 연결 주소**를 그 도구 쪽에 붙여 넣어요. 비서톡 외부 비서 웹훅 칸에 우리 집 주소(`biseotalk.com/api/webhooks/boss/...`)를 넣으면 편지가 나갔다 되돌아오니 넣지 마세요!' },
         { label: '⚡ 즉시 응답', text: '**내 API 키**로 연결한 AI(제미나이·챗GPT·클로드)예요. 부르면 1~3초 만에 실시간으로 답해요.' },
         { label: '⏱ 주기 확인', text: '피클(5분)·뮤즈(10분)처럼 정해진 주기에 방을 확인하는 **외부 비서**예요. 옆에 마지막으로 확인한 시각(방금 확인 · 3분 전 확인 등)이 함께 보여요.' },
         { label: '🛠️ 작업 중 / ✅ 완료', text: '비서가 오래 걸리는 일을 하는 중이면 🛠️ 작업 중, 끝나면 ✅ 완료 배지가 붙어요.' },
@@ -3312,6 +3339,7 @@
         el('div', { class: 'field' },
           el('label', { class: 'field-label', for: 'ext-webhook' }, tr('알림 받을 웹훅 주소 ') + ' ', el('span', { class: 'optional' }, tr('(개발자용 · 선택)'))),
           extWebhookInput,
+          webhookSelfWarningNode(extWebhookInput, 'ext-webhook-self-warning'),
           el('p', { class: 'field-hint', text: tr('직접 서버를 운영하는 개발자만 적는 선택 항목이에요. 일반 사용자·피클/뮤즈 연결 시에는 비워 두면 돼요. (https:// 공개 주소만 · 최대 4초)') }),
           externalAiNoticeBox('ext-create-external-ai-notice')
         ),
@@ -3928,9 +3956,13 @@
     const raw = String((log && log.targetLabel) || '').trim();
     return raw && raw !== '개인 연결 주소' ? raw : tr('연결 주소');
   }
+  function isSelfBlockedDelivery(log) {
+    return !!(log && log.status === 'failed' && String(log.httpCode || '').toLowerCase() === 'self_blocked');
+  }
   function deliveryPhrase(log) {
     const st = log && log.status;
     if (st === 'sending') return tr('연결 주소로 보냈어요');
+    if (isSelfBlockedDelivery(log)) return tr('자기 주소 차단');
     if (log && log.direction === 'in') {
       if (st === 'duplicate') return tr('이미 받은 신호라 건너뛰었어요');
       if (st === 'failed') return tr('못 보냈어요 · 다시 시도');
@@ -3943,7 +3975,7 @@
     const out = !!(log && log.direction === 'out');
     const st = (log && log.status) || 'ok';
     const cls = st === 'failed' ? 'failed' : (st === 'duplicate' ? 'dup' : 'ok');
-    const code = String((log && log.httpCode) || '').slice(0, 24);
+    const code = isSelfBlockedDelivery(log) ? '' : String((log && log.httpCode) || '').slice(0, 24);
     const kind = out ? tr('메시지') : tr('신호');
     const phrase = deliveryPhrase(log);
     const time = fmtTime((log && log.createdAt) || Date.now());
@@ -4024,7 +4056,7 @@
     const root = $('#toast-root');
     if (!root || !log) return;
     const failed = log.status === 'failed';
-    const code = String(log.httpCode || '').slice(0, 24);
+    const code = isSelfBlockedDelivery(log) ? '' : String(log.httpCode || '').slice(0, 24);
     const phrase = deliveryPhrase(log);
     const text = (failed && code) ? (phrase + ' (' + code + ')') : phrase;
     try { const prev = root.querySelector('[data-delivery-toast="1"]'); if (prev) prev.remove(); } catch (e) { /* ignore */ }
