@@ -1451,7 +1451,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270102-10') && home.text.includes('styles.css?v=20270102-10') && home.text.includes('markdown.js?v=20270102-10') && home.text.includes('theme.js?v=20270102-10'), '정적 자산 버전 쿼리 갱신(?v=20270102-10)');
+    ok(home.text.includes('app.js?v=20270102-11') && home.text.includes('styles.css?v=20270102-11') && home.text.includes('markdown.js?v=20270102-11') && home.text.includes('theme.js?v=20270102-11'), '정적 자산 버전 쿼리 갱신(?v=20270102-11)');
 
     /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
     {
@@ -2466,7 +2466,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270102-10') && pageHtml.includes('/theme.js?v=20270102-10') && pageHtml.includes('/share.js?v=20270102-10'), '공유 페이지 정적 자산 ?v=20270102-10');
+    ok(pageHtml.includes('/share.css?v=20270102-11') && pageHtml.includes('/theme.js?v=20270102-11') && pageHtml.includes('/share.js?v=20270102-11'), '공유 페이지 정적 자산 ?v=20270102-11');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -2772,7 +2772,7 @@ async function adsPwaTests() {
 
     // 9) 정적 마커 — 관리자 카드 · ads.js · cookie.js · PWA · 약관 페이지
     const ah = await c.req('GET', '/admin.html', undefined, { noAuth: true });
-    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-10', '/admin.js?v=20270102-10']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
+    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-11', '/admin.js?v=20270102-11']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
     ok(ah.text.indexOf('ads-panel') > ah.text.indexOf('links-panel') && ah.text.indexOf('ads-panel') < ah.text.indexOf('전역 상단 공지 배너'), 'admin.html: 애드센스 카드가 바로가기 카드 아래·공지 배너 위');
     const aj = (await c.req('GET', '/admin.js', undefined, { noAuth: true })).text;
     for (const tok of ['/api/admin/ads', '/api/admin/ads/parse', 'saveAds', 'extractSnippet', 'updateAdsUI', 'applyAdsForm', 'AD_SLOT_KEYS', 'ads-slot-', 'btn-save-ads', 'btn-ads-extract', 'defaultAds']) ok(aj.includes(tok), 'admin.js 애드센스 마커: ' + tok);
@@ -2812,7 +2812,7 @@ async function adsPwaTests() {
     ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<loc>https://biseotalk.com/privacy.html</loc>') && sm.includes('<loc>https://biseotalk.com/terms.html</loc>') && sm.includes('<loc>https://biseotalk.com/cookies.html</loc>'), 'sitemap.xml 에 / + 정책 3장 포함');
 
     // index.html — 푸터·쿠키 설정 버튼·광고 자리·PWA 메타
-    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-10', '/ads.js?v=20270102-10', '/pwa.js?v=20270102-10', '/cookie.css?v=20270102-10']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
+    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-11', '/ads.js?v=20270102-11', '/pwa.js?v=20270102-11', '/cookie.css?v=20270102-11']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
     ok(home.text.indexOf('id="ad-slot-home-footer"') > home.text.indexOf('class="bento"') && home.text.indexOf('id="ad-slot-home-footer"') < home.text.indexOf('landing-footer'), 'index.html: 첫 화면 하단 광고 자리가 Bento 아래·푸터 위');
     ok(home.text.indexOf('id="ad-slot-room-top"') > home.text.indexOf('room-header') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('id="messages"') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('class="composer-wrap"'), 'index.html: 채팅방 상단 광고 자리가 헤더 아래·입력창 멀리 위');
     ok(!/<script(?![^>]*\bsrc=)/i.test(home.text) && !/\son[a-z]+="/i.test(home.text), 'index.html 인라인 스크립트/핸들러 없음 유지');
@@ -2821,7 +2821,7 @@ async function adsPwaTests() {
 
     // 공유 카드 렌더에 약관 푸터·광고 자리·외부 스크립트
     const shareHtml = sharecardLib.renderShareHtml({ roomTitle: '테스트 회의', body: '**결론**\n- 하나', createdAt: Date.now(), shareId: 'abcDEF1234567890', baseUrl: 'https://biseotalk.com' });
-    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-10', '/ads.js?v=20270102-10', '/cookie.css?v=20270102-10', '/share.css?v=20270102-10', '/share.js?v=20270102-10']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
+    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-11', '/ads.js?v=20270102-11', '/cookie.css?v=20270102-11', '/share.css?v=20270102-11', '/share.js?v=20270102-11']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
     ok(!/<script(?![^>]*\bsrc=)/i.test(shareHtml) && !/\son[a-z]+="/i.test(shareHtml), '공유 카드 페이지 인라인 스크립트/핸들러 없음');
     ok(!shareHtml.includes('k=') && !shareHtml.includes('token_hash'), '공유 카드 페이지에 금지값(k=·token_hash) 없음');
 
@@ -2858,9 +2858,10 @@ async function adsPwaTests() {
     eq(off.status, 200, 'GET /offline.html 200');
     ok(off.text.includes('오프라인') && off.text.includes('다시 시도'), 'offline.html 안내 문구');
     const pwaJs = (await c.req('GET', '/pwa.js', undefined, { noAuth: true })).text;
-    for (const tok of ['beforeinstallprompt', 'appinstalled', "serviceWorker.register('/sw.js'", 'btn-install-app', 'standalone']) ok(pwaJs.includes(tok), 'pwa.js 마커: ' + tok);
+    for (const tok of ['beforeinstallprompt', 'appinstalled', "serviceWorker.register('/sw.js'", 'btn-install-app', 'standalone', 'android-app://', 'getInstalledRelatedApps', 'biseotalk_pwa_installed', 'install-guide-modal', 'data-install-env', 'detectEnv']) ok(pwaJs.includes(tok), 'pwa.js 마커: ' + tok);
     eq((home.text.match(/id="btn-install-app"/g) || []).length, 1, 'index.html: #btn-install-app 1개');
-    ok(/<button id="btn-install-app"[^>]*\bhidden\b/.test(home.text), 'index.html: 앱 설치 칩은 기본 숨김(hidden)');
+    ok(!/<button id="btn-install-app"[^>]*\bhidden\b/.test(home.text), 'index.html: 앱 설치 칩은 기본 숨김 없이 상시 노출(hidden 없음)');
+    ok(home.text.includes('id="install-guide-modal"') && home.text.includes('data-install-guide-close'), 'index.html: 기기별 설치 안내 모달(#install-guide-modal) 마크업');
   } finally {
     await s.close();
   }
@@ -2870,7 +2871,7 @@ async function adsPwaTests() {
    34. 📚 애드센스 승인 보강 — 가이드 허브·실전 8편·소개·FAQ·내비·사이트맵
    ═══════════════════════════════════════════════════════════════════ */
 async function guidesContentTests() {
-  const V4 = '20270102-10';
+  const V4 = '20270102-11';
   const ARTICLES = [
     ['/guides/ai-assistant-group-chat.html', 2800, ['여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법', '역할 분담', '핵심 메모', '할 일 보드', '공유 카드', '실패 패턴']],
     ['/guides/mcp-external-ai-guide.html', 2800, ['MCP', '우체통', 'POST /api/mcp', 'read_room_messages', 'send_room_message', '/api/ext/stream', '방 열쇠', 'SHA-256']],
@@ -4585,7 +4586,7 @@ async function guidesContentTests() {
         const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
         ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
       }
-      ok(ah.text.includes('/admin.css?v=20270102-10'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-10)');
+      ok(ah.text.includes('/admin.css?v=20270102-11'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-11)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
@@ -4894,7 +4895,7 @@ async function guidesContentTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270102-10"></script>'), 'index.html: theme.js?v=20270102-10 로드');
+    ok(html.includes('<script src="/theme.js?v=20270102-11"></script>'), 'index.html: theme.js?v=20270102-11 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -5223,7 +5224,7 @@ async function guidesContentTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270102-10') && html.includes('styles.css?v=20270102-10') && html.includes('theme.js?v=20270102-10') && html.includes('markdown.js?v=20270102-10'), 'index.html: 정적 자산 ?v=20270102-10');
+    ok(html.includes('app.js?v=20270102-11') && html.includes('styles.css?v=20270102-11') && html.includes('theme.js?v=20270102-11') && html.includes('markdown.js?v=20270102-11'), 'index.html: 정적 자산 ?v=20270102-11');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -5659,15 +5660,15 @@ async function guidesContentTests() {
 
     /* ── 35-A. i18n.js 로드 · 기본 html lang="ko" · SEO 메타 그대로 ── */
     ok(html.includes('<html lang="ko">'), 'index.html 기본 <html lang="ko"> 유지(서버 SEO 원문 그대로)');
-    ok(html.includes('<script src="/i18n.js?v=20270102-10"></script>'), 'index.html: i18n.js?v=20270102-10 동기 로드');
+    ok(html.includes('<script src="/i18n.js?v=20270102-11"></script>'), 'index.html: i18n.js?v=20270102-11 동기 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/i18n.js') && html.indexOf('/i18n.js') < html.indexOf('/styles.css') && html.indexOf('/i18n.js') < html.indexOf('</head>'), 'index.html: theme.js → i18n.js → styles.css 순서 · <head> 안 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=\s*"/i.test(html), 'index.html: 인라인 <script>·인라인 핸들러 0 (CSP script-src self 유지)');
     ok(html.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />') && html.includes('<link rel="canonical" href="https://biseotalk.com/">'), 'index.html: 서치콘솔 인증 메타 · canonical 보존');
     ok(html.includes('<meta name="description" content="결론·담당자·할 일이 남는 초간단 AI 회의방. 가입 없이 이름만 쓰고 제미나이·챗GPT·클로드·피클·뮤즈를 한 방에 모아 대화하고 자동 회의록과 할 일 보드까지 정리하세요.">'), 'index.html: 메타 description 보존');
     ok(!html.includes('셋톡') && !i18nSrc.includes('셋톡') && !jsSrc.includes('셋톡'), '"셋톡" 문구 0 (HTML · i18n.js · app.js)');
     ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js CSP script-src: self + 공식 도메인만 · unsafe-inline 없음(그대로)');
-    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-10'"), 'sw.js 캐시 버전 20270102-10 갱신');
-    ok(html.includes('/styles.css?v=20270102-10') && html.includes('/app.js?v=20270102-10') && html.includes('/cookie.js?v=20270102-10'), 'index.html 정적 자산 ?v=20270102-10 갱신');
+    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-11'"), 'sw.js 캐시 버전 20270102-11 갱신');
+    ok(html.includes('/styles.css?v=20270102-11') && html.includes('/app.js?v=20270102-11') && html.includes('/cookie.js?v=20270102-11'), 'index.html 정적 자산 ?v=20270102-11 갱신');
 
     /* ── 35-B. 언어 토글 버튼 — 랜딩·채팅방 헤더 테마 토글 옆 ── */
     ok(/<button id="btn-lang-landing" class="lang-toggle lang-landing-btn" type="button"[^>]*data-lang-toggle>/.test(html), 'index.html: 랜딩 헤더 #btn-lang-landing (data-lang-toggle)');
@@ -5835,15 +5836,15 @@ async function guidesContentTests() {
     const { port: p35 } = await s35.start();
     try {
       const base = 'http://127.0.0.1:' + p35;
-      const rj = await fetch(base + '/i18n.js?v=20270102-10');
+      const rj = await fetch(base + '/i18n.js?v=20270102-11');
       const body = await rj.text();
-      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-10 → 200');
+      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-11 → 200');
       ok((rj.headers.get('content-type') || '').includes('javascript') && body.includes('window.BiseoI18n'), '/i18n.js: JS Content-Type + BiseoI18n 노출');
       const rh = await fetch(base + '/');
       const hb = await rh.text();
-      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-10'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
-      const rc = (await fetch(base + '/cookie.js?v=20270102-10'));
-      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-10 → 200');
+      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-11'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
+      const rc = (await fetch(base + '/cookie.js?v=20270102-11'));
+      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-11 → 200');
       const ra = await fetch(base + '/api/ads/config');
       const aj = await ra.json();
       eq(aj.enabled, false, '/api/ads/config {"enabled":false} 유지');
@@ -6907,10 +6908,10 @@ async function guidesContentTests() {
       const html39 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
       const TV_JSON39 = '{"roomId":"내방ID","sender":"최종보스","messageId":"tv-{{timenow}}","body":"@제미나이 {{ticker}} {{close}} 매수 신호 발생! 짧게 분석해 줘"}';
 
-      /* ── 39-A. 버전 20270102-10 ── */
-      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270102-10'"), '39A: sw.js 캐시 버전 20270102-10');
-      ok(html39.includes('/app.js?v=20270102-10') && html39.includes('/i18n.js?v=20270102-10') && html39.includes('/styles.css?v=20270102-10'), '39A: index.html 정적 자산 ?v=20270102-10');
-      ok(pubGuide39.includes('/guides/guides.css?v=20270102-10') && faq39.includes('/guides/guides.css?v=20270102-10'), '39A: 공개 가이드·FAQ 자산 버전 20270102-10');
+      /* ── 39-A. 버전 20270102-11 ── */
+      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270102-11'"), '39A: sw.js 캐시 버전 20270102-11');
+      ok(html39.includes('/app.js?v=20270102-11') && html39.includes('/i18n.js?v=20270102-11') && html39.includes('/styles.css?v=20270102-11'), '39A: index.html 정적 자산 ?v=20270102-11');
+      ok(pubGuide39.includes('/guides/guides.css?v=20270102-11') && faq39.includes('/guides/guides.css?v=20270102-11'), '39A: 공개 가이드·FAQ 자산 버전 20270102-11');
 
       /* ── 39-B. 인앱 사용 가이드(api 섹션) 트레이딩뷰 카드 ── */
       const guideSrc39 = app39.slice(app39.indexOf('const GUIDE_SECTIONS = ['), app39.indexOf('function guideRichNodes'));
@@ -7059,6 +7060,230 @@ async function guidesContentTests() {
       ok(!/payload|idempotency|rate limit|timing-safe/i.test(app39.slice(app39.indexOf('function renderMyWebhookModal'), app39.indexOf('/* ── WebSocket'))), '39G: 초보자 모달 본문에 어려운 개발 용어(payload 등) 없음 유지');
     } catch (e) {
       ok(false, '39 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
+    }
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     40. 📲 앱 설치 버튼 상시 노출 · 설치된 기기 숨김 · 기기별 설치 안내 모달 (2027-01-02)
+     · index.html: #btn-install-app 에 hidden 없음(상시 노출) · #install-guide-modal 기기 5종 행
+     · pwa.js: beforeinstallprompt 전에도 버튼 표시 · 클릭 시 네이티브/안내 모달 분기
+     · 설치된 기기: standalone · navigator.standalone · referrer android-app:// ·
+       localStorage biseotalk_pwa_installed · getInstalledRelatedApps → 버튼·모달 숨김
+     · 안내 모달은 버튼을 직접 눌렀을 때만 (첫 방문 자동 팝업 없음) · KO/EN · 다크/라이트 CSS
+     ═══════════════════════════════════════════════════════════════════ */
+  await (async () => {
+    section('40. 📲 앱 설치 버튼 상시 노출 · 설치된 기기 숨김 · 기기별 설치 안내 모달');
+    try {
+      const vm40 = require('vm');
+      const html40 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+      const pwaSrc40 = fs.readFileSync(path.join(ROOT, 'public/pwa.js'), 'utf8');
+      const css40 = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+      const i18n40 = require(path.join(ROOT, 'public/i18n.js'));
+      const EN40 = i18n40.EN;
+
+      /* ── 40-A. index.html 마크업 ── */
+      ok(!/<button id="btn-install-app"[^>]*\bhidden\b/.test(html40), '40A: #btn-install-app 에 hidden 없음(상시 노출 기본)');
+      for (const tok of ['id="install-guide-modal"', 'id="install-guide-title"', 'id="install-guide-close"', 'id="install-guide-ok"', 'data-install-env="inapp"', 'data-install-env="android"', 'data-install-env="samsung"', 'data-install-env="ios"', 'data-install-env="desktop"', 'data-install-guide-close']) ok(html40.includes(tok), '40A: index.html 마크업: ' + tok);
+      eq((html40.match(/data-install-env="/g) || []).length, 5, '40A: 설치 안내 기기 행 5개(inapp·android·samsung·ios·desktop)');
+      ok(/<div id="install-guide-modal"[^>]*\bhidden\b/.test(html40), '40A: 안내 모달은 처음에 숨김(hidden) — 첫 방문 자동 팝업 없음');
+      ok(html40.indexOf('id="install-guide-modal"') > html40.indexOf('id="modal-root"'), '40A: 안내 모달은 #modal-root 뒤 별도 루트');
+
+      /* ── 40-B. pwa.js 소스 계약 ── */
+      ok(!pwaSrc40.includes('if (!deferredPrompt) { setInstallVisible(false); return; }'), '40B: 예전 "프롬프트 없으면 버튼 숨김" 동작 제거');
+      for (const tok of ["INSTALLED_KEY = 'biseotalk_pwa_installed'", "indexOf('android-app://') === 0", 'navigator.standalone === true', '(display-mode: standalone)', 'getInstalledRelatedApps', "localStorage.setItem(INSTALLED_KEY, '1')", "addEventListener('appinstalled'", "addEventListener('beforeinstallprompt'", 'setInstallVisible(true);', 'aria-current', 'BiseoPwa']) ok(pwaSrc40.includes(tok), '40B: pwa.js 계약: ' + tok);
+      ok(pwaSrc40.includes('ev.target === modal') && pwaSrc40.includes("ev.key === 'Escape'") && pwaSrc40.includes('data-install-guide-close'), '40B: 안내 모달 닫기 3경로(배경 클릭 · ESC · 닫기 버튼)');
+
+      /* ── 40-C. pwa.js 실제 동작 (vm + 최소 DOM 스텁) ── */
+      function makeSandbox(o) {
+        o = o || {};
+        const store = o.store || {};
+        const winListeners = {};
+        const docListeners = {};
+        function on(bag) { return function (type, fn) { (bag[type] = bag[type] || []).push(fn); }; }
+        function fire(bag, type, ev) { (bag[type] || []).forEach((fn) => fn(ev || {})); }
+        const btn = {
+          hidden: true, attrs: { hidden: '' }, handlers: {},
+          setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'hidden') this.hidden = true; },
+          removeAttribute(k) { delete this.attrs[k]; if (k === 'hidden') this.hidden = false; },
+          addEventListener(t, fn) { (this.handlers[t] = this.handlers[t] || []).push(fn); },
+          click() { fire(this.handlers, 'click', { preventDefault() {} }); },
+        };
+        const rows = ['inapp', 'android', 'samsung', 'ios', 'desktop'].map((env) => {
+          const set = new Set();
+          const attrs = { 'data-install-env': env };
+          return {
+            env, attrs,
+            classList: { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c) },
+            getAttribute: (k) => (k in attrs ? attrs[k] : null),
+            setAttribute: (k, v) => { attrs[k] = String(v); },
+            removeAttribute: (k) => { delete attrs[k]; },
+            isActive: () => set.has('active'),
+          };
+        });
+        const okBtn = { focused: 0, focus() { this.focused++; }, closest: () => okBtn };
+        const closeBtn = { focused: 0, focus() { this.focused++; }, closest: () => closeBtn };
+        const modal = {
+          hidden: true, attrs: { hidden: '' }, handlers: {},
+          setAttribute(k, v) { this.attrs[k] = String(v); if (k === 'hidden') this.hidden = true; },
+          removeAttribute(k) { delete this.attrs[k]; if (k === 'hidden') this.hidden = false; },
+          querySelectorAll(sel) { return sel === '[data-install-env]' ? rows : []; },
+          querySelector(sel) { return sel === '#install-guide-ok' ? okBtn : (sel === '.modal-close' ? closeBtn : null); },
+          addEventListener(t, fn) { (this.handlers[t] = this.handlers[t] || []).push(fn); },
+          clickOn(target) { fire(this.handlers, 'click', { target, preventDefault() {} }); },
+        };
+        const document = {
+          readyState: 'complete',
+          referrer: o.referrer || '',
+          activeElement: btn,
+          getElementById(id) { return id === 'btn-install-app' ? btn : (id === 'install-guide-modal' ? modal : null); },
+          addEventListener: on(docListeners),
+        };
+        const navigator = {
+          userAgent: o.ua || 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+          standalone: !!o.navigatorStandalone,
+          getInstalledRelatedApps: o.relatedApps ? (() => Promise.resolve(o.relatedApps)) : (o.relatedReject ? (() => Promise.reject(new Error('nope'))) : undefined),
+        };
+        const localStorage = {
+          getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+          setItem: (k, v) => { store[k] = String(v); },
+        };
+        const window = {
+          navigator, localStorage, document,
+          matchMedia: (q) => ({ matches: q.indexOf('standalone') >= 0 ? !!o.standalone : false, addEventListener() {}, addListener() {} }),
+          addEventListener: on(winListeners),
+        };
+        const sandbox = { window, document, navigator, localStorage, console, JSON, String, Object, Promise, Error, setTimeout };
+        sandbox.globalThis = sandbox;
+        vm40.createContext(sandbox);
+        vm40.runInContext(pwaSrc40, sandbox);
+        return {
+          btn, modal, rows, okBtn, closeBtn, store, window, document, sandbox,
+          fireWin: (t, ev) => fire(winListeners, t, ev),
+          fireDoc: (t, ev) => fire(docListeners, t, ev),
+          api: sandbox.window.BiseoPwa,
+        };
+      }
+      const tick = () => new Promise((r) => setTimeout(r, 0));
+      const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+      const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+      const KAKAO_UA = 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 KAKAOTALK 12.0.0';
+      const SAMSUNG_UA = 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36';
+      const WIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+      // 1) beforeinstallprompt 없이 Android Chrome 첫 방문 — 버튼 상시 노출 · 모달 자동 안뜸
+      const A = makeSandbox({ ua: ANDROID_UA });
+      ok(A.btn.hidden === false && !('hidden' in A.btn.attrs), '40C: beforeinstallprompt 없이도 #btn-install-app 표시');
+      ok(A.modal.hidden === true, '40C: 첫 방문에 안내 모달 자동 팝업 없음');
+      A.btn.click();
+      ok(A.modal.hidden === false, '40C: 버튼 클릭 → 안내 모달 열림');
+      ok(A.rows.find((r) => r.env === 'android').isActive() && A.rows.filter((r) => r.isActive()).length === 1, '40C: Android Chrome 행만 강조');
+      eq(A.rows.find((r) => r.env === 'android').getAttribute('aria-current'), 'true', '40C: 강조 행 aria-current=true');
+      eq(A.okBtn.focused, 1, '40C: 모달 열리면 확인 버튼으로 포커스');
+      A.modal.clickOn(A.closeBtn);
+      ok(A.modal.hidden === true, '40C: 닫기(✕) 버튼으로 안내 모달 닫힘');
+      A.btn.click();
+      A.fireDoc('keydown', { key: 'Escape', preventDefault() {} });
+      ok(A.modal.hidden === true, '40C: ESC 로 안내 모달 닫힘');
+      A.btn.click();
+      A.modal.clickOn(A.modal);
+      ok(A.modal.hidden === true, '40C: 바깥(배경) 클릭으로 안내 모달 닫힘');
+      A.btn.click();
+      A.modal.clickOn(A.okBtn);
+      ok(A.modal.hidden === true && A.btn.hidden === false, '40C: 확인 버튼으로 닫아도 버튼은 그대로 노출');
+
+      // 2) beforeinstallprompt 준비돼 있으면 클릭 즉시 네이티브 설치 팝업 (모달 안 열림)
+      let promptCalls = 0;
+      A.fireWin('beforeinstallprompt', { preventDefault() {}, prompt() { promptCalls++; }, userChoice: Promise.resolve({ outcome: 'accepted' }) });
+      A.btn.click();
+      eq(promptCalls, 1, '40C: beforeinstallprompt 있으면 클릭 시 네이티브 prompt() 호출');
+      ok(A.modal.hidden === true, '40C: 네이티브 팝업일 때 안내 모달 안 열림');
+      ok(A.btn.hidden === false, '40C: 네이티브 팝업 뒤에도 버튼 유지(설치 전)');
+      A.btn.click();
+      ok(A.modal.hidden === false, '40C: 네이티브 프롬프트 소진 후 다음 클릭은 안내 모달');
+      A.api.closeGuide();
+
+      // 3) appinstalled → localStorage 기록 + 버튼·모달 숨김 · 다시 연 브라우저 탭에서도 숨김
+      A.btn.click();
+      A.fireWin('appinstalled', {});
+      eq(A.store['biseotalk_pwa_installed'], '1', '40C: appinstalled → localStorage biseotalk_pwa_installed=1');
+      ok(A.btn.hidden === true && A.modal.hidden === true, '40C: appinstalled 즉시 버튼·안내 모달 숨김');
+      const A2 = makeSandbox({ ua: ANDROID_UA, store: A.store });
+      ok(A2.btn.hidden === true, '40C: appinstalled 기록 후 일반 브라우저 탭에서도 버튼 숨김');
+      A2.api.openGuide();
+      ok(A2.modal.hidden === true, '40C: 설치 기록 후엔 안내 모달도 열리지 않음');
+
+      // 4) standalone display-mode · navigator.standalone · referrer android-app:// → 숨김
+      const B = makeSandbox({ ua: ANDROID_UA, standalone: true });
+      ok(B.btn.hidden === true, '40C: display-mode standalone 이면 버튼 숨김');
+      B.api.openGuide();
+      ok(B.modal.hidden === true, '40C: standalone 에선 안내 모달도 안 열림');
+      const B2 = makeSandbox({ ua: IPHONE_UA, navigatorStandalone: true });
+      ok(B2.btn.hidden === true, '40C: iOS navigator.standalone=true 이면 버튼 숨김');
+      const B3 = makeSandbox({ ua: ANDROID_UA, referrer: 'android-app://com.google.android.youtube/' });
+      ok(B3.btn.hidden === true, '40C: referrer android-app:// 이면 버튼 숨김');
+      const B4 = makeSandbox({ ua: ANDROID_UA, referrer: 'https://www.google.com/' });
+      ok(B4.btn.hidden === false, '40C: 일반 웹 referrer 는 버튼 노출 유지');
+
+      // 5) getInstalledRelatedApps
+      const C = makeSandbox({ ua: ANDROID_UA, relatedApps: [{ id: 'abc', platform: 'webapp' }] });
+      ok(C.btn.hidden === false, '40C: getInstalledRelatedApps 응답 전엔 우선 노출');
+      await tick();
+      ok(C.btn.hidden === true, '40C: getInstalledRelatedApps 가 설치된 앱 반환 → 버튼 숨김');
+      const C2 = makeSandbox({ ua: ANDROID_UA, relatedApps: [] });
+      await tick();
+      ok(C2.btn.hidden === false, '40C: getInstalledRelatedApps 빈 배열 → 버튼 노출 유지');
+      const C3 = makeSandbox({ ua: ANDROID_UA, relatedReject: true });
+      await tick();
+      ok(C3.btn.hidden === false, '40C: getInstalledRelatedApps 오류 → 조용히 무시하고 노출 유지');
+
+      // 6) 환경 감지 5종 + 각 환경 클릭 시 해당 행만 강조
+      eq(makeSandbox({ ua: KAKAO_UA }).api.detectEnv(), 'inapp', '40C: 카카오톡 인앱 UA → inapp');
+      eq(makeSandbox({ ua: SAMSUNG_UA }).api.detectEnv(), 'samsung', '40C: SamsungBrowser UA → samsung');
+      eq(makeSandbox({ ua: IPHONE_UA }).api.detectEnv(), 'ios', '40C: iPhone Safari UA → ios');
+      eq(makeSandbox({ ua: ANDROID_UA }).api.detectEnv(), 'android', '40C: Android Chrome UA → android');
+      eq(makeSandbox({ ua: WIN_UA }).api.detectEnv(), 'desktop', '40C: Windows Chrome UA → desktop');
+      const envCases = [['inapp', KAKAO_UA], ['samsung', SAMSUNG_UA], ['ios', IPHONE_UA], ['android', ANDROID_UA], ['desktop', WIN_UA]];
+      let envOk = 0;
+      for (const [name, ua] of envCases) {
+        const S = makeSandbox({ ua });
+        S.btn.click();
+        const act = S.rows.filter((r) => r.isActive()).map((r) => r.env);
+        if (S.modal.hidden === false && act.length === 1 && act[0] === name) envOk++;
+        else ok(false, '40C: 환경 강조 불일치 ' + name + ' → ' + act.join(','));
+      }
+      eq(envOk, 5, '40C: 5개 환경 각각 클릭 시 해당 행만 강조');
+
+      /* ── 40-D. KO/EN 번역 키 ── */
+      const INSTALL_KO = [
+        '📲 비서톡을 앱으로 설치',
+        '홈 화면에 추가하면 주소창 없이 앱처럼 열려요. 지금 접속한 환경의 방법을 강조해 뒀어요.',
+        '💬 인앱 브라우저 (카카오톡 · 네이버 · 인스타그램 등)',
+        '지금 접속한 환경',
+        '우측 ⋮ 메뉴 → 다른 브라우저(Chrome)로 열기',
+        '🤖 Android Chrome',
+        '우측 상단 ⋮ 메뉴 → 앱 설치 (또는 홈 화면에 추가)',
+        '🌐 삼성 인터넷',
+        '하단 ≡ 메뉴 → 현재 페이지 추가 → 홈 화면',
+        '🍎 iPhone Safari',
+        '하단 공유 버튼(□↑) → 홈 화면에 추가',
+        '💻 PC Chrome / Edge',
+        '주소창 오른쪽 설치 아이콘 클릭',
+      ];
+      let miss40 = 0;
+      for (const k of INSTALL_KO) {
+        if (!html40.includes(k)) { miss40++; ok(false, '40D: index.html 한국어 문구 누락: ' + k); }
+        if (!Object.prototype.hasOwnProperty.call(EN40, k)) { miss40++; ok(false, '40D: EN 번역 키 누락: ' + k); }
+        else if (/[\uac00-\ud7a3]/.test(String(EN40[k]))) { miss40++; ok(false, '40D: EN 번역에 한글 잔존: ' + k); }
+      }
+      if (!miss40) ok(true, '40D: 설치 안내 문구 ' + INSTALL_KO.length + '개 한국어 원문 + EN 번역 + 한글 잔존 0');
+      eq(EN40['📲 비서톡을 앱으로 설치'], '📲 Install BiseoTalk as an app', '40D: EN 설치 모달 제목');
+      eq(EN40['지금 접속한 환경'], 'Your current environment', '40D: EN 현재 환경 배지');
+      eq(EN40['우측 상단 ⋮ 메뉴 → 앱 설치 (또는 홈 화면에 추가)'], 'Top-right ⋮ menu → Install app (or Add to Home screen)', '40D: EN Android Chrome 안내');
+
+      /* ── 40-E. 스타일(라이트/다크) ── */
+      for (const c of ['.install-guide-modal {', '.install-guide-list {', '.install-guide-row {', '.install-guide-row.active {', '.install-guide-badge {', '.install-guide-row.active .install-guide-badge { display: inline-flex; }', '.install-guide-how {', '.install-guide-actions {', 'html[data-theme="dark"] .install-guide-row {', 'html[data-theme="dark"] .install-guide-row.active {', 'html[data-theme="dark"] .install-guide-env {', 'html[data-theme="dark"] .install-guide-how {']) ok(css40.includes(c), '40E: styles.css 설치 안내 모달 스타일: ' + c);
+    } catch (e) {
+      ok(false, '40 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
     }
   })();
 

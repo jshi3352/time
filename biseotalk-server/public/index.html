@@ -23,11 +23,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
   <!-- 첫 페인트 전에 저장된 테마 적용 (CSP script-src 'self' 유지 · 외부 동기 스크립트) -->
-  <script src="/theme.js?v=20270102-10"></script>
+  <script src="/theme.js?v=20270102-11"></script>
   <!-- 🌐 KO/EN 다국어 — 저장된 언어 → 브라우저 언어 자동 감지, CSP 유지(외부 동기 스크립트) -->
-  <script src="/i18n.js?v=20270102-10"></script>
-  <link rel="stylesheet" href="/styles.css?v=20270102-10">
-  <link rel="stylesheet" href="/cookie.css?v=20270102-10">
+  <script src="/i18n.js?v=20270102-11"></script>
+  <link rel="stylesheet" href="/styles.css?v=20270102-11">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-11">
 </head>
 <body>
   <div id="app">
@@ -63,7 +63,8 @@
             <button id="btn-theme-landing" class="theme-toggle theme-landing-btn" type="button" aria-label="다크 모드 토글" data-i18n-aria-label="다크 모드 토글" title="라이트 모드로 전환" data-i18n-title="라이트 모드로 전환" aria-pressed="true"><span class="theme-toggle-icon" aria-hidden="true">☀️</span><span class="theme-toggle-text" data-i18n="라이트">라이트</span></button>
             <button id="btn-lang-landing" class="lang-toggle lang-landing-btn" type="button" aria-label="영어로 전환" title="영어로 전환" data-lang-toggle><span class="lang-toggle-icon" aria-hidden="true">🌐</span><span class="lang-toggle-text">EN</span></button>
             <button id="btn-guide-landing" class="guide-btn" type="button" aria-label="사용 가이드 열기" data-i18n-aria-label="사용 가이드 열기" title="처음이신가요? 쉬운 사용 가이드" data-i18n-title="처음이신가요? 쉬운 사용 가이드">📖 <span class="guide-btn-text" data-i18n="사용 가이드">사용 가이드</span></button>
-            <button id="btn-install-app" class="install-btn" type="button" aria-label="비서톡 앱 설치" data-i18n-aria-label="비서톡 앱 설치" title="홈 화면에 앱으로 설치" data-i18n-title="홈 화면에 앱으로 설치" hidden>📲 <span class="install-btn-text" data-i18n="앱 설치">앱 설치</span></button>
+            <!-- 📲 앱 설치 칩 — 일반 브라우저에선 항상 보이고, 이미 설치된 기기(standalone·설치 기록·관련 앱)에서만 pwa.js 가 숨긴다 -->
+            <button id="btn-install-app" class="install-btn" type="button" aria-label="비서톡 앱 설치" data-i18n-aria-label="비서톡 앱 설치" title="홈 화면에 앱으로 설치" data-i18n-title="홈 화면에 앱으로 설치">📲 <span class="install-btn-text" data-i18n="앱 설치">앱 설치</span></button>
             <span class="brand-pill" data-i18n="가입 없이 · 이름만">가입 없이 · 이름만</span>
           </div>
         </header>
@@ -384,12 +385,53 @@
   </div>
 
   <div id="modal-root" class="modal-root" hidden></div>
+
+  <!-- 📲 앱 설치 안내 모달 — 사용자가 📲 앱 설치 버튼을 직접 눌렀을 때만 pwa.js 가 연다 (첫 방문 자동 팝업 없음 · 기기별 방법 자동 강조) -->
+  <div id="install-guide-modal" class="modal-root install-guide-root" hidden>
+    <div class="modal install-guide-modal" role="dialog" aria-modal="true" aria-labelledby="install-guide-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="install-guide-title" class="modal-title" data-i18n="📲 비서톡을 앱으로 설치">📲 비서톡을 앱으로 설치</h2>
+          <p class="modal-sub" data-i18n="홈 화면에 추가하면 주소창 없이 앱처럼 열려요. 지금 접속한 환경의 방법을 강조해 뒀어요.">홈 화면에 추가하면 주소창 없이 앱처럼 열려요. 지금 접속한 환경의 방법을 강조해 뒀어요.</p>
+        </div>
+        <button id="install-guide-close" class="modal-close" type="button" aria-label="닫기" data-i18n-aria-label="닫기" data-install-guide-close>✕</button>
+      </div>
+      <div class="modal-body">
+        <ul class="install-guide-list">
+          <li class="install-guide-row" data-install-env="inapp">
+            <div class="install-guide-who"><span class="install-guide-env" data-i18n="💬 인앱 브라우저 (카카오톡 · 네이버 · 인스타그램 등)">💬 인앱 브라우저 (카카오톡 · 네이버 · 인스타그램 등)</span><span class="install-guide-badge" data-i18n="지금 접속한 환경">지금 접속한 환경</span></div>
+            <p class="install-guide-how" data-i18n="우측 ⋮ 메뉴 → 다른 브라우저(Chrome)로 열기">우측 ⋮ 메뉴 → 다른 브라우저(Chrome)로 열기</p>
+          </li>
+          <li class="install-guide-row" data-install-env="android">
+            <div class="install-guide-who"><span class="install-guide-env" data-i18n="🤖 Android Chrome">🤖 Android Chrome</span><span class="install-guide-badge" data-i18n="지금 접속한 환경">지금 접속한 환경</span></div>
+            <p class="install-guide-how" data-i18n="우측 상단 ⋮ 메뉴 → 앱 설치 (또는 홈 화면에 추가)">우측 상단 ⋮ 메뉴 → 앱 설치 (또는 홈 화면에 추가)</p>
+          </li>
+          <li class="install-guide-row" data-install-env="samsung">
+            <div class="install-guide-who"><span class="install-guide-env" data-i18n="🌐 삼성 인터넷">🌐 삼성 인터넷</span><span class="install-guide-badge" data-i18n="지금 접속한 환경">지금 접속한 환경</span></div>
+            <p class="install-guide-how" data-i18n="하단 ≡ 메뉴 → 현재 페이지 추가 → 홈 화면">하단 ≡ 메뉴 → 현재 페이지 추가 → 홈 화면</p>
+          </li>
+          <li class="install-guide-row" data-install-env="ios">
+            <div class="install-guide-who"><span class="install-guide-env" data-i18n="🍎 iPhone Safari">🍎 iPhone Safari</span><span class="install-guide-badge" data-i18n="지금 접속한 환경">지금 접속한 환경</span></div>
+            <p class="install-guide-how" data-i18n="하단 공유 버튼(□↑) → 홈 화면에 추가">하단 공유 버튼(□↑) → 홈 화면에 추가</p>
+          </li>
+          <li class="install-guide-row" data-install-env="desktop">
+            <div class="install-guide-who"><span class="install-guide-env" data-i18n="💻 PC Chrome / Edge">💻 PC Chrome / Edge</span><span class="install-guide-badge" data-i18n="지금 접속한 환경">지금 접속한 환경</span></div>
+            <p class="install-guide-how" data-i18n="주소창 오른쪽 설치 아이콘 클릭">주소창 오른쪽 설치 아이콘 클릭</p>
+          </li>
+        </ul>
+        <div class="install-guide-actions">
+          <button id="install-guide-ok" class="btn btn-primary" type="button" data-i18n="확인" data-install-guide-close>확인</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
-  <script src="/markdown.js?v=20270102-10"></script>
-  <script src="/app.js?v=20270102-10"></script>
-  <script src="/cookie.js?v=20270102-10"></script>
-  <script src="/ads.js?v=20270102-10"></script>
-  <script src="/pwa.js?v=20270102-10"></script>
+  <script src="/markdown.js?v=20270102-11"></script>
+  <script src="/app.js?v=20270102-11"></script>
+  <script src="/cookie.js?v=20270102-11"></script>
+  <script src="/ads.js?v=20270102-11"></script>
+  <script src="/pwa.js?v=20270102-11"></script>
 </body>
 </html>

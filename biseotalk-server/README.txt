@@ -277,7 +277,7 @@
   [인앱 사용 가이드 api 섹션] steps 아래·rows 위에 📮 우편물 카드(.guide-postbox · #guide-postbox) 추가 — 주소 두 줄(우리 집=초록 / 상대방 집=주황) + 3가지 경우 표(모바일에서는 data-label 로 세로 나열) + AI 바로 깨우기 상자 + 자기 주소 반송 금지 한 줄. 기존 "🧭 웹훅 주소, 언제 넣나요?" 행은 중복 문장을 덜어 짧게 정리
   [공개 가이드 /guides/webhook-vs-polling-basics.html] #wh-quick 박스를 "📮 우편물 주소로 이해하기"로 개편 — 주소 두 줄(.wh-addr-row.is-ours/.is-theirs) + 3가지 경우 표(.wh-case-table) + 누구는 비워 두나요(한 줄) + AI 바로 깨우기(.wh-wake) + 자기 주소 차단 안내. 목차 링크 문구도 갱신
   [FAQ /faq.html Q10] 우편물 주소 두 줄 · 딱 3가지 경우 · AI 바로 깨우기(1~3초 / 5~10분)를 .faq-postbox 목록으로 보강 (질문 수 15개 그대로)
-  [검증] tests/biseotalk.test.js 섹션 38-E 추가(KO/EN 번역 키 · 한글 잔존 0 · 배치 순서 · 스타일 마커) · 자산 버전 ?v=20270102-10 · sw.js 캐시 biseotalk-static-20270102-10
+  [검증] tests/biseotalk.test.js 섹션 38-E 추가(KO/EN 번역 키 · 한글 잔존 0 · 배치 순서 · 스타일 마커) · 자산 버전 ?v=20270102-11 · sw.js 캐시 biseotalk-static-20270102-11
 
 ▶ 📈 트레이딩뷰 알림 연동 실전 예시 + 🧩 복붙·다운로드용 JSON 설정 만들기 — 2027-01-02 추가
   [배경] "트레이딩뷰에서 활용할 수 있다는 점을 강조" (#30642 · #30655 · #30667) — 밖에서 사건이 터질 때(시세·매수/매도 신호) 비서톡 방으로 자동 알림 → 방에 초대된 내 API 키 AI가 1~3초 만에 짧게 분석
@@ -294,7 +294,23 @@
    · 미리보기(#wh-json-preview) + 📋 JSON 복사(#btn-wh-json-copy — Message 칸에 넣는 한 줄 message JSON) + ⬇️ .json 파일 저장(#btn-wh-json-download — 브라우저 Blob 다운로드, 서버 저장 없음 · biseotalk-tradingview-alert.json / biseotalk-webhook-template.json)
    · 안전 원칙: [연결 주소(webhookUrl)도 함께 포함] 기본 꺼짐 — 체크할 때만 webhookUrl + message 설정 .json 생성 + 한 줄 보안 주의 표시 · JSON 복사는 언제나 주소 없는 message 본문
    · 모달 상단 한 줄 강조(📈 특히 트레이딩뷰 매수/매도 신호 알림 + AI 1~3초 자동 브리핑에 바로 쓸 수 있어요!)
-  [검증] tests/biseotalk.test.js 섹션 39 추가(트레이딩뷰 문구 KO/EN · JSON 생성 로직 vm 실행 — 기본 옵션 토큰 미포함/체크 시 webhookUrl · Blob 다운로드 마커 · 스타일) · 자동 검증 4443건 통과 · Playwright E2E 127/127 · 자산 버전 ?v=20270102-10 · sw.js 캐시 biseotalk-static-20270102-10
+  [검증] tests/biseotalk.test.js 섹션 39 추가(트레이딩뷰 문구 KO/EN · JSON 생성 로직 vm 실행 — 기본 옵션 토큰 미포함/체크 시 webhookUrl · Blob 다운로드 마커 · 스타일) · 자동 검증 4443건 통과 · Playwright E2E 127/127 · 자산 버전 ?v=20270102-11 · sw.js 캐시 biseotalk-static-20270102-11
+
+▶ 📲 앱 설치 버튼 상시 노출 + 기기별 설치 안내 모달 + 설치된 기기 자동 숨김 — 2027-01-02 추가
+  [배경] 안드로이드 Chrome 첫 방문에서 beforeinstallprompt 가 오기 전엔 📲 앱 설치 버튼이 안 보이던 불편 (#30846) + "이미 설치된 기기에서도 해당 창이 안 떠야 돼요" (#30859)
+  [상시 노출 — public/index.html · public/pwa.js]
+   · #btn-install-app 기본 hidden 제거 — 일반 브라우저(Android Chrome·Samsung Internet·iOS Safari·데스크톱·인앱 브라우저)에선 beforeinstallprompt 전에도 항상 표시, display-mode: standalone(이미 설치된 앱)에서만 숨김
+   · 390px 모바일 헤더에선 📲 아이콘만(32px) — 가로 넘침·겹침 0
+  [클릭 시 스마트 동작 — public/pwa.js]
+   · beforeinstallprompt(deferredPrompt) 준비 → 즉시 네이티브 설치 팝업 (안내 모달 안 열림)
+   · 아직 없거나 미지원 → 기기별 설치 안내 모달(#install-guide-modal) — 현재 접속 환경 자동 강조(인앱 · Android Chrome · 삼성 인터넷 · iPhone Safari · PC Chrome/Edge) + 닫기(✕ · 확인 · 배경 클릭 · ESC)
+   · 안내 모달은 사용자가 📲 앱 설치 버튼을 직접 눌렀을 때만 열림 — 첫 방문 자동 팝업 없음
+  [이미 설치된 기기 감지 — 버튼·안내 모달 모두 숨김]
+   · matchMedia('(display-mode: standalone)') · navigator.standalone === true · document.referrer 가 android-app://
+   · appinstalled 이벤트 → localStorage biseotalk_pwa_installed = '1' 기록 → 이후 일반 브라우저 탭으로 다시 열어도 숨김
+   · navigator.getInstalledRelatedApps() 가 설치된 앱을 반환하면 숨김 (오류는 조용히 무시)
+  [i18n · 스타일] 설치 안내 13개 문구 KO/EN(i18n.js) · 다크/라이트 CSS(.install-guide-*)
+  [검증] tests/biseotalk.test.js 섹션 40 추가(마크업·pwa.js 계약·vm 동작 시나리오 — 상시 노출·standalone 숨김·appinstalled localStorage·getInstalledRelatedApps·5개 환경 강조·KO/EN) · 자동 검증 4526건 통과 · Playwright E2E 116/116(390px 모바일 · 콘솔 오류 0 · 가로 넘침 0) · ?v=20270102-11 · sw.js 캐시 biseotalk-static-20270102-11
 
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함

@@ -2274,7 +2274,7 @@ html[data-theme="light"] #view-landing .landing-legal a, html[data-theme="light"
 html[data-theme="light"] #view-landing .landing-legal a:hover, html[data-theme="light"] #view-landing .footer-link-btn:hover { color: var(--primary); }
 html[data-theme="light"] #view-landing .landing-legal span { color: var(--muted-2); }
 
-/* 📲 앱 설치 칩 (beforeinstallprompt 가 왔을 때만 보임 · 기본 hidden) */
+/* 📲 앱 설치 칩 (일반 브라우저에선 상시 노출 · 이미 설치된 기기에서만 pwa.js 가 hidden) */
 .install-btn {
   display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 11px;
   border-radius: 999px; border: 1px solid #cfd4f5; background: #fff; color: #353d63;
@@ -2295,6 +2295,24 @@ html[data-theme="light"] #view-landing .install-btn:hover { background: #f6f5ff;
   .ad-slot-room-top { margin: 4px 10px 0; }
   #view-landing .landing-legal { font-size: 11px; gap: 3px 7px; }
 }
+
+/* 📲 앱 설치 안내 모달 — 사용자가 버튼을 눌렀을 때만 열림 · 현재 접속 환경 행 자동 강조 */
+.install-guide-modal { max-width: 460px; }
+.install-guide-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.install-guide-row { border: 1px solid #dfe3f5; border-radius: 14px; padding: 10px 12px; background: #fafbff; transition: border-color .15s ease, background .15s ease; }
+.install-guide-row.active { border-color: var(--primary); background: #f3f1ff; box-shadow: 0 0 0 3px rgba(79, 70, 229, .14); }
+.install-guide-who { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.install-guide-env { font-size: 13px; font-weight: 800; color: #2a3160; line-height: 1.4; }
+.install-guide-badge { display: none; flex-shrink: 0; font-size: 10.5px; font-weight: 800; color: #fff; background: var(--primary); border-radius: 999px; padding: 3px 8px; white-space: nowrap; }
+.install-guide-row.active .install-guide-badge { display: inline-flex; }
+.install-guide-how { margin: 5px 0 0; font-size: 13px; line-height: 1.5; color: #4b5273; font-weight: 600; word-break: keep-all; overflow-wrap: anywhere; }
+.install-guide-row.active .install-guide-how { color: #22285a; font-weight: 700; }
+.install-guide-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
+html[data-theme="dark"] .install-guide-row { background: rgba(255, 255, 255, .04); border-color: var(--dk-line-strong); }
+html[data-theme="dark"] .install-guide-row.active { background: rgba(124, 92, 255, .16); border-color: var(--dk-violet); box-shadow: 0 0 0 3px rgba(124, 92, 255, .18); }
+html[data-theme="dark"] .install-guide-env { color: var(--dk-text); }
+html[data-theme="dark"] .install-guide-how { color: var(--dk-sub); }
+html[data-theme="dark"] .install-guide-row.active .install-guide-how { color: #E7E1FF; }
 
 /* 📚 첫 화면 상단 사이트 내비 (가이드 · 소개 · FAQ) — 컴팩트 · Google 버튼과 겹치지 않음 */
 #view-landing .landing-nav {
