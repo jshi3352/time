@@ -164,6 +164,32 @@ html[data-theme="light"] .wh-wake { background: #fff8eb; border-color: #fde3b0; 
 .faq-answer ul.faq-postbox li { margin: 0; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--lg-line); background: rgba(124, 92, 255, .06); font-size: 13px; line-height: 1.65; color: var(--lg-ink-2); overflow-wrap: anywhere; }
 html[data-theme="light"] .faq-answer ul.faq-postbox li { background: #f7f8ff; }
 
+/* 📈 실전 예시 — 트레이딩뷰 알림 → 비서톡 AI 1~3초 브리핑 (2027-01-02) */
+.tv-example { margin: 16px 0 6px; padding: 14px 16px; border-radius: 16px; border: 1.5px solid rgba(245, 158, 11, .45); background: rgba(245, 158, 11, .1); }
+html[data-theme="light"] .tv-example { background: #fff9ef; border-color: #f0c48a; }
+.tv-example h2 { margin: 0 0 8px; padding-top: 0; border-top: 0; font-size: 17px; }
+.tv-lead { margin: 0 0 8px !important; font-size: 13.5px !important; line-height: 1.65 !important; color: var(--lg-ink-2); word-break: keep-all; overflow-wrap: anywhere; }
+.tv-lead strong { color: var(--lg-ink); }
+.tv-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.tv-steps li { font-size: 13px; line-height: 1.65; color: var(--lg-ink-2); word-break: keep-all; overflow-wrap: anywhere; }
+.tv-steps li strong { color: var(--lg-ink); }
+.tv-code-label { margin: 10px 0 4px !important; font-size: 12px !important; font-weight: 800; color: var(--lg-ink); }
+.guide-article pre.tv-code { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(245, 158, 11, .35); background: #0f1222; color: #FFE7C2; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.3px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+.tv-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.tv-notes li { position: relative; padding-left: 14px; font-size: 12.3px; line-height: 1.6; color: var(--lg-sub); word-break: keep-all; overflow-wrap: anywhere; }
+.tv-notes li::before { content: "·"; position: absolute; left: 2px; top: 0; font-weight: 900; color: var(--lg-accent); }
+.tv-notes li strong { color: var(--lg-ink); }
+.tv-notes code, .tv-example code, .faq-tv code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.8px; overflow-wrap: anywhere; }
+
+/* FAQ Q10 — 트레이딩뷰 알림 예시 (2027-01-02) */
+.faq-tv { margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(245, 158, 11, .4); background: rgba(245, 158, 11, .1); }
+html[data-theme="light"] .faq-tv { background: #fff9ef; border-color: #f0c48a; }
+.faq-tv-lead { margin: 0 0 6px !important; font-size: 13px !important; line-height: 1.65 !important; color: var(--lg-ink-2); word-break: keep-all; overflow-wrap: anywhere; }
+.faq-tv-lead strong { color: var(--lg-ink); }
+.guide-article pre.faq-tv-code { margin: 0 0 6px; padding: 9px 11px; border-radius: 11px; border: 1px solid rgba(245, 158, 11, .35); background: #0f1222; color: #FFE7C2; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+.faq-tv-note { margin: 0 !important; font-size: 12.5px !important; line-height: 1.65 !important; color: var(--lg-sub); word-break: keep-all; overflow-wrap: anywhere; }
+.faq-tv-note strong { color: var(--lg-ink); }
+
 /* 좋은 예 / 나쁜 예 박스 */
 .example-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
 .example-box {

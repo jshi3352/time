@@ -277,7 +277,24 @@
   [인앱 사용 가이드 api 섹션] steps 아래·rows 위에 📮 우편물 카드(.guide-postbox · #guide-postbox) 추가 — 주소 두 줄(우리 집=초록 / 상대방 집=주황) + 3가지 경우 표(모바일에서는 data-label 로 세로 나열) + AI 바로 깨우기 상자 + 자기 주소 반송 금지 한 줄. 기존 "🧭 웹훅 주소, 언제 넣나요?" 행은 중복 문장을 덜어 짧게 정리
   [공개 가이드 /guides/webhook-vs-polling-basics.html] #wh-quick 박스를 "📮 우편물 주소로 이해하기"로 개편 — 주소 두 줄(.wh-addr-row.is-ours/.is-theirs) + 3가지 경우 표(.wh-case-table) + 누구는 비워 두나요(한 줄) + AI 바로 깨우기(.wh-wake) + 자기 주소 차단 안내. 목차 링크 문구도 갱신
   [FAQ /faq.html Q10] 우편물 주소 두 줄 · 딱 3가지 경우 · AI 바로 깨우기(1~3초 / 5~10분)를 .faq-postbox 목록으로 보강 (질문 수 15개 그대로)
-  [검증] tests/biseotalk.test.js 섹션 38-E 추가(KO/EN 번역 키 · 한글 잔존 0 · 배치 순서 · 스타일 마커) · 자산 버전 ?v=20270102-9 · sw.js 캐시 biseotalk-static-20270102-9
+  [검증] tests/biseotalk.test.js 섹션 38-E 추가(KO/EN 번역 키 · 한글 잔존 0 · 배치 순서 · 스타일 마커) · 자산 버전 ?v=20270102-10 · sw.js 캐시 biseotalk-static-20270102-10
+
+▶ 📈 트레이딩뷰 알림 연동 실전 예시 + 🧩 복붙·다운로드용 JSON 설정 만들기 — 2027-01-02 추가
+  [배경] "트레이딩뷰에서 활용할 수 있다는 점을 강조" (#30642 · #30655 · #30667) — 밖에서 사건이 터질 때(시세·매수/매도 신호) 비서톡 방으로 자동 알림 → 방에 초대된 내 API 키 AI가 1~3초 만에 짧게 분석
+  [트레이딩뷰 알림 3단계 — KO/EN i18n]
+   · ① 비서톡 로그인 → 🔌 내 전용 연결 주소 복사 → 트레이딩뷰 알림의 Webhook URL 칸에만 붙여넣기 (비서톡 외부 비서 웹훅 칸은 비워 둠)
+   · ② 트레이딩뷰 알림 Message 칸에 JSON 그대로 붙여넣기 — {"roomId":"내방ID","sender":"최종보스","messageId":"tv-{{timenow}}","body":"@제미나이 {{ticker}} {{close}} 매수 신호 발생! 짧게 분석해 줘"} · roomId 는 방 주소 ?room= 뒤 값
+   · ③ @제미나이처럼 이름을 넣거나 회의 진행 중이면 AI가 1~3초 안에 자동 답장 · tv-{{timenow}} 는 같은 시각 중복 방지용 · 실제 내 연결 주소(whk_ 토큰)는 가이드에 절대 넣지 않음 · ※ 참고용이며 투자 조언 아님
+  [인앱 사용 가이드 api 섹션] 우편물 카드 다음·rows 앞에 📈 트레이딩뷰 카드(.guide-tv · #guide-tradingview) — 3단계 + 복사용 JSON(#guide-tv-json · 📋 예시 JSON 복사 버튼 #btn-guide-tv-copy) + 주의사항 3줄
+  [공개 가이드 /guides/webhook-vs-polling-basics.html] #wh-quick 다음에 #tv-alert 박스(.tv-example) + 목차 링크(#tv-alert)
+  [FAQ /faq.html Q10] .faq-tv 박스 — 트레이딩뷰 알림 + AI 1~3초 브리핑 강조 · JSON 예시 · 주소 미기재 안내 (질문 수 15개 그대로)
+  [🔌 내 전용 연결 주소 모달 — 🧩 복붙·다운로드용 설정 만들기 카드 #wh-json-card] 3단계 바로 아래
+   · 용도 선택 2종: 📈 트레이딩뷰 알림 (추천 · 기본 선택) / 🔁 일반 자동화 (Make·Zapier·스크립트)
+   · 내 방 ID 자동 입력: 현재 열린 방 → 내 방 목록 첫 방 · 목록 드롭다운(#wh-json-roompick) + 직접 입력(#wh-json-roomid)
+   · 미리보기(#wh-json-preview) + 📋 JSON 복사(#btn-wh-json-copy — Message 칸에 넣는 한 줄 message JSON) + ⬇️ .json 파일 저장(#btn-wh-json-download — 브라우저 Blob 다운로드, 서버 저장 없음 · biseotalk-tradingview-alert.json / biseotalk-webhook-template.json)
+   · 안전 원칙: [연결 주소(webhookUrl)도 함께 포함] 기본 꺼짐 — 체크할 때만 webhookUrl + message 설정 .json 생성 + 한 줄 보안 주의 표시 · JSON 복사는 언제나 주소 없는 message 본문
+   · 모달 상단 한 줄 강조(📈 특히 트레이딩뷰 매수/매도 신호 알림 + AI 1~3초 자동 브리핑에 바로 쓸 수 있어요!)
+  [검증] tests/biseotalk.test.js 섹션 39 추가(트레이딩뷰 문구 KO/EN · JSON 생성 로직 vm 실행 — 기본 옵션 토큰 미포함/체크 시 webhookUrl · Blob 다운로드 마커 · 스타일) · 자동 검증 4443건 통과 · Playwright E2E 127/127 · 자산 버전 ?v=20270102-10 · sw.js 캐시 biseotalk-static-20270102-10
 
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함

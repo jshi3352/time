@@ -2810,6 +2810,22 @@
         wake: '외부 도구가 **내 전용 연결 주소**로 **최종보스** 메시지를 보내면, 비서톡 웹훅 칸을 **비워 둬도** 방에 초대된 **Gemini · ChatGPT · Claude**(**AI 초대 → 내 API 키**로 넣은 AI)가 **1~3초 만에** 답장해요! (회의 중이거나 메시지에 **@제미나이**처럼 이름을 부를 때) · **피클 · 뮤즈** 같은 외부 앱 AI는 약 **5~10분 주기**로 방을 확인해요.',
         foot: '🛡️ **우리 집 주소**를 비서톡 외부 비서 웹훅 칸에 넣으면 편지가 나갔다 되돌아오니 넣지 마세요! (저장이 막혀 있어요)',
       },
+      /* 📈 트레이딩뷰 알림 연동 실전 예시 (2027-01-02) — 밖의 신호 → 비서톡 방 → 내 API 키 AI 1~3초 브리핑 */
+      tv: {
+        title: '📈 트레이딩뷰 알림 연동 실전 예시',
+        why: '특히 **트레이딩뷰**에서 **시세·매수/매도 신호**가 뜰 때(밖에서 사건이 터질 때) 비서톡 방으로 **자동 알림**을 보내고, 방에 초대된 **내 API 키 AI(@제미나이 등)**가 **1~3초 만에** 짧게 분석하게 하는 대표 실전 예시예요.',
+        steps: [
+          '**비서톡 로그인 → 🔌 내 전용 연결 주소 복사** — 트레이딩뷰 알림의 **Webhook URL** 칸에만 붙여넣어요. (비서톡의 **외부 비서 웹훅 칸은 비워 둬요**)',
+          '트레이딩뷰 알림의 **Message** 칸에 아래 JSON을 그대로 붙여넣어요. **roomId**는 내 방 주소 `?room=` 뒤 값을 넣어요. ([🔌 내 전용 연결 주소] → **복붙·다운로드용 설정 만들기**에서 내 방 ID가 자동으로 채워진 JSON을 바로 만들 수 있어요)',
+          '메시지에 **@제미나이**처럼 이름을 넣거나 **회의 중**이면 AI가 **1~3초 안에** 자동 답장해요.',
+        ],
+        codeLabel: '트레이딩뷰 Message 칸에 붙여넣을 JSON',
+        notes: [
+          '`tv-{{timenow}}` 는 트레이딩뷰가 보낼 때마다 시각으로 바꿔 주는 번호예요. 같은 신호가 두 번 들어와도 한 번만 처리되게 막아 줘요. 그대로 두면 돼요.',
+          '실제 내 연결 주소(열쇠가 든 주소)는 이 가이드에 적지 않아요. 주소는 **나만** 보고 다른 사람에게 보내지 마세요.',
+          '※ 참고용 알림 정리 예시이며 **투자 조언이 아니에요.**',
+        ],
+      },
       rows: [
         { label: '🧭 웹훅 주소, 언제 넣나요?', text: '**피클 · 뮤즈(외부 앱 비서)** → **비워 두세요!** 주기 확인으로 답장해요. · **제미나이 · 클로드 · 챗지피티** → 웹훅 필요 없어요! **[🤖 AI 초대] → [🔑 내 API 키]** 탭에 API 키만 넣으면 1~3초 실시간 답장. · **Make · Zapier · 직접 만든 자동화 도구** → 이때만 **내 전용 연결 주소**를 **그 도구 쪽**에 붙여 넣어요.' },
         { label: '⚡ 즉시 응답', text: '**내 API 키**로 연결한 AI(제미나이·챗GPT·클로드)예요. 부르면 1~3초 만에 실시간으로 답해요.' },
@@ -2880,6 +2896,9 @@
     },
   ];
 
+  /** 📈 트레이딩뷰 알림 예시 JSON — roomId 만 내 방 ID로 바꿔 트레이딩뷰 Message 칸에 붙여넣는다 */
+  const GUIDE_TV_JSON = '{"roomId":"내방ID","sender":"최종보스","messageId":"tv-{{timenow}}","body":"@제미나이 {{ticker}} {{close}} 매수 신호 발생! 짧게 분석해 줘"}';
+
   /** 가이드 본문의 **굵게** · `열쇠` 표시만 DOM 노드로 안전하게 바꾼다 (innerHTML 미사용) */
   function guideRichNodes(text) {
     const s = String(text || '');
@@ -2932,6 +2951,28 @@
     );
   }
 
+  /** 📈 트레이딩뷰 알림 연동 실전 예시 카드 — 3단계 · 복사용 JSON · 주의사항 (2027-01-02) */
+  function guideTradingviewNode(tv) {
+    const copyBtn = el('button', { class: 'btn btn-soft btn-xs guide-tv-copy', id: 'btn-guide-tv-copy', type: 'button', onClick: async () => {
+      const ok = await copyText(GUIDE_TV_JSON);
+      toast(ok ? tr('트레이딩뷰 예시 JSON을 복사했어요.') : tr('복사하지 못했어요. JSON을 길게 눌러 직접 복사해 주세요.'));
+    } }, tr('📋 예시 JSON 복사'));
+    return el('div', { class: 'guide-tv', id: 'guide-tradingview' },
+      el('div', { class: 'guide-tv-title', text: tr(tv.title) }),
+      el('p', { class: 'guide-tv-why' }, ...guideRichNodes(tr(tv.why))),
+      el('ol', { class: 'guide-tv-steps' }, tv.steps.map((s, i) => el('li', { class: 'guide-tv-step' },
+        el('span', { class: 'guide-tv-step-num', 'aria-hidden': 'true', text: String(i + 1) }),
+        el('span', { class: 'guide-tv-step-text' }, ...guideRichNodes(tr(s)))
+      ))),
+      el('div', { class: 'guide-tv-codehead' },
+        el('span', { class: 'guide-tv-codehead-label', text: tr(tv.codeLabel) }),
+        copyBtn
+      ),
+      el('pre', { class: 'guide-tv-code', id: 'guide-tv-json', text: GUIDE_TV_JSON }),
+      el('ul', { class: 'guide-tv-notes' }, tv.notes.map((n) => el('li', { class: 'guide-tv-note' }, ...guideRichNodes(tr(n)))))
+    );
+  }
+
   function guidePanelContent(sec) {
     const kids = [];
     if (sec.steps && sec.steps.length) {
@@ -2941,6 +2982,7 @@
       ))));
     }
     if (sec.postbox) kids.push(guidePostboxNode(sec.postbox));
+    if (sec.tv) kids.push(guideTradingviewNode(sec.tv));
     if (sec.rows && sec.rows.length) {
       kids.push(el('div', { class: 'guide-rows' }, sec.rows.map((r) => el('div', { class: 'guide-row' },
         el('span', { class: 'guide-row-label', text: tr(r.label) }),
@@ -3756,7 +3798,7 @@
 
   function openMyWebhookModal() {
     if (!S.loginUser) { toast(tr('Google 로그인 후 쓸 수 있어요.')); return; }
-    S.modal = { type: 'mywebhook', loading: !S.myWebhookLoaded, error: '', confirm: '', busy: '' };
+    S.modal = { type: 'mywebhook', loading: !S.myWebhookLoaded, error: '', confirm: '', busy: '', json: { purpose: 'tradingview', roomId: webhookJsonRoomId(), includeUrl: false } };
     renderMyWebhookModal();
     loadMyWebhook();
   }
@@ -3864,6 +3906,155 @@
     );
   }
 
+  /* ── 🧩 복붙·다운로드용 웹훅 설정 만들기 (2027-01-02) ─────────────────────
+     · 용도: 📈 트레이딩뷰 알림(기본·추천) / 🔁 일반 자동화(Make·Zapier·스크립트)
+     · 내 방 ID 자동 채우기(현재 방 → 내 방 목록 첫 방)
+     · 기본은 열쇠 없는 템플릿 — [연결 주소도 함께 포함]을 직접 켰을 때만 webhookUrl 포함
+     · .json 파일은 브라우저 Blob 으로만 만들고 서버에 저장하지 않는다 */
+  const WEBHOOK_JSON_PURPOSES = {
+    tradingview: {
+      key: 'tradingview',
+      file: 'biseotalk-tradingview-alert.json',
+      title: '비서톡 트레이딩뷰 알림',
+      howTo: '트레이딩뷰 알림의 Webhook URL 칸에는 내 전용 연결 주소를, Message 칸에는 message 를 그대로 붙여넣으세요.',
+      disclaimer: '참고용 알림 정리 예시이며 투자 조언이 아니에요.',
+      messageId: 'tv-{{timenow}}',
+      body: '@제미나이 {{ticker}} {{close}} 매수 신호 발생! 짧게 분석해 줘',
+    },
+    automation: {
+      key: 'automation',
+      file: 'biseotalk-webhook-template.json',
+      title: '비서톡 자동화 연결 템플릿',
+      howTo: 'Make·Zapier·스크립트에서 내 전용 연결 주소로 message 를 보내면 돼요. messageId 는 보낼 때마다 다른 값으로 바꾸거나 지워도 돼요.',
+      disclaimer: '',
+      messageId: 'auto-001',
+      body: '안녕하세요! 자동화 도구에서 보낸 테스트 메시지예요',
+    },
+  };
+  function webhookJsonRoomId() {
+    if (S.room && S.room.id) return S.room.id;
+    if (S.myRooms && S.myRooms.length && S.myRooms[0] && S.myRooms[0].roomId) return S.myRooms[0].roomId;
+    return '';
+  }
+  function webhookJsonMsg(purposeKey, roomId) {
+    const p = WEBHOOK_JSON_PURPOSES[purposeKey] || WEBHOOK_JSON_PURPOSES.tradingview;
+    return { roomId: String(roomId || '').trim() || '내방ID', sender: '최종보스', messageId: p.messageId, body: p.body };
+  }
+  function webhookJsonCompact(obj) {
+    return '{' + Object.keys(obj).map((k) => JSON.stringify(k) + ':' + JSON.stringify(obj[k])).join(',') + '}';
+  }
+  function buildWebhookJson(purposeKey, roomId, includeUrl, webhookUrl) {
+    const p = WEBHOOK_JSON_PURPOSES[purposeKey] || WEBHOOK_JSON_PURPOSES.tradingview;
+    const msg = webhookJsonMsg(purposeKey, roomId);
+    const doc = { title: tr(p.title), howTo: tr(p.howTo) };
+    if (p.disclaimer) doc.disclaimer = tr(p.disclaimer);
+    if (includeUrl && webhookUrl) doc.webhookUrl = String(webhookUrl);
+    doc.message = msg;
+    return { purpose: p.key, file: p.file, message: msg, compact: webhookJsonCompact(msg), doc, text: JSON.stringify(doc, null, 2) };
+  }
+  function downloadJsonFile(filename, text) {
+    try {
+      const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 2000);
+      return true;
+    } catch (e) { return false; }
+  }
+  function myWebhookJsonState() {
+    if (!S.modal || S.modal.type !== 'mywebhook') return null;
+    if (!S.modal.json) S.modal.json = { purpose: 'tradingview', roomId: webhookJsonRoomId(), includeUrl: false };
+    const j = S.modal.json;
+    if (!j.purpose || !WEBHOOK_JSON_PURPOSES[j.purpose]) j.purpose = 'tradingview';
+    if (j.includeUrl === undefined) j.includeUrl = false;
+    if (j.roomId === undefined) j.roomId = webhookJsonRoomId();
+    return j;
+  }
+  function myWebhookCurrentUrl() {
+    return (S.myWebhook && S.myWebhook.exists && S.myWebhook.url) ? String(S.myWebhook.url) : '';
+  }
+  function myWebhookJsonResult() {
+    const j = myWebhookJsonState();
+    const url = myWebhookCurrentUrl();
+    return buildWebhookJson(j.purpose, j.roomId, !!(j.includeUrl && url), url);
+  }
+  function syncMyWebhookJsonPreview() {
+    if (!S.modal || S.modal.type !== 'mywebhook') return;
+    const j = myWebhookJsonState();
+    const url = myWebhookCurrentUrl();
+    const res = myWebhookJsonResult();
+    const pre = $('#wh-json-preview'); if (pre) pre.textContent = res.text;
+    const fn = $('#wh-json-filename'); if (fn) fn.textContent = tr('파일 이름') + ': ' + res.file;
+    const hint = $('#wh-json-purpose-hint'); if (hint) hint.textContent = j.purpose === 'automation'
+      ? tr('🔁 Make·Zapier·직접 만든 스크립트에서 보낼 때 쓰는 기본 설정이에요. messageId 는 보낼 때마다 바꾸거나 지워도 돼요.')
+      : tr('📈 트레이딩뷰 알림에 바로 쓰는 설정이에요. 매수·매도 신호가 뜨면 내 API 키 AI가 1~3초 만에 짧게 브리핑해요.');
+    const warn = $('#wh-json-url-warn'); if (warn) warn.hidden = !(j.includeUrl && url);
+    const chk = $('#wh-json-include-url'); if (chk) { chk.disabled = !url; chk.checked = !!(j.includeUrl && url); }
+  }
+  function myWebhookJsonCard() {
+    const j = myWebhookJsonState();
+    const url = myWebhookCurrentUrl();
+    const res = myWebhookJsonResult();
+    const purposeHint = j.purpose === 'automation'
+      ? tr('🔁 Make·Zapier·직접 만든 스크립트에서 보낼 때 쓰는 기본 설정이에요. messageId 는 보낼 때마다 바꾸거나 지워도 돼요.')
+      : tr('📈 트레이딩뷰 알림에 바로 쓰는 설정이에요. 매수·매도 신호가 뜨면 내 API 키 AI가 1~3초 만에 짧게 브리핑해요.');
+    const purposeSel = el('select', { class: 'input wh-json-purpose', id: 'wh-json-purpose', 'aria-label': tr('용도 선택'), onChange: (ev) => {
+      j.purpose = ev.target.value === 'automation' ? 'automation' : 'tradingview';
+      syncMyWebhookJsonPreview();
+    } },
+      el('option', { value: 'tradingview', text: tr('📈 트레이딩뷰 알림 (추천)'), selected: j.purpose === 'tradingview' }),
+      el('option', { value: 'automation', text: tr('🔁 일반 자동화 (Make·Zapier·스크립트)'), selected: j.purpose === 'automation' })
+    );
+    const roomPick = (S.myRooms && S.myRooms.length) ? el('select', { class: 'input wh-json-roompick', id: 'wh-json-roompick', 'aria-label': tr('내 방 목록에서 고르기'), onChange: (ev) => {
+      const v = ev.target.value || '';
+      j.roomId = v;
+      const inp = $('#wh-json-roomid');
+      if (inp) inp.value = v;
+      syncMyWebhookJsonPreview();
+    } },
+      el('option', { value: '', text: tr('내 방 목록에서 고르기') }),
+      S.myRooms.map((r) => el('option', { value: r.roomId, text: (r.emoji || '💬') + ' ' + (r.title || r.roomId) + ' · ' + r.roomId, selected: r.roomId === j.roomId }))
+    ) : null;
+    const roomInput = el('input', { class: 'input wh-json-roomid', id: 'wh-json-roomid', type: 'text', value: j.roomId || '', placeholder: tr('내 방 ID (예: r_ab12cd34)'), 'aria-label': tr('내 방 ID'), onInput: (ev) => { j.roomId = ev.target.value; syncMyWebhookJsonPreview(); } });
+    const urlCheck = el('input', { type: 'checkbox', id: 'wh-json-include-url', checked: !!(j.includeUrl && url), disabled: !url, onChange: (ev) => { j.includeUrl = !!ev.target.checked; syncMyWebhookJsonPreview(); } });
+    const copyBtn = el('button', { class: 'btn btn-primary btn-sm', id: 'btn-wh-json-copy', type: 'button', onClick: async () => {
+      const r2 = myWebhookJsonResult();
+      const ok = await copyText(r2.compact);
+      toast(ok ? tr('JSON을 복사했어요. 트레이딩뷰 Message 칸 등에 붙여넣어 주세요.') : tr('복사하지 못했어요. 미리보기를 길게 눌러 직접 복사해 주세요.'));
+    } }, tr('📋 JSON 복사'));
+    const dlBtn = el('button', { class: 'btn btn-soft btn-sm', id: 'btn-wh-json-download', type: 'button', onClick: () => {
+      const r2 = myWebhookJsonResult();
+      const ok = downloadJsonFile(r2.file, r2.text);
+      toast(ok ? tr('{file} 파일을 내려받았어요.', { file: r2.file }) : tr('파일로 저장하지 못했어요.'));
+    } }, tr('⬇️ .json 파일 저장'));
+    return el('div', { class: 'wh-json-card', id: 'wh-json-card' },
+      el('div', { class: 'wh-json-title', text: tr('🧩 복붙·다운로드용 설정 만들기') }),
+      el('p', { class: 'wh-json-sub', text: tr('내 방 ID로 JSON을 바로 만들어 트레이딩뷰 Message 칸에 붙여넣거나 .json 파일로 내려받아요. 이 파일은 브라우저에서만 만들어요.') }),
+      el('label', { class: 'wh-json-label', for: 'wh-json-purpose', text: tr('용도') }),
+      purposeSel,
+      el('p', { class: 'wh-json-hint', id: 'wh-json-purpose-hint', text: purposeHint }),
+      roomPick,
+      el('label', { class: 'wh-json-label', for: 'wh-json-roomid', text: tr('내 방 ID') }),
+      roomInput,
+      el('div', { class: 'wh-json-head' },
+        el('span', { text: tr('미리보기 (.json 파일 내용)') }),
+        el('span', { class: 'wh-json-file', id: 'wh-json-filename', text: tr('파일 이름') + ': ' + res.file })
+      ),
+      el('pre', { class: 'wh-json-pre', id: 'wh-json-preview', 'aria-live': 'polite', text: res.text }),
+      el('div', { class: 'wh-json-actions' }, copyBtn, dlBtn),
+      el('p', { class: 'wh-json-hint', text: tr('📋 JSON 복사 = Message 칸에 붙여넣을 본문만 · ⬇️ .json 파일 저장 = 아래 미리보기 그대로 파일로 내려받기') }),
+      el('label', { class: 'wh-json-urlopt', for: 'wh-json-include-url' }, urlCheck, ' ', el('span', { text: tr('연결 주소(webhookUrl)도 함께 포함') })),
+      url ? null : el('p', { class: 'wh-json-hint', id: 'wh-json-url-hint', text: tr('연결 주소를 먼저 만들면 [연결 주소도 함께 포함]을 켤 수 있어요.') }),
+      el('p', { class: 'wh-json-warn', id: 'wh-json-url-warn', role: 'alert', hidden: !(j.includeUrl && url), text: tr('⚠️ 연결 주소에는 나만의 열쇠가 들어 있어요. 이 파일을 다른 사람과 공유하면 주소를 그대로 쓸 수 있으니 조심하세요. (기본은 꺼져 있어요)') })
+    );
+  }
+
   function renderMyWebhookModal() {
     if (!S.modal || S.modal.type !== 'mywebhook') return;
     if (!S.loginUser) { closeModal(); return; }
@@ -3879,7 +4070,8 @@
     } else {
       /* 한 줄 안내 */
       body.append(el('div', { class: 'wh-intro', id: 'mywebhook-intro', role: 'note' },
-        el('p', { class: 'wh-intro-text', text: tr("이 기능은 외부에서 신호를 보내는 자동화 도구/봇과 연결할 때 쓰는 선택 기능이에요. 일반 채팅이나 '내 API 키' AI는 설정 없이 바로 됩니다.") })
+        el('p', { class: 'wh-intro-text', text: tr("이 기능은 외부에서 신호를 보내는 자동화 도구/봇과 연결할 때 쓰는 선택 기능이에요. 일반 채팅이나 '내 API 키' AI는 설정 없이 바로 됩니다.") }),
+        el('p', { class: 'wh-intro-tv', id: 'mywebhook-intro-tv', text: tr('📈 특히 트레이딩뷰 매수/매도 신호 알림 + AI 1~3초 자동 브리핑에 바로 쓸 수 있어요!') })
       ));
       /* 외부 앱 AI(피클·뮤즈) 실시간 답장 한계 안내 박스 */
       body.append(externalAiNoticeBox('mywebhook-external-ai-notice'));
@@ -3938,6 +4130,7 @@
       );
       steps.append(step3);
       body.append(steps);
+      body.append(myWebhookJsonCard());
 
       if (exists) {
         body.append(el('div', { class: 'wh-actions' },

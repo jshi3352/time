@@ -1970,6 +1970,38 @@ html[data-theme="dark"] .guide-postbox-row:not(.head) .guide-postbox-cell:first-
 html[data-theme="dark"] .guide-postbox-wake { background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .38); color: #FDE68A; }
 html[data-theme="dark"] .guide-postbox-wake strong { color: #FDE68A; }
 
+/* 📈 사용 가이드 — 트레이딩뷰 알림 연동 실전 예시 카드 (2027-01-02) */
+.guide-tv { margin: 10px 0 6px; padding: 11px 12px; border-radius: 14px; border: 1.5px solid #f0c48a; background: #fff9ef; }
+.guide-tv-title { font-size: 13.5px; font-weight: 800; color: #7c4a03; margin-bottom: 4px; }
+.guide-tv-why { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; color: #4a3a22; word-break: keep-all; overflow-wrap: anywhere; }
+.guide-tv-why strong { color: #7c4a03; font-weight: 800; }
+.guide-tv-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.guide-tv-step { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 12.3px; line-height: 1.6; color: #4a3a22; }
+.guide-tv-step-num { width: 20px; height: 20px; border-radius: 50%; background: #d97706; color: #fff; display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; }
+.guide-tv-step-text { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.guide-tv-step-text strong { color: #7c4a03; font-weight: 800; }
+.guide-tv-codehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 9px 0 4px; flex-wrap: wrap; }
+.guide-tv-codehead-label { font-size: 11.5px; font-weight: 800; color: #7c4a03; }
+.guide-tv-copy { flex-shrink: 0; }
+.guide-tv-code { margin: 0 0 6px; padding: 9px 10px; border-radius: 11px; background: #0f1222; color: #ffe7c2; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+.guide-tv-notes { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.guide-tv-note { font-size: 11.5px; line-height: 1.55; color: #6b5533; word-break: keep-all; overflow-wrap: anywhere; }
+.guide-tv-note strong { color: #7c4a03; font-weight: 800; }
+html[data-theme="dark"] .guide-tv { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .4); }
+html[data-theme="dark"] .guide-tv-title,
+html[data-theme="dark"] .guide-tv-why strong,
+html[data-theme="dark"] .guide-tv-step-text strong,
+html[data-theme="dark"] .guide-tv-codehead-label,
+html[data-theme="dark"] .guide-tv-note strong { color: #FDE68A; }
+html[data-theme="dark"] .guide-tv-why,
+html[data-theme="dark"] .guide-tv-step { color: var(--dk-text-2); }
+html[data-theme="dark"] .guide-tv-note { color: var(--dk-sub); }
+html[data-theme="dark"] .guide-tv-code { background: rgba(7, 8, 15, .7); color: #FDE68A; }
+@media (max-width: 420px) {
+  .guide-tv { padding: 10px 10px; }
+  .guide-tv-code { font-size: 10.8px; }
+}
+
 /* ═══════════════════════════════════════════════════════════════════════
    2027-01-01 A+B 개선 5종 — 내 방 목록 상단/이어하기 · 비서 상태 배지 ·
    모바일 입력창 고정 · 회의록 요약 카드 · 공유 카드 · 열쇠 백업 안내
@@ -2427,6 +2459,34 @@ html[data-theme="dark"] .wh-adv-row strong { color: var(--dk-text); }
 html[data-theme="dark"] .wh-adv-row code { background: rgba(255, 255, 255, .08); color: var(--dk-text); }
 html[data-theme="dark"] .wh-actions .wh-danger { color: #FCA5A5; }
 html[data-theme="dark"] .wh-url-input { background: rgba(7, 8, 15, .55); border-color: var(--dk-line-strong); color: var(--dk-sub); }
+
+/* ── 🧩 복붙·다운로드용 설정(JSON) 만들기 카드 (2027-01-02 · 라이트/다크) ── */
+.wh-intro-tv { margin: 5px 0 0; font-size: 12.3px; line-height: 1.55; font-weight: 800; color: #b45309; }
+html[data-theme="dark"] .wh-intro-tv { color: #FDE68A; }
+.wh-json-card { border: 1.5px solid var(--line-strong); border-radius: 15px; padding: 11px 12px; background: var(--card); display: flex; flex-direction: column; gap: 6px; }
+.wh-json-title { font-size: 13px; font-weight: 800; color: var(--ink); }
+.wh-json-sub { margin: 0; font-size: 11.8px; line-height: 1.6; color: var(--muted); word-break: keep-all; overflow-wrap: anywhere; }
+.wh-json-label { font-size: 11.5px; font-weight: 800; color: var(--ink); margin-top: 2px; }
+.wh-json-purpose, .wh-json-roompick, .wh-json-roomid { width: 100%; font-size: 12.5px; padding: 8px 10px; min-width: 0; }
+.wh-json-roomid { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.wh-json-hint { margin: 0; font-size: 11.3px; line-height: 1.55; color: var(--muted); word-break: keep-all; overflow-wrap: anywhere; }
+.wh-json-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; margin-top: 4px; font-size: 11.5px; font-weight: 800; color: var(--ink); }
+.wh-json-file { font-size: 10.8px; font-weight: 700; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.wh-json-pre { margin: 0; padding: 9px 10px; border-radius: 11px; background: #0f1222; color: #e6e9ff; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-height: 220px; overflow-y: auto; }
+.wh-json-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.wh-json-urlopt { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; font-weight: 700; color: var(--ink); line-height: 1.5; cursor: pointer; }
+.wh-json-urlopt input { margin-top: 2px; flex-shrink: 0; }
+.wh-json-warn { margin: 0; padding: 8px 10px; border-radius: 11px; background: #fff7e6; border: 1px solid #fde3b3; color: #92400e; font-size: 11.8px; line-height: 1.55; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
+.wh-json-warn[hidden] { display: none; }
+html[data-theme="dark"] .wh-json-card { border-color: var(--dk-line-strong); background: rgba(255, 255, 255, .03); }
+html[data-theme="dark"] .wh-json-title, html[data-theme="dark"] .wh-json-label, html[data-theme="dark"] .wh-json-head, html[data-theme="dark"] .wh-json-urlopt { color: var(--dk-text); }
+html[data-theme="dark"] .wh-json-sub, html[data-theme="dark"] .wh-json-hint, html[data-theme="dark"] .wh-json-file { color: var(--dk-sub); }
+html[data-theme="dark"] .wh-json-purpose, html[data-theme="dark"] .wh-json-roompick, html[data-theme="dark"] .wh-json-roomid { background: rgba(7, 8, 15, .55); border-color: var(--dk-line-strong); color: var(--dk-text); }
+html[data-theme="dark"] .wh-json-warn { background: rgba(245, 158, 11, .12); border-color: rgba(251, 191, 36, .4); color: #FDE68A; }
+html[data-theme="dark"] .wh-json-pre { background: rgba(7, 8, 15, .7); }
+@media (max-width: 420px) {
+  .wh-json-actions .btn { flex: 1 1 auto; }
+}
 
 /* ── 🔌 첫 화면 '내 전용 연결 주소' 안내 바 (Google 로그인 사용자에게만 표시 · 다크 글래스/라이트 흰 카드) ── */
 .my-webhook-bar {

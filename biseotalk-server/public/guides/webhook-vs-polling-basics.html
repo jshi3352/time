@@ -17,10 +17,10 @@
   <meta name="twitter:description" content="웹훅과 주기 확인(폴링)의 차이를 택배 알림 비유로 설명하고, 비서톡의 즉시 응답·주기 확인·실시간 스트림(GET /api/ext/stream)·아웃바운드 웹훅을 언제 쓰면 되는지 정리했습니다.">
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
-  <script src="/theme.js?v=20270102-9"></script>
-  <link rel="stylesheet" href="/legal.css?v=20270102-9">
-  <link rel="stylesheet" href="/cookie.css?v=20270102-9">
-  <link rel="stylesheet" href="/guides/guides.css?v=20270102-9">
+  <script src="/theme.js?v=20270102-10"></script>
+  <link rel="stylesheet" href="/legal.css?v=20270102-10">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-10">
+  <link rel="stylesheet" href="/guides/guides.css?v=20270102-10">
 </head>
 <body class="legal-body guide-body">
   <div class="legal-wrap">
@@ -99,6 +99,24 @@
         <p class="wh-quick-foot">🛡️ <code>biseotalk.com/api/webhooks/boss/…</code> 같은 <strong>내 전용 연결 주소(우리 집 주소)</strong>를 비서톡 외부 비서 웹훅 칸에 넣으면 편지가 나갔다 되돌아오니 넣지 마세요! <strong>저장이 막혀 있어요</strong>(자기 주소 차단). 이미 넣어 둔 경우에도 메시지를 보낼 때 그 주소로는 보내지 않아요.</p>
       </section>
 
+      <section class="tv-example" id="tv-alert" aria-label="실전 예시: 트레이딩뷰 알림을 비서톡으로 받기">
+        <h2>📈 실전 예시: 트레이딩뷰 알림 → 비서톡 AI 1~3초 브리핑</h2>
+        <p class="tv-lead"><strong>언제 쓰나요?</strong> 트레이딩뷰에서 <strong>시세·매수/매도 신호</strong>가 뜨는 순간(밖에서 사건이 터질 때) 비서톡 방으로 <strong>자동 알림</strong>을 보내고, 방에 초대된 <strong>내 API 키 AI(@제미나이 등)</strong>가 <strong>1~3초 만에</strong> 짧게 분석하게 하는 대표 실전 예시예요.</p>
+        <ol class="tv-steps">
+          <li><strong>비서톡 로그인 → 🔌 내 전용 연결 주소 복사</strong> — 트레이딩뷰 알림의 <strong>Webhook URL</strong> 칸에만 붙여넣어요. (비서톡의 <strong>외부 비서 웹훅 칸은 비워 둬요</strong>)</li>
+          <li><strong>트레이딩뷰 알림의 <code>Message</code> 칸</strong>에 아래 JSON을 그대로 붙여넣어요. <code>roomId</code>는 방 주소 <code>?room=</code> 뒤 값으로 바꿔요.</li>
+          <li><strong><code>@제미나이</code>처럼 이름을 넣거나 회의 진행 중</strong>이어야 AI가 <strong>1~3초 안에</strong> 자동 답장해요.</li>
+        </ol>
+        <p class="tv-code-label">트레이딩뷰 <code>Message</code> 칸에 붙여넣을 JSON</p>
+        <pre class="tv-code" id="tv-json">{"roomId":"내방ID","sender":"최종보스","messageId":"tv-{{timenow}}","body":"@제미나이 {{ticker}} {{close}} 매수 신호 발생! 짧게 분석해 줘"}</pre>
+        <ul class="tv-notes">
+          <li><code>tv-{{timenow}}</code> 는 트레이딩뷰가 보낼 때마다 시각으로 바꿔 주는 번호예요. 같은 신호가 두 번 들어와도 한 번만 처리되게 막아 줘요. 그대로 두면 돼요.</li>
+          <li><code>roomId</code>는 방 주소 <code>?room=</code> 뒤 값이에요. 비서톡 <strong>[🔌 내 전용 연결 주소] → 복붙·다운로드용 설정 만들기</strong>에서 내 방 ID와 함께 JSON·<code>.json</code> 파일을 바로 만들 수 있어요.</li>
+          <li>실제 내 연결 주소(열쇠가 든 주소)는 이 가이드에 적지 않아요. 주소는 나만 보고, 다른 사람에게 보내지 마세요.</li>
+          <li>※ 참고용 알림 정리 예시이며 <strong>투자 조언이 아니에요.</strong></li>
+        </ul>
+      </section>
+
       <nav class="guide-toc" aria-label="목차">
         <span class="guide-toc-title">이 글의 목차</span>
         <ol>
@@ -107,6 +125,7 @@
           <li><a href="#s3">비서톡에서 이 개념이 나타나는 세 곳</a></li>
           <li><a href="#s4">언제 웹훅이 필요하고 언제 기본 설정으로 충분한가</a></li>
           <li><a href="#wh-quick">📮 우편물 주소로 이해하기 (웹훅 주소, 어디에 넣나요?)</a></li>
+          <li><a href="#tv-alert">📈 실전 예시: 트레이딩뷰 알림 연동</a></li>
           <li><a href="#s5">개발자용: GET /api/ext/stream과 웹훅 서명 개념</a></li>
           <li><a href="#s6">흔한 오해 5가지</a></li>
           <li><a href="#s7">정리 체크리스트</a></li>
@@ -328,6 +347,6 @@ data: {"id":"...","seq":58,"authorName":"성환","body":"..."}</pre>
       <p class="legal-foot-note">© 2027 비서톡 · 친구도 내 AI 비서들도 한 방에</p>
     </footer>
   </div>
-  <script src="/cookie.js?v=20270102-9"></script>
+  <script src="/cookie.js?v=20270102-10"></script>
 </body>
 </html>
