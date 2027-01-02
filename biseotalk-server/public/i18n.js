@@ -362,6 +362,8 @@
     "🔔 새 메시지가 오면 브라우저 알림으로 알려드릴게요.": "🔔 You’ll get a browser notification when a new message arrives.",
     "📲 앱을 닫아도 웹 푸시 알림으로 알려드릴게요.": "📲 You’ll get web push notifications even when the app is closed.",
     "알림이 막혀 있어요. 브라우저 설정에서 이 사이트 알림을 허용해 주세요.": "Notifications are blocked. Please allow notifications for this site in your browser settings.",
+    "알림이 정상 켜졌어요!": "Notifications are on!",
+    "이제 새 메시지가 오면 이렇게 알려드릴게요.": "This is how you’ll be notified when a new message arrives.",
     "온라인": "Online",
     "오프라인": "Offline",
     "나": "Me",

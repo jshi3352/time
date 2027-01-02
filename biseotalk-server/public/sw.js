@@ -7,7 +7,7 @@
      — /api/*, /admin*, /s/*, /ads.txt, /ws, POST 등 비-GET 요청은 절대 캐시하지 않는다.
    ═══════════════════════════════════════════════════════════════════════ */
 
-const SW_CACHE = 'biseotalk-static-20270102-11';
+const SW_CACHE = 'biseotalk-static-20270102-12';
 const OFFLINE_URL = '/offline.html';
 const PRECACHE_URLS = [
   OFFLINE_URL,
@@ -123,12 +123,28 @@ self.addEventListener('push', (event) => {
   }
   const title = String((data && data.title) || '비서톡');
   const body = String((data && data.body) || '새 메시지가 도착했어요.');
+  const ICON_URL = '/icons/icon-192.png';
   const options = {
     body,
+    icon: ICON_URL,
+    badge: ICON_URL,
+    // 같은 방(tag)의 다음 알림도 조용히 덮어쓰지 않고 다시 울리게 한다 (Android Chrome 은 renotify:true 가 없으면 소리·진동·팝업이 안 난다)
     tag: String((data && data.tag) || 'biseo'),
+    renotify: true,
+    vibrate: [120, 60, 120],
+    timestamp: Date.now(),
     data: { url: String((data && data.url) || '/'), roomId: (data && data.roomId) || '' },
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil((async () => {
+    try {
+      await self.registration.showNotification(title, options);
+    } catch (e) {
+      // 아주 오래된 브라우저가 확장 옵션(renotify·vibrate 등)을 거부하면 핵심 옵션만으로 한 번 더 시도
+      try {
+        await self.registration.showNotification(title, { body, icon: ICON_URL, badge: ICON_URL, tag: options.tag, data: options.data });
+      } catch (e2) { /* 알림 표시 자체가 불가한 환경은 조용히 무시 */ }
+    }
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

@@ -1426,9 +1426,11 @@ async function createBiseoServer(options) {
     const payload = JSON.stringify(pushPayloadForMessage(room, msg));
     let n = 0;
     for (const sub of subs) {
-      if (msg.authorType === 'human' && sub.member_id === msg.authorId) continue; // 발신자 제외
+      if (msg.authorType === 'human' && sub.member_id === msg.authorId) continue; // 사람 발신자 제외 — AI(피클·뮤즈·API 키 AI·회의록)는 모두에게
       n++;
-      deliverPush(sub, payload).catch(() => { /* 실패 격리 */ });
+      deliverPush(sub, payload).catch((e) => { /* 실패 격리 — 다만 원인은 로그에 남긴다 */
+        if (!silent) console.warn('[biseotalk] push 예외 sub=' + sub.id + ' ' + String((e && e.message) || e).slice(0, 80));
+      });
     }
     return n;
   }
@@ -1436,13 +1438,25 @@ async function createBiseoServer(options) {
   async function deliverPush(sub, payloadJson) {
     let status = 0;
     let error = '';
+    let req = null;
     try {
-      const req = webpush.buildPushRequest({ vapid, subscription: sub, payload: payloadJson, ttl: 24 * 60 * 60, nowMs: now() });
-      const res = await fetchImpl(req.url, { method: 'POST', headers: req.headers, body: req.body, redirect: 'manual', signal: AbortSignal.timeout(pushTimeoutMs) });
-      status = res && typeof res.status === 'number' ? res.status : 0;
-      try { if (res && typeof res.text === 'function') await res.text(); } catch (e) { /* 본문 무시 */ }
+      req = webpush.buildPushRequest({ vapid, subscription: sub, payload: payloadJson, ttl: 24 * 60 * 60, nowMs: now() });
     } catch (e) {
-      error = e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'timeout' : 'network';
+      // 암호화·VAPID 서명 오류(잘못된 구독 키·너무 긴 페이로드 등) — 원인을 숨기지 않고 로그에 남긴다
+      error = 'encrypt:' + String((e && e.message) || 'error').slice(0, 80);
+    }
+    if (!error && req) {
+      try {
+        const res = await fetchImpl(req.url, { method: 'POST', headers: req.headers, body: req.body, redirect: 'manual', signal: AbortSignal.timeout(pushTimeoutMs) });
+        status = res && typeof res.status === 'number' ? res.status : 0;
+        try { if (res && typeof res.text === 'function') await res.text(); } catch (e) { /* 본문 무시 */ }
+      } catch (e) {
+        if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) error = 'timeout';
+        else {
+          const detail = (e && ((e.cause && (e.cause.code || e.cause.name)) || e.code || e.name || e.message)) || 'error';
+          error = 'network:' + String(detail).slice(0, 60);
+        }
+      }
     }
     if (status >= 200 && status < 300) {
       try { db.run('UPDATE push_subscriptions SET last_ok_at = ? WHERE id = ?', [now(), sub.id]); } catch (e) { /* 무시 */ }
@@ -1451,10 +1465,13 @@ async function createBiseoServer(options) {
     if (status === 404 || status === 410) {
       // 만료된 구독은 자동 삭제
       try { db.run('DELETE FROM push_subscriptions WHERE id = ?', [sub.id]); } catch (e) { /* 무시 */ }
+      if (!silent) console.warn('[biseotalk] push 만료 sub=' + sub.id + ' http_' + status + ' → 구독 삭제');
       return { ok: false, status, error: 'expired_removed' };
     }
-    if (!silent && error) console.warn('[biseotalk] push 실패 sub=' + sub.id + ' ' + (error || ('http_' + status)));
-    return { ok: false, status, error: error || ('http_' + status) };
+    const reason = error || ('http_' + status);
+    // HTTP 400/401/403/429/5xx · timeout · network · encrypt 모두 원인 코드를 로그에 남긴다 (조용히 삼키지 않음)
+    if (!silent) console.warn('[biseotalk] push 실패 sub=' + sub.id + ' ' + reason);
+    return { ok: false, status, error: reason };
   }
 
   /* ── Express 앱 ─────────────────────────────────────────────────── */

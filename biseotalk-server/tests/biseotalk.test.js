@@ -1451,7 +1451,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270102-11') && home.text.includes('styles.css?v=20270102-11') && home.text.includes('markdown.js?v=20270102-11') && home.text.includes('theme.js?v=20270102-11'), '정적 자산 버전 쿼리 갱신(?v=20270102-11)');
+    ok(home.text.includes('app.js?v=20270102-12') && home.text.includes('styles.css?v=20270102-12') && home.text.includes('markdown.js?v=20270102-12') && home.text.includes('theme.js?v=20270102-12'), '정적 자산 버전 쿼리 갱신(?v=20270102-12)');
 
     /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
     {
@@ -2466,7 +2466,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270102-11') && pageHtml.includes('/theme.js?v=20270102-11') && pageHtml.includes('/share.js?v=20270102-11'), '공유 페이지 정적 자산 ?v=20270102-11');
+    ok(pageHtml.includes('/share.css?v=20270102-12') && pageHtml.includes('/theme.js?v=20270102-12') && pageHtml.includes('/share.js?v=20270102-12'), '공유 페이지 정적 자산 ?v=20270102-12');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -2772,7 +2772,7 @@ async function adsPwaTests() {
 
     // 9) 정적 마커 — 관리자 카드 · ads.js · cookie.js · PWA · 약관 페이지
     const ah = await c.req('GET', '/admin.html', undefined, { noAuth: true });
-    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-11', '/admin.js?v=20270102-11']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
+    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-12', '/admin.js?v=20270102-12']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
     ok(ah.text.indexOf('ads-panel') > ah.text.indexOf('links-panel') && ah.text.indexOf('ads-panel') < ah.text.indexOf('전역 상단 공지 배너'), 'admin.html: 애드센스 카드가 바로가기 카드 아래·공지 배너 위');
     const aj = (await c.req('GET', '/admin.js', undefined, { noAuth: true })).text;
     for (const tok of ['/api/admin/ads', '/api/admin/ads/parse', 'saveAds', 'extractSnippet', 'updateAdsUI', 'applyAdsForm', 'AD_SLOT_KEYS', 'ads-slot-', 'btn-save-ads', 'btn-ads-extract', 'defaultAds']) ok(aj.includes(tok), 'admin.js 애드센스 마커: ' + tok);
@@ -2812,7 +2812,7 @@ async function adsPwaTests() {
     ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<loc>https://biseotalk.com/privacy.html</loc>') && sm.includes('<loc>https://biseotalk.com/terms.html</loc>') && sm.includes('<loc>https://biseotalk.com/cookies.html</loc>'), 'sitemap.xml 에 / + 정책 3장 포함');
 
     // index.html — 푸터·쿠키 설정 버튼·광고 자리·PWA 메타
-    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-11', '/ads.js?v=20270102-11', '/pwa.js?v=20270102-11', '/cookie.css?v=20270102-11']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
+    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-12', '/ads.js?v=20270102-12', '/pwa.js?v=20270102-12', '/cookie.css?v=20270102-12']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
     ok(home.text.indexOf('id="ad-slot-home-footer"') > home.text.indexOf('class="bento"') && home.text.indexOf('id="ad-slot-home-footer"') < home.text.indexOf('landing-footer'), 'index.html: 첫 화면 하단 광고 자리가 Bento 아래·푸터 위');
     ok(home.text.indexOf('id="ad-slot-room-top"') > home.text.indexOf('room-header') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('id="messages"') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('class="composer-wrap"'), 'index.html: 채팅방 상단 광고 자리가 헤더 아래·입력창 멀리 위');
     ok(!/<script(?![^>]*\bsrc=)/i.test(home.text) && !/\son[a-z]+="/i.test(home.text), 'index.html 인라인 스크립트/핸들러 없음 유지');
@@ -2821,7 +2821,7 @@ async function adsPwaTests() {
 
     // 공유 카드 렌더에 약관 푸터·광고 자리·외부 스크립트
     const shareHtml = sharecardLib.renderShareHtml({ roomTitle: '테스트 회의', body: '**결론**\n- 하나', createdAt: Date.now(), shareId: 'abcDEF1234567890', baseUrl: 'https://biseotalk.com' });
-    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-11', '/ads.js?v=20270102-11', '/cookie.css?v=20270102-11', '/share.css?v=20270102-11', '/share.js?v=20270102-11']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
+    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-12', '/ads.js?v=20270102-12', '/cookie.css?v=20270102-12', '/share.css?v=20270102-12', '/share.js?v=20270102-12']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
     ok(!/<script(?![^>]*\bsrc=)/i.test(shareHtml) && !/\son[a-z]+="/i.test(shareHtml), '공유 카드 페이지 인라인 스크립트/핸들러 없음');
     ok(!shareHtml.includes('k=') && !shareHtml.includes('token_hash'), '공유 카드 페이지에 금지값(k=·token_hash) 없음');
 
@@ -2871,7 +2871,7 @@ async function adsPwaTests() {
    34. 📚 애드센스 승인 보강 — 가이드 허브·실전 8편·소개·FAQ·내비·사이트맵
    ═══════════════════════════════════════════════════════════════════ */
 async function guidesContentTests() {
-  const V4 = '20270102-11';
+  const V4 = '20270102-12';
   const ARTICLES = [
     ['/guides/ai-assistant-group-chat.html', 2800, ['여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법', '역할 분담', '핵심 메모', '할 일 보드', '공유 카드', '실패 패턴']],
     ['/guides/mcp-external-ai-guide.html', 2800, ['MCP', '우체통', 'POST /api/mcp', 'read_room_messages', 'send_room_message', '/api/ext/stream', '방 열쇠', 'SHA-256']],
@@ -4586,7 +4586,7 @@ async function guidesContentTests() {
         const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
         ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
       }
-      ok(ah.text.includes('/admin.css?v=20270102-11'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-11)');
+      ok(ah.text.includes('/admin.css?v=20270102-12'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-12)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
@@ -4895,7 +4895,7 @@ async function guidesContentTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270102-11"></script>'), 'index.html: theme.js?v=20270102-11 로드');
+    ok(html.includes('<script src="/theme.js?v=20270102-12"></script>'), 'index.html: theme.js?v=20270102-12 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -5224,7 +5224,7 @@ async function guidesContentTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270102-11') && html.includes('styles.css?v=20270102-11') && html.includes('theme.js?v=20270102-11') && html.includes('markdown.js?v=20270102-11'), 'index.html: 정적 자산 ?v=20270102-11');
+    ok(html.includes('app.js?v=20270102-12') && html.includes('styles.css?v=20270102-12') && html.includes('theme.js?v=20270102-12') && html.includes('markdown.js?v=20270102-12'), 'index.html: 정적 자산 ?v=20270102-12');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -5660,15 +5660,15 @@ async function guidesContentTests() {
 
     /* ── 35-A. i18n.js 로드 · 기본 html lang="ko" · SEO 메타 그대로 ── */
     ok(html.includes('<html lang="ko">'), 'index.html 기본 <html lang="ko"> 유지(서버 SEO 원문 그대로)');
-    ok(html.includes('<script src="/i18n.js?v=20270102-11"></script>'), 'index.html: i18n.js?v=20270102-11 동기 로드');
+    ok(html.includes('<script src="/i18n.js?v=20270102-12"></script>'), 'index.html: i18n.js?v=20270102-12 동기 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/i18n.js') && html.indexOf('/i18n.js') < html.indexOf('/styles.css') && html.indexOf('/i18n.js') < html.indexOf('</head>'), 'index.html: theme.js → i18n.js → styles.css 순서 · <head> 안 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=\s*"/i.test(html), 'index.html: 인라인 <script>·인라인 핸들러 0 (CSP script-src self 유지)');
     ok(html.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />') && html.includes('<link rel="canonical" href="https://biseotalk.com/">'), 'index.html: 서치콘솔 인증 메타 · canonical 보존');
     ok(html.includes('<meta name="description" content="결론·담당자·할 일이 남는 초간단 AI 회의방. 가입 없이 이름만 쓰고 제미나이·챗GPT·클로드·피클·뮤즈를 한 방에 모아 대화하고 자동 회의록과 할 일 보드까지 정리하세요.">'), 'index.html: 메타 description 보존');
     ok(!html.includes('셋톡') && !i18nSrc.includes('셋톡') && !jsSrc.includes('셋톡'), '"셋톡" 문구 0 (HTML · i18n.js · app.js)');
     ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js CSP script-src: self + 공식 도메인만 · unsafe-inline 없음(그대로)');
-    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-11'"), 'sw.js 캐시 버전 20270102-11 갱신');
-    ok(html.includes('/styles.css?v=20270102-11') && html.includes('/app.js?v=20270102-11') && html.includes('/cookie.js?v=20270102-11'), 'index.html 정적 자산 ?v=20270102-11 갱신');
+    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-12'"), 'sw.js 캐시 버전 20270102-12 갱신');
+    ok(html.includes('/styles.css?v=20270102-12') && html.includes('/app.js?v=20270102-12') && html.includes('/cookie.js?v=20270102-12'), 'index.html 정적 자산 ?v=20270102-12 갱신');
 
     /* ── 35-B. 언어 토글 버튼 — 랜딩·채팅방 헤더 테마 토글 옆 ── */
     ok(/<button id="btn-lang-landing" class="lang-toggle lang-landing-btn" type="button"[^>]*data-lang-toggle>/.test(html), 'index.html: 랜딩 헤더 #btn-lang-landing (data-lang-toggle)');
@@ -5836,15 +5836,15 @@ async function guidesContentTests() {
     const { port: p35 } = await s35.start();
     try {
       const base = 'http://127.0.0.1:' + p35;
-      const rj = await fetch(base + '/i18n.js?v=20270102-11');
+      const rj = await fetch(base + '/i18n.js?v=20270102-12');
       const body = await rj.text();
-      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-11 → 200');
+      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-12 → 200');
       ok((rj.headers.get('content-type') || '').includes('javascript') && body.includes('window.BiseoI18n'), '/i18n.js: JS Content-Type + BiseoI18n 노출');
       const rh = await fetch(base + '/');
       const hb = await rh.text();
-      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-11'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
-      const rc = (await fetch(base + '/cookie.js?v=20270102-11'));
-      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-11 → 200');
+      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-12'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
+      const rc = (await fetch(base + '/cookie.js?v=20270102-12'));
+      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-12 → 200');
       const ra = await fetch(base + '/api/ads/config');
       const aj = await ra.json();
       eq(aj.enabled, false, '/api/ads/config {"enabled":false} 유지');
@@ -6908,10 +6908,10 @@ async function guidesContentTests() {
       const html39 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
       const TV_JSON39 = '{"roomId":"내방ID","sender":"최종보스","messageId":"tv-{{timenow}}","body":"@제미나이 {{ticker}} {{close}} 매수 신호 발생! 짧게 분석해 줘"}';
 
-      /* ── 39-A. 버전 20270102-11 ── */
-      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270102-11'"), '39A: sw.js 캐시 버전 20270102-11');
-      ok(html39.includes('/app.js?v=20270102-11') && html39.includes('/i18n.js?v=20270102-11') && html39.includes('/styles.css?v=20270102-11'), '39A: index.html 정적 자산 ?v=20270102-11');
-      ok(pubGuide39.includes('/guides/guides.css?v=20270102-11') && faq39.includes('/guides/guides.css?v=20270102-11'), '39A: 공개 가이드·FAQ 자산 버전 20270102-11');
+      /* ── 39-A. 버전 20270102-12 ── */
+      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270102-12'"), '39A: sw.js 캐시 버전 20270102-12');
+      ok(html39.includes('/app.js?v=20270102-12') && html39.includes('/i18n.js?v=20270102-12') && html39.includes('/styles.css?v=20270102-12'), '39A: index.html 정적 자산 ?v=20270102-12');
+      ok(pubGuide39.includes('/guides/guides.css?v=20270102-12') && faq39.includes('/guides/guides.css?v=20270102-12'), '39A: 공개 가이드·FAQ 자산 버전 20270102-12');
 
       /* ── 39-B. 인앱 사용 가이드(api 섹션) 트레이딩뷰 카드 ── */
       const guideSrc39 = app39.slice(app39.indexOf('const GUIDE_SECTIONS = ['), app39.indexOf('function guideRichNodes'));
@@ -7284,6 +7284,322 @@ async function guidesContentTests() {
       for (const c of ['.install-guide-modal {', '.install-guide-list {', '.install-guide-row {', '.install-guide-row.active {', '.install-guide-badge {', '.install-guide-row.active .install-guide-badge { display: inline-flex; }', '.install-guide-how {', '.install-guide-actions {', 'html[data-theme="dark"] .install-guide-row {', 'html[data-theme="dark"] .install-guide-row.active {', 'html[data-theme="dark"] .install-guide-env {', 'html[data-theme="dark"] .install-guide-how {']) ok(css40.includes(c), '40E: styles.css 설치 안내 모달 스타일: ' + c);
     } catch (e) {
       ok(false, '40 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
+    }
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     41. 🔔 웹 푸시 renotify · icon · badge · vibrate 보강 + AI 메시지 푸시 큐잉 + 실패 로그 + 🔔 테스트 알림/자동 구독 갱신 (2027-01-02)
+     ═══════════════════════════════════════════════════════════════════ */
+  await (async () => {
+    section('41. 🔔 웹 푸시 renotify·icon·badge·vibrate · AI 메시지 푸시 큐잉 · 실패 로그 · 🔔 테스트 알림/자동 구독 갱신');
+    try {
+      const vm41 = require('vm');
+      const swSrc41 = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+      const app41 = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+      const srvSrc41 = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+      const i18n41 = require(path.join(ROOT, 'public/i18n.js'));
+      const EN41 = i18n41.EN;
+
+      /** 구독자(UA) 개인키로 aes128gcm 푸시 본문 복호화 */
+      function decryptPush41(bodyBuf, uaPrivB64u, uaPubB64u, authB64u) {
+        const buf = Buffer.isBuffer(bodyBuf) ? bodyBuf : Buffer.from(String(bodyBuf));
+        const salt = buf.slice(0, 16);
+        const idlen = buf[20];
+        const asPub = buf.slice(21, 21 + idlen);
+        const ct = buf.slice(21 + idlen);
+        const ecdh = crypto.createECDH('prime256v1');
+        ecdh.setPrivateKey(Buffer.from(uaPrivB64u, 'base64url'));
+        const secret = ecdh.computeSecret(asPub);
+        const keyInfo = Buffer.concat([Buffer.from('WebPush: info'), Buffer.from([0]), Buffer.from(uaPubB64u, 'base64url'), asPub]);
+        const ikm = webpushLib.hkdf(Buffer.from(authB64u, 'base64url'), secret, keyInfo, 32);
+        const prk = webpushLib.hkdfExtract(salt, ikm);
+        const cek = webpushLib.hkdfExpand(prk, Buffer.concat([Buffer.from('Content-Encoding: aes128gcm'), Buffer.from([0])]), 16);
+        const nonce = webpushLib.hkdfExpand(prk, Buffer.concat([Buffer.from('Content-Encoding: nonce'), Buffer.from([0])]), 12);
+        const tag = ct.slice(ct.length - 16);
+        const enc = ct.slice(0, ct.length - 16);
+        const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+        d.setAuthTag(tag);
+        const rec = Buffer.concat([d.update(enc), d.final()]);
+        if (rec[rec.length - 1] !== 0x02) throw new Error('bad padding delimiter');
+        return rec.slice(0, rec.length - 1).toString('utf8');
+      }
+
+      /* ── 41-A. sw.js push 핸들러 — 소스 마커 + vm 실제 실행 ── */
+      ok(swSrc41.includes("const SW_CACHE = 'biseotalk-static-20270102-12'"), '41A: sw.js 캐시 버전 20270102-12');
+      for (const tok of ["const ICON_URL = '/icons/icon-192.png'", 'icon: ICON_URL', 'badge: ICON_URL', 'renotify: true', 'vibrate: [120, 60, 120]', 'timestamp: Date.now()', "tag: String((data && data.tag) || 'biseo')"]) ok(swSrc41.includes(tok), '41A: sw.js push 옵션 소스: ' + tok);
+      const swHandlers41 = {};
+      const shown41 = [];
+      let showFail41 = 0;
+      const self41 = {
+        location: { origin: 'https://biseotalk.com' },
+        registration: { showNotification: async (title, options) => { if (showFail41 > 0) { showFail41--; throw new Error('bad options'); } shown41.push({ title, options }); } },
+        addEventListener: (t, fn) => { (swHandlers41[t] = swHandlers41[t] || []).push(fn); },
+        skipWaiting: async () => {}, clients: { claim: async () => {}, matchAll: async () => [], openWindow: async () => {} },
+      };
+      const swSand41 = vm41.createContext({ self: self41, caches: { open: async () => ({ add: async () => {}, put: async () => {} }), keys: async () => [], match: async () => null }, console, URL, Date, String, Promise, Response });
+      vm41.runInContext(swSrc41, swSand41);
+      ok(Array.isArray(swHandlers41.push) && swHandlers41.push.length === 1 && typeof swHandlers41.push[0] === 'function', '41A: sw.js push 리스너 등록');
+      const firePush41 = async (payload) => {
+        let waited = null;
+        swHandlers41.push[0]({ data: payload ? { json: () => payload, text: () => JSON.stringify(payload) } : null, waitUntil: (p) => { waited = p; } });
+        await waited;
+      };
+      await firePush41({ title: '업무 회의', body: '피클: 테스트 메시지', tag: 'biseo-r41', url: '/?room=r41', roomId: 'r41' });
+      eq(shown41.length, 1, '41A: push 이벤트 → showNotification 1회');
+      const o41 = shown41[0].options;
+      eq(shown41[0].title, '업무 회의', '41A: 알림 제목 = payload title');
+      eq(o41.body, '피클: 테스트 메시지', '41A: 알림 본문 = payload body');
+      eq(o41.icon, '/icons/icon-192.png', '41A: icon = /icons/icon-192.png');
+      eq(o41.badge, '/icons/icon-192.png', '41A: badge = /icons/icon-192.png');
+      eq(o41.renotify, true, '41A: renotify true');
+      eq(JSON.stringify(o41.vibrate), JSON.stringify([120, 60, 120]), '41A: vibrate [120,60,120]');
+      ok(typeof o41.timestamp === 'number' && o41.timestamp > 0, '41A: timestamp 최신 시각');
+      eq(o41.tag, 'biseo-r41', '41A: tag 방별 biseo-<roomId> 유지');
+      eq(o41.data && o41.data.url, '/?room=r41', '41A: 클릭 이동 url 유지');
+      // 같은 tag 로 두 번째 알림 → 매번 showNotification 호출 (renotify:true 로 팝업·진동·소리 재생)
+      shown41.length = 0;
+      await firePush41({ title: '업무 회의', body: '뮤즈: 두 번째 메시지', tag: 'biseo-r41', url: '/?room=r41', roomId: 'r41' });
+      eq(shown41.length, 1, '41A: 같은 tag 두 번째 푸시도 showNotification 재호출');
+      eq(shown41[0].options.renotify, true, '41A: 두 번째 푸시도 renotify true');
+      eq(shown41[0].options.tag, 'biseo-r41', '41A: 두 번째 푸시 tag 동일');
+      eq(shown41[0].options.body, '뮤즈: 두 번째 메시지', '41A: 두 번째 푸시 본문 갱신');
+      // 확장 옵션을 거부하는 브라우저 → 핵심 옵션만으로 재시도 성공
+      shown41.length = 0; showFail41 = 1;
+      await firePush41({ title: '업무 회의', body: '세 번째', tag: 'biseo-r41', url: '/?room=r41', roomId: 'r41' });
+      eq(shown41.length, 1, '41A: 첫 시도 실패 시 축약 옵션으로 재시도 성공');
+      ok(shown41[0] && shown41[0].options.icon === '/icons/icon-192.png' && shown41[0].options.renotify === undefined && shown41[0].options.vibrate === undefined, '41A: 축약 재시도에는 핵심 옵션만');
+      // payload 없는 푸시 → 기본 문구
+      shown41.length = 0;
+      await firePush41(null);
+      eq(shown41.length, 1, '41A: 빈 푸시도 기본 알림 표시');
+      ok(shown41[0] && shown41[0].title === '비서톡' && shown41[0].options.body === '새 메시지가 도착했어요.' && shown41[0].options.renotify === true, '41A: 빈 푸시 기본 제목·본문·renotify');
+
+      /* ── 41-B. server.js — AI(피클·뮤즈·외부 비서) 메시지 푸시 큐잉 + 실패 로그(HTTP/시간초과/암호화/만료) ── */
+      ok(srvSrc41.includes("if (msg.authorType === 'system') return 0;") && srvSrc41.includes("if (msg.authorType === 'human' && sub.member_id === msg.authorId) continue;"), '41B: queuePushForMessage — 시스템만 제외 · 사람 발신자만 제외(AI 는 모두에게)');
+      ok(!srvSrc41.includes("if (!silent && error) console.warn('[biseotalk] push 실패"), '41B: HTTP 실패 상태를 조용히 삼키던 옛 로그 조건 제거');
+      ok(srvSrc41.includes("const reason = error || ('http_' + status);") && srvSrc41.includes("[biseotalk] push 실패 sub=' + sub.id + ' ' + reason"), '41B: 실패 시 HTTP 상태/원인 코드를 로그로 남김');
+      ok(srvSrc41.includes("error = 'encrypt:' + String((e && e.message) || 'error').slice(0, 80);"), '41B: 암호화·VAPID 오류 원인을 encrypt: 코드로 기록');
+      ok(srvSrc41.includes("[biseotalk] push 만료 sub=' + sub.id + ' http_' + status"), '41B: 만료(404/410) 구독 삭제도 로그 기록');
+
+      const pushCalls41 = [];
+      let pushMode41 = { status: 201 };
+      const router41 = async (url, init) => {
+        const u = String(url);
+        if (u.startsWith('https://push.example.test/')) {
+          pushCalls41.push({ url: u, headers: init.headers, body: Buffer.isBuffer(init.body) ? init.body : Buffer.from(String(init.body)) });
+          if (pushMode41.throwName) { const err = new Error('mock ' + pushMode41.throwName); err.name = pushMode41.throwName; throw err; }
+          const st = pushMode41.status;
+          return jsonRes(st, { ok: st < 300 });
+        }
+        return jsonRes(404, { error: { message: 'unexpected ' + u } });
+      };
+      const dir41 = tmpDir();
+      const warns41 = [];
+      const origWarn41 = console.warn;
+      console.warn = (...args) => { warns41.push(args.map((x) => String(x)).join(' ')); };
+      const s41 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: dir41, fetchImpl: router41, silent: false, env: {} });
+      const st41 = await s41.start();
+      try {
+        const b41 = 'http://127.0.0.1:' + st41.port;
+        const anon41 = httpClient(b41);
+        const cr41 = await anon41.req('POST', '/api/rooms', { name: '성환', template: 'free', title: '푸시 보강 방' }, { noAuth: true });
+        const rid41 = cr41.data.room.id;
+        const owner41 = httpClient(b41); owner41.token = cr41.data.ownerKey;
+        const jn41 = await anon41.req('POST', '/api/rooms/' + rid41 + '/join', { name: '민수', invite: cr41.data.inviteCode });
+        const mem41 = httpClient(b41); mem41.token = jn41.data.token;
+        const mkUa41 = () => { const e = crypto.createECDH('prime256v1'); e.generateKeys(); return { priv: e.getPrivateKey().toString('base64url'), pub: e.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') }; };
+        const uaOwn41 = mkUa41(); const uaMem41 = mkUa41();
+        const epOwn41 = 'https://push.example.test/own41/' + crypto.randomBytes(4).toString('hex');
+        const epMem41 = 'https://push.example.test/mem41/' + crypto.randomBytes(4).toString('hex');
+        const subOwn41 = await owner41.req('POST', '/api/rooms/' + rid41 + '/push/subscribe', { endpoint: epOwn41, keys: { p256dh: uaOwn41.pub, auth: uaOwn41.auth } });
+        const subMem41 = await mem41.req('POST', '/api/rooms/' + rid41 + '/push/subscribe', { endpoint: epMem41, keys: { p256dh: uaMem41.pub, auth: uaMem41.auth } });
+        eq(subOwn41.status, 201, '41B: 방장 구독 201');
+        eq(subMem41.status, 201, '41B: 멤버 구독 201');
+
+        // 외부 비서(피클) 메시지 → AI 메시지가 방장·멤버 모두에게 푸시
+        const bot41 = await owner41.req('POST', '/api/rooms/' + rid41 + '/external-bots', { name: '피클', preset: 'pickle', permission: 'read_write' });
+        eq(bot41.status, 201, '41B: 외부 비서 피클 생성 201');
+        pushCalls41.length = 0; warns41.length = 0;
+        const ext41 = await anon41.req('POST', '/api/ext/messages', { body: '🔔 AI 외부 비서 메시지 푸시 테스트' }, { token: bot41.data.token });
+        eq(ext41.status, 201, '41B: 외부 비서 메시지 201');
+        eq(ext41.data.message.authorType, 'ai', '41B: 외부 비서 메시지 authorType=ai');
+        await waitFor(async () => pushCalls41.length >= 2, 4000, '41B: 외부 AI 메시지 푸시 2건');
+        eq(JSON.stringify(pushCalls41.map((c) => c.url).sort()), JSON.stringify([epOwn41, epMem41].sort()), '41B: AI 메시지는 방장·멤버 모두에게 푸시');
+        const dec41 = JSON.parse(decryptPush41(pushCalls41.find((c) => c.url === epMem41).body, uaMem41.priv, uaMem41.pub, uaMem41.auth));
+        eq(dec41.body, '피클: 🔔 AI 외부 비서 메시지 푸시 테스트', '41B: AI 메시지 푸시 본문 = 작성자: 내용');
+        eq(dec41.tag, 'biseo-' + rid41, '41B: 푸시 tag = biseo-<roomId>');
+        const okRow41 = s41.db.get('SELECT last_ok_at FROM push_subscriptions WHERE id = ?', [subMem41.data.id]);
+        ok(okRow41.last_ok_at > 0, '41B: 200/201 성공 시 last_ok_at 갱신');
+
+        // API 키 AI(복붙 중계) 메시지도 푸시 — authorType ai
+        pushCalls41.length = 0;
+        const rel41 = await owner41.req('POST', '/api/rooms/' + rid41 + '/relay', { assistantName: '제미나이', body: 'API 키 AI 답변' });
+        eq(rel41.status, 201, '41B: 복붙 중계 AI 메시지 201');
+        await waitFor(async () => pushCalls41.length >= 2, 4000, '41B: 복붙 중계 AI 메시지 푸시 2건');
+        eq(pushCalls41.length, 2, '41B: API 키 AI 메시지도 방장·멤버 모두에게 푸시');
+
+        // HTTP 400/401/403/429/500 실패 → 조용히 삼키지 않고 원인 코드 로그
+        for (const code of [400, 401, 403, 429, 500]) {
+          pushMode41 = { status: code };
+          pushCalls41.length = 0; warns41.length = 0;
+          await owner41.req('POST', '/api/rooms/' + rid41 + '/messages', { body: 'HTTP ' + code + ' 로그 확인' });
+          await waitFor(async () => warns41.some((w) => w.includes('push 실패') && w.includes('http_' + code)), 4000, '41B: HTTP ' + code + ' 로그');
+          ok(warns41.some((w) => w.includes('[biseotalk] push 실패 sub=' + subMem41.data.id + ' http_' + code)), '41B: HTTP ' + code + ' 실패가 [biseotalk] push 실패 … http_' + code + ' 로그로 남음');
+        }
+        eq(s41.db.get('SELECT COUNT(*) AS n FROM push_subscriptions WHERE room_id = ?', [rid41]).n, 2, '41B: HTTP 400/401/403/429/500 은 구독 유지');
+
+        // timeout → timeout 코드 로그
+        pushMode41 = { throwName: 'TimeoutError' };
+        pushCalls41.length = 0; warns41.length = 0;
+        await owner41.req('POST', '/api/rooms/' + rid41 + '/messages', { body: 'timeout 로그 확인' });
+        await waitFor(async () => warns41.some((w) => w.includes('push 실패') && w.includes(' timeout')), 4000, '41B: timeout 로그');
+        ok(warns41.some((w) => w.includes('[biseotalk] push 실패') && w.includes(' timeout')), '41B: timeout 실패 로그');
+
+        // network 오류 → network:<원인> 코드 로그
+        pushMode41 = { throwName: 'TypeError' };
+        pushCalls41.length = 0; warns41.length = 0;
+        await owner41.req('POST', '/api/rooms/' + rid41 + '/messages', { body: 'network 로그 확인' });
+        await waitFor(async () => warns41.some((w) => w.includes('push 실패') && w.includes('network:')), 4000, '41B: network 로그');
+        ok(warns41.some((w) => w.includes('network:')), '41B: network 실패는 network:<원인> 코드로 로그');
+
+        // 암호화 오류(손상된 구독 키) → encrypt:<원인> 로그 (조용히 삼키지 않음)
+        s41.db.run('UPDATE push_subscriptions SET p256dh = ? WHERE id = ?', ['AQID', subOwn41.data.id]);
+        pushMode41 = { status: 201 };
+        pushCalls41.length = 0; warns41.length = 0;
+        await mem41.req('POST', '/api/rooms/' + rid41 + '/messages', { body: 'encrypt 로그 확인' });
+        await waitFor(async () => warns41.some((w) => w.includes('push 실패') && w.includes('encrypt:')), 4000, '41B: encrypt 로그');
+        ok(warns41.some((w) => w.includes('[biseotalk] push 실패 sub=' + subOwn41.data.id + ' encrypt:')), '41B: 암호화 오류가 encrypt:<원인> 으로 로그에 남음');
+        s41.db.run('UPDATE push_subscriptions SET p256dh = ? WHERE id = ?', [uaOwn41.pub, subOwn41.data.id]);
+
+        // 410 만료 → 삭제 + 만료 로그
+        pushMode41 = { status: 410 };
+        pushCalls41.length = 0; warns41.length = 0;
+        await owner41.req('POST', '/api/rooms/' + rid41 + '/messages', { body: '410 만료 로그 확인' });
+        await waitFor(async () => s41.db.get('SELECT COUNT(*) AS n FROM push_subscriptions WHERE id = ?', [subMem41.data.id]).n === 0, 4000, '41B: 410 만료 구독 삭제');
+        ok(warns41.some((w) => w.includes('[biseotalk] push 만료 sub=' + subMem41.data.id + ' http_410')), '41B: 만료 구독 삭제 로그');
+      } finally {
+        await s41.close();
+        console.warn = origWarn41;
+      }
+
+      /* ── 41-C. app.js #btn-notify — 자동 구독 갱신 · 테스트 알림 · Android SW 알림 ── */
+      ok(app41.includes("navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })"), '41C: SW 등록 updateViaCache:none');
+      ok(app41.includes("if (reg && typeof reg.update === 'function') await reg.update();"), '41C: reg.update() 로 최신 sw.js 확인');
+      ok(app41.includes('function samePushKey(sub, wantKey)') && app41.includes('await sub.unsubscribe();'), '41C: 서버 VAPID 키 변경 시 옛 구독 정리 후 재구독');
+      ok(app41.includes('async function showTestNotification()') && app41.includes("tr('알림이 정상 켜졌어요!')"), '41C: 테스트 알림 함수 showTestNotification');
+      ok(app41.includes('try { await showTestNotification(); }'), '41C: 🔔 켜기 흐름에서 테스트 알림 호출');
+      ok(app41.includes("if (!(S.notify || (perm === 'granted' && stored !== '0'))) return;"), '41C: 권한 granted 기기는 자동 구독 갱신, 직접 끈 기기(0)는 제외');
+      ok(app41.includes("if (reg && typeof reg.showNotification === 'function') {"), '41C: Android Chrome 용 Service Worker 알림 경로');
+      const notifyStart41 = app41.indexOf('  function updateNotifyBtn() {');
+      const notifyEnd41 = app41.indexOf('  /* ── 사이드바 ─');
+      ok(notifyStart41 > 0 && notifyEnd41 > notifyStart41, '41C: 알림 블록 추출');
+      const notifySrc41 = "const NOTIFY_KEY = 'biseo.notify';\n" + app41.slice(notifyStart41, notifyEnd41);
+      const PUB41 = crypto.randomBytes(65).toString('base64url');
+      function mkVm41(opt) {
+        opt = opt || {};
+        const store = opt.store || {};
+        const btn = { textContent: '', title: '', attrs: {}, active: false, classList: { toggle: (c, v) => { btn.active = !!v; } }, setAttribute: (k, v) => { btn.attrs[k] = String(v); } };
+        const apiCalls = [];
+        const toasts = [];
+        const shown = [];
+        const regUpdates = [];
+        let unsubCount = 0;
+        let subscribeCalls = 0;
+        const hasExisting = !!opt.existingSub;
+        const subObj = {
+          endpoint: 'https://fcm.googleapis.com/fcm/send/TEST41',
+          options: (opt.existingSub && opt.existingSub.options) ? opt.existingSub.options : {},
+          toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'p256dh41', auth: 'auth41' } }; },
+          async unsubscribe() { unsubCount++; },
+        };
+        const reg = {
+          async update() { regUpdates.push(1); },
+          pushManager: {
+            async getSubscription() { return (hasExisting || subscribeCalls > 0) ? subObj : null; },
+            async subscribe(o) { subscribeCalls++; subObj.options = { applicationServerKey: o.applicationServerKey }; return subObj; },
+          },
+          async showNotification(title, options) { shown.push({ title, options }); },
+          async getNotifications() { return []; },
+        };
+        const navigator = { serviceWorker: { register: async (u, o) => { apiCalls.push({ register: u, opts: o }); return reg; }, ready: Promise.resolve(reg), getRegistration: async () => reg } };
+        const Notification = function (title, options) { shown.push({ title, options, viaCtor: true }); };
+        Notification.permission = opt.permission || 'granted';
+        Notification.requestPermission = async () => Notification.permission;
+        const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+        const S = { room: { id: 'r_push41', title: '업무 회의' }, token: 'o_tok41', notify: !!opt.notify, me: { id: 'm_me41' }, push: { subscribed: false, triedFor: '', reg: null } };
+        const document = { hidden: true, querySelector: (sel) => (sel === '#btn-notify' ? btn : null) };
+        const window = { PushManager: function () {}, focus() {} };
+        const sandbox = {
+          S, $: (sel) => (sel === '#btn-notify' ? btn : null), tr: (s) => s, toast: (t) => toasts.push(t),
+          api: async (p, o) => { apiCalls.push({ path: p, opts: o }); if (p === '/api/push/public-key') return { ok: true, enabled: true, publicKey: PUB41 }; return { ok: true }; },
+          localStorage, Notification, navigator, window, document, btoa, atob, Uint8Array, ArrayBuffer, Date, console, JSON, String, Array, Object, Promise, encodeURIComponent,
+        };
+        sandbox.globalThis = sandbox;
+        vm41.createContext(sandbox);
+        vm41.runInContext(notifySrc41 + '\n;globalThis.__n41 = { ensurePushSubscription, showTestNotification, maybeAutoSubscribePush, toggleNotify, maybeNotify, unsubscribePush };', sandbox);
+        return { api: sandbox.__n41, S, store, btn, apiCalls, toasts, shown, regUpdates, subObj, reg, Notification, get unsubCount() { return unsubCount; }, get subscribeCalls() { return subscribeCalls; } };
+      }
+
+      // 1) 권한 이미 granted · 🔔 꺼짐 → 클릭 시 구독 갱신 + 테스트 알림
+      const v1 = mkVm41({ existingSub: { options: {} } });
+      await v1.api.toggleNotify();
+      ok(v1.S.notify === true && v1.store['biseo.notify'] === '1', '41C: 🔔 클릭(권한 이미 허용) → 알림 켜짐 저장');
+      ok(v1.apiCalls.some((c) => c.register === '/sw.js' && c.opts && c.opts.scope === '/' && c.opts.updateViaCache === 'none'), '41C: sw.js updateViaCache:none 등록');
+      eq(v1.regUpdates.length, 1, '41C: 구독 전 reg.update() 호출');
+      ok(v1.apiCalls.some((c) => c.path === '/api/rooms/r_push41/push/subscribe' && c.opts && c.opts.method === 'POST'), '41C: 기존 구독을 서버에 안전하게 다시 등록(갱신)');
+      const testN1 = v1.shown.find((s) => s.title === '알림이 정상 켜졌어요!');
+      ok(!!testN1, '41C: 🔔 켤 때 테스트 알림(알림이 정상 켜졌어요!) 표시');
+      ok(testN1 && testN1.options.renotify === true && testN1.options.icon === '/icons/icon-192.png' && testN1.options.badge === '/icons/icon-192.png' && JSON.stringify(testN1.options.vibrate) === JSON.stringify([120, 60, 120]), '41C: 테스트 알림도 renotify·icon·badge·vibrate');
+      ok(v1.toasts.some((t) => t.includes('📲 앱을 닫아도')), '41C: 웹 푸시 구독 성공 안내 토스트');
+      ok(!v1.shown.some((s) => s.viaCtor), '41C: Service Worker showNotification 우선 사용');
+
+      // 2) 다른 기기(Google 로그인) — 권한 granted · 저장값 없음 → 방 열 때 자동 구독 갱신
+      const v2 = mkVm41({ existingSub: { options: {} } });
+      v2.api.maybeAutoSubscribePush();
+      await sleep(40);
+      ok(v2.apiCalls.some((c) => c.path === '/api/rooms/r_push41/push/subscribe'), '41C: 다른 기기(권한 granted · 저장값 없음) 방 열 때 자동 구독 갱신');
+      ok(v2.S.notify === true && v2.store['biseo.notify'] === '1', '41C: 자동 갱신 후 🔔 상태 ON 으로 동기화');
+      eq(v2.btn.textContent, '🔔', '41C: 🔔 버튼 표시 갱신');
+
+      // 3) 알림을 직접 끈 기기(0) — 자동 구독 안 함
+      const v3 = mkVm41({ existingSub: { options: {} }, store: { 'biseo.notify': '0' } });
+      v3.api.maybeAutoSubscribePush();
+      await sleep(40);
+      ok(!v3.apiCalls.some((c) => c.path && c.path.includes('/push/subscribe')), '41C: 알림을 직접 끈 기기(0)는 자동 구독 안 함');
+      ok(v3.S.notify === false, '41C: 직접 끈 기기는 꺼진 상태 유지');
+
+      // 4) 구독이 없고 권한 granted → pushManager.subscribe 로 새로 구독
+      const v4 = mkVm41({ existingSub: null });
+      const r4 = await v4.api.ensurePushSubscription();
+      ok(r4 && r4.ok === true && v4.subscribeCalls === 1, '41C: 구독이 없고 권한 granted → pushManager.subscribe');
+      ok(v4.apiCalls.some((c) => c.path === '/api/rooms/r_push41/push/subscribe' && c.opts && c.opts.body && c.opts.body.keys && c.opts.body.keys.p256dh === 'p256dh41'), '41C: 새 구독을 서버에 저장');
+
+      // 5) 서버 VAPID 키가 바뀌면 옛 구독 해지 후 재구독
+      const v5 = mkVm41({ existingSub: { options: { applicationServerKey: new Uint8Array([1, 2, 3]) } } });
+      const r5 = await v5.api.ensurePushSubscription();
+      ok(r5 && r5.ok === true && v5.unsubCount === 1 && v5.subscribeCalls === 1, '41C: 서버 VAPID 키가 바뀌면 옛 구독 해지 후 재구독');
+
+      // 6) 숨은 탭 WS 알림도 Service Worker showNotification 사용(Android 대응) + 중복 방지
+      const v6 = mkVm41({ notify: true, existingSub: { options: {} } });
+      await v6.api.ensurePushSubscription();
+      v6.shown.length = 0;
+      v6.api.maybeNotify({ authorType: 'ai', authorName: '피클', body: '새 메시지 도착' });
+      await sleep(40);
+      eq(v6.shown.length, 1, '41C: 숨은 탭 WS 알림 1회 표시');
+      ok(v6.shown[0] && v6.shown[0].title === '업무 회의' && v6.shown[0].options.renotify === true && v6.shown[0].options.tag === 'biseo-r_push41', '41C: WS 알림에도 renotify·방별 tag');
+      ok(!v6.shown.some((s) => s.viaCtor), '41C: Android 에서 막히는 new Notification 생성자 미사용');
+      // 같은 tag 알림이 이미 떠 있으면 중복으로 울리지 않음
+      v6.reg.getNotifications = async () => [{ tag: 'biseo-r_push41' }];
+      v6.shown.length = 0;
+      v6.api.maybeNotify({ authorType: 'ai', authorName: '피클', body: '중복 방지 확인' });
+      await sleep(40);
+      eq(v6.shown.length, 0, '41C: 같은 tag 알림이 이미 있으면 WS 알림 중복 표시 안 함');
+
+      // KO/EN 번역 키
+      ok(Object.prototype.hasOwnProperty.call(EN41, '알림이 정상 켜졌어요!') && !/[\uac00-\ud7a3]/.test(String(EN41['알림이 정상 켜졌어요!'])), '41C: EN 번역 — 알림이 정상 켜졌어요!');
+      ok(Object.prototype.hasOwnProperty.call(EN41, '이제 새 메시지가 오면 이렇게 알려드릴게요.') && !/[\uac00-\ud7a3]/.test(String(EN41['이제 새 메시지가 오면 이렇게 알려드릴게요.'])), '41C: EN 번역 — 테스트 알림 본문');
+    } catch (e) {
+      ok(false, '41 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
     }
   })();
 

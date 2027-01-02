@@ -60,7 +60,7 @@
     voice: { rec: null, listening: false, finalText: '', interim: '', requesting: false, reqSeq: 0 },
     fileCache: new Map(),
     meetingSummarizing: false,
-    push: { subscribed: false, triedFor: '' },
+    push: { subscribed: false, triedFor: '', reg: null },
     myWebhook: null, myWebhookLoaded: false, resyncBusy: false,
     deliveryLogs: [], deliveryOpen: false, deliveryUnread: 0, deliverySheetOpen: false,
   };
@@ -1886,23 +1886,44 @@
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
+  /** 서버 VAPID 공개키와 기존 Push 구독의 applicationServerKey 가 같은지 (키가 바뀌면 구독을 새로 만들어야 함) */
+  function samePushKey(sub, wantKey) {
+    try {
+      const cur = sub && sub.options && sub.options.applicationServerKey;
+      if (!cur) return true; // 확인 불가한 브라우저는 그대로 사용
+      const a = new Uint8Array(cur);
+      const b = new Uint8Array(wantKey);
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+      return true;
+    } catch (e) { return true; }
+  }
   /** Service Worker 등록 + VAPID 공개키로 Push 구독 → 서버에 저장. 실패해도 예외 없이 {ok:false} */
   async function ensurePushSubscription() {
     if (!S.room || !S.token) return { ok: false, reason: 'no_room' };
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return { ok: false, reason: 'unsupported' };
     let reg = null;
-    try { reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' }); } catch (e) { return { ok: false, reason: 'sw_failed' }; }
+    // updateViaCache:'none' — 새 sw.js(renotify·icon 보강)를 브라우저 HTTP 캐시가 아닌 서버에서 바로 확인하게 한다
+    try { reg = await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }); } catch (e) { return { ok: false, reason: 'sw_failed' }; }
+    S.push.reg = reg || null;
     try { await navigator.serviceWorker.ready; } catch (e) { /* 계속 시도 */ }
+    try { if (reg && typeof reg.update === 'function') await reg.update(); } catch (e) { /* 최신 SW 확인 실패해도 구독은 계속 */ }
     let keyRes = null;
     try { keyRes = await api('/api/push/public-key', { auth: false }); } catch (e) { return { ok: false, reason: 'no_key' }; }
     if (!keyRes || !keyRes.enabled || !keyRes.publicKey) return { ok: false, reason: 'disabled' };
+    const wantKey = urlBase64ToUint8Array(keyRes.publicKey);
     let sub = null;
     try { sub = await reg.pushManager.getSubscription(); } catch (e) { sub = null; }
+    if (sub && !samePushKey(sub, wantKey)) {
+      // 서버 VAPID 키가 바뀐 뒤 옛 키로 만든 구독은 소용없으니 정리하고 새 키로 다시 구독
+      try { await sub.unsubscribe(); } catch (e) { /* ignore */ }
+      sub = null;
+    }
     if (!sub) {
       const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'denied';
       if (perm !== 'granted') return { ok: false, reason: 'no_permission' };
       try {
-        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(keyRes.publicKey) });
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wantKey });
       } catch (e) { return { ok: false, reason: 'subscribe_failed' }; }
     }
     let payload = null;
@@ -1920,6 +1941,39 @@
     } catch (e) { return { ok: false, reason: 'server_failed' }; }
     return { ok: true, endpoint: payload.endpoint };
   }
+  /** 🔔 을 눌러 알림을 켰을 때 실제로 알림이 뜨는지 바로 확인시켜 주는 테스트 알림 */
+  async function showTestNotification() {
+    const title = tr('알림이 정상 켜졌어요!');
+    const opts = {
+      body: tr('이제 새 메시지가 오면 이렇게 알려드릴게요.'),
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: 'biseo-test',
+      renotify: true,
+      vibrate: [120, 60, 120],
+      timestamp: Date.now(),
+      data: { url: S.room ? '/?room=' + encodeURIComponent(S.room.id) : '/', roomId: S.room ? S.room.id : '' },
+    };
+    try {
+      let reg = S.push.reg;
+      if (!reg && 'serviceWorker' in navigator) {
+        try { reg = await navigator.serviceWorker.getRegistration('/'); } catch (e) { reg = null; }
+        if (!reg) { try { reg = await navigator.serviceWorker.ready; } catch (e) { reg = null; } }
+      }
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, opts);
+        return true;
+      }
+    } catch (e) { /* 아래 new Notification 폴백 */ }
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        const n = new Notification(title, { body: opts.body, icon: opts.icon, tag: opts.tag });
+        n.onclick = () => { try { window.focus(); n.close(); } catch (e) { /* ignore */ } };
+        return true;
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
   async function unsubscribePush() {
     if (!('serviceWorker' in navigator)) return;
     try {
@@ -1935,10 +1989,25 @@
     } catch (e) { /* 무시 */ }
   }
   function maybeAutoSubscribePush() {
-    if (!S.notify || !S.room || !S.token) return;
+    if (!S.room || !S.token) return;
+    const perm = (typeof Notification !== 'undefined') ? Notification.permission : 'denied';
+    let stored = null;
+    try { stored = localStorage.getItem(NOTIFY_KEY); } catch (e) { stored = null; }
+    // 알림을 직접 끈 기기(stored === '0')가 아니면, 브라우저 권한이 이미 허용된 기기는
+    // (Google 로그인으로 다른 기기에서 방을 열었을 때도) 최신 SW·구독을 자동으로 갱신한다.
+    if (!(S.notify || (perm === 'granted' && stored !== '0'))) return;
     if (S.push.triedFor === S.room.id) return;
     S.push.triedFor = S.room.id;
-    ensurePushSubscription().then((r) => { if (r && r.ok) S.push.subscribed = true; }).catch(() => { /* 폴백 */ });
+    ensurePushSubscription().then((r) => {
+      if (r && r.ok) {
+        S.push.subscribed = true;
+        if (!S.notify && perm === 'granted') {
+          S.notify = true;
+          try { localStorage.setItem(NOTIFY_KEY, '1'); } catch (e) { /* ignore */ }
+          updateNotifyBtn();
+        }
+      }
+    }).catch(() => { /* 폴백 */ });
   }
   async function toggleNotify() {
     if (S.notify) {
@@ -1968,6 +2037,8 @@
           toast(tr('📲 앱을 닫아도 웹 푸시 알림으로 알려드릴게요.'));
         }
       } catch (e) { /* 폴백 유지 */ }
+      // 이미 권한이 허용된 기기에서 🔔 을 눌렀을 때도 알림이 실제로 뜨는지 테스트 알림으로 바로 보여 준다
+      try { await showTestNotification(); } catch (e) { /* 테스트 알림 실패는 무시 */ }
     } else {
       S.notify = false;
       updateNotifyBtn();
@@ -1980,11 +2051,26 @@
     if (!document.hidden) return;
     if (!m || m.authorType === 'system') return;
     if (m.authorType === 'human' && S.me && m.authorId === S.me.id) return;
+    const title = S.room.title;
+    const body = m.authorName + ': ' + (String(m.body || '').slice(0, 120) || (m.attachment ? '📎 ' + m.attachment.name : ''));
+    const opts = {
+      body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+      tag: 'biseo-' + S.room.id, renotify: true, vibrate: [120, 60, 120], timestamp: Date.now(),
+      data: { url: '/?room=' + encodeURIComponent(S.room.id), roomId: S.room.id },
+    };
+    // Android Chrome 은 new Notification 이 막혀 있어 Service Worker 알림으로 띄운다 (웹 푸시로 이미 뜬 같은 알림이 있으면 중복으로 울리지 않음)
+    const reg = S.push.reg;
+    if (reg && typeof reg.showNotification === 'function') {
+      const fire = () => { try { reg.showNotification(title, opts); } catch (e) { /* ignore */ } };
+      try {
+        if (typeof reg.getNotifications === 'function') {
+          reg.getNotifications({ tag: opts.tag }).then((list) => { if (!Array.isArray(list) || !list.length) fire(); }).catch(fire);
+        } else fire();
+        return;
+      } catch (e) { /* 아래 폴백 */ }
+    }
     try {
-      const n = new Notification(S.room.title, {
-        body: m.authorName + ': ' + (String(m.body || '').slice(0, 120) || (m.attachment ? '📎 ' + m.attachment.name : '')),
-        tag: 'biseo-' + S.room.id,
-      });
+      const n = new Notification(title, { body, icon: opts.icon, badge: opts.badge, tag: opts.tag, renotify: true, vibrate: opts.vibrate, timestamp: opts.timestamp });
       n.onclick = () => { try { window.focus(); n.close(); } catch (e) { /* ignore */ } };
     } catch (e) { /* 알림 권한·환경 문제 무시 */ }
   }
