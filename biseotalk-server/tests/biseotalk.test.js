@@ -1451,7 +1451,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270102-12') && home.text.includes('styles.css?v=20270102-12') && home.text.includes('markdown.js?v=20270102-12') && home.text.includes('theme.js?v=20270102-12'), '정적 자산 버전 쿼리 갱신(?v=20270102-12)');
+    ok(home.text.includes('app.js?v=20270102-13') && home.text.includes('styles.css?v=20270102-13') && home.text.includes('markdown.js?v=20270102-13') && home.text.includes('theme.js?v=20270102-13'), '정적 자산 버전 쿼리 갱신(?v=20270102-13)');
 
     /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
     {
@@ -2466,7 +2466,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270102-12') && pageHtml.includes('/theme.js?v=20270102-12') && pageHtml.includes('/share.js?v=20270102-12'), '공유 페이지 정적 자산 ?v=20270102-12');
+    ok(pageHtml.includes('/share.css?v=20270102-13') && pageHtml.includes('/theme.js?v=20270102-13') && pageHtml.includes('/share.js?v=20270102-13'), '공유 페이지 정적 자산 ?v=20270102-13');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -2772,7 +2772,7 @@ async function adsPwaTests() {
 
     // 9) 정적 마커 — 관리자 카드 · ads.js · cookie.js · PWA · 약관 페이지
     const ah = await c.req('GET', '/admin.html', undefined, { noAuth: true });
-    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-12', '/admin.js?v=20270102-12']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
+    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-13', '/admin.js?v=20270102-13']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
     ok(ah.text.indexOf('ads-panel') > ah.text.indexOf('links-panel') && ah.text.indexOf('ads-panel') < ah.text.indexOf('전역 상단 공지 배너'), 'admin.html: 애드센스 카드가 바로가기 카드 아래·공지 배너 위');
     const aj = (await c.req('GET', '/admin.js', undefined, { noAuth: true })).text;
     for (const tok of ['/api/admin/ads', '/api/admin/ads/parse', 'saveAds', 'extractSnippet', 'updateAdsUI', 'applyAdsForm', 'AD_SLOT_KEYS', 'ads-slot-', 'btn-save-ads', 'btn-ads-extract', 'defaultAds']) ok(aj.includes(tok), 'admin.js 애드센스 마커: ' + tok);
@@ -2812,7 +2812,7 @@ async function adsPwaTests() {
     ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<loc>https://biseotalk.com/privacy.html</loc>') && sm.includes('<loc>https://biseotalk.com/terms.html</loc>') && sm.includes('<loc>https://biseotalk.com/cookies.html</loc>'), 'sitemap.xml 에 / + 정책 3장 포함');
 
     // index.html — 푸터·쿠키 설정 버튼·광고 자리·PWA 메타
-    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-12', '/ads.js?v=20270102-12', '/pwa.js?v=20270102-12', '/cookie.css?v=20270102-12']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
+    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-13', '/ads.js?v=20270102-13', '/pwa.js?v=20270102-13', '/cookie.css?v=20270102-13']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
     ok(home.text.indexOf('id="ad-slot-home-footer"') > home.text.indexOf('class="bento"') && home.text.indexOf('id="ad-slot-home-footer"') < home.text.indexOf('landing-footer'), 'index.html: 첫 화면 하단 광고 자리가 Bento 아래·푸터 위');
     ok(home.text.indexOf('id="ad-slot-room-top"') > home.text.indexOf('room-header') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('id="messages"') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('class="composer-wrap"'), 'index.html: 채팅방 상단 광고 자리가 헤더 아래·입력창 멀리 위');
     ok(!/<script(?![^>]*\bsrc=)/i.test(home.text) && !/\son[a-z]+="/i.test(home.text), 'index.html 인라인 스크립트/핸들러 없음 유지');
@@ -2821,7 +2821,7 @@ async function adsPwaTests() {
 
     // 공유 카드 렌더에 약관 푸터·광고 자리·외부 스크립트
     const shareHtml = sharecardLib.renderShareHtml({ roomTitle: '테스트 회의', body: '**결론**\n- 하나', createdAt: Date.now(), shareId: 'abcDEF1234567890', baseUrl: 'https://biseotalk.com' });
-    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-12', '/ads.js?v=20270102-12', '/cookie.css?v=20270102-12', '/share.css?v=20270102-12', '/share.js?v=20270102-12']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
+    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-13', '/ads.js?v=20270102-13', '/cookie.css?v=20270102-13', '/share.css?v=20270102-13', '/share.js?v=20270102-13']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
     ok(!/<script(?![^>]*\bsrc=)/i.test(shareHtml) && !/\son[a-z]+="/i.test(shareHtml), '공유 카드 페이지 인라인 스크립트/핸들러 없음');
     ok(!shareHtml.includes('k=') && !shareHtml.includes('token_hash'), '공유 카드 페이지에 금지값(k=·token_hash) 없음');
 
@@ -2871,7 +2871,7 @@ async function adsPwaTests() {
    34. 📚 애드센스 승인 보강 — 가이드 허브·실전 8편·소개·FAQ·내비·사이트맵
    ═══════════════════════════════════════════════════════════════════ */
 async function guidesContentTests() {
-  const V4 = '20270102-12';
+  const V4 = '20270102-13';
   const ARTICLES = [
     ['/guides/ai-assistant-group-chat.html', 2800, ['여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법', '역할 분담', '핵심 메모', '할 일 보드', '공유 카드', '실패 패턴']],
     ['/guides/mcp-external-ai-guide.html', 2800, ['MCP', '우체통', 'POST /api/mcp', 'read_room_messages', 'send_room_message', '/api/ext/stream', '방 열쇠', 'SHA-256']],
@@ -4586,7 +4586,7 @@ async function guidesContentTests() {
         const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
         ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
       }
-      ok(ah.text.includes('/admin.css?v=20270102-12'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-12)');
+      ok(ah.text.includes('/admin.css?v=20270102-13'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-13)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
@@ -4895,7 +4895,7 @@ async function guidesContentTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270102-12"></script>'), 'index.html: theme.js?v=20270102-12 로드');
+    ok(html.includes('<script src="/theme.js?v=20270102-13"></script>'), 'index.html: theme.js?v=20270102-13 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -5224,7 +5224,7 @@ async function guidesContentTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270102-12') && html.includes('styles.css?v=20270102-12') && html.includes('theme.js?v=20270102-12') && html.includes('markdown.js?v=20270102-12'), 'index.html: 정적 자산 ?v=20270102-12');
+    ok(html.includes('app.js?v=20270102-13') && html.includes('styles.css?v=20270102-13') && html.includes('theme.js?v=20270102-13') && html.includes('markdown.js?v=20270102-13'), 'index.html: 정적 자산 ?v=20270102-13');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -5660,15 +5660,15 @@ async function guidesContentTests() {
 
     /* ── 35-A. i18n.js 로드 · 기본 html lang="ko" · SEO 메타 그대로 ── */
     ok(html.includes('<html lang="ko">'), 'index.html 기본 <html lang="ko"> 유지(서버 SEO 원문 그대로)');
-    ok(html.includes('<script src="/i18n.js?v=20270102-12"></script>'), 'index.html: i18n.js?v=20270102-12 동기 로드');
+    ok(html.includes('<script src="/i18n.js?v=20270102-13"></script>'), 'index.html: i18n.js?v=20270102-13 동기 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/i18n.js') && html.indexOf('/i18n.js') < html.indexOf('/styles.css') && html.indexOf('/i18n.js') < html.indexOf('</head>'), 'index.html: theme.js → i18n.js → styles.css 순서 · <head> 안 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=\s*"/i.test(html), 'index.html: 인라인 <script>·인라인 핸들러 0 (CSP script-src self 유지)');
     ok(html.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />') && html.includes('<link rel="canonical" href="https://biseotalk.com/">'), 'index.html: 서치콘솔 인증 메타 · canonical 보존');
     ok(html.includes('<meta name="description" content="결론·담당자·할 일이 남는 초간단 AI 회의방. 가입 없이 이름만 쓰고 제미나이·챗GPT·클로드·피클·뮤즈를 한 방에 모아 대화하고 자동 회의록과 할 일 보드까지 정리하세요.">'), 'index.html: 메타 description 보존');
     ok(!html.includes('셋톡') && !i18nSrc.includes('셋톡') && !jsSrc.includes('셋톡'), '"셋톡" 문구 0 (HTML · i18n.js · app.js)');
     ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js CSP script-src: self + 공식 도메인만 · unsafe-inline 없음(그대로)');
-    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-12'"), 'sw.js 캐시 버전 20270102-12 갱신');
-    ok(html.includes('/styles.css?v=20270102-12') && html.includes('/app.js?v=20270102-12') && html.includes('/cookie.js?v=20270102-12'), 'index.html 정적 자산 ?v=20270102-12 갱신');
+    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-13'"), 'sw.js 캐시 버전 20270102-13 갱신');
+    ok(html.includes('/styles.css?v=20270102-13') && html.includes('/app.js?v=20270102-13') && html.includes('/cookie.js?v=20270102-13'), 'index.html 정적 자산 ?v=20270102-13 갱신');
 
     /* ── 35-B. 언어 토글 버튼 — 랜딩·채팅방 헤더 테마 토글 옆 ── */
     ok(/<button id="btn-lang-landing" class="lang-toggle lang-landing-btn" type="button"[^>]*data-lang-toggle>/.test(html), 'index.html: 랜딩 헤더 #btn-lang-landing (data-lang-toggle)');
@@ -5836,15 +5836,15 @@ async function guidesContentTests() {
     const { port: p35 } = await s35.start();
     try {
       const base = 'http://127.0.0.1:' + p35;
-      const rj = await fetch(base + '/i18n.js?v=20270102-12');
+      const rj = await fetch(base + '/i18n.js?v=20270102-13');
       const body = await rj.text();
-      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-12 → 200');
+      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-13 → 200');
       ok((rj.headers.get('content-type') || '').includes('javascript') && body.includes('window.BiseoI18n'), '/i18n.js: JS Content-Type + BiseoI18n 노출');
       const rh = await fetch(base + '/');
       const hb = await rh.text();
-      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-12'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
-      const rc = (await fetch(base + '/cookie.js?v=20270102-12'));
-      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-12 → 200');
+      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-13'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
+      const rc = (await fetch(base + '/cookie.js?v=20270102-13'));
+      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-13 → 200');
       const ra = await fetch(base + '/api/ads/config');
       const aj = await ra.json();
       eq(aj.enabled, false, '/api/ads/config {"enabled":false} 유지');
@@ -6908,10 +6908,10 @@ async function guidesContentTests() {
       const html39 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
       const TV_JSON39 = '{"roomId":"내방ID","sender":"최종보스","messageId":"tv-{{timenow}}","body":"@제미나이 {{ticker}} {{close}} 매수 신호 발생! 짧게 분석해 줘"}';
 
-      /* ── 39-A. 버전 20270102-12 ── */
-      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270102-12'"), '39A: sw.js 캐시 버전 20270102-12');
-      ok(html39.includes('/app.js?v=20270102-12') && html39.includes('/i18n.js?v=20270102-12') && html39.includes('/styles.css?v=20270102-12'), '39A: index.html 정적 자산 ?v=20270102-12');
-      ok(pubGuide39.includes('/guides/guides.css?v=20270102-12') && faq39.includes('/guides/guides.css?v=20270102-12'), '39A: 공개 가이드·FAQ 자산 버전 20270102-12');
+      /* ── 39-A. 버전 20270102-13 ── */
+      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270102-13'"), '39A: sw.js 캐시 버전 20270102-13');
+      ok(html39.includes('/app.js?v=20270102-13') && html39.includes('/i18n.js?v=20270102-13') && html39.includes('/styles.css?v=20270102-13'), '39A: index.html 정적 자산 ?v=20270102-13');
+      ok(pubGuide39.includes('/guides/guides.css?v=20270102-13') && faq39.includes('/guides/guides.css?v=20270102-13'), '39A: 공개 가이드·FAQ 자산 버전 20270102-13');
 
       /* ── 39-B. 인앱 사용 가이드(api 섹션) 트레이딩뷰 카드 ── */
       const guideSrc39 = app39.slice(app39.indexOf('const GUIDE_SECTIONS = ['), app39.indexOf('function guideRichNodes'));
@@ -7325,7 +7325,7 @@ async function guidesContentTests() {
       }
 
       /* ── 41-A. sw.js push 핸들러 — 소스 마커 + vm 실제 실행 ── */
-      ok(swSrc41.includes("const SW_CACHE = 'biseotalk-static-20270102-12'"), '41A: sw.js 캐시 버전 20270102-12');
+      ok(swSrc41.includes("const SW_CACHE = 'biseotalk-static-20270102-13'"), '41A: sw.js 캐시 버전 20270102-13');
       for (const tok of ["const ICON_URL = '/icons/icon-192.png'", 'icon: ICON_URL', 'badge: ICON_URL', 'renotify: true', 'vibrate: [120, 60, 120]', 'timestamp: Date.now()', "tag: String((data && data.tag) || 'biseo')"]) ok(swSrc41.includes(tok), '41A: sw.js push 옵션 소스: ' + tok);
       const swHandlers41 = {};
       const shown41 = [];
@@ -7600,6 +7600,77 @@ async function guidesContentTests() {
       ok(Object.prototype.hasOwnProperty.call(EN41, '이제 새 메시지가 오면 이렇게 알려드릴게요.') && !/[\uac00-\ud7a3]/.test(String(EN41['이제 새 메시지가 오면 이렇게 알려드릴게요.'])), '41C: EN 번역 — 테스트 알림 본문');
     } catch (e) {
       ok(false, '41 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
+    }
+  })();
+
+  section('42. 🎬 FAQ 쇼츠 영상 카드 — 웹훅 주소 20초 정리 (비디오·포스터·CSP media-src·SW 캐시 제외)');
+  (async () => {
+    try {
+      const faq42 = fs.readFileSync(path.join(ROOT, 'public/faq.html'), 'utf8');
+      const css42 = fs.readFileSync(path.join(ROOT, 'public/guides/guides.css'), 'utf8');
+      const srv42 = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+      const sw42 = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+
+      /* 42-A. 마크업 — 상단 영상 카드 */
+      ok(faq42.includes('<section class="faq-video-card" id="faq-video"'), '42A: FAQ 상단 영상 카드 section(#faq-video)');
+      ok(faq42.includes('<video class="faq-video" id="faq-shorts-video" controls playsinline preload="metadata" width="1080" height="1920"'), '42A: <video controls playsinline preload=metadata width/height>');
+      ok(faq42.includes('poster="/media/biseotalk-faq-shorts-poster.jpg"'), '42A: 포스터 이미지 poster=/media/biseotalk-faq-shorts-poster.jpg');
+      ok(faq42.includes('<source src="/media/biseotalk-faq-shorts.mp4" type="video/mp4">'), '42A: MP4 source(/media/biseotalk-faq-shorts.mp4 · video/mp4)');
+      ok(faq42.includes('aria-label="비서톡 FAQ 쇼츠'), '42A: 영상 aria-label(접근성)');
+      ok(faq42.includes('🎬 20초 FAQ 영상') && faq42.includes('웹훅 주소, 아직도 헷갈리세요? 우편물 주소로 20초면 끝!'), '42A: 영상 카드 배지·제목 문구');
+      ok(faq42.includes('예시 화면') && faq42.includes('내 API 키 AI') && faq42.includes('1~3초'), '42A: 캡션에 예시 화면·내 API 키 AI·1~3초 안내');
+      ok(faq42.includes('href="#g3"') && faq42.includes('<summary>Q10.') && faq42.includes('href="/guides/webhook-vs-polling-basics.html"'), '42A: 웹훅 Q10 섹션 앵커(#g3)·웹훅 가이드 링크');
+      ok(faq42.indexOf('id="faq-video"') > faq42.indexOf('legal-lead') && faq42.indexOf('id="faq-video"') < faq42.indexOf('guide-toc'), '42A: 영상 카드는 리드 문단 바로 아래·목차 위(상단)');
+      ok(!faq42.includes('셋톡'), '42A: FAQ에 "셋톡" 문구 0건');
+      ok(!/whk_[A-Za-z0-9]/.test(faq42), '42A: FAQ에 실제 토큰(whk_...) 0건');
+      ok(faq42.includes('/guides/guides.css?v=20270102-13') && faq42.includes('/theme.js?v=20270102-13'), '42A: FAQ 자산 버전 20270102-13');
+
+      /* 42-B. 미디어 파일 — 존재·크기·faststart·포스터 */
+      const mp4Path = path.join(ROOT, 'public/media/biseotalk-faq-shorts.mp4');
+      const posterPath = path.join(ROOT, 'public/media/biseotalk-faq-shorts-poster.jpg');
+      ok(fs.existsSync(mp4Path), '42B: public/media/biseotalk-faq-shorts.mp4 존재');
+      ok(fs.existsSync(posterPath), '42B: public/media/biseotalk-faq-shorts-poster.jpg 존재');
+      const mp4Size = fs.existsSync(mp4Path) ? fs.statSync(mp4Path).size : 0;
+      const posterSize = fs.existsSync(posterPath) ? fs.statSync(posterPath).size : 0;
+      ok(mp4Size > 500 * 1024 && mp4Size <= 6 * 1024 * 1024, '42B: 웹 재생 MP4 용량 0.5~6MB 이내', mp4Size);
+      ok(posterSize > 1024 && posterSize < 400 * 1024, '42B: 포스터 JPG 1KB~400KB', posterSize);
+      if (mp4Size) {
+        const buf = fs.readFileSync(mp4Path);
+        ok(buf.slice(4, 8).toString('latin1') === 'ftyp', '42B: MP4 ftyp 박스 정상');
+        const moov = buf.indexOf(Buffer.from('moov'));
+        const mdat = buf.indexOf(Buffer.from('mdat'));
+        ok(moov > 0 && mdat > 0 && moov < mdat, '42B: faststart(moov 가 mdat 앞)');
+        ok(buf.includes(Buffer.from('avc1')) && buf.includes(Buffer.from('mp4a')), '42B: H.264(avc1) + AAC(mp4a) 스트림');
+      }
+      if (posterSize) {
+        const pb = fs.readFileSync(posterPath);
+        ok(pb[0] === 0xFF && pb[1] === 0xD8, '42B: 포스터 JPEG 매직 바이트');
+      }
+
+      /* 42-C. CSP media-src · SW 캐시 제외 */
+      ok(srv42.includes("media-src 'self'"), "42C: server.js CSP에 media-src 'self' 허용");
+      ok(!sw42.includes('biseotalk-faq-shorts.mp4') && !sw42.includes('.mp4'), '42C: sw.js 프리캐시·정적 캐시에 MP4 미포함');
+      ok(sw42.includes("const SW_CACHE = 'biseotalk-static-20270102-13'"), '42C: sw.js SW_CACHE 20270102-13');
+      ok(/function isStaticAsset\(url\) \{[\s\S]*?return false;\n\}/.test(sw42) && !/isStaticAsset[\s\S]*mp4/.test(sw42), '42C: isStaticAsset 은 css/js/icons/manifest 만 Cache-First(비디오 제외)');
+
+      /* 42-D. 스타일 마커 */
+      for (const c of ['.faq-video-card {', 'html[data-theme="light"] .faq-video-card {', '.faq-video-head {', '.faq-video-badge {', '.guide-article .faq-video-title {', '.faq-video-frame {', '.faq-video {', 'aspect-ratio: 9 / 16;', 'max-width: 320px;', '.faq-video-caption {', '.faq-video-note {', '.faq-video-links {', '.faq-video { max-width: min(300px, 84vw); }']) ok(css42.includes(c), '42D: guides.css 영상 카드 스타일: ' + c);
+      ok(css42.includes('border-radius: 20px') && css42.includes('box-shadow: 0 12px 30px'), '42D: 영상 프레임 둥근 모서리·그림자');
+
+      /* 42-E. 라이브 서빙 확인(정적 파일 200 + Range) — 서버가 떠 있으면 */
+      if (typeof base === 'string' && base) {
+        const rHead = await fetch(base + '/media/biseotalk-faq-shorts.mp4', { method: 'HEAD' });
+        eq(rHead.status, 200, '42E: HEAD /media/biseotalk-faq-shorts.mp4 → 200');
+        ok(String(rHead.headers.get('content-type') || '').includes('video/mp4'), '42E: Content-Type video/mp4', rHead.headers.get('content-type'));
+        const rPoster = await fetch(base + '/media/biseotalk-faq-shorts-poster.jpg', { method: 'HEAD' });
+        eq(rPoster.status, 200, '42E: HEAD 포스터 → 200');
+        const rFaq = await fetch(base + '/faq.html');
+        const faqBody = await rFaq.text();
+        ok(rFaq.status === 200 && faqBody.includes('id="faq-shorts-video"') && faqBody.includes('/media/biseotalk-faq-shorts.mp4'), '42E: GET /faq.html 에 영상 카드 포함');
+        ok(String(rFaq.headers.get('content-security-policy') || '').includes("media-src 'self'"), '42E: /faq.html CSP 헤더에 media-src self');
+      }
+    } catch (e) {
+      ok(false, '42 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
     }
   })();
 

@@ -333,6 +333,23 @@
          AI 메시지(외부 비서·복붙 중계) 푸시 큐잉 · HTTP 400/401/403/429/500·timeout·network·encrypt·410 로그 · 🔔 테스트 알림·자동 구독 vm 동작 · KO/EN) ·
          자동 검증 4609건 통과 · ?v=20270102-12 · sw.js 캐시 biseotalk-static-20270102-12
 
+
+  [42] 2027-01-02 🎬 FAQ 쇼츠 영상 카드 — "웹훅 주소, 우편물 주소로 20초면 끝!"
+  [public/faq.html + public/guides/guides.css + public/media/]
+   · FAQ 상단(리드 문단 아래·목차 위)에 #faq-video 영상 카드 — 9:16 쇼츠 <video id="faq-shorts-video" controls playsinline preload="metadata" width="1080" height="1920">
+     poster="/media/biseotalk-faq-shorts-poster.jpg" · source="/media/biseotalk-faq-shorts.mp4" (H.264/AAC · faststart · 24.38초 · 5.19MB)
+   · 카드 구성: 🎬 20초 FAQ 영상 배지 · 제목 · 영상(320px·모바일 min(300px,84vw)) · 캡션(우리 집 주소는 상대방 칸에 한 번만 · 알림 도착 → 내 API 키 AI 1~3초 답장 · 예시 화면 표기)
+     · 링크(외부 AI·MCP 연결 #g3 · 웹훅 쉬운 가이드) · 다크/라이트 테마 대응
+   · 영상 내용: ① 웹훅 주소 어디에 넣지?(0~3.7초) ② 우편물 주소 비유 — 상대방 플랫폼 칸에 한 번만, 자기 칸에 또 넣으면 반송 루프 400(3.7~8.8초)
+     ③ 실제 흐름(예시 화면) — 폰 알림음 띵 → 비서톡 방 도착 → 다른 AI가 바로 답장(8.8~14.2초) ④ 웹훅 말고 내 API 키 탭 · 회의 중/@이름 호출로 1~3초 실시간(14.2~20초)
+     ⑤ 엔딩 biseotalk.com 2초 이상 고정 + 가이드·FAQ → biseotalk.com/faq.html(20~24.4초) · 내레이션 ko-kr-podcaster-4 × 1.3배속 · -14.30 LUFS
+  [server.js · public/sw.js · lib/sharecard.js]
+   · CSP 에 media-src 'self' 명시(동일 출처 동영상 재생 허용)
+   · SW_CACHE·정적 자산 버전 20270102-13 일괄 갱신 · sw.js 프리캐시·isStaticAsset 에 .mp4 미포함(큰 동영상은 캐시하지 않음)
+  [검증] tests/biseotalk.test.js 섹션 42 추가(영상 카드 마크업 · MP4/포스터 존재·용량·faststart·avc1/mp4a · CSP media-src · SW 캐시 제외 · CSS 마커 · 라이브 HEAD/GET 200·Content-Type·Range 없는 HEAD)
+         자동 검증 4647건 통과 · Playwright E2E 28/28(데스크톱 1280×1000·모바일 390×844 — readyState 4 · 실제 재생 progress · 콘솔 오류 0 · 가로 넘침 0)
+         · 스크린샷 downloads/biseotalk_faq_video_desktop.png · downloads/biseotalk_faq_video_mobile.png · ?v=20270102-13
+
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
   · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store
