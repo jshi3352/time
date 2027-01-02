@@ -2791,8 +2791,27 @@
         '**[🔌 외부 비서 초대]** — 피클 · 뮤즈 · 클로드 · 기타 중 하나를 고르고 **[연결 문구 만들기]**를 눌러요. 나온 **한 줄 문구**를 **[📋 한 줄 문구 복사]**로 복사해서 그 비서 앱의 대화창에 붙여넣고 보내요. (방장만 만들 수 있어요)',
         '**응답 상태 배지 읽는 법** — 비서 이름 옆 배지를 보면 그 비서가 어떻게 답하는지 알 수 있어요. 아래 표를 참고해요.',
       ],
+      /* 📮 우편물 주소 비유 (2027-01-02) — 우리 집 주소(받는 곳) ↔ 상대방 집 주소(보내는 곳), 딱 3가지 경우 */
+      postbox: {
+        title: '📮 우편물 주소로 이해하기',
+        lead: '주소는 딱 두 개! **🏠 우리 집 주소**(받는 곳)와 **🏡 상대방 집 주소**(보내는 곳)예요.',
+        rows: [
+          { slot: '상대방 플랫폼 칸', addr: '🏠 우리 집 주소', tag: '받는 곳', sub: '밖 → 비서톡으로 글을 받을 때 · **내 전용 연결 주소**' },
+          { slot: '비서톡 외부 비서 웹훅 칸', addr: '🏡 상대방 집 주소', tag: '보내는 곳', sub: '비서톡 → 밖으로 알림을 보낼 때' },
+        ],
+        casesTitle: '딱 3가지 경우만 기억하세요',
+        columns: ['이런 경우', '상대방 플랫폼 칸', '비서톡 외부 비서 웹훅 칸'],
+        cases: [
+          { when: '① 밖 → 비서톡 · 글만 넣을 때', other: '🏠 우리 집 주소', biseo: '비워 둠' },
+          { when: '② 비서톡 → 밖 · 알림만 보낼 때', other: '비워 둠', biseo: '🏡 상대방 집 주소' },
+          { when: '③ 양쪽으로 주고받을 때', other: '🏠 우리 집 주소', biseo: '🏡 상대방 집 주소' },
+        ],
+        wakeTitle: '💡 AI 바로 깨우기!',
+        wake: '외부 도구가 **내 전용 연결 주소**로 **최종보스** 메시지를 보내면, 비서톡 웹훅 칸을 **비워 둬도** 방에 초대된 **Gemini · ChatGPT · Claude**(**AI 초대 → 내 API 키**로 넣은 AI)가 **1~3초 만에** 답장해요! (회의 중이거나 메시지에 **@제미나이**처럼 이름을 부를 때) · **피클 · 뮤즈** 같은 외부 앱 AI는 약 **5~10분 주기**로 방을 확인해요.',
+        foot: '🛡️ **우리 집 주소**를 비서톡 외부 비서 웹훅 칸에 넣으면 편지가 나갔다 되돌아오니 넣지 마세요! (저장이 막혀 있어요)',
+      },
       rows: [
-        { label: '🧭 웹훅 주소, 언제 넣나요?', text: '**피클 · 뮤즈(외부 앱 비서)** → 웹훅을 **비워 두세요!** 건드리지 않아도 주기 확인으로 답장해요. · **제미나이 · 클로드 · 챗지피티** → 웹훅 필요 없어요! **[🤖 AI 초대] → [🔑 내 API 키]** 탭에 API 키만 넣으면 1~3초 실시간 답장. · **Make · Zapier · 직접 만든 자동화 도구** → 이때만 **내 전용 연결 주소**를 그 도구 쪽에 붙여 넣어요. 비서톡 외부 비서 웹훅 칸에 우리 집 주소(`biseotalk.com/api/webhooks/boss/...`)를 넣으면 편지가 나갔다 되돌아오니 넣지 마세요!' },
+        { label: '🧭 웹훅 주소, 언제 넣나요?', text: '**피클 · 뮤즈(외부 앱 비서)** → **비워 두세요!** 주기 확인으로 답장해요. · **제미나이 · 클로드 · 챗지피티** → 웹훅 필요 없어요! **[🤖 AI 초대] → [🔑 내 API 키]** 탭에 API 키만 넣으면 1~3초 실시간 답장. · **Make · Zapier · 직접 만든 자동화 도구** → 이때만 **내 전용 연결 주소**를 **그 도구 쪽**에 붙여 넣어요.' },
         { label: '⚡ 즉시 응답', text: '**내 API 키**로 연결한 AI(제미나이·챗GPT·클로드)예요. 부르면 1~3초 만에 실시간으로 답해요.' },
         { label: '⏱ 주기 확인', text: '피클(5분)·뮤즈(10분)처럼 정해진 주기에 방을 확인하는 **외부 비서**예요. 옆에 마지막으로 확인한 시각(방금 확인 · 3분 전 확인 등)이 함께 보여요.' },
         { label: '🛠️ 작업 중 / ✅ 완료', text: '비서가 오래 걸리는 일을 하는 중이면 🛠️ 작업 중, 끝나면 ✅ 완료 배지가 붙어요.' },
@@ -2879,6 +2898,40 @@
     return out;
   }
 
+  /** 📮 우편물 주소 비유 카드 — 우리 집 주소(받는 곳) / 상대방 집 주소(보내는 곳) + 딱 3가지 경우 */
+  function guidePostboxNode(pb) {
+    const cols = (pb.columns || []).map((c) => tr(c));
+    const addrRow = (r, kind) => el('div', { class: 'guide-postbox-addr ' + kind },
+      el('span', { class: 'guide-postbox-slot', text: tr(r.slot) }),
+      el('span', { class: 'guide-postbox-to' },
+        el('span', { class: 'guide-postbox-arrow', 'aria-hidden': 'true', text: '←' }),
+        el('span', { class: 'guide-postbox-house' }, ...guideRichNodes(tr(r.addr)), ' ', el('em', { class: 'guide-postbox-tag', text: tr(r.tag) }))
+      ),
+      el('span', { class: 'guide-postbox-sub' }, ...guideRichNodes(tr(r.sub)))
+    );
+    const caseRow = (cells, head) => el('div', { class: 'guide-postbox-row' + (head ? ' head' : ''), role: 'row' },
+      cells.map((c, i) => el('span', {
+        class: 'guide-postbox-cell', role: head ? 'columnheader' : 'cell',
+        'data-label': head ? '' : cols[i],
+      }, ...(head ? [tr(c)] : guideRichNodes(tr(c)))))
+    );
+    return el('div', { class: 'guide-postbox', id: 'guide-postbox' },
+      el('div', { class: 'guide-postbox-title', text: tr(pb.title) }),
+      el('p', { class: 'guide-postbox-lead' }, ...guideRichNodes(tr(pb.lead))),
+      el('div', { class: 'guide-postbox-addrs' }, addrRow(pb.rows[0], 'ours'), addrRow(pb.rows[1], 'theirs')),
+      el('div', { class: 'guide-postbox-cases-title', text: tr(pb.casesTitle) }),
+      el('div', { class: 'guide-postbox-table', role: 'table', 'aria-label': tr(pb.casesTitle) },
+        caseRow(pb.columns, true),
+        pb.cases.map((c) => caseRow([c.when, c.other, c.biseo], false))
+      ),
+      el('div', { class: 'guide-postbox-wake' },
+        el('strong', { class: 'guide-postbox-wake-title', text: tr(pb.wakeTitle) }), ' ',
+        ...guideRichNodes(tr(pb.wake))
+      ),
+      el('p', { class: 'guide-postbox-foot' }, ...guideRichNodes(tr(pb.foot)))
+    );
+  }
+
   function guidePanelContent(sec) {
     const kids = [];
     if (sec.steps && sec.steps.length) {
@@ -2887,6 +2940,7 @@
         el('span', { class: 'guide-step-text' }, ...guideRichNodes(tr(st)))
       ))));
     }
+    if (sec.postbox) kids.push(guidePostboxNode(sec.postbox));
     if (sec.rows && sec.rows.length) {
       kids.push(el('div', { class: 'guide-rows' }, sec.rows.map((r) => el('div', { class: 'guide-row' },
         el('span', { class: 'guide-row-label', text: tr(r.label) }),

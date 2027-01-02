@@ -814,7 +814,28 @@
     "자기 주소 차단": "Own address blocked",
     /* ── 🧭 사용 가이드: 웹훅 주소, 언제 넣나요? 한눈에 정리 (2027-01-02) ── */
     "🧭 웹훅 주소, 언제 넣나요?": "🧭 When do I enter a webhook URL?",
-    "**피클 · 뮤즈(외부 앱 비서)** → 웹훅을 **비워 두세요!** 건드리지 않아도 주기 확인으로 답장해요. · **제미나이 · 클로드 · 챗지피티** → 웹훅 필요 없어요! **[🤖 AI 초대] → [🔑 내 API 키]** 탭에 API 키만 넣으면 1~3초 실시간 답장. · **Make · Zapier · 직접 만든 자동화 도구** → 이때만 **내 전용 연결 주소**를 그 도구 쪽에 붙여 넣어요. 비서톡 외부 비서 웹훅 칸에 우리 집 주소(`biseotalk.com/api/webhooks/boss/...`)를 넣으면 편지가 나갔다 되돌아오니 넣지 마세요!": "**Pickle · Muse (external app assistants)** → leave the webhook **empty!** They still reply by periodic check without you touching anything. · **Gemini · Claude · ChatGPT** → no webhook needed! Just put your API key in the **[🤖 AI invite] → [🔑 My API key]** tab for 1–3 second live replies. · **Make · Zapier · your own automation tool** → only then paste your **private connection URL** into that tool. If you put our own address (`biseotalk.com/api/webhooks/boss/...`) in BiseoTalk's external assistant webhook field, the letter goes out and bounces right back, so do not enter it!",
+    "**피클 · 뮤즈(외부 앱 비서)** → **비워 두세요!** 주기 확인으로 답장해요. · **제미나이 · 클로드 · 챗지피티** → 웹훅 필요 없어요! **[🤖 AI 초대] → [🔑 내 API 키]** 탭에 API 키만 넣으면 1~3초 실시간 답장. · **Make · Zapier · 직접 만든 자동화 도구** → 이때만 **내 전용 연결 주소**를 **그 도구 쪽**에 붙여 넣어요.": "**Pickle · Muse (external app assistants)** → **leave it empty!** They still reply by periodic check. · **Gemini · Claude · ChatGPT** → no webhook needed! Just put your API key in the **[🤖 AI invite] → [🔑 My API key]** tab for 1–3 second live replies. · **Make · Zapier · your own automation tool** → only then paste **my private connection URL** into **that tool**.",
+
+    /* ── 📮 사용 가이드: 우편물 주소 비유 + 딱 3가지 경우 + AI 바로 깨우기 (2027-01-02) ── */
+    "📮 우편물 주소로 이해하기": "📮 Understand it like a mailing address",
+    "주소는 딱 두 개! **🏠 우리 집 주소**(받는 곳)와 **🏡 상대방 집 주소**(보내는 곳)예요.": "There are only two addresses! **🏠 Our home address** (where we receive) and **🏡 Their home address** (where we send).",
+    "상대방 플랫폼 칸": "Their platform field",
+    "🏠 우리 집 주소": "🏠 Our home address",
+    "받는 곳": "Receiving",
+    "밖 → 비서톡으로 글을 받을 때 · **내 전용 연결 주소**": "Outside → BiseoTalk: when receiving a message · **My private connection URL**",
+    "비서톡 외부 비서 웹훅 칸": "BiseoTalk external assistant webhook field",
+    "🏡 상대방 집 주소": "🏡 Their home address",
+    "보내는 곳": "Sending",
+    "비서톡 → 밖으로 알림을 보낼 때": "BiseoTalk → outside: when sending a notification",
+    "딱 3가지 경우만 기억하세요": "Just remember these 3 cases",
+    "이런 경우": "Case",
+    "비워 둠": "Leave empty",
+    "① 밖 → 비서톡 · 글만 넣을 때": "① Outside → BiseoTalk · sending a message only",
+    "② 비서톡 → 밖 · 알림만 보낼 때": "② BiseoTalk → outside · sending a notification only",
+    "③ 양쪽으로 주고받을 때": "③ Exchanging both ways",
+    "💡 AI 바로 깨우기!": "💡 Wake the AI instantly!",
+    "외부 도구가 **내 전용 연결 주소**로 **최종보스** 메시지를 보내면, 비서톡 웹훅 칸을 **비워 둬도** 방에 초대된 **Gemini · ChatGPT · Claude**(**AI 초대 → 내 API 키**로 넣은 AI)가 **1~3초 만에** 답장해요! (회의 중이거나 메시지에 **@제미나이**처럼 이름을 부를 때) · **피클 · 뮤즈** 같은 외부 앱 AI는 약 **5~10분 주기**로 방을 확인해요.": "When an external tool sends a **Final Boss** message to **my private connection URL**, even with the BiseoTalk webhook field **left empty**, the **Gemini · ChatGPT · Claude** assistants invited to the room (added via **Invite AI → My API key**) reply **within 1–3 seconds**! (When a meeting is on, or when you call them by name like **@Gemini** in the message) · External app AIs such as **Pickle · Muse** check the room about every **5–10 minutes**.",
+    "🛡️ **우리 집 주소**를 비서톡 외부 비서 웹훅 칸에 넣으면 편지가 나갔다 되돌아오니 넣지 마세요! (저장이 막혀 있어요)": "🛡️ Do not put **our home address** in BiseoTalk's external assistant webhook field — the letter would go out and bounce right back! (Saving it is blocked.)",
   };
 
   function detectLang() {

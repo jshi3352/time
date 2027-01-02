@@ -890,6 +890,36 @@ details.help-details a { color: var(--primary); }
 .guide-tipbox.warn { background: #fff8eb; border-color: #fde3b0; color: #7c4a03; }
 .guide-tipbox.warn strong { color: #7c4a03; }
 
+/* 📮 우편물 주소 비유 카드 (가이드 api 섹션 · 2027-01-02) — 우리 집 주소(받는 곳) / 상대방 집 주소(보내는 곳) */
+.guide-postbox { margin: 10px 0 6px; padding: 11px 12px; border-radius: 14px; border: 1.5px solid #c7c9ff; background: #f5f6ff; }
+.guide-postbox-title { font-size: 13.5px; font-weight: 800; color: #1f2547; margin-bottom: 3px; }
+.guide-postbox-lead { margin: 0 0 8px; font-size: 12.5px; line-height: 1.55; color: #3b4363; word-break: keep-all; overflow-wrap: anywhere; }
+.guide-postbox-lead strong { color: #1f2547; font-weight: 800; }
+.guide-postbox-addrs { display: flex; flex-direction: column; gap: 6px; }
+.guide-postbox-addr { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 6px; padding: 7px 10px; border-radius: 11px; border: 1px solid #dfe2f7; background: #ffffff; font-size: 12.5px; line-height: 1.45; color: #3b4363; }
+.guide-postbox-addr.ours { background: #f0fdf4; border-color: #bbf7d0; }
+.guide-postbox-addr.theirs { background: #fff7ed; border-color: #fed7aa; }
+.guide-postbox-slot { font-weight: 800; color: #353d63; }
+.guide-postbox-to { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.guide-postbox-arrow { color: #4f46e5; font-weight: 900; font-size: 15px; line-height: 1; }
+.guide-postbox-house { font-weight: 800; color: #1f2547; word-break: keep-all; white-space: nowrap; }
+.guide-postbox-tag { font-style: normal; font-size: 10.5px; font-weight: 800; border-radius: 999px; padding: 1px 6px; margin-left: 3px; white-space: nowrap; vertical-align: 1px; }
+.guide-postbox-addr.ours .guide-postbox-tag { background: #dcfce7; color: #166534; }
+.guide-postbox-addr.theirs .guide-postbox-tag { background: #ffedd5; color: #9a3412; }
+.guide-postbox-sub { grid-column: 1 / -1; font-size: 11.5px; color: #5b6382; word-break: keep-all; overflow-wrap: anywhere; }
+.guide-postbox-sub strong { color: #1f2547; font-weight: 800; }
+.guide-postbox-cases-title { margin: 10px 0 4px; font-size: 12.5px; font-weight: 800; color: #1f2547; }
+.guide-postbox-table { display: flex; flex-direction: column; gap: 3px; }
+.guide-postbox-row { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 4px; padding: 5px 8px; border-radius: 9px; background: rgba(255, 255, 255, .78); border: 1px solid #e4e7f5; font-size: 11.8px; line-height: 1.45; color: #3b4363; }
+.guide-postbox-row.head { background: transparent; border-color: transparent; padding-top: 0; padding-bottom: 0; font-size: 10.8px; font-weight: 800; color: #6b7391; }
+.guide-postbox-cell { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.guide-postbox-row:not(.head) .guide-postbox-cell:first-child { font-weight: 800; color: #353d63; }
+.guide-postbox-row:not(.head) .guide-postbox-cell:not(:first-child) { font-weight: 700; }
+.guide-postbox-wake { margin-top: 9px; padding: 8px 10px; border-radius: 11px; background: #fff8eb; border: 1px solid #fde3b0; color: #7c4a03; font-size: 11.8px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+.guide-postbox-wake strong { color: #7c4a03; font-weight: 800; }
+.guide-postbox-foot { margin: 7px 0 0; font-size: 11.3px; line-height: 1.55; color: #5b6382; word-break: keep-all; overflow-wrap: anywhere; }
+.guide-postbox-foot strong { color: #1f2547; font-weight: 800; }
+
 @media (max-width: 760px) {
   .modal.modal-guide { max-width: 100%; max-height: 92dvh; }
   .guide-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -904,6 +934,13 @@ details.help-details a { color: var(--primary); }
   .guide-step { font-size: 12.5px; }
   .guide-row { font-size: 12.3px; }
   .guide-tipbox { font-size: 11.7px; }
+  .guide-postbox { padding: 10px 10px; }
+  .guide-postbox-to { flex-wrap: wrap; row-gap: 2px; }
+  .guide-postbox-house { white-space: normal; }
+  .guide-postbox-row.head { display: none; }
+  .guide-postbox-row { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .guide-postbox-row:not(.head) .guide-postbox-cell:not(:first-child)::before { content: attr(data-label) ' · '; font-weight: 800; color: #6b7391; font-size: 10.5px; }
+  html[data-theme="dark"] .guide-postbox-row:not(.head) .guide-postbox-cell:not(:first-child)::before { color: var(--dk-muted); }
 }
 
 /* ── ♾ 계속 보관 · 📥 대화 내보내기(백업) ─────────────────────────────── */
@@ -1910,6 +1947,28 @@ html[data-theme="dark"] .guide-tipbox.secure { background: rgba(34, 197, 94, .12
 html[data-theme="dark"] .guide-tipbox.secure strong { color: #A7F3D0; }
 html[data-theme="dark"] .guide-tipbox.warn { background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .38); color: #FDE68A; }
 html[data-theme="dark"] .guide-tipbox.warn strong { color: #FDE68A; }
+html[data-theme="dark"] .guide-postbox { background: rgba(124, 92, 255, .1); border-color: rgba(124, 92, 255, .34); }
+html[data-theme="dark"] .guide-postbox-title,
+html[data-theme="dark"] .guide-postbox-lead strong,
+html[data-theme="dark"] .guide-postbox-cases-title,
+html[data-theme="dark"] .guide-postbox-house,
+html[data-theme="dark"] .guide-postbox-slot,
+html[data-theme="dark"] .guide-postbox-sub strong,
+html[data-theme="dark"] .guide-postbox-foot strong { color: var(--dk-text); }
+html[data-theme="dark"] .guide-postbox-lead,
+html[data-theme="dark"] .guide-postbox-sub,
+html[data-theme="dark"] .guide-postbox-foot { color: var(--dk-text-2); }
+html[data-theme="dark"] .guide-postbox-addr { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .1); }
+html[data-theme="dark"] .guide-postbox-addr.ours { background: rgba(34, 197, 94, .12); border-color: rgba(52, 211, 153, .35); }
+html[data-theme="dark"] .guide-postbox-addr.theirs { background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .38); }
+html[data-theme="dark"] .guide-postbox-arrow { color: #A5B4FC; }
+html[data-theme="dark"] .guide-postbox-addr.ours .guide-postbox-tag { background: rgba(34, 197, 94, .22); color: #A7F3D0; }
+html[data-theme="dark"] .guide-postbox-addr.theirs .guide-postbox-tag { background: rgba(245, 158, 11, .22); color: #FDE68A; }
+html[data-theme="dark"] .guide-postbox-row { background: rgba(255, 255, 255, .04); border-color: rgba(255, 255, 255, .08); color: var(--dk-text-2); }
+html[data-theme="dark"] .guide-postbox-row.head { background: transparent; border-color: transparent; color: var(--dk-muted); }
+html[data-theme="dark"] .guide-postbox-row:not(.head) .guide-postbox-cell:first-child { color: var(--dk-text); }
+html[data-theme="dark"] .guide-postbox-wake { background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .38); color: #FDE68A; }
+html[data-theme="dark"] .guide-postbox-wake strong { color: #FDE68A; }
 
 /* ═══════════════════════════════════════════════════════════════════════
    2027-01-01 A+B 개선 5종 — 내 방 목록 상단/이어하기 · 비서 상태 배지 ·

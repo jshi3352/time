@@ -132,6 +132,38 @@ html[data-theme="light"] .wh-quick { background: #f5f6ff; border-color: #c7c9ff;
 .wh-quick td { vertical-align: top; }
 .wh-quick-foot { margin: 10px 0 0 !important; font-size: 12.5px !important; line-height: 1.65 !important; color: var(--lg-sub); }
 
+/* 📮 우편물 주소 비유 — 우리 집 주소(받는 곳) / 상대방 집 주소(보내는 곳) · 딱 3가지 경우 (2027-01-02) */
+.wh-postbox-lead { margin: 0 0 8px !important; font-size: 13.5px !important; line-height: 1.6 !important; color: var(--lg-ink-2); }
+.wh-addrs { display: flex; flex-direction: column; gap: 7px; margin: 0 0 4px; }
+.wh-addr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; padding: 8px 11px; border-radius: 12px; border: 1px solid var(--lg-line); background: var(--lg-card); font-size: 13px; line-height: 1.45; color: var(--lg-ink-2); min-width: 0; }
+.wh-addr-row.is-ours { background: rgba(16, 185, 129, .1); border-color: rgba(52, 211, 153, .45); }
+.wh-addr-row.is-theirs { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .45); }
+html[data-theme="light"] .wh-addr-row.is-ours { background: #f0fdf4; border-color: #bbf7d0; }
+html[data-theme="light"] .wh-addr-row.is-theirs { background: #fff7ed; border-color: #fed7aa; }
+.wh-slot { font-weight: 800; color: var(--lg-ink); word-break: keep-all; }
+.wh-to { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.wh-arrow { font-weight: 900; font-size: 16px; line-height: 1; color: var(--lg-accent); }
+.wh-addr { font-weight: 800; color: var(--lg-ink); word-break: keep-all; }
+.wh-tag { font-style: normal; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 2px 7px; margin-left: 4px; white-space: nowrap; vertical-align: 1px; }
+.wh-addr-row.is-ours .wh-tag { background: rgba(16, 185, 129, .2); color: #34D399; }
+.wh-addr-row.is-theirs .wh-tag { background: rgba(245, 158, 11, .2); color: #FBBF24; }
+html[data-theme="light"] .wh-addr-row.is-ours .wh-tag { background: #dcfce7; color: #166534; }
+html[data-theme="light"] .wh-addr-row.is-theirs .wh-tag { background: #ffedd5; color: #9a3412; }
+.wh-addr-sub { flex-basis: 100%; min-width: 0; font-size: 12px; color: var(--lg-sub); word-break: keep-all; overflow-wrap: anywhere; }
+.wh-case-title { margin: 14px 0 4px !important; padding-top: 0 !important; border-top: 0 !important; font-size: 14px !important; color: var(--lg-ink); }
+.wh-case-table { margin: 0 0 4px !important; }
+.wh-case-table td:first-child { font-weight: 800; color: var(--lg-ink); }
+.wh-who { margin: 8px 0 0 !important; font-size: 12.8px !important; line-height: 1.7 !important; color: var(--lg-ink-2); }
+.wh-wake { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .4); color: #FDE68A; font-size: 13px; line-height: 1.65; word-break: keep-all; overflow-wrap: anywhere; }
+html[data-theme="light"] .wh-wake { background: #fff8eb; border-color: #fde3b0; color: #7c4a03; }
+.wh-wake strong { color: inherit; }
+.wh-wake-cond { opacity: .88; }
+
+/* FAQ Q10 — 우편물 주소 3가지 경우 목록 (2027-01-02) */
+.faq-answer ul.faq-postbox { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.faq-answer ul.faq-postbox li { margin: 0; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--lg-line); background: rgba(124, 92, 255, .06); font-size: 13px; line-height: 1.65; color: var(--lg-ink-2); overflow-wrap: anywhere; }
+html[data-theme="light"] .faq-answer ul.faq-postbox li { background: #f7f8ff; }
+
 /* 좋은 예 / 나쁜 예 박스 */
 .example-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
 .example-box {
