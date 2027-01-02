@@ -59,6 +59,7 @@
     fileCache: new Map(),
     meetingSummarizing: false,
     push: { subscribed: false, triedFor: '' },
+    myWebhook: null, myWebhookLoaded: false, resyncBusy: false,
   };
 
   /* ── DOM 유틸 ─────────────────────────────────────────────────────── */
@@ -350,18 +351,19 @@
     try { if (S.session) localStorage.setItem(SESSION_KEY, S.session); else localStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
   }
   async function loadSessionUser() {
-    if (!S.session) { S.loginUser = null; renderAuthSlot(); return; }
+    if (!S.session) { S.loginUser = null; S.myWebhook = null; S.myWebhookLoaded = false; renderAuthSlot(); renderMyWebhookEntry(); return; }
     try {
       const res = await api('/api/me', { token: S.session });
       S.loginUser = res.user || null;
     } catch (e) {
-      if (e.status === 401) { setSession(''); S.loginUser = null; }
+      if (e.status === 401) { setSession(''); S.loginUser = null; S.myWebhook = null; S.myWebhookLoaded = false; }
     }
     renderAuthSlot();
+    renderMyWebhookEntry();
   }
   async function logoutGoogle() {
     try { await api('/api/auth/logout', { method: 'POST', token: S.session }); } catch (e) { /* ignore */ }
-    setSession(''); S.loginUser = null; renderAuthSlot(); renderMyRooms(); toast(tr('로그아웃했어요.'));
+    setSession(''); S.loginUser = null; S.myWebhook = null; S.myWebhookLoaded = false; renderAuthSlot(); renderMyWebhookEntry(); renderMyRooms(); toast(tr('로그아웃했어요.'));
   }
   async function syncRoomsFromServer() {
     if (!S.session || !S.loginUser) return;
@@ -586,7 +588,7 @@
   /* ══════════════════════════════════════════════════════════════════
      랜딩 (이름 + 템플릿 + 방 만들기)
      ══════════════════════════════════════════════════════════════════ */
-  function showLanding() { showView('landing'); renderMyRooms(); renderAuthSlot(); }
+  function showLanding() { showView('landing'); renderMyRooms(); renderAuthSlot(); renderMyWebhookEntry(); }
   function showLandingError(msg) {
     const box = $('#landing-error');
     if (!box) return;
@@ -2077,6 +2079,7 @@
         updateExternalBotLocal(res.bot);
         closeModal();
         toast(tr('🔔 {name} 웹훅 주소를 저장했어요.', { name: bot.name }));
+        showRealtimeNotice({ title: '🔔 웹훅 주소를 저장했어요', sub: '저장은 끝났어요. 아래 내용을 꼭 확인해 주세요.' });
       } catch (e) {
         err.textContent = e.message || tr('웹훅 주소를 저장하지 못했어요.');
         err.hidden = false;
@@ -2102,6 +2105,7 @@
         el('p', { class: 'webhook-callout-title', text: tr('💡 일반 사용자·피클/뮤즈 연결 시에는 비워 두세요!') }),
         el('p', { class: 'webhook-callout-text', text: tr('웹훅은 직접 서버를 운영하는 개발자를 위한 선택 기능이에요. 비워 두셔도 방 대화·회의록·외부 비서 연결은 정상적으로 작동해요.') })
       ),
+      externalAiNoticeBox('webhook-external-ai-notice'),
       el('div', { class: 'field' },
         el('label', { class: 'field-label', for: 'webhook-url' }, tr('알림 받을 웹훅 주소 ') + ' ', el('span', { class: 'optional' }, tr('(개발자용 · 선택)'))),
         urlInput,
@@ -2176,6 +2180,7 @@
         updateExternalBotLocal(res.bot);
         closeModal();
         toast(tr('✏️ {name} 역할·권한을 저장했어요.', { name: bot.name }));
+        if (body.webhookUrl) showRealtimeNotice({ title: '🔔 웹훅 주소를 저장했어요', sub: '저장은 끝났어요. 아래 내용을 꼭 확인해 주세요.' });
       } catch (e) {
         err.textContent = e.message || tr('저장하지 못했어요.');
         err.hidden = false;
@@ -2197,6 +2202,7 @@
         webhookInput,
         el('p', { class: 'field-hint', text: tr('직접 서버를 운영하는 개발자만 적는 항목이에요. 일반 사용자는 비워 두면 돼요. (비워 두면 웹훅 알림을 꺼요 · https:// 공개 주소만)') })
       ),
+      externalAiNoticeBox('ext-edit-external-ai-notice'),
       el('div', { class: 'field' },
         el('label', { class: 'field-label', for: 'ext-edit-webhook-secret' }, tr('서명 비밀값 ') + ' ', el('span', { class: 'optional' }, tr('(개발자용 · 선택)'))),
         secretInput
@@ -2759,8 +2765,10 @@
         { label: '🛠️ 작업 중 / ✅ 완료', text: '비서가 오래 걸리는 일을 하는 중이면 🛠️ 작업 중, 끝나면 ✅ 완료 배지가 붙어요.' },
         { label: '✏️ 역할·권한 수정', text: '비서 옆 **[✏️]** 버튼으로 역할 설명과 권한(읽기만 / 읽고 쓰기)을 초대한 뒤에도 언제든 바꿀 수 있어요. 외부 비서는 [⏸ 잠시 끄기] · [▶ 다시 켜기]도 돼요.' },
         { label: '🔔 웹훅 알림', text: '**개발자용 선택 기능**이에요. 직접 서버를 운영하는 사람이 자기 서버 주소를 적어 두면 새 메시지·회의 시작·회의 종료를 그 주소로 알려 줘요. 초보자·비전공자이거나 피클·뮤즈를 연결할 때는 **아예 비워 두면 돼요.** 비워 둬도 방 대화·회의록·외부 비서 연결은 정상적으로 작동해요.' },
+        { label: '🔌 내 전용 연결 주소', text: '**Google 로그인**을 한 뒤 첫 화면 위 **[🔌 내 전용 연결 주소]**나 방 설정의 **[🔌 내 전용 연결 주소]**에서 만들 수 있어요. ① 주소 만들기 → ② 복사하기 → ③ 연결할 자동화 도구에 붙여넣기, 세 단계면 끝나요. **선택 기능**이라 일반 채팅·\'내 API 키\' AI는 설정 없이 바로 돼요.' },
       ],
       tips: [
+        { kind: 'warn', text: '💡 피클·뮤즈 같은 **외부 앱 AI**는 앱 쪽에 외부에서 실시간 신호를 바로 밀어 넣는 입구가 열려 있지 않아서, 웹훅을 켜더라도 **실시간 즉시 답장이 안 될 수 있어요.** 대신 **주기적으로 방을 직접 확인(약 5~10분)**해서 답장해요. **1~3초 실시간 답장**이 필요하면 **\'내 API 키\'(Gemini · ChatGPT · Claude)** 비서를, **실시간 외부 자동화 연결**이 필요하면 웹훅·실시간 스트림(`GET /api/ext/stream`)을 지원하는 봇을 쓰면 돼요.' },
         { kind: 'secure', text: '🔒 붙여넣은 API 키는 서버에서 암호화해 저장하고, 다시는 화면에 보여 주지 않아요. (••••로 가려져요)' },
         { kind: 'warn', text: '⚠️ Gemini 무료 키는 **만 18세 이상**만 발급받을 수 있고, 입력한 내용이 구글 서비스 개선(학습)에 쓰일 수 있어요.' },
         { kind: 'warn', text: '🙏 **솔직히 말하면**, 외부 개인 비서는 아직 1초 즉시 푸시가 안 돼요. 그래서 그 비서 앱에서 **"5~10분마다 방 확인해 줘"** 루틴을 켜 두거나, 필요할 때 **"방 확인해 줘"**라고 부르면 방을 읽고 답장해요.' },
@@ -2804,7 +2812,7 @@
     {
       id: 'faq', emoji: '❓', nav: '보안·FAQ', title: '보안 · 자주 묻는 질문 (FAQ)',
       faqs: [
-        { q: '피클·뮤즈 원래 채팅방으로 자동 전송되나요?', a: '피클·뮤즈는 각 앱이 외부 수신 입구를 열어 두지 않아서 **주기 확인** 방식이에요. 그래서 피클(5분)·뮤즈(10분) 같은 주기로 방을 확인할 때 답해요. **내 API 키**로 연결한 AI는 실시간으로 1~3초 만에 답해요.' },
+        { q: '피클·뮤즈 원래 채팅방으로 자동 전송되나요?', a: '피클·뮤즈 같은 **외부 앱 AI**는 앱 쪽에 외부에서 실시간 신호를 바로 밀어 넣는 입구가 열려 있지 않아서, 웹훅을 켜더라도 **실시간 즉시 답장이 안 될 수 있어요.** 대신 그 AI가 **주기적으로 방을 직접 확인(약 5~10분)**해서 답장해요. **1~3초 실시간 답장**이 필요하면 **\'내 API 키\'(Gemini · ChatGPT · Claude)** 비서를, **실시간 외부 자동화 연결**이 필요하면 웹훅·실시간 스트림(`GET /api/ext/stream`)을 지원하는 봇을 쓰면 돼요. **내 API 키**로 연결한 AI는 실시간으로 1~3초 만에 답해요.' },
         { q: '외부 비서(뮤즈·피클)를 꼭 앱 켜 둬야 하나요?', a: '외부 비서는 그 비서 앱이 방을 확인할 때 답해요. 그래서 앱에서 **"5~10분마다 방 확인해 줘"** 루틴을 켜 두거나 필요할 때 **"방 확인해 줘"**라고 불러 주세요. 1초 즉시 답장을 원하면 **[🤖 AI 초대 → 🔑 내 API 키]**로 연결하면 돼요.' },
         { q: '웹훅 주소나 서명 비밀값은 어디서 받나요?', a: '직접 서버를 운영하는 **개발자가 직접 만드는 주소**예요. 일반 사용자나 피클·뮤즈를 연결만 하는 분은 **비워 두면 돼요.** 비워 둬도 방 대화·회의록·외부 비서 연결은 모두 정상적으로 작동해요.' },
         { q: '열쇠를 잘못 입력했다고 나와요.', a: '연결 문구에서 `b_`로 시작하는 열쇠 **전체**를 앞뒤 공백·줄바꿈 없이 한 번에 복사했는지 확인해 주세요. 열쇠가 사라졌다면 방장이 **[연결 문구 만들기]**로 새로 만들면 돼요.' },
@@ -3266,6 +3274,7 @@
           ),
           el('p', { class: 'field-hint', text: tr('창을 닫으면 이 문구는 다시 보이지 않아요. 필요하면 방장이 새로 만들 수 있어요.') })
         ]);
+        if (webhookUrl) appendKids(extResultCard, [externalAiNoticeBox('ext-result-external-ai-notice')]);
         extResultCard.hidden = false;
         extNameInput.value = extPreset(extSel.preset).defaultName;
         extWebhookInput.value = '';
@@ -3297,7 +3306,8 @@
         el('div', { class: 'field' },
           el('label', { class: 'field-label', for: 'ext-webhook' }, tr('알림 받을 웹훅 주소 ') + ' ', el('span', { class: 'optional' }, tr('(개발자용 · 선택)'))),
           extWebhookInput,
-          el('p', { class: 'field-hint', text: tr('직접 서버를 운영하는 개발자만 적는 선택 항목이에요. 일반 사용자·피클/뮤즈 연결 시에는 비워 두면 돼요. (https:// 공개 주소만 · 최대 4초)') })
+          el('p', { class: 'field-hint', text: tr('직접 서버를 운영하는 개발자만 적는 선택 항목이에요. 일반 사용자·피클/뮤즈 연결 시에는 비워 두면 돼요. (https:// 공개 주소만 · 최대 4초)') }),
+          externalAiNoticeBox('ext-create-external-ai-notice')
         ),
         el('div', { class: 'field' },
           el('span', { class: 'field-label' }, tr('할 수 있는 일')),
@@ -3387,6 +3397,15 @@
       el('p', { class: 'set-desc', text: tr('30초 시작부터 AI 붙이기, 외부 비서, 회의 모드까지 쉬운 말로 알려 드려요.') }),
       el('button', { class: 'btn btn-soft set-guide-btn', id: 'btn-guide-settings', type: 'button', onClick: () => openGuide('start') }, tr('📖 사용 가이드 보기'))
     ));
+
+    /* 🔌 내 전용 연결 주소 (개인 웹훅) — Google 로그인 사용자에게만 보이는 설정 섹션 */
+    if (S.loginUser) {
+      body.append(el('div', { class: 'set-section set-mywebhook', id: 'set-mywebhook-section' },
+        el('div', { class: 'set-title' }, el('span', { text: tr('🔌 내 전용 연결 주소') })),
+        el('p', { class: 'set-desc', text: tr('자동화 도구·봇이 내 방에 실시간으로 신호를 보내거나 받을 수 있는 내 계정 전용 주소예요. (선택 기능)') }),
+        el('button', { class: 'btn btn-soft btn-xs', id: 'btn-open-mywebhook', type: 'button', onClick: openMyWebhookModal }, tr('🔌 연결 주소 관리하기'))
+      ));
+    }
 
     /* 📌 방 핵심 메모 (방장 편집 · 멤버 보기) */
     const memoVal = coreMemoText();
@@ -3564,6 +3583,308 @@
     modal.setAttribute('id', 'settings-modal');
   }
 
+  /* ══════════════════════════════════════════════════════════════════
+     2027-01-02 — 🔌 내 전용 연결 주소 (구글 로그인 사용자별 개인 웹훅)
+     · 초보자·비전공자도 바로 따라 할 수 있게 3단계 + 상태 배지로 안내
+     · 기술 설명(필드·응답 코드·curl/PowerShell)은 접히는 <details> 안에만
+     ══════════════════════════════════════════════════════════════════ */
+  const EXTERNAL_AI_REALTIME_NOTICE_TITLE = '💡 피클·뮤즈 같은 외부 앱 AI는 실시간 답장이 안 될 수 있어요';
+  const EXTERNAL_AI_REALTIME_NOTICE_LINES = [
+    '피클·뮤즈 같은 **외부 앱 AI**는 앱 쪽에 외부에서 실시간 신호를 바로 밀어 넣는 입구가 열려 있지 않아서, 웹훅을 켜더라도 **실시간 즉시 답장이 안 될 수 있어요.**',
+    '대신 그 AI가 **주기적으로 방을 직접 확인(약 5~10분)**해서 답장해요.',
+    '**1~3초 실시간 답장**이 필요하면 **\'내 API 키\'(Gemini · ChatGPT · Claude)** 비서를, **실시간 외부 자동화 연결**이 필요하면 웹훅·실시간 스트림(`GET /api/ext/stream`)을 지원하는 봇을 쓰면 돼요.',
+  ];
+
+  /** 외부 앱 AI 실시간 답장 한계 안심/주의 안내 상자 (가이드·개인 웹훅·기존 웹훅 모달 공용) */
+  function externalAiNoticeBox(id) {
+    return el('div', { class: 'wh-notice', id: id || 'external-ai-notice', role: 'note' },
+      el('p', { class: 'wh-notice-title', text: tr(EXTERNAL_AI_REALTIME_NOTICE_TITLE) }),
+      el('ul', { class: 'wh-notice-list' }, EXTERNAL_AI_REALTIME_NOTICE_LINES.map((ln) => el('li', {}, ...guideRichNodes(tr(ln)))))
+    );
+  }
+
+  /** 발급·켜기·저장 직후 짧은 안내 팝업 (다시 보지 않기 없음 · 확인 버튼만) */
+  function showRealtimeNotice(opts) {
+    const o = opts || {};
+    S.modal = { type: 'realtime-notice', returnTo: o.returnTo || '' };
+    const root = $('#modal-root');
+    if (!root) return;
+    root.hidden = false;
+    clear(root);
+    const back = () => {
+      if (S.modal && S.modal.type === 'realtime-notice' && S.modal.returnTo === 'mywebhook') {
+        S.modal = { type: 'mywebhook', loading: false, error: '', confirm: '', busy: '' };
+        renderMyWebhookModal();
+      } else closeModal();
+    };
+    root.append(el('div', { class: 'modal modal-sm wh-notice-modal', id: 'realtime-notice-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': tr(o.title || '🔔 한 가지 꼭 알아 두세요') },
+      el('div', { class: 'modal-head' },
+        el('div', {}, el('h2', { class: 'modal-title', text: tr(o.title || '🔔 한 가지 꼭 알아 두세요') }), o.sub ? el('p', { class: 'modal-sub', text: tr(o.sub) }) : null),
+        el('button', { class: 'modal-close', type: 'button', 'aria-label': tr('닫기'), onClick: back }, '✕')
+      ),
+      el('div', { class: 'modal-body' },
+        externalAiNoticeBox('realtime-notice-box'),
+        el('div', { class: 'modal-actions' }, el('button', { class: 'btn btn-primary', id: 'btn-realtime-notice-ok', type: 'button', onClick: back }, tr('확인')))
+      )
+    ));
+  }
+
+  function fmtDateTime(ms) {
+    const d = new Date(ms);
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  /** 수신 결과를 초보자도 알아듣기 쉬운 말로 */
+  function webhookResultText(status, result) {
+    if (status === 200 && result === 'accepted') return tr('성공');
+    if (status === 200 && result === 'signal') return tr('신호 받음');
+    if (status === 200 && result === 'duplicate') return tr('이미 받은 신호라 건너뜀');
+    if (status === 200 && result === 'ignored_sender') return tr('보낸 사람이 최종보스가 아니라 건너뜀');
+    if (status === 401) return tr('주소가 꺼졌거나 올바르지 않음');
+    if (status === 403) return tr('내 방이 아니라 거절됨');
+    if (status === 429) return tr('너무 자주 보내 잠시 거절됨');
+    if (status === 422) return tr('민감한 내용이 있어 거절됨');
+    if (status === 400) return tr('보낸 내용 형식이 맞지 않음');
+    return tr('실패 ({s})', { s: status });
+  }
+
+  /** 첫 화면 상단 — Google 로그인 사용자에게만 보이는 '내 전용 연결 주소'(개인 웹훅) 안내 바 */
+  function renderMyWebhookEntry() {
+    const bar = $('#my-webhook-bar');
+    if (!bar) return;
+    clear(bar);
+    if (!S.loginUser) { bar.hidden = true; return; }
+    bar.append(
+      el('span', { class: 'my-webhook-ico', 'aria-hidden': 'true' }, '🔌'),
+      el('span', { class: 'my-webhook-info' },
+        el('span', { class: 'my-webhook-title', text: tr('내 전용 연결 주소') }),
+        el('span', { class: 'my-webhook-desc', text: tr('자동화 도구·봇과 실시간으로 연결해요 (선택 기능)') })
+      ),
+      el('button', { class: 'btn btn-soft btn-xs my-webhook-open', id: 'btn-mywebhook', type: 'button', 'aria-label': tr('내 전용 연결 주소 열기'), onClick: openMyWebhookModal }, tr('주소 관리'))
+    );
+    bar.hidden = false;
+  }
+
+  function openMyWebhookModal() {
+    if (!S.loginUser) { toast(tr('Google 로그인 후 쓸 수 있어요.')); return; }
+    S.modal = { type: 'mywebhook', loading: !S.myWebhookLoaded, error: '', confirm: '', busy: '' };
+    renderMyWebhookModal();
+    loadMyWebhook();
+  }
+  async function loadMyWebhook() {
+    if (!S.session) return;
+    try {
+      const res = await api('/api/user/webhook', { token: S.session });
+      S.myWebhook = res.webhook || null;
+      S.myWebhookLoaded = true;
+      if (S.modal && S.modal.type === 'mywebhook') S.modal.error = '';
+    } catch (e) {
+      if (S.modal && S.modal.type === 'mywebhook') S.modal.error = e.message || tr('불러오지 못했어요.');
+    }
+    if (S.modal && S.modal.type === 'mywebhook') { S.modal.loading = false; renderMyWebhookModal(); }
+  }
+
+  async function createMyWebhook() {
+    if (!S.modal || S.modal.type !== 'mywebhook' || S.modal.busy) return;
+    S.modal.busy = 'create'; S.modal.confirm = ''; renderMyWebhookModal();
+    try {
+      const res = await api('/api/user/webhook', { method: 'POST', token: S.session });
+      S.myWebhook = res.webhook || null; S.myWebhookLoaded = true;
+      toast(tr('내 전용 연결 주소를 만들었어요.'));
+      showRealtimeNotice({ title: '🔔 내 전용 연결 주소를 만들었어요', sub: '연결하기 전에 한 가지 꼭 알아 두세요', returnTo: 'mywebhook' });
+    } catch (e) {
+      if (S.modal && S.modal.type === 'mywebhook') { S.modal.busy = ''; renderMyWebhookModal(); }
+      toast(e.message || tr('만들지 못했어요.'));
+    }
+  }
+  async function toggleMyWebhook() {
+    if (!S.modal || S.modal.type !== 'mywebhook' || !S.myWebhook || S.modal.busy) return;
+    const next = !S.myWebhook.isActive;
+    S.modal.busy = 'toggle'; renderMyWebhookModal();
+    try {
+      const res = await api('/api/user/webhook', { method: 'PATCH', token: S.session, body: { isActive: next } });
+      S.myWebhook = res.webhook || S.myWebhook;
+      if (next) {
+        toast(tr('연결을 켰어요.'));
+        showRealtimeNotice({ title: '🔔 연결을 켰어요', sub: '켜기 전에 한 가지 꼭 알아 두세요', returnTo: 'mywebhook' });
+      } else {
+        if (S.modal && S.modal.type === 'mywebhook') S.modal.busy = '';
+        toast(tr('연결을 껐어요. 이제 이 주소로 오는 신호는 거절돼요.'));
+        renderMyWebhookModal();
+      }
+    } catch (e) {
+      if (S.modal && S.modal.type === 'mywebhook') { S.modal.busy = ''; renderMyWebhookModal(); }
+      toast(e.message || tr('바꾸지 못했어요.'));
+    }
+  }
+  async function regenMyWebhook() {
+    if (!S.modal || S.modal.type !== 'mywebhook' || S.modal.busy) return;
+    S.modal.busy = 'regen'; renderMyWebhookModal();
+    try {
+      const res = await api('/api/user/webhook', { method: 'POST', token: S.session });
+      S.myWebhook = res.webhook || null; S.myWebhookLoaded = true;
+      if (S.modal && S.modal.type === 'mywebhook') { S.modal.busy = ''; S.modal.confirm = ''; renderMyWebhookModal(); }
+      toast(tr('새 주소를 만들었어요. 예전 주소는 이제 쓸 수 없어요.'));
+    } catch (e) {
+      if (S.modal && S.modal.type === 'mywebhook') { S.modal.busy = ''; renderMyWebhookModal(); }
+      toast(e.message || tr('다시 만들지 못했어요.'));
+    }
+  }
+  async function deleteMyWebhook() {
+    if (!S.modal || S.modal.type !== 'mywebhook' || S.modal.busy) return;
+    S.modal.busy = 'delete'; renderMyWebhookModal();
+    try {
+      await api('/api/user/webhook', { method: 'DELETE', token: S.session });
+      S.myWebhook = null; S.myWebhookLoaded = true;
+      if (S.modal && S.modal.type === 'mywebhook') { S.modal.busy = ''; S.modal.confirm = ''; renderMyWebhookModal(); }
+      toast(tr('주소를 없앴어요.'));
+    } catch (e) {
+      if (S.modal && S.modal.type === 'mywebhook') { S.modal.busy = ''; renderMyWebhookModal(); }
+      toast(e.message || tr('없애지 못했어요.'));
+    }
+  }
+
+  /** 개발자·고급 사용자용 — 접히는 details 안에만 (일반 화면은 가볍게) */
+  function myWebhookAdvancedDetails() {
+    const origin = (typeof location !== 'undefined' && location.origin) ? location.origin : 'https://biseotalk.com';
+    const endpoint = origin + '/api/webhooks/boss/<토큰>';
+    const curl = 'curl -X POST "' + endpoint + '" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"roomId":"<방ID>","sender":"최종보스","messageId":"msg-demo-001","body":"안녕하세요"}\'';
+    const ps = '$TOKEN = "<내 토큰>"\n$ROOM_ID = "<내 방 ID>"\n$body = @{ roomId = $ROOM_ID; sender = "최종보스"; messageId = "msg-demo-" + (Get-Date -Format "yyyyMMddHHmmss"); body = "안녕하세요" } | ConvertTo-Json\nInvoke-RestMethod -Method Post -Uri "https://biseotalk.com/api/webhooks/boss/$TOKEN" -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body))';
+    return el('details', { class: 'wh-adv', id: 'mywebhook-adv' },
+      el('summary', {}, tr('개발자·고급 사용자용 안내')),
+      el('div', { class: 'wh-adv-body' },
+        el('p', { class: 'wh-adv-row' }, el('strong', { text: tr('주소') }), ' : ', el('code', { text: 'POST ' + endpoint })),
+        el('p', { class: 'wh-adv-row' }, el('strong', { text: tr('보낼 내용(JSON)') }), ' — ',
+          el('code', { text: 'roomId' }), ' ' + tr('내 방 ID (필수)') + ' · ',
+          el('code', { text: 'sender' }), ' ' + tr("'{boss}' 일 때만 처리 (다른 값은 건너뜀)", { boss: '최종보스' }) + ' · ',
+          el('code', { text: 'messageId' }), ' ' + tr('같은 신호가 두 번 와도 한 번만 처리하는 고유 ID (권장)') + ' · ',
+          el('code', { text: 'body' }), ' ' + tr('방에 남길 내용 (비우면 신호만 보냄)')),
+        el('p', { class: 'wh-adv-row' }, el('strong', { text: tr('응답 코드') }), ' — ',
+          el('code', { text: '200' }), ' ' + tr('성공(또는 중복)') + ' · ',
+          el('code', { text: '401' }), ' ' + tr('주소 없음/꺼짐') + ' · ',
+          el('code', { text: '403' }), ' ' + tr('내 방 아님') + ' · ',
+          el('code', { text: '429' }), ' ' + tr('1분에 너무 많이 보냄') + ' · ',
+          el('code', { text: '422' }), ' ' + tr('민감정보 포함')),
+        el('p', { class: 'wh-adv-row', text: tr('한 계정당 1분에 최대 {n}번까지 받아요. 같은 messageId 는 두 번 처리하지 않고 200(중복)으로 답해요.', { n: (S.myWebhook && S.myWebhook.rateLimitPerMinute) || 60 }) }),
+        el('p', { class: 'wh-adv-row', text: tr('최종보스가 방에 직접 글을 쓰면, 방에 등록된 외부 비서 웹훅 주소로도 바로 알림이 가요. AI 비서 답장에는 다시 보내지 않아요.') }),
+        el('p', { class: 'wh-adv-row' }, el('strong', { text: 'curl' })),
+        el('pre', { class: 'wh-code', text: curl }),
+        el('p', { class: 'wh-adv-row' }, el('strong', { text: 'PowerShell' })),
+        el('pre', { class: 'wh-code', text: ps })
+      )
+    );
+  }
+
+  function renderMyWebhookModal() {
+    if (!S.modal || S.modal.type !== 'mywebhook') return;
+    if (!S.loginUser) { closeModal(); return; }
+    const st = S.modal;
+    const wh = S.myWebhook;
+    const exists = !!(wh && wh.exists);
+    const body = el('div', { class: 'modal-body wh-modal-body' });
+    if (st.loading && !S.myWebhookLoaded) {
+      body.append(el('p', { class: 'set-desc', id: 'mywebhook-loading', text: tr('불러오는 중…') }));
+    } else if (st.error && !S.myWebhookLoaded) {
+      body.append(el('p', { class: 'form-error', id: 'mywebhook-error', text: st.error }));
+      body.append(el('div', { class: 'modal-actions' }, el('button', { class: 'btn btn-soft', id: 'btn-mywebhook-retry', type: 'button', onClick: () => loadMyWebhook() }, tr('다시 불러오기'))));
+    } else {
+      /* 한 줄 안내 */
+      body.append(el('div', { class: 'wh-intro', id: 'mywebhook-intro', role: 'note' },
+        el('p', { class: 'wh-intro-text', text: tr("이 기능은 외부에서 신호를 보내는 자동화 도구/봇과 연결할 때 쓰는 선택 기능이에요. 일반 채팅이나 '내 API 키' AI는 설정 없이 바로 됩니다.") })
+      ));
+      /* 외부 앱 AI(피클·뮤즈) 실시간 답장 한계 안내 박스 */
+      body.append(externalAiNoticeBox('mywebhook-external-ai-notice'));
+
+      /* 상태 배지 + 마지막 수신 시각 · 결과 */
+      const statusRow = el('div', { class: 'wh-status-row', id: 'mywebhook-status' });
+      if (exists) {
+        statusRow.append(el('span', { class: 'wh-badge ' + (wh.isActive ? 'on' : 'off'), id: 'mywebhook-badge', text: wh.isActive ? tr('● 연결 켜짐') : tr('○ 연결 꺼짐') }));
+        const whenTs = wh.lastEventAt || wh.lastUsedAt || null;
+        const when = whenTs ? fmtDateTime(whenTs) : '';
+        const resTxt = wh.lastStatus ? webhookResultText(wh.lastStatus, wh.lastResult) : '';
+        statusRow.append(el('span', { class: 'wh-last', id: 'mywebhook-last' },
+          el('span', { class: 'wh-last-label', text: tr('마지막 수신') + ' ' }),
+          el('span', { class: 'wh-last-val', text: when ? (when + ' · ' + resTxt) : tr('아직 받은 신호가 없어요') })
+        ));
+      } else {
+        statusRow.append(el('span', { class: 'wh-badge off', id: 'mywebhook-badge', text: tr('○ 아직 없음') }));
+      }
+      body.append(statusRow);
+
+      /* 3단계 안내: ① 주소 만들기 → ② 주소 복사하기 → ③ 자동화 도구에 붙여넣기 */
+      const steps = el('ol', { class: 'wh-steps', id: 'mywebhook-steps' });
+      const step1 = el('li', { class: 'wh-step' + (exists ? ' done' : ''), id: 'mywebhook-step1' },
+        el('div', { class: 'wh-step-head' },
+          el('span', { class: 'wh-step-num', 'aria-hidden': 'true', text: '1' }),
+          el('span', { class: 'wh-step-title', text: tr('① 내 전용 연결 주소 만들기') })
+        ));
+      if (!exists) {
+        step1.append(el('p', { class: 'wh-step-desc', text: tr('버튼 한 번이면 이 계정에만 쓰는 전용 주소가 만들어져요.') }));
+        step1.append(el('button', { class: 'btn btn-primary', id: 'btn-mywebhook-create', type: 'button', disabled: st.busy === 'create', onClick: createMyWebhook }, st.busy === 'create' ? tr('만드는 중…') : tr('내 전용 연결 주소 만들기')));
+      } else {
+        step1.append(el('p', { class: 'wh-step-desc', text: tr('✓ 주소가 준비됐어요. 이 계정에만 하나 만들어져요.') }));
+      }
+      steps.append(step1);
+      const step2 = el('li', { class: 'wh-step' + (exists ? '' : ' pending'), id: 'mywebhook-step2' },
+        el('div', { class: 'wh-step-head' },
+          el('span', { class: 'wh-step-num', 'aria-hidden': 'true', text: '2' }),
+          el('span', { class: 'wh-step-title', text: tr('② 주소 복사하기') })
+        ));
+      if (exists && wh.url) {
+        step2.append(el('div', { class: 'wh-url-row' },
+          el('input', { class: 'input wh-url-input', id: 'mywebhook-url', type: 'text', readonly: true, value: wh.url, 'aria-label': tr('내 전용 연결 주소') }),
+          el('button', { class: 'btn btn-soft btn-sm', id: 'btn-mywebhook-copy', type: 'button', onClick: async () => { const ok = await copyText(wh.url); toast(ok ? tr('내 전용 연결 주소를 복사했어요.') : tr('복사하지 못했어요. 주소를 길게 눌러 복사해 주세요.')); } }, tr('📋 복사'))
+        ));
+        step2.append(el('p', { class: 'wh-step-desc', text: tr('주소에는 나만의 열쇠가 들어 있어요. 다른 사람에게 보내지 마세요.') }));
+      } else {
+        step2.append(el('p', { class: 'wh-step-desc', text: tr('①에서 주소를 만든 다음 [📋 복사]를 누르면 돼요.') }));
+      }
+      steps.append(step2);
+      const step3 = el('li', { class: 'wh-step' + (exists ? '' : ' pending'), id: 'mywebhook-step3' },
+        el('div', { class: 'wh-step-head' },
+          el('span', { class: 'wh-step-num', 'aria-hidden': 'true', text: '3' }),
+          el('span', { class: 'wh-step-title', text: tr('③ 연결할 자동화 도구에 붙여넣기') })
+        ),
+        el('p', { class: 'wh-step-desc', text: tr('복사한 주소를 연결할 도구의 웹훅 주소 칸에 붙여넣으면 끝! 최종보스가 방에 글을 쓰면 바로 신호가 가고, 도구가 이 주소로 신호를 보내면 방에 바로 반영돼요.') })
+      );
+      steps.append(step3);
+      body.append(steps);
+
+      if (exists) {
+        body.append(el('div', { class: 'wh-actions' },
+          el('button', { class: 'btn btn-soft btn-sm', id: 'btn-mywebhook-toggle', type: 'button', disabled: !!st.busy, onClick: toggleMyWebhook }, wh.isActive ? tr('연결 끄기') : tr('연결 켜기')),
+          el('button', { class: 'btn btn-ghost btn-sm', id: 'btn-mywebhook-regen', type: 'button', disabled: !!st.busy, onClick: () => { st.confirm = 'regen'; renderMyWebhookModal(); } }, tr('주소 다시 만들기')),
+          el('button', { class: 'btn btn-ghost btn-sm wh-danger', id: 'btn-mywebhook-delete', type: 'button', disabled: !!st.busy, onClick: () => { st.confirm = 'delete'; renderMyWebhookModal(); } }, tr('주소 없애기'))
+        ));
+        if (st.confirm === 'regen') {
+          body.append(el('div', { class: 'confirm-box wh-confirm', id: 'mywebhook-confirm-regen' },
+            el('p', { class: 'confirm-text', text: tr('주소를 다시 만들면 예전 주소는 바로 쓸 수 없게 돼요. 계속할까요?') }),
+            el('div', { class: 'confirm-actions' },
+              el('button', { class: 'btn btn-ghost', type: 'button', id: 'btn-mywebhook-regen-cancel', onClick: () => { st.confirm = ''; renderMyWebhookModal(); } }, tr('취소')),
+              el('button', { class: 'btn btn-danger', type: 'button', id: 'btn-mywebhook-regen-confirm', disabled: st.busy === 'regen', onClick: regenMyWebhook }, st.busy === 'regen' ? tr('다시 만드는 중…') : tr('정말 다시 만들기'))
+            )
+          ));
+        } else if (st.confirm === 'delete') {
+          body.append(el('div', { class: 'confirm-box wh-confirm', id: 'mywebhook-confirm-delete' },
+            el('p', { class: 'confirm-text', text: tr('주소를 없애면 자동화 도구와 연결이 끊겨요. 계속할까요?') }),
+            el('div', { class: 'confirm-actions' },
+              el('button', { class: 'btn btn-ghost', type: 'button', id: 'btn-mywebhook-delete-cancel', onClick: () => { st.confirm = ''; renderMyWebhookModal(); } }, tr('취소')),
+              el('button', { class: 'btn btn-danger', type: 'button', id: 'btn-mywebhook-delete-confirm', disabled: st.busy === 'delete', onClick: deleteMyWebhook }, st.busy === 'delete' ? tr('없애는 중…') : tr('정말 없애기'))
+            )
+          ));
+        }
+      }
+      body.append(el('div', { class: 'wh-foot' },
+        el('button', { class: 'btn btn-ghost btn-xs', id: 'btn-mywebhook-refresh', type: 'button', onClick: () => loadMyWebhook() }, tr('🔄 새로고침'))
+      ));
+      /* 기술 상세는 접히는 details 안에만 */
+      body.append(myWebhookAdvancedDetails());
+    }
+    const modal = modalShell(tr('🔌 내 전용 연결 주소'), tr('자동화 도구·봇과 실시간으로 연결해요 (선택 기능)'), () => body, { wide: true });
+    modal.setAttribute('id', 'mywebhook-modal');
+  }
+
   /* ── WebSocket ───────────────────────────────────────────────────── */
   function connectWS() {
     if (!S.room || !S.token || S.left) return;
@@ -3601,6 +3922,8 @@
     if (d.type === 'hello') {
       S.onlineIds = new Set(d.onlineMemberIds || []);
       onPresenceChanged();
+      // 2027-01-02 — 재연결·초기 연결 직후 놓친 메시지가 있으면 서버 상태로 보충 (폴링 없이 즉시 반영)
+      resyncRoomAfterWsHello();
     } else if (d.type === 'presence') {
       S.onlineIds = new Set(d.onlineMemberIds || []);
       onPresenceChanged();
@@ -3672,6 +3995,33 @@
     } else if (d.type === 'room_deleted') {
       onRoomDeletedByOwner();
     }
+  }
+  /** WebSocket 이 (재)연결된 직후 서버 상태를 한 번 읽어 끊긴 사이 놓친 메시지·할 일을 보충한다 (폴링 아님) */
+  async function resyncRoomAfterWsHello() {
+    if (!S.room || !S.token || S.left || S.resyncBusy) return;
+    const roomId = S.room.id;
+    S.resyncBusy = true;
+    try {
+      const res = await api('/api/rooms/' + encodeURIComponent(roomId));
+      if (!S.room || S.room.id !== roomId || S.left) return;
+      const known = new Set(S.messages.map((m) => m.id));
+      let added = 0;
+      for (const m of (res.messages || [])) {
+        if (m && m.id && !known.has(m.id)) { S.messages.push(m); added++; }
+      }
+      if (added) {
+        S.messages.sort((a, b) => ((a.seq || 0) - (b.seq || 0)) || ((a.createdAt || 0) - (b.createdAt || 0)) || String(a.id).localeCompare(String(b.id)));
+        renderMessages();
+        scrollToBottom(true);
+      }
+      if (Array.isArray(res.todos)) S.todos = res.todos;
+      if (Array.isArray(res.members)) S.members = res.members;
+      if (Array.isArray(res.assistants)) S.assistants = res.assistants;
+      if (Array.isArray(res.externalBots)) S.externalBots = res.externalBots;
+      if (res.room) mergeRoomUpdate(res.room);
+      if (added) { renderTodoBoard(); renderHeader(); renderSidebar(); }
+    } catch (e) { /* 오프라인 등 — 다음 재연결에서 다시 시도 */ }
+    finally { S.resyncBusy = false; }
   }
   function onPresenceChanged() {
     if (!S.room) return;
@@ -3917,6 +4267,7 @@
     syncThemeButtons();
     updateNotifyBtn();
     document.title = tr('비서톡 — 친구도 내 AI 비서들도 한 방에');
+    if (S.modal && S.modal.type === 'mywebhook') renderMyWebhookModal();
     const roomEl = $('#view-room');
     if (S.room && roomEl && !roomEl.hidden) {
       renderAllRoom();
@@ -3929,6 +4280,7 @@
       selectTemplate(S.selectedTemplate);
       renderMyRooms();
       renderAuthSlot();
+      renderMyWebhookEntry();
       if (S.modal && S.modal.type === 'guide') openGuide(S.modal.openId || 'start');
     }
   }

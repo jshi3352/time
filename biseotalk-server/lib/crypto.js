@@ -107,6 +107,8 @@ function scrubSecret(text, secret) {
   out = out.replace(/([?&]key=)[^&\s"']+/gi, '$1••••');
   out = out.replace(/AIza[0-9A-Za-z_\-]{10,}/g, '••••');
   out = out.replace(/sk-[A-Za-z0-9_\-]{10,}/g, '••••');
+  // 2027-01-02 — 개인 웹훅 토큰(whk_…)이 로그·오류 메시지에 남지 않도록 가리기
+  out = out.replace(/whk_[A-Za-z0-9_\-]{10,}/g, 'whk_••••');
   return out;
 }
 

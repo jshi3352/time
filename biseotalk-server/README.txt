@@ -209,6 +209,28 @@
    · 1280×800 데스크톱 · 390×844 모바일(테이블 → 카드 목록) 가로 넘침 0 · 모든 동적 문자열 textContent 렌더
   · 검증: tests/biseotalk.test.js 1667 → 1816건(신규 149) · Playwright tools/test_biseotalk_admin_e2e.py 90건
 
+▶ 🔌 구글 로그인 사용자별 개인 웹훅 (개인 전용 연결 주소) — 2027-01-02 추가
+  [토큰] whk_ + 32자리(base64url · 24바이트 난수). DB(user_webhooks)에는 sha256 해시 + AES-256-GCM 암호문만 저장
+         (원문은 본인 세션 응답에만 · 로그/에러 메시지 가림 · 재발급 시 기존 토큰 즉시 폐기)
+  [관리 API — Google 로그인 세션(Bearer s_…) 본인만 · 미인증 401]
+   · GET    /api/user/webhook             내 웹훅 상태·URL·isActive·lastUsedAt·lastStatus·lastResult·recentEvents
+   · POST   /api/user/webhook             생성(201) 또는 재발급(200 · 기존 토큰 즉시 폐기 · /regenerate 별칭)
+   · PATCH  /api/user/webhook             { isActive: true|false } 켜기/끄기
+   · DELETE /api/user/webhook             폐기(revoked)
+  [수신 API — POST /api/webhooks/boss/:token]
+   · JSON { roomId, sender, messageId?, body? } — sender 가 '최종보스' 일 때만 처리(AI·시스템 sender 는 200 ignored)
+   · 잘못/꺼진 토큰 401 · roomId 없음 400 · 내 소유 방 아님(user_rooms role=owner + 방장 열쇠 일치) 403
+   · 계정별 분당 요청 제한(기본 60 · 초과 429 + Retry-After) · 민감정보 422 · 4000자 초과 400
+   · 같은 (user_id, messageId) 중복은 200 { duplicate:true } 로 스킵(webhook_events 테이블)
+   · 검증 통과 시 즉시 200 { ok:true, accepted:true, messageId, roomId } → 실제 저장·브로드캐스트·@멘션·회의 자동답장은 setImmediate 비동기
+  [발신 연동] 사람 메시지 DB 저장 직후 방에 등록된 external_bots.webhook_url 로 비차단 POST(실패해도 채팅 정상)
+              AI(authorType ai)·시스템 메시지와 개인 웹훅으로 들어온 메시지는 다시 발사하지 않음(무한 루프 방지)
+  [UI] 첫 화면 '🔌 내 전용 연결 주소' 바(로그인 시) · 방 설정 섹션 · 모달(3단계 안내 · 연결 켜짐/꺼짐 · 마지막 수신 시각·결과 ·
+       접히는 '개발자·고급 사용자용 안내' details) · KO/EN · 다크/라이트
+  [실시간] WebSocket 30초 서버 핑 + 재연결 직후 놓친 메시지 보충(resyncRoomAfterWsHello) · 외부 봇 SSE GET /api/ext/stream 유지
+  · 안내: 피클·뮤즈 같은 외부 앱 AI 는 앱 쪽 실시간 수신 입구가 없어 웹훅을 켜도 즉시 답장이 안 될 수 있음(주기 확인 약 5~10분)
+          → 인앱 가이드 · 개인 웹훅 모달/발급 팝업 · 기존 외부 웹훅 모달/저장 안내 3곳 + 공개 가이드에 표시
+
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
   · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store

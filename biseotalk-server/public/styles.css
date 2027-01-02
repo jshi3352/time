@@ -472,7 +472,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 
 /* ── 모달 ────────────────────────────────────────────────────────── */
 .modal-root {
-  position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center;
   padding: 18px; background: rgba(15, 20, 48, .44); backdrop-filter: blur(4px);
   animation: fadeIn .15s ease;
 }
@@ -2285,4 +2285,97 @@ html[data-theme="light"] .lang-room-btn:hover { background: #f6f5ff; border-colo
   .rh-actions .icon-btn { width: 32px; height: 32px; font-size: 13px; }
   .rh-actions .icon-btn.lang-room-btn { min-width: 30px; height: 32px; padding: 0 4px; font-size: 9.5px; }
   .rh-actions .icon-btn.lang-room-btn .lang-toggle-icon { font-size: 10px; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   🔌 내 전용 연결 주소 (개인 웹훅) · 외부 앱 AI 실시간 답장 안내 (2027-01-02)
+   · 초보자용 3단계 · 상태 배지 · 접히는 개발자 안내
+   · 라이트/다크 테마 모두 지원 (CSS 변수 + 다크 오버라이드)
+   ═══════════════════════════════════════════════════════════════════════ */
+.wh-modal-body { display: flex; flex-direction: column; gap: 12px; }
+.wh-intro { background: var(--primary-soft); border: 1px solid rgba(79, 70, 229, .22); border-radius: 13px; padding: 10px 12px; }
+.wh-intro-text { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink); font-weight: 600; }
+.wh-notice { background: #fff7e6; border: 1px solid #fde3b3; border-radius: 14px; padding: 11px 13px; }
+.wh-notice-title { margin: 0 0 6px; font-size: 12.8px; font-weight: 800; color: #92400e; line-height: 1.5; }
+.wh-notice-list { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+.wh-notice-list li { font-size: 12px; line-height: 1.6; color: #7c4a12; }
+.wh-notice-list strong { font-weight: 800; }
+.wh-notice code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; background: rgba(146, 64, 14, .1); border-radius: 5px; padding: 1px 4px; overflow-wrap: anywhere; }
+.wh-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wh-badge { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.wh-badge.on { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+.wh-badge.off { background: #f1f2f8; color: #6b7390; border: 1px solid #e3e6f2; }
+.wh-last { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px; font-size: 12px; color: var(--muted); min-width: 0; }
+.wh-last-label { font-weight: 700; color: var(--muted); white-space: nowrap; }
+.wh-last-val { font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.wh-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wh-step { border: 1.5px solid var(--line-strong); border-radius: 15px; padding: 11px 12px; background: var(--card); }
+.wh-step.done { border-color: #86efac; background: #f4fdf6; }
+.wh-step.pending { opacity: .72; }
+.wh-step-head { display: flex; align-items: center; gap: 8px; }
+.wh-step-num { width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: #fff; display: inline-grid; place-items: center; font-size: 11.5px; font-weight: 800; flex-shrink: 0; }
+.wh-step.done .wh-step-num { background: #16a34a; }
+.wh-step-title { font-size: 13px; font-weight: 800; color: var(--ink); line-height: 1.4; }
+.wh-step-desc { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.wh-step .btn { margin-top: 8px; }
+.wh-url-row { display: flex; gap: 6px; margin-top: 8px; align-items: stretch; }
+.wh-url-input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; padding: 9px 10px; }
+.wh-url-row .btn { flex-shrink: 0; white-space: nowrap; }
+.wh-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.wh-actions .wh-danger { color: #b91c1c; }
+.wh-confirm { margin-top: 0; }
+.wh-foot { display: flex; justify-content: flex-end; }
+.wh-adv { border-top: 1px dashed var(--line-strong); padding-top: 10px; font-size: 12px; color: var(--muted); }
+.wh-adv > summary { cursor: pointer; font-weight: 800; color: #5b6385; font-size: 12.5px; padding: 4px 0; }
+.wh-adv[open] > summary { color: var(--ink); }
+.wh-adv-body { display: flex; flex-direction: column; gap: 7px; margin-top: 6px; }
+.wh-adv-row { margin: 0; font-size: 11.8px; line-height: 1.65; color: var(--muted); overflow-wrap: anywhere; }
+.wh-adv-row strong { color: var(--ink); font-weight: 800; }
+.wh-adv code, .wh-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.wh-adv-row code { font-size: 11px; background: #f1f2f8; border-radius: 5px; padding: 1px 4px; color: var(--ink); }
+.wh-code { margin: 0; background: #0f1222; color: #e6e9ff; border-radius: 11px; padding: 9px 10px; font-size: 11px; line-height: 1.55; overflow-x: auto; white-space: pre; }
+.wh-notice-modal .modal-body { display: flex; flex-direction: column; gap: 12px; }
+.wh-notice-modal .modal-actions { margin-top: 0; }
+.set-mywebhook .set-desc { margin-bottom: 8px; }
+@media (max-width: 420px) {
+  .wh-step-title { font-size: 12.4px; }
+  .wh-url-row { flex-direction: column; }
+  .wh-url-row .btn { width: 100%; }
+}
+html[data-theme="dark"] .wh-notice { background: rgba(245, 158, 11, .12); border-color: rgba(251, 191, 36, .4); }
+html[data-theme="dark"] .wh-notice-title { color: #FDE68A; }
+html[data-theme="dark"] .wh-notice-list li { color: #F3D9A4; }
+html[data-theme="dark"] .wh-intro { background: rgba(124, 92, 255, .16); border-color: rgba(124, 92, 255, .4); }
+html[data-theme="dark"] .wh-intro-text { color: var(--dk-text); }
+html[data-theme="dark"] .wh-step { border-color: var(--dk-line-strong); background: rgba(255, 255, 255, .03); }
+html[data-theme="dark"] .wh-step.done { border-color: rgba(34, 197, 94, .45); background: rgba(34, 197, 94, .1); }
+html[data-theme="dark"] .wh-step-title, html[data-theme="dark"] .wh-last-val { color: var(--dk-text); }
+html[data-theme="dark"] .wh-step-desc, html[data-theme="dark"] .wh-last { color: var(--dk-sub); }
+html[data-theme="dark"] .wh-badge.on { background: rgba(34, 197, 94, .18); color: #86EFAC; border-color: rgba(34, 197, 94, .45); }
+html[data-theme="dark"] .wh-badge.off { background: rgba(255, 255, 255, .07); color: #9BA4C0; border-color: var(--dk-line-strong); }
+html[data-theme="dark"] .wh-adv > summary { color: var(--dk-sub); }
+html[data-theme="dark"] .wh-adv-row strong { color: var(--dk-text); }
+html[data-theme="dark"] .wh-adv-row code { background: rgba(255, 255, 255, .08); color: var(--dk-text); }
+html[data-theme="dark"] .wh-actions .wh-danger { color: #FCA5A5; }
+html[data-theme="dark"] .wh-url-input { background: rgba(7, 8, 15, .55); border-color: var(--dk-line-strong); color: var(--dk-sub); }
+
+/* ── 🔌 첫 화면 '내 전용 연결 주소' 안내 바 (Google 로그인 사용자에게만 표시 · 다크 글래스/라이트 흰 카드) ── */
+.my-webhook-bar {
+  margin: 0 0 14px; display: flex; align-items: center; gap: 10px;
+  background: var(--dn-glass); border: 1px solid var(--dn-line); border-radius: 18px; padding: 10px 14px;
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.my-webhook-bar[hidden] { display: none; }
+.my-webhook-ico { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; flex-shrink: 0; background: linear-gradient(135deg, rgba(124, 92, 255, .45), rgba(34, 211, 238, .3)); }
+.my-webhook-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.my-webhook-title { font-size: 13px; font-weight: 800; color: #E7EBFF; }
+.my-webhook-desc { font-size: 11.5px; color: #9BA4C0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-webhook-open { flex-shrink: 0; white-space: nowrap; }
+html[data-theme="light"] #view-landing .my-webhook-bar { background: rgba(255, 255, 255, .86); border-color: rgba(255, 255, 255, .95); box-shadow: var(--shadow-sm); backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-theme="light"] #view-landing .my-webhook-title { color: var(--ink-2); }
+html[data-theme="light"] #view-landing .my-webhook-desc { color: var(--muted-2); }
+@media (max-width: 420px) {
+  .my-webhook-bar { padding: 9px 11px; gap: 8px; }
+  .my-webhook-desc { font-size: 10.8px; }
 }

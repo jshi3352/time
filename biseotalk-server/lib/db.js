@@ -163,6 +163,35 @@ CREATE TABLE IF NOT EXISTS shared_summaries (
 );
 CREATE INDEX IF NOT EXISTS idx_shares_room ON shared_summaries(room_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shares_room_msg ON shared_summaries(room_id, message_id);
+/* 2027-01-02 — 구글 로그인 사용자별 개인 웹훅 (whk_ 토큰 · 기존 테이블/데이터는 그대로 보존) */
+CREATE TABLE IF NOT EXISTS user_webhooks (
+  user_id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL,
+  token_enc TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  rotated_at INTEGER,
+  last_used_at INTEGER,
+  last_status INTEGER,
+  last_result TEXT NOT NULL DEFAULT '',
+  last_event_at INTEGER,
+  last_room_id TEXT,
+  last_message_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_user_webhooks_token ON user_webhooks(token_hash);
+/* messageId 기준 중복 처리 방지(Idempotency) — (user_id, message_id) 기본키 */
+CREATE TABLE IF NOT EXISTS webhook_events (
+  user_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  room_id TEXT NOT NULL DEFAULT '',
+  sender TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'accepted',
+  http_status INTEGER NOT NULL DEFAULT 200,
+  received_at INTEGER NOT NULL,
+  created_message_id TEXT,
+  PRIMARY KEY (user_id, message_id)
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_events_user_time ON webhook_events(user_id, received_at);
 `;
 
 /** 구버전 DB 파일에 빠진 컬럼을 안전하게 추가한다 (데이터 손실 0) */

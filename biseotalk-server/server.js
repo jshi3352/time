@@ -23,6 +23,7 @@ const externalSvc = require('./lib/external');
 const netguard = require('./lib/netguard');
 const webpush = require('./lib/webpush');
 const webhookSvc = require('./lib/webhook');
+const personalWebhook = require('./lib/personal-webhook');
 const meetingSvc = require('./lib/meeting');
 const sharecard = require('./lib/sharecard');
 const adsSvc = require('./lib/ads');
@@ -38,6 +39,10 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 /* 2027-01-01 A+B — 외부 봇 SSE 스트림 하트비트 · 재전송 상한 */
 const EXT_STREAM_HEARTBEAT_MS = 25000;
 const EXT_STREAM_REPLAY_MAX = 100;
+/* 2027-01-02 — 구글 로그인 사용자별 개인 웹훅(개인 전용 연결 주소) 기본값 · WebSocket 연결 유지 핑 */
+const PERSONAL_WEBHOOK_RATE_LIMIT = 60; // 사용자 계정당 1분 요청 제한
+const PERSONAL_WEBHOOK_RATE_WINDOW_MS = 60 * 1000;
+const WS_PING_INTERVAL_MS = 30000;
 /* v5 P1 — 방 핵심 메모 · 할 일 보드 제한 */
 const MAX_CORE_MEMO = 2000;
 const MAX_TODO_TITLE = 120;
@@ -122,6 +127,10 @@ async function createBiseoServer(options) {
   const pushTimeoutMs = Math.max(50, Number(opts.pushTimeoutMs) || 10000);
   const extStreamHeartbeatMs = Math.max(20, Number(opts.extStreamHeartbeatMs) || EXT_STREAM_HEARTBEAT_MS);
   const dnsLookup = typeof opts.dnsLookup === 'function' ? opts.dnsLookup : undefined;
+  /* 2027-01-02 — 개인 웹훅 속도 제한(계정별 · 메모리 슬라이딩 윈도우) · WebSocket 핑 주기 */
+  const personalWhRateLimit = Math.max(1, Math.floor(Number(opts.webhookRateLimit) || PERSONAL_WEBHOOK_RATE_LIMIT));
+  const personalWhWindowMs = Math.max(1000, Math.floor(Number(opts.webhookRateWindowMs) || PERSONAL_WEBHOOK_RATE_WINDOW_MS));
+  const wsPingIntervalMs = Math.max(20, Number(opts.wsPingIntervalMs) || WS_PING_INTERVAL_MS);
   /* v3 — 진짜 웹 푸시 VAPID 키 (env 우선 · 없으면 data/vapid.json 자동 생성 0600) */
   const vapid = webpush.loadVapidKeys(dataDir, modelEnv);
   /* 회의록을 정리하는 중인 방 (회의 종료 직후 ~ 회의록 게시 전) */
@@ -2679,6 +2688,246 @@ async function createBiseoServer(options) {
   });
 
   /* 알 수 없는 API */
+  /* ══════════════════════════════════════════════════════════════════
+     2027-01-02 — 🔌 구글 로그인 사용자별 개인 웹훅 (개인 전용 연결 주소)
+     · 관리 API: GET/POST/PATCH/DELETE /api/user/webhook — 로그인 세션 본인만 (401)
+       → 다른 사용자의 토큰·설정은 사용자 id 를 세션에서만 꺼내므로 구조적으로 조회·수정 불가
+     · 수신 API: POST /api/webhooks/boss/:token — 토큰(whk_)으로 사용자 조회 · is_active 확인
+       → 유효하지 않거나 꺼짐 401 · 남의 방 403 · 계정별 분당 제한 429 · 최종보스 발언만 처리
+       → messageId 중복 차단(200 + duplicate:true) · 검증 통과 시 즉시 200 후 setImmediate 비동기 처리
+     ══════════════════════════════════════════════════════════════════ */
+  const personalWhLimiter = new personalWebhook.RateLimiter({ limit: personalWhRateLimit, windowMs: personalWhWindowMs, now });
+
+  function serializePersonalWebhook(req, row) {
+    const base = {
+      exists: false, isActive: false, url: '', createdAt: null, rotatedAt: null,
+      lastUsedAt: null, lastStatus: null, lastResult: '', lastEventAt: null, lastRoomId: null, lastMessageId: null,
+      totalEvents: 0, recentEvents: [], rateLimitPerMinute: personalWhRateLimit,
+    };
+    if (!row) return base;
+    let token = '';
+    try { token = row.token_enc ? cryptoSvc.decrypt(row.token_enc, masterKey) : ''; } catch (e) { token = ''; }
+    const totalRow = db.get('SELECT COUNT(*) AS n FROM webhook_events WHERE user_id = ?', [row.user_id]);
+    const recent = db.all('SELECT message_id, room_id, sender, status, http_status, received_at, created_message_id FROM webhook_events WHERE user_id = ? ORDER BY received_at DESC LIMIT 5', [row.user_id]).map((e) => ({
+      messageId: e.created_message_id || e.message_id, roomId: e.room_id, sender: e.sender, status: e.http_status, result: e.status, at: e.received_at,
+    }));
+    return Object.assign(base, {
+      exists: true,
+      isActive: row.is_active === 1,
+      // 토큰 원문은 본인 세션 응답에만 (DB 에는 해시 + AES-256-GCM 암호문만 · 로그·에러 메시지에 남기지 않음)
+      url: token ? (publicBaseUrl(req) + '/api/webhooks/boss/' + encodeURIComponent(token)) : '',
+      createdAt: row.created_at,
+      rotatedAt: row.rotated_at || null,
+      lastUsedAt: row.last_used_at || null,
+      lastStatus: row.last_status === undefined ? null : row.last_status,
+      lastResult: row.last_result || '',
+      lastEventAt: row.last_event_at || null,
+      lastRoomId: row.last_room_id || null,
+      lastMessageId: row.last_message_id || null,
+      totalEvents: totalRow ? totalRow.n : 0,
+      recentEvents: recent,
+    });
+  }
+
+  /** 최근 수신 상태 기록 — last_used_at(성공 200 일 때) · last_status · last_result · last_event_at */
+  function recordPersonalWebhookResult(userId, status, result, t, extra) {
+    try {
+      const x = extra || {};
+      if (status >= 200 && status < 300) {
+        db.run('UPDATE user_webhooks SET last_used_at = ?, last_status = ?, last_result = ?, last_event_at = ?, last_room_id = COALESCE(?, last_room_id), last_message_id = COALESCE(?, last_message_id) WHERE user_id = ?',
+          [t, status, result, t, x.roomId || null, x.messageId || null, userId]);
+      } else {
+        db.run('UPDATE user_webhooks SET last_status = ?, last_result = ?, last_event_at = ?, last_room_id = COALESCE(?, last_room_id) WHERE user_id = ?',
+          [status, result, t, x.roomId || null, userId]);
+      }
+    } catch (e) { /* 통계 기록 실패는 응답에 영향 없음 */ }
+  }
+
+  /** roomId 가 해당 로그인 사용자 소유 방인지 검증 — user_rooms(role=owner) + 저장된 방장 열쇠 일치 */
+  function roomOwnedByUser(userId, roomId) {
+    if (!userId || !roomId) return null;
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [roomId]);
+    if (!room) return null;
+    const ur = db.get('SELECT * FROM user_rooms WHERE user_id = ? AND room_id = ?', [userId, roomId]);
+    if (!ur || ur.role !== 'owner') return null;
+    let key = '';
+    try { if (ur.key_enc) key = cryptoSvc.decrypt(ur.key_enc, masterKey); } catch (e) { key = ''; }
+    if (key && !(key.startsWith('o_') && cryptoSvc.equalHash(key, room.owner_key_hash))) return null;
+    return room;
+  }
+
+  /** 수신 이벤트의 실제 처리 — 응답을 보낸 뒤 setImmediate 로 비동기 실행 (타임아웃 방지) */
+  function processBossWebhookEvent(ev) {
+    const room = db.get('SELECT * FROM rooms WHERE id = ?', [ev.roomId]);
+    if (!room) return;
+    if (!ev.body) {
+      // 내용 없는 신호(깨우기용) — 메시지는 저장하지 않고 실시간 신호만 보낸다
+      broadcast(room.id, { type: 'boss_signal', roomId: room.id, at: ev.receivedAt, source: 'personal_webhook' });
+      return;
+    }
+    const msg = insertMessage(room.id, {
+      id: ev.messageId, authorType: 'human', authorId: room.owner_member_id, authorName: personalWebhook.BOSS_SENDER,
+      body: ev.body, meta: { kind: 'chat', source: 'personal_webhook' },
+    });
+    if (!msg) return;
+    broadcast(room.id, { type: 'message', message: msg });
+    // 기존 사람 메시지와 같은 흐름(회의 종료 표현 · @멘션 · 회의 자동 답장). AI 답장은 웹훅을 다시 부르지 않는다
+    try {
+      let meetingEnding = false;
+      const roomNow = db.get('SELECT * FROM rooms WHERE id = ?', [room.id]);
+      if (roomNow && roomNow.meeting_active && meetingSvc.isMeetingEndCommand(ev.body)) {
+        const er = beginEndMeeting(room.id);
+        meetingEnding = !!(er && er.ok);
+      }
+      if (!meetingEnding) {
+        const actor = { name: personalWebhook.BOSS_SENDER, memberId: room.owner_member_id, isOwner: true };
+        const mentionRes = handleMentions(room.id, msg, actor);
+        if (!(mentionRes && mentionRes.matched > 0)) handleMeetingAutoReply(room.id, msg, actor);
+      }
+    } catch (e) {
+      if (!silent) console.error('[biseotalk] personal webhook 처리 오류:', cryptoSvc.scrubSecret(e && e.message, ''));
+    }
+  }
+
+  function sessionUserOr401(req, res) {
+    const s = resolveSession(req);
+    if (!s) { sendError(res, 401, 'login_required', '로그인이 필요해요.'); return null; }
+    return s.user;
+  }
+
+  app.get('/api/user/webhook', (req, res) => {
+    const user = sessionUserOr401(req, res);
+    if (!user) return;
+    const row = db.get('SELECT * FROM user_webhooks WHERE user_id = ?', [user.id]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, webhook: serializePersonalWebhook(req, row), serverNow: now() });
+  });
+
+  /** 생성 또는 재발급 — 재발급 시 기존 토큰은 즉시 폐기(해시·암호문 교체) 되고 이전 토큰은 바로 401 이 된다 */
+  function handlePersonalWebhookIssue(req, res) {
+    const user = sessionUserOr401(req, res);
+    if (!user) return;
+    const existing = db.get('SELECT * FROM user_webhooks WHERE user_id = ?', [user.id]);
+    const token = personalWebhook.generateToken();
+    const tokenHash = personalWebhook.hashToken(token);
+    const tokenEnc = cryptoSvc.encrypt(token, masterKey);
+    const t = now();
+    if (existing) {
+      db.run("UPDATE user_webhooks SET token_hash = ?, token_enc = ?, is_active = 1, rotated_at = ?, last_used_at = NULL, last_status = NULL, last_result = '', last_event_at = NULL, last_room_id = NULL, last_message_id = NULL WHERE user_id = ?",
+        [tokenHash, tokenEnc, t, user.id]);
+      db.run('DELETE FROM webhook_events WHERE user_id = ?', [user.id]);
+    } else {
+      db.run('INSERT INTO user_webhooks (user_id, token_hash, token_enc, is_active, created_at) VALUES (?,?,?,1,?)', [user.id, tokenHash, tokenEnc, t]);
+    }
+    personalWhLimiter.reset(user.id);
+    const row = db.get('SELECT * FROM user_webhooks WHERE user_id = ?', [user.id]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(existing ? 200 : 201).json({ ok: true, regenerated: !!existing, webhook: serializePersonalWebhook(req, row) });
+  }
+  app.post('/api/user/webhook', handlePersonalWebhookIssue);
+  app.post('/api/user/webhook/regenerate', handlePersonalWebhookIssue);
+
+  app.patch('/api/user/webhook', (req, res) => {
+    const user = sessionUserOr401(req, res);
+    if (!user) return;
+    const row = db.get('SELECT * FROM user_webhooks WHERE user_id = ?', [user.id]);
+    if (!row) return sendError(res, 404, 'webhook_not_created', '아직 연결 주소가 없어요. 먼저 만들어 주세요.');
+    const b = req.body || {};
+    const raw = b.isActive !== undefined ? b.isActive : b.active;
+    if (!(typeof raw === 'boolean' || raw === 0 || raw === 1 || raw === '0' || raw === '1' || raw === 'true' || raw === 'false')) {
+      return sendError(res, 400, 'bad_active', '켜기/끄기 값을 확인해 주세요.');
+    }
+    const active = raw === true || raw === 1 || raw === '1' || raw === 'true';
+    db.run('UPDATE user_webhooks SET is_active = ? WHERE user_id = ?', [active ? 1 : 0, user.id]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, webhook: serializePersonalWebhook(req, db.get('SELECT * FROM user_webhooks WHERE user_id = ?', [user.id])) });
+  });
+
+  app.delete('/api/user/webhook', (req, res) => {
+    const user = sessionUserOr401(req, res);
+    if (!user) return;
+    db.run('DELETE FROM user_webhooks WHERE user_id = ?', [user.id]);
+    db.run('DELETE FROM webhook_events WHERE user_id = ?', [user.id]);
+    personalWhLimiter.reset(user.id);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, revoked: true, webhook: serializePersonalWebhook(req, null) });
+  });
+
+  /* 개인 웹훅 수신 — POST /api/webhooks/boss/:token */
+  app.post('/api/webhooks/boss/:token', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const t = now();
+    const token = String(req.params.token || '');
+    if (!personalWebhook.isTokenFormat(token)) return sendError(res, 401, 'invalid_webhook', '연결 주소가 올바르지 않거나 꺼져 있어요.');
+    const row = db.get('SELECT * FROM user_webhooks WHERE token_hash = ?', [personalWebhook.hashToken(token)]);
+    if (!row || !cryptoSvc.equalHash(token, row.token_hash)) return sendError(res, 401, 'invalid_webhook', '연결 주소가 올바르지 않거나 꺼져 있어요.');
+    if (row.is_active !== 1) {
+      recordPersonalWebhookResult(row.user_id, 401, 'inactive', t);
+      return sendError(res, 401, 'webhook_inactive', '이 연결 주소는 지금 꺼져 있어요.');
+    }
+    const userId = row.user_id;
+    // 사용자 계정별 분당 요청 제한 — 넘으면 429
+    const rl = personalWhLimiter.hit(userId);
+    if (!rl.allowed) {
+      recordPersonalWebhookResult(userId, 429, 'rate_limited', t);
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      return sendError(res, 429, 'rate_limited', '요청이 너무 잦아요. 잠시 뒤에 다시 보내 주세요.', { retryAfterSec: rl.retryAfterSec });
+    }
+    const parsed = personalWebhook.normalizeInbound(req.body);
+    if (!parsed.roomId) {
+      recordPersonalWebhookResult(userId, 400, 'bad_request', t);
+      return sendError(res, 400, 'room_id_required', 'roomId 를 함께 보내 주세요.');
+    }
+    // roomId 가 이 사용자 소유 방인지 검증 — 소유자가 아니면 403
+    const room = roomOwnedByUser(userId, parsed.roomId);
+    if (!room) {
+      recordPersonalWebhookResult(userId, 403, 'forbidden_room', t, { roomId: parsed.roomId });
+      return sendError(res, 403, 'not_room_owner', '이 연결 주소의 주인이 소유한 방이 아니에요.');
+    }
+    // sender 가 '최종보스' 일 때만 처리 — AI 비서·시스템 답장(sender 가 최종보스가 아님)은 절대 처리하지 않는다
+    if (parsed.sender !== personalWebhook.BOSS_SENDER) {
+      recordPersonalWebhookResult(userId, 200, 'ignored_sender', t, { roomId: parsed.roomId });
+      return res.json({ ok: true, accepted: false, ignored: true, reason: 'sender_not_boss', messageId: parsed.messageId || null });
+    }
+    if (parsed.tooLong) {
+      recordPersonalWebhookResult(userId, 400, 'too_long', t, { roomId: parsed.roomId });
+      return sendError(res, 400, 'too_long', '메시지는 4000자 안으로 보내 주세요.');
+    }
+    if (parsed.body) {
+      const safety = checkSensitive(parsed.body);
+      if (safety.blocked) {
+        recordPersonalWebhookResult(userId, 422, 'sensitive_blocked', t, { roomId: parsed.roomId });
+        return sendError(res, 422, 'sensitive_blocked', '민감정보가 들어 있어 처리하지 않았어요. ' + safety.reason, { safetyCode: safety.code, safetyLabel: safety.label });
+      }
+    }
+    // messageId 기준 중복 처리 방지(Idempotency) — 이미 처리한 messageId 는 건너뛰고 200 OK + duplicate:true
+    if (parsed.messageId) {
+      const seen = db.get('SELECT * FROM webhook_events WHERE user_id = ? AND message_id = ?', [userId, parsed.messageId]);
+      if (seen) {
+        recordPersonalWebhookResult(userId, 200, 'duplicate', t, { roomId: parsed.roomId, messageId: seen.created_message_id || parsed.messageId });
+        return res.json({ ok: true, accepted: false, duplicate: true, messageId: seen.created_message_id || parsed.messageId, roomId: room.id });
+      }
+    }
+    // 방에 저장할 메시지 id — 호출자 messageId 가 안전한 형식이고 충돌이 없으면 그대로 쓴다
+    let msgId = '';
+    if (parsed.messageId && /^[A-Za-z0-9_-]{4,64}$/.test(parsed.messageId) && !db.get('SELECT id FROM messages WHERE id = ?', [parsed.messageId])) msgId = parsed.messageId;
+    if (!msgId) msgId = cryptoSvc.randomId('msg', 8);
+    const dedupKey = parsed.messageId || cryptoSvc.randomId('evt', 8);
+    db.run('INSERT INTO webhook_events (user_id, message_id, room_id, sender, status, http_status, received_at, created_message_id) VALUES (?,?,?,?,?,?,?,?)',
+      [userId, dedupKey, room.id, parsed.sender, parsed.body ? 'accepted' : 'signal', 200, t, msgId]);
+    try {
+      const cnt = db.get('SELECT COUNT(*) AS n FROM webhook_events WHERE user_id = ?', [userId]);
+      if (cnt && cnt.n > 500) db.run('DELETE FROM webhook_events WHERE user_id = ? AND rowid NOT IN (SELECT rowid FROM webhook_events WHERE user_id = ? ORDER BY received_at DESC LIMIT 500)', [userId, userId]);
+    } catch (e) { /* 오래된 이벤트 정리 실패는 무시 */ }
+    recordPersonalWebhookResult(userId, 200, parsed.body ? 'accepted' : 'signal', t, { roomId: room.id, messageId: msgId });
+    // 검증 통과 → 즉시 200 OK. 실제 처리(저장·브로드캐스트·AI 호출)는 setImmediate 로 넘겨 타임아웃을 막는다
+    res.status(200).json({ ok: true, accepted: true, messageId: msgId, roomId: room.id, signalOnly: !parsed.body });
+    setImmediate(() => {
+      try { processBossWebhookEvent({ userId, roomId: room.id, messageId: msgId, body: parsed.body, receivedAt: t }); }
+      catch (e) { if (!silent) console.error('[biseotalk] personal webhook 처리 오류:', cryptoSvc.scrubSecret(e && e.message, '')); }
+    });
+  });
+
   app.use('/api', (req, res) => sendError(res, 404, 'not_found', '없는 주소예요.'));
 
   /* 정적 파일 · SPA 첫 화면 */
@@ -2771,6 +3020,8 @@ async function createBiseoServer(options) {
   /* ── HTTP + WebSocket 서버 ──────────────────────────────────────── */
   const server = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  /* 2027-01-02 — WebSocket 연결 유지 핑(30초) · 끊긴 좀비 연결 정리 */
+  let wsPingTimer = null;
 
   server.on('upgrade', (req, socket, head) => {
     let u;
@@ -2792,6 +3043,8 @@ async function createBiseoServer(options) {
 
   wss.on('connection', (ws) => {
     const meta = ws.meta;
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
     if (!clients.has(meta.roomId)) clients.set(meta.roomId, new Set());
     clients.get(meta.roomId).add(ws);
     const online = onlineIdsFor(meta.roomId);
@@ -2817,6 +3070,15 @@ async function createBiseoServer(options) {
     });
     ws.on('error', () => { /* close 가 정리 */ });
   });
+
+  wsPingTimer = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (ws.isAlive === false) { try { ws.terminate(); } catch (e) { /* ignore */ } continue; }
+      ws.isAlive = false;
+      try { ws.ping(); } catch (e) { /* ignore */ }
+    }
+  }, wsPingIntervalMs);
+  if (wsPingTimer.unref) wsPingTimer.unref();
 
   /* ── 만료 정리 (기동 시 + 1시간 주기) ───────────────────────────── */
   let purgeTimer = null;
@@ -2844,6 +3106,7 @@ async function createBiseoServer(options) {
   function close() {
     return new Promise((resolve) => {
       if (purgeTimer) clearInterval(purgeTimer);
+      if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
       for (const [roomId] of extStreams) closeRoomExternalStreams(roomId);
       for (const ws of wss.clients) { try { ws.terminate(); } catch (e) { /* ignore */ } }
       try { wss.close(); } catch (e) { /* ignore */ }
@@ -2858,6 +3121,7 @@ async function createBiseoServer(options) {
 
   return {
     app, server, wss, db, dataDir, masterKey, vapid, summarizingRooms, extStreams, extStreamHeartbeatMs,
+    personalWhLimiter, personalWhRateLimit,
     start, close, purgeExpired, busyRooms,
     get port() { return actualPort; },
     version: VERSION,
