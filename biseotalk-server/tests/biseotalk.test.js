@@ -1451,7 +1451,7 @@ async function serverTests(mock) {
     ok(js.text.includes('한 줄 문구 복사') && js.text.includes('연결 주소(MCP)'), '한 줄 문구·연결 주소(MCP) 복사 버튼');
     ok(js.text.includes('뮤즈는 먼저 2~3마디'), '뮤즈 2~3마디 팁');
     ok(css.text.includes('.ext-result-card') && css.text.includes('.badge-external') && css.text.includes('.provider-external'), 'styles.css 에 외부 비서 스타일');
-    ok(home.text.includes('app.js?v=20270102-14') && home.text.includes('styles.css?v=20270102-14') && home.text.includes('markdown.js?v=20270102-14') && home.text.includes('theme.js?v=20270102-14'), '정적 자산 버전 쿼리 갱신(?v=20270102-14)');
+    ok(home.text.includes('app.js?v=20270103-1') && home.text.includes('styles.css?v=20270103-1') && home.text.includes('markdown.js?v=20270103-1') && home.text.includes('theme.js?v=20270103-1'), '정적 자산 버전 쿼리 갱신(?v=20270103-1)');
 
     /* ── 15-B. 🌐 SEO·Open Graph 메타 · robots.txt · sitemap.xml ───────── */
     {
@@ -1467,7 +1467,7 @@ async function serverTests(mock) {
       ok((sitemap.headers.get('content-type') || '') === 'application/xml; charset=utf-8', 'sitemap.xml Content-Type application/xml; charset=utf-8');
       const sm = sitemap.text.trim();
       ok(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>') && sm.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">') && sm.endsWith('</urlset>'), 'sitemap.xml 올바른 XML 골격');
-      ok((sm.match(/<url>/g) || []).length === 15 && (sm.match(/<\/url>/g) || []).length === 15, 'sitemap.xml <url> 항목 15개(홈+가이드 허브+가이드 8편+소개+FAQ+정책 3장)·태그 균형');
+      ok((sm.match(/<url>/g) || []).length === 16 && (sm.match(/<\/url>/g) || []).length === 16, 'sitemap.xml <url> 항목 16개(홈+가이드 허브+가이드 8편+소개+FAQ+피드백+정책 3장)·태그 균형');
       ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<lastmod>2027-01-02</lastmod>') && sm.includes('<changefreq>weekly</changefreq>') && sm.includes('<priority>1.0</priority>'), 'sitemap.xml https://biseotalk.com/ · lastmod 2027-01-02 · weekly · 1.0');
       for (const loc of ['https://biseotalk.com/privacy.html', 'https://biseotalk.com/terms.html', 'https://biseotalk.com/cookies.html']) ok(sm.includes('<loc>' + loc + '</loc>'), 'sitemap.xml 정책 페이지 포함: ' + loc);
 
@@ -2466,7 +2466,7 @@ async function abTests() {
     ok(pageHtml.includes('data-highlight="conclusion"') && pageHtml.includes('share-hl-conclusion'), '공유 페이지에 [결론] 구조화 하이라이트', pageHtml.slice(pageHtml.indexOf('share-badges'), pageHtml.indexOf('share-badges') + 600));
     ok(pageHtml.includes('aria-label="회의록 핵심 요약"'), '공유 페이지 핵심 요약 섹션 aria-label');
     ok(pageHtml.includes('비서톡에서 나만의 AI 회의방 만들기') && pageHtml.includes('href="/"'), '공유 페이지 → 비서톡 CTA 버튼');
-    ok(pageHtml.includes('/share.css?v=20270102-14') && pageHtml.includes('/theme.js?v=20270102-14') && pageHtml.includes('/share.js?v=20270102-14'), '공유 페이지 정적 자산 ?v=20270102-14');
+    ok(pageHtml.includes('/share.css?v=20270103-1') && pageHtml.includes('/theme.js?v=20270103-1') && pageHtml.includes('/share.js?v=20270103-1'), '공유 페이지 정적 자산 ?v=20270103-1');
     ok(!/<script(?![^>]*\bsrc=)/i.test(pageHtml) && !/\son[a-z]+="/i.test(pageHtml), '공유 페이지 인라인 스크립트/핸들러 없음 (CSP script-src self)');
     ok(pageHtml.includes('읽기 전용') && pageHtml.includes('공유 카드'), '공유 페이지 읽기 전용 뱃지');
     for (const banned of [okey, invite, btoken, mtoken, 'token_hash', '?k=', '&k=', 'k=', secretNote]) {
@@ -2772,7 +2772,7 @@ async function adsPwaTests() {
 
     // 9) 정적 마커 — 관리자 카드 · ads.js · cookie.js · PWA · 약관 페이지
     const ah = await c.req('GET', '/admin.html', undefined, { noAuth: true });
-    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270102-14', '/admin.js?v=20270102-14']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
+    for (const tok of ['id="ads-panel"', 'id="ads-enabled"', 'id="ads-publisher"', 'id="ads-auto-ads"', 'id="ads-snippet"', 'id="btn-ads-extract"', 'id="ads-snippet-target"', 'id="ads-slot-homeFooter-enabled"', 'id="ads-slot-homeFooter-id"', 'id="ads-slot-roomTop-enabled"', 'id="ads-slot-roomTop-id"', 'id="ads-slot-shareFooter-enabled"', 'id="ads-slot-shareFooter-id"', 'id="ads-txt-input"', 'id="ads-txt-preview"', 'id="btn-save-ads"', 'id="ads-msg"', 'https://biseotalk.com/ads.txt', '구글 애드센스 광고 설정', '구글 정책상 입력창 근처', 'data-ad-slot', '/admin.css?v=20270103-1', '/admin.js?v=20270103-1']) ok(ah.text.includes(tok), 'admin.html 애드센스 카드 마커: ' + tok);
     ok(ah.text.indexOf('ads-panel') > ah.text.indexOf('links-panel') && ah.text.indexOf('ads-panel') < ah.text.indexOf('전역 상단 공지 배너'), 'admin.html: 애드센스 카드가 바로가기 카드 아래·공지 배너 위');
     const aj = (await c.req('GET', '/admin.js', undefined, { noAuth: true })).text;
     for (const tok of ['/api/admin/ads', '/api/admin/ads/parse', 'saveAds', 'extractSnippet', 'updateAdsUI', 'applyAdsForm', 'AD_SLOT_KEYS', 'ads-slot-', 'btn-save-ads', 'btn-ads-extract', 'defaultAds']) ok(aj.includes(tok), 'admin.js 애드센스 마커: ' + tok);
@@ -2812,7 +2812,7 @@ async function adsPwaTests() {
     ok(sm.includes('<loc>https://biseotalk.com/</loc>') && sm.includes('<loc>https://biseotalk.com/privacy.html</loc>') && sm.includes('<loc>https://biseotalk.com/terms.html</loc>') && sm.includes('<loc>https://biseotalk.com/cookies.html</loc>'), 'sitemap.xml 에 / + 정책 3장 포함');
 
     // index.html — 푸터·쿠키 설정 버튼·광고 자리·PWA 메타
-    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270102-14', '/ads.js?v=20270102-14', '/pwa.js?v=20270102-14', '/cookie.css?v=20270102-14']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
+    for (const tok of ['id="ad-slot-home-footer"', 'id="ad-slot-room-top"', 'class="landing-footer"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', 'id="btn-install-app"', '/cookie.js?v=20270103-1', '/ads.js?v=20270103-1', '/pwa.js?v=20270103-1', '/cookie.css?v=20270103-1']) ok(home.text.includes(tok), 'index.html 마커: ' + tok);
     ok(home.text.indexOf('id="ad-slot-home-footer"') > home.text.indexOf('class="bento"') && home.text.indexOf('id="ad-slot-home-footer"') < home.text.indexOf('landing-footer'), 'index.html: 첫 화면 하단 광고 자리가 Bento 아래·푸터 위');
     ok(home.text.indexOf('id="ad-slot-room-top"') > home.text.indexOf('room-header') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('id="messages"') && home.text.indexOf('id="ad-slot-room-top"') < home.text.indexOf('class="composer-wrap"'), 'index.html: 채팅방 상단 광고 자리가 헤더 아래·입력창 멀리 위');
     ok(!/<script(?![^>]*\bsrc=)/i.test(home.text) && !/\son[a-z]+="/i.test(home.text), 'index.html 인라인 스크립트/핸들러 없음 유지');
@@ -2821,7 +2821,7 @@ async function adsPwaTests() {
 
     // 공유 카드 렌더에 약관 푸터·광고 자리·외부 스크립트
     const shareHtml = sharecardLib.renderShareHtml({ roomTitle: '테스트 회의', body: '**결론**\n- 하나', createdAt: Date.now(), shareId: 'abcDEF1234567890', baseUrl: 'https://biseotalk.com' });
-    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270102-14', '/ads.js?v=20270102-14', '/cookie.css?v=20270102-14', '/share.css?v=20270102-14', '/share.js?v=20270102-14']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
+    for (const tok of ['id="ad-slot-share-footer"', 'class="share-legal"', 'href="/privacy.html"', 'href="/terms.html"', 'href="/cookies.html"', 'id="btn-cookie-settings"', '/cookie.js?v=20270103-1', '/ads.js?v=20270103-1', '/cookie.css?v=20270103-1', '/share.css?v=20270103-1', '/share.js?v=20270103-1']) ok(shareHtml.includes(tok), '공유 카드 페이지 마커: ' + tok);
     ok(!/<script(?![^>]*\bsrc=)/i.test(shareHtml) && !/\son[a-z]+="/i.test(shareHtml), '공유 카드 페이지 인라인 스크립트/핸들러 없음');
     ok(!shareHtml.includes('k=') && !shareHtml.includes('token_hash'), '공유 카드 페이지에 금지값(k=·token_hash) 없음');
 
@@ -2871,7 +2871,7 @@ async function adsPwaTests() {
    34. 📚 애드센스 승인 보강 — 가이드 허브·실전 8편·소개·FAQ·내비·사이트맵
    ═══════════════════════════════════════════════════════════════════ */
 async function guidesContentTests() {
-  const V4 = '20270102-14';
+  const V4 = '20270103-1';
   const ARTICLES = [
     ['/guides/ai-assistant-group-chat.html', 2800, ['여러 AI 비서를 한 단톡방에서 함께 쓰는 실전 방법', '역할 분담', '핵심 메모', '할 일 보드', '공유 카드', '실패 패턴']],
     ['/guides/mcp-external-ai-guide.html', 2800, ['MCP', '우체통', 'POST /api/mcp', 'read_room_messages', 'send_room_message', '/api/ext/stream', '방 열쇠', 'SHA-256']],
@@ -3018,17 +3018,17 @@ async function guidesContentTests() {
     const sw = (await get('/sw.js')).text;
     ok(sw.includes("const SW_CACHE = 'biseotalk-static-" + V4 + "'"), 'sw.js 캐시 버전 ' + V4);
 
-    // 34-C. 사이트맵 15개 URL · index.html 내비/GSC · 정책 3장 내비
-    section('34-C. 🌐 sitemap.xml 15개 URL · index.html 상단/하단 내비 · 정책 3장 내비');
+    // 34-C. 사이트맵 16개 URL · index.html 내비/GSC · 정책 3장 내비
+    section('34-C. 🌐 sitemap.xml 16개 URL · index.html 상단/하단 내비 · 정책 3장 내비');
     const smRes = await get('/sitemap.xml');
     eq(smRes.status, 200, 'GET /sitemap.xml 200');
     const sm = smRes.text.trim();
-    eq((sm.match(/<url>/g) || []).length, 15, 'sitemap.xml <url> 15개');
-    eq((sm.match(/<\/url>/g) || []).length, 15, 'sitemap.xml </url> 15개');
+    eq((sm.match(/<url>/g) || []).length, 16, 'sitemap.xml <url> 16개');
+    eq((sm.match(/<\/url>/g) || []).length, 16, 'sitemap.xml </url> 16개');
     const locs = (sm.match(/<loc>([^<]+)<\/loc>/g) || []).map((x) => x.replace(/<\/?loc>/g, ''));
-    eq(new Set(locs).size, 15, 'sitemap.xml loc 중복 없음');
+    eq(new Set(locs).size, 16, 'sitemap.xml loc 중복 없음');
     for (const [p] of all) ok(locs.includes('https://biseotalk.com' + p), 'sitemap.xml 포함: ' + p);
-    for (const loc of ['https://biseotalk.com/privacy.html', 'https://biseotalk.com/terms.html', 'https://biseotalk.com/cookies.html']) ok(locs.includes(loc), 'sitemap.xml 포함: ' + loc);
+    for (const loc of ['https://biseotalk.com/privacy.html', 'https://biseotalk.com/terms.html', 'https://biseotalk.com/cookies.html', 'https://biseotalk.com/feedback.html']) ok(locs.includes(loc), 'sitemap.xml 포함: ' + loc);
     ok(locs.indexOf('https://biseotalk.com/') === 0 && locs.indexOf('https://biseotalk.com/guides/') === 1, 'sitemap.xml 순서: 홈 → 가이드 허브');
 
     const home = (await get('/')).text;
@@ -4586,7 +4586,7 @@ async function guidesContentTests() {
         const mobCss = ac.text.slice(ac.text.indexOf('@media (max-width: 760px)'));
         ok(mobCss.includes('.quick-links { grid-template-columns: 1fr;') && mobCss.includes('.quick-link {'), 'admin.css 모바일: 바로가기 1열 카드');
       }
-      ok(ah.text.includes('/admin.css?v=20270102-14'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270102-14)');
+      ok(ah.text.includes('/admin.css?v=20270103-1'), 'admin.html admin.css 캐시 쿼리 갱신(?v=20270103-1)');
       const ih = await cA.req('GET', '/');
       ok(ih.text.includes('id="global-banner"') && ih.text.includes('id="global-banner-text"'), 'index.html 전역 상단 공지 배너 요소');
       const ap = await cA.req('GET', '/app.js');
@@ -4895,7 +4895,7 @@ async function guidesContentTests() {
     const serverSrc = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
     // 첫 페인트 전 테마 부트스트랩 — 외부 동기 스크립트(인라인 아님 · CSP 유지)
-    ok(html.includes('<script src="/theme.js?v=20270102-14"></script>'), 'index.html: theme.js?v=20270102-14 로드');
+    ok(html.includes('<script src="/theme.js?v=20270103-1"></script>'), 'index.html: theme.js?v=20270103-1 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/styles.css'), 'index.html: theme.js 가 styles.css 보다 먼저(첫 페인트 전 적용)');
     ok(html.indexOf('/theme.js') < html.indexOf('</head>'), 'index.html: theme.js 가 <head> 안에서 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), 'index.html: 인라인 <script> 없음 (CSP script-src self 유지)');
@@ -5224,7 +5224,7 @@ async function guidesContentTests() {
     ok(html.includes('<div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden></div>'), 'index.html: #voice-status 상태 칩 (role=status·aria-live=polite·기본 숨김)');
     ok(html.indexOf('id="voice-status"') > html.indexOf('id="composer-alert"') && html.indexOf('id="voice-status"') < html.indexOf('<div class="composer">'), 'index.html: #voice-status 는 입력창(.composer) 위에 배치');
     ok(!/<button id="btn-voice"[^>]*\son[a-z]+=/i.test(html) && !/<script(?![^>]*\bsrc=)/i.test(html), 'index.html: 인라인 스크립트/핸들러 없음(CSP script-src self 유지)');
-    ok(html.includes('app.js?v=20270102-14') && html.includes('styles.css?v=20270102-14') && html.includes('theme.js?v=20270102-14') && html.includes('markdown.js?v=20270102-14'), 'index.html: 정적 자산 ?v=20270102-14');
+    ok(html.includes('app.js?v=20270103-1') && html.includes('styles.css?v=20270103-1') && html.includes('theme.js?v=20270103-1') && html.includes('markdown.js?v=20270103-1'), 'index.html: 정적 자산 ?v=20270103-1');
 
     /* ── 32-B. app.js 소스 ── */
     const voiceStart = jsSrc.indexOf('/* ── 🎤 음성 받아적기');
@@ -5660,15 +5660,15 @@ async function guidesContentTests() {
 
     /* ── 35-A. i18n.js 로드 · 기본 html lang="ko" · SEO 메타 그대로 ── */
     ok(html.includes('<html lang="ko">'), 'index.html 기본 <html lang="ko"> 유지(서버 SEO 원문 그대로)');
-    ok(html.includes('<script src="/i18n.js?v=20270102-14"></script>'), 'index.html: i18n.js?v=20270102-14 동기 로드');
+    ok(html.includes('<script src="/i18n.js?v=20270103-1"></script>'), 'index.html: i18n.js?v=20270103-1 동기 로드');
     ok(html.indexOf('/theme.js') < html.indexOf('/i18n.js') && html.indexOf('/i18n.js') < html.indexOf('/styles.css') && html.indexOf('/i18n.js') < html.indexOf('</head>'), 'index.html: theme.js → i18n.js → styles.css 순서 · <head> 안 동기 로드');
     ok(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=\s*"/i.test(html), 'index.html: 인라인 <script>·인라인 핸들러 0 (CSP script-src self 유지)');
     ok(html.includes('<meta name="google-site-verification" content="o-2Z_G2mSMmTuexD-jiY6QYMkfUKv95XdLrrOHZ9XzM" />') && html.includes('<link rel="canonical" href="https://biseotalk.com/">'), 'index.html: 서치콘솔 인증 메타 · canonical 보존');
     ok(html.includes('<meta name="description" content="결론·담당자·할 일이 남는 초간단 AI 회의방. 가입 없이 이름만 쓰고 제미나이·챗GPT·클로드·피클·뮤즈를 한 방에 모아 대화하고 자동 회의록과 할 일 보드까지 정리하세요.">'), 'index.html: 메타 description 보존');
     ok(!html.includes('셋톡') && !i18nSrc.includes('셋톡') && !jsSrc.includes('셋톡'), '"셋톡" 문구 0 (HTML · i18n.js · app.js)');
     ok(serverSrc.includes("script-src 'self' https://static.cloudflareinsights.com") && !/script-src[^;]*'unsafe-inline'/.test(serverSrc), 'server.js CSP script-src: self + 공식 도메인만 · unsafe-inline 없음(그대로)');
-    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270102-14'"), 'sw.js 캐시 버전 20270102-14 갱신');
-    ok(html.includes('/styles.css?v=20270102-14') && html.includes('/app.js?v=20270102-14') && html.includes('/cookie.js?v=20270102-14'), 'index.html 정적 자산 ?v=20270102-14 갱신');
+    ok(swSrc.includes("const SW_CACHE = 'biseotalk-static-20270103-1'"), 'sw.js 캐시 버전 20270103-1 갱신');
+    ok(html.includes('/styles.css?v=20270103-1') && html.includes('/app.js?v=20270103-1') && html.includes('/cookie.js?v=20270103-1'), 'index.html 정적 자산 ?v=20270103-1 갱신');
 
     /* ── 35-B. 언어 토글 버튼 — 랜딩·채팅방 헤더 테마 토글 옆 ── */
     ok(/<button id="btn-lang-landing" class="lang-toggle lang-landing-btn" type="button"[^>]*data-lang-toggle>/.test(html), 'index.html: 랜딩 헤더 #btn-lang-landing (data-lang-toggle)');
@@ -5836,15 +5836,15 @@ async function guidesContentTests() {
     const { port: p35 } = await s35.start();
     try {
       const base = 'http://127.0.0.1:' + p35;
-      const rj = await fetch(base + '/i18n.js?v=20270102-14');
+      const rj = await fetch(base + '/i18n.js?v=20270103-1');
       const body = await rj.text();
-      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270102-14 → 200');
+      eq(rj.status, 200, 'HTTP GET /i18n.js?v=20270103-1 → 200');
       ok((rj.headers.get('content-type') || '').includes('javascript') && body.includes('window.BiseoI18n'), '/i18n.js: JS Content-Type + BiseoI18n 노출');
       const rh = await fetch(base + '/');
       const hb = await rh.text();
-      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270102-14'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
-      const rc = (await fetch(base + '/cookie.js?v=20270102-14'));
-      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270102-14 → 200');
+      ok(rh.status === 200 && hb.includes('<html lang="ko">') && hb.includes('/i18n.js?v=20270103-1'), '첫 화면 200 · 기본 html lang="ko" · i18n.js 포함');
+      const rc = (await fetch(base + '/cookie.js?v=20270103-1'));
+      ok(rc.status === 200, 'HTTP GET /cookie.js?v=20270103-1 → 200');
       const ra = await fetch(base + '/api/ads/config');
       const aj = await ra.json();
       eq(aj.enabled, false, '/api/ads/config {"enabled":false} 유지');
@@ -6908,10 +6908,10 @@ async function guidesContentTests() {
       const html39 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
       const TV_JSON39 = '{"roomId":"내방ID","sender":"최종보스","messageId":"tv-{{timenow}}","body":"@제미나이 {{ticker}} {{close}} 매수 신호 발생! 짧게 분석해 줘"}';
 
-      /* ── 39-A. 버전 20270102-14 ── */
-      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270102-14'"), '39A: sw.js 캐시 버전 20270102-14');
-      ok(html39.includes('/app.js?v=20270102-14') && html39.includes('/i18n.js?v=20270102-14') && html39.includes('/styles.css?v=20270102-14'), '39A: index.html 정적 자산 ?v=20270102-14');
-      ok(pubGuide39.includes('/guides/guides.css?v=20270102-14') && faq39.includes('/guides/guides.css?v=20270102-14'), '39A: 공개 가이드·FAQ 자산 버전 20270102-14');
+      /* ── 39-A. 버전 20270103-1 ── */
+      ok(sw39.includes("const SW_CACHE = 'biseotalk-static-20270103-1'"), '39A: sw.js 캐시 버전 20270103-1');
+      ok(html39.includes('/app.js?v=20270103-1') && html39.includes('/i18n.js?v=20270103-1') && html39.includes('/styles.css?v=20270103-1'), '39A: index.html 정적 자산 ?v=20270103-1');
+      ok(pubGuide39.includes('/guides/guides.css?v=20270103-1') && faq39.includes('/guides/guides.css?v=20270103-1'), '39A: 공개 가이드·FAQ 자산 버전 20270103-1');
 
       /* ── 39-B. 인앱 사용 가이드(api 섹션) 트레이딩뷰 카드 ── */
       const guideSrc39 = app39.slice(app39.indexOf('const GUIDE_SECTIONS = ['), app39.indexOf('function guideRichNodes'));
@@ -7325,7 +7325,7 @@ async function guidesContentTests() {
       }
 
       /* ── 41-A. sw.js push 핸들러 — 소스 마커 + vm 실제 실행 ── */
-      ok(swSrc41.includes("const SW_CACHE = 'biseotalk-static-20270102-14'"), '41A: sw.js 캐시 버전 20270102-14');
+      ok(swSrc41.includes("const SW_CACHE = 'biseotalk-static-20270103-1'"), '41A: sw.js 캐시 버전 20270103-1');
       for (const tok of ["const ICON_URL = '/icons/icon-192.png'", 'icon: ICON_URL', 'badge: ICON_URL', 'renotify: true', 'vibrate: [120, 60, 120]', 'timestamp: Date.now()', "tag: String((data && data.tag) || 'biseo')"]) ok(swSrc41.includes(tok), '41A: sw.js push 옵션 소스: ' + tok);
       const swHandlers41 = {};
       const shown41 = [];
@@ -7625,11 +7625,11 @@ async function guidesContentTests() {
       ok(faq42.includes('가 1~3초 만에 답장해요(회의 중이거나 @이름으로 부를 때).'), '42A: 캡션에 1~3초 자동 답장 조건(회의 중이거나 @이름으로 부를 때) 명시');
       ok(faq42.includes('<a href="#q10"') && faq42.includes('<details class="faq-item" id="q10">') && faq42.includes('<summary>Q10.') && faq42.includes('href="/guides/webhook-vs-polling-basics.html"'), '42A: 글로 더 보기 → Q10 전용 앵커(#q10 · details#q10)·웹훅 가이드 링크');
       ok(!faq42.includes('<a href="#g3">외부 AI · MCP 연결 (Q10. 웹훅 주소)</a>'), '42A: 글로 더 보기 링크가 섹션(#g3)이 아니라 Q10 으로 직접 이동');
-      ok(faq42.includes('<script src="/faq.js?v=20270102-14"></script>'), '42A: FAQ 질문 펼침 스크립트 faq.js?v=20270102-14 로드');
+      ok(faq42.includes('<script src="/faq.js?v=20270103-1"></script>'), '42A: FAQ 질문 펼침 스크립트 faq.js?v=20270103-1 로드');
       ok(faq42.indexOf('id="faq-video"') > faq42.indexOf('legal-lead') && faq42.indexOf('id="faq-video"') < faq42.indexOf('guide-toc'), '42A: 영상 카드는 리드 문단 바로 아래·목차 위(상단)');
       ok(!faq42.includes('셋톡'), '42A: FAQ에 "셋톡" 문구 0건');
       ok(!/whk_[A-Za-z0-9]/.test(faq42), '42A: FAQ에 실제 토큰(whk_...) 0건');
-      ok(faq42.includes('/guides/guides.css?v=20270102-14') && faq42.includes('/theme.js?v=20270102-14'), '42A: FAQ 자산 버전 20270102-14');
+      ok(faq42.includes('/guides/guides.css?v=20270103-1') && faq42.includes('/theme.js?v=20270103-1'), '42A: FAQ 자산 버전 20270103-1');
 
       /* 42-A2. faq.js — #q10 앵커로 들어오면 질문을 펼치고 스크롤·강조 */
       for (const t of ["location.hash", "decodeURIComponent", "details.faq-item", "try { id = decodeURIComponent", '.open = true', 'scrollIntoView', "classList.add('is-target')", "classList.remove('is-target')", "addEventListener('hashchange'", "addEventListener('DOMContentLoaded'", "addEventListener('click'", "a[href^=\"#\"]", "addEventListener('toggle'"]) ok(faqJs42.includes(t), '42A2: faq.js 마커: ' + t);
@@ -7660,7 +7660,7 @@ async function guidesContentTests() {
       /* 42-C. CSP media-src · SW 캐시 제외 */
       ok(srv42.includes("media-src 'self'"), "42C: server.js CSP에 media-src 'self' 허용");
       ok(!sw42.includes('biseotalk-faq-shorts.mp4') && !sw42.includes('.mp4'), '42C: sw.js 프리캐시·정적 캐시에 MP4 미포함');
-      ok(sw42.includes("const SW_CACHE = 'biseotalk-static-20270102-14'"), '42C: sw.js SW_CACHE 20270102-14');
+      ok(sw42.includes("const SW_CACHE = 'biseotalk-static-20270103-1'"), '42C: sw.js SW_CACHE 20270103-1');
       ok(/function isStaticAsset\(url\) \{[\s\S]*?return false;\n\}/.test(sw42) && !/isStaticAsset[\s\S]*mp4/.test(sw42), '42C: isStaticAsset 은 css/js/icons/manifest 만 Cache-First(비디오 제외)');
 
       /* 42-D. 스타일 마커 */
@@ -7679,11 +7679,425 @@ async function guidesContentTests() {
         ok(rFaq.status === 200 && faqBody.includes('id="faq-shorts-video"') && faqBody.includes('/media/biseotalk-faq-shorts.mp4'), '42E: GET /faq.html 에 영상 카드 포함');
         ok(faqBody.includes('href="#q10"') && faqBody.includes('id="q10"') && faqBody.includes('🎬 24초 FAQ 영상'), '42E: GET /faq.html 에 새 24초 문구·#q10 앵커 포함');
         ok(String(rFaq.headers.get('content-security-policy') || '').includes("media-src 'self'"), '42E: /faq.html CSP 헤더에 media-src self');
-        const rFaqJs = await fetch(base + '/faq.js?v=20270102-14');
-        ok(rFaqJs.status === 200 && String(rFaqJs.headers.get('content-type') || '').includes('javascript'), '42E: GET /faq.js?v=20270102-14 → 200 javascript');
+        const rFaqJs = await fetch(base + '/faq.js?v=20270103-1');
+        ok(rFaqJs.status === 200 && String(rFaqJs.headers.get('content-type') || '').includes('javascript'), '42E: GET /faq.js?v=20270103-1 → 200 javascript');
       }
     } catch (e) {
       ok(false, '42 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
+    }
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     43. 💬 피드백 게시판 — 비밀글 마스킹 · 이메일/해시 비노출 · 관리자 답변/상태/숨김/삭제 · 댓글(관리자 배지) · 허니팟·레이트리밋 (2027-01-03)
+     ═══════════════════════════════════════════════════════════════════ */
+  await (async () => {
+    section('43. 💬 피드백 게시판 — 공개/비밀글 마스킹 · 이메일 비노출 · 허니팟·레이트리밋 · 관리자 답변/상태/숨김/삭제 · 댓글(관리자 배지) · CSP');
+    try {
+      /* ── 43-A. DB 스키마 (새 테이블 + 구DB 자동 생성·기존 데이터 보존) ── */
+      const dbFb = await dbLib.openDB(path.join(tmpDir(), 'fb-schema.sqlite'));
+      const colsPosts = dbFb.all('PRAGMA table_info(feedback_posts)').map((c) => c.name);
+      for (const c of ['id', 'user_id', 'author_name', 'contact_email', 'category', 'title', 'body', 'is_secret', 'status', 'admin_reply', 'admin_replied_at', 'created_at', 'updated_at', 'ip_hash', 'is_hidden']) ok(colsPosts.includes(c), '43A: feedback_posts 컬럼 ' + c);
+      const colsComments = dbFb.all('PRAGMA table_info(feedback_comments)').map((c) => c.name);
+      for (const c of ['id', 'post_id', 'user_id', 'author_name', 'body', 'is_admin', 'created_at', 'ip_hash', 'is_hidden']) ok(colsComments.includes(c), '43A: feedback_comments 컬럼 ' + c);
+      eq(dbFb.get('SELECT COUNT(*) AS n FROM feedback_posts').n, 0, '43A: 새 DB 에 데모/샘플 피드백 0건');
+      dbFb.close();
+      const migDir = tmpDir(); const migFile = path.join(migDir, 'biseotalk.sqlite');
+      const dbOld = await dbLib.openDB(migFile);
+      dbOld.run("INSERT INTO rooms (id,title,template,owner_name,owner_member_id,owner_key_hash,invite_code,invite_version,expires_days,team_lead_id,created_at) VALUES ('roldfb','옛 방','free','성환','uold','hash','ABCDEFGHJ1',1,30,NULL,1)");
+      dbOld.db.run('DROP TABLE feedback_comments'); dbOld.db.run('DROP TABLE feedback_posts'); dbOld.save(); dbOld.close();
+      const dbNew = await dbLib.openDB(migFile);
+      ok(!!dbNew.get("SELECT name FROM sqlite_master WHERE type='table' AND name='feedback_posts'") && !!dbNew.get("SELECT name FROM sqlite_master WHERE type='table' AND name='feedback_comments'"), '43A: 구DB 재오픈 시 피드백 테이블 자동 생성');
+      eq(dbNew.get("SELECT title FROM rooms WHERE id='roldfb'").title, '옛 방', '43A: 구DB 마이그레이션 후 기존 방 보존');
+      dbNew.close();
+
+      /* ── 43-B. 정적 파일 · 마크업 · CSP 안전성 ── */
+      const fbHtml = fs.readFileSync(path.join(ROOT, 'public/feedback.html'), 'utf8');
+      const fbJs = fs.readFileSync(path.join(ROOT, 'public/feedback.js'), 'utf8');
+      const fbCss = fs.readFileSync(path.join(ROOT, 'public/feedback.css'), 'utf8');
+      const admHtml43 = fs.readFileSync(path.join(ROOT, 'public/admin.html'), 'utf8');
+      const admJs43 = fs.readFileSync(path.join(ROOT, 'public/admin.js'), 'utf8');
+      const admCss43 = fs.readFileSync(path.join(ROOT, 'public/admin.css'), 'utf8');
+      const idxHtml43 = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+      const i18nFb = require(path.join(ROOT, 'public/i18n.js'));
+      const V43 = '20270103-1';
+      for (const tok of ['id="fb-form"', 'id="fb-name"', 'id="fb-email"', 'id="fb-title"', 'id="fb-body"', 'id="fb-secret"', 'id="fb-website"', 'name="category" value="bug"', 'name="category" value="feature"', 'name="category" value="question"', 'name="category" value="praise"', '🔒 비밀글로 작성', 'API 키·웹훅 주소·비밀번호는 적지 마세요', 'id="fb-list"', 'id="fb-empty"', 'id="fb-filter-category"', 'id="fb-filter-status"', 'id="fb-pagination"', '/api/auth/google/start?next=feedback', '/feedback.css?v=' + V43, '/feedback.js?v=' + V43, 'rel="canonical" href="https://biseotalk.com/feedback.html"', '<a href="/feedback.html" aria-current="page">피드백</a>']) ok(fbHtml.includes(tok), '43B: feedback.html 마커: ' + tok);
+      ok(!/<script(?![^>]*\bsrc=)/i.test(fbHtml) && !/\son[a-z]+\s*=\s*"/i.test(fbHtml) && !/\sstyle\s*=\s*"/i.test(fbHtml), '43B: feedback.html 인라인 스크립트·이벤트 핸들러·인라인 style 0');
+      for (const tok of ['textContent', "'💬 댓글 '", "'🛡️ 관리자 답변'", "fb-admin-badge", "API 키·웹훅 주소·비밀번호는 적지 마세요", '비밀글로 접수했어요', "'/api/feedback'", "'/api/feedback?'", 'next=feedback', "SESSION_KEY = 'biseo.session'", 'website', 'fb-comment-form', 'toggleComments', 'loadComments', 'submitComment', 'aria-expanded', 'fb-locked-title', '🔒 비밀글입니다.']) ok(fbJs.includes(tok), '43B: feedback.js 마커: ' + tok);
+      ok(!/\.innerHTML\b|outerHTML|insertAdjacentHTML|document\.write/.test(fbJs), '43B: feedback.js HTML 문자열 주입(innerHTML 등) 0 — textContent 만 사용');
+      const fbAdminPart = admJs43.slice(admJs43.indexOf('/* ── 💬 피드백 관리'));
+      ok(fbAdminPart.length > 2000, '43B: admin.js 피드백 관리 블록 존재');
+      for (const tok of ["'/api/admin/feedback'", "'/api/admin/feedback/'", "'/api/admin/feedback/comments/'", "'/api/feedback/'", '관리자 댓글 등록', 'toggleCommentHidden', 'deleteComment', 'toggleFeedbackHidden', 'deleteFeedbackPost', 'saveFeedbackReply', 'changeFeedbackStatus', 'toggleFeedbackComments', '미처리 ']) ok(fbAdminPart.includes(tok), '43B: admin.js 피드백 관리 마커: ' + tok);
+      ok(!/\.innerHTML\b|outerHTML|insertAdjacentHTML|document\.write/.test(fbAdminPart), '43B: admin.js 피드백 관리도 textContent 만 사용');
+      for (const tok of ['id="feedback-panel"', 'id="feedback-badge"', 'id="feedback-list"', 'id="feedback-empty"', 'id="fb-admin-filter-status"', 'id="fb-admin-filter-category"', 'id="fb-admin-search"', 'id="btn-refresh-feedback"', '💬 피드백 관리', 'href="/feedback.html"']) ok(admHtml43.includes(tok), '43B: admin.html 마커: ' + tok);
+      for (const c of ['.feedback-panel', '.fb-count-badge', '.fb-admin-post', '.fb-admin-comment.is-admin', '.fb-admin-admin-badge', '.fb-admin-tag.secret', '.fb-admin-tag.hidden', '.feedback-tools']) ok(admCss43.includes(c), '43B: admin.css 피드백 스타일: ' + c);
+      for (const c of ['.fb-post {', '.fb-post.masked', '.fb-comment.admin', '.fb-admin-badge', '.fb-reply {', '.fb-secret {', '.fb-hp {', '.fb-comments-btn {', '.fb-locked {', '.fb-toast {', '@media (max-width: 640px)']) ok(fbCss.includes(c), '43B: feedback.css 스타일: ' + c);
+      ok(!fbCss.includes('http://') && !fbCss.includes('https://'), '43B: feedback.css 외부 URL 없음(CSP self)');
+      const docPages43 = ['about.html', 'faq.html', 'privacy.html', 'terms.html', 'cookies.html'].concat(fs.readdirSync(path.join(ROOT, 'public/guides')).filter((f) => f.endsWith('.html')).map((f) => 'guides/' + f));
+      for (const f of docPages43) {
+        const h43 = fs.readFileSync(path.join(ROOT, 'public', f), 'utf8');
+        ok(h43.slice(0, h43.indexOf('</header>')).includes('<a href="/feedback.html">피드백</a>'), '43B: ' + f + ' 상단 내비 피드백 링크');
+        const footIdx43 = h43.indexOf('<footer class="legal-foot">');
+        ok(footIdx43 > 0 && h43.slice(footIdx43).includes('<a href="/feedback.html">피드백</a>'), '43B: ' + f + ' 푸터 피드백 링크');
+      }
+      eq((idxHtml43.match(/<a href="\/feedback\.html" data-i18n="피드백">피드백<\/a>/g) || []).length, 2, '43B: index.html 상단 내비·푸터 피드백 링크 2곳(data-i18n)');
+      ok(Object.prototype.hasOwnProperty.call(i18nFb.EN, '피드백') && i18nFb.EN['피드백'] === 'Feedback', '43B: i18n EN 피드백 → Feedback');
+      const smXml43 = fs.readFileSync(path.join(ROOT, 'public/sitemap.xml'), 'utf8');
+      ok(smXml43.includes('<loc>https://biseotalk.com/feedback.html</loc>'), '43B: sitemap.xml feedback.html 포함');
+      eq((smXml43.match(/<url>/g) || []).length, 16, '43B: sitemap.xml 16 URL');
+      ok(fbHtml.includes('/guides/guides.css?v=' + V43) && fbHtml.includes('/theme.js?v=' + V43) && fbHtml.includes('/cookie.js?v=' + V43), '43B: feedback.html 자산 버전 ' + V43);
+      const sw43 = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+      ok(sw43.includes("const SW_CACHE = 'biseotalk-static-" + V43 + "'"), '43B: sw.js SW_CACHE ' + V43);
+      ok(!sw43.includes('feedback') || sw43.includes('isNeverCachedPath'), '43B: sw.js 는 API(/api/feedback)를 캐시하지 않음(isNeverCachedPath)');
+
+      /* ── 43-C. 서버 통합 (Google 로그인 목업: 관리자·사용자A·사용자B) ── */
+      const gUsersFb = {
+        'code-admin': { sub: 'sub-fb-admin', email: 'admin-fb@example.test', name: '관리성환' },
+        'code-a': { sub: 'sub-fb-a', email: 'usera@example.test', name: '성환A' },
+        'code-b': { sub: 'sub-fb-b', email: 'userb@example.test', name: '민수B' },
+      };
+      const mockFb = createMockAI();
+      const routerFb = async (url, init) => {
+        if (String(url).startsWith('https://oauth2.googleapis.com/token')) {
+          const body = new URLSearchParams(String((init && init.body) || ''));
+          const usr = gUsersFb[body.get('code')] || gUsersFb['code-a'];
+          const payload = { iss: 'https://accounts.google.com', aud: 'cid-fb.apps.googleusercontent.com', sub: usr.sub, email: usr.email, name: usr.name, picture: '', exp: Math.floor(Date.now() / 1000) + 3600 };
+          const idt = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify(payload)).toString('base64url') + '.sig';
+          return jsonRes(200, { id_token: idt });
+        }
+        return mockFb.fetch(url, init);
+      };
+      const envFb = { GOOGLE_CLIENT_ID: 'cid-fb.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'secret-fb', ADMIN_EMAIL: 'admin-fb@example.test' };
+      const s43 = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: routerFb, silent: true, env: envFb, feedbackRateLimit: 200, feedbackCommentRateLimit: 200 });
+      const st43 = await s43.start();
+      const b43 = 'http://127.0.0.1:' + st43.port;
+      const anon43 = httpClient(b43);
+      async function loginFb(code, next) {
+        const go = await fetch(b43 + '/api/auth/google/start' + (next ? '?next=' + next : ''), { redirect: 'manual' });
+        const state = new URL(go.headers.get('location') || 'http://x/').searchParams.get('state');
+        const cb = await fetch(b43 + '/api/auth/google/callback?code=' + encodeURIComponent(code) + '&state=' + encodeURIComponent(state), { redirect: 'manual' });
+        const loc = cb.headers.get('location') || '';
+        const m = /login=([^&]+)/.exec(loc);
+        return { loc, token: m ? decodeURIComponent(m[1]) : '' };
+      }
+      try {
+        const admLogin = await loginFb('code-admin', 'feedback');
+        ok(admLogin.loc.startsWith('/feedback.html?login=s_') && admLogin.token.startsWith('s_'), '43C: next=feedback Google 로그인 → /feedback.html?login= 리다이렉트');
+        const sessAdm = admLogin.token;
+        const sessA = (await loginFb('code-a')).token;
+        const sessB = (await loginFb('code-b')).token;
+        const meA43 = await anon43.req('GET', '/api/me', undefined, { token: sessA });
+        ok(sessAdm.startsWith('s_') && sessA.startsWith('s_') && sessB.startsWith('s_') && meA43.data.user.email === 'usera@example.test', '43C: 관리자·사용자A·사용자B 세션 발급');
+        ok(meA43.data.user.isAdmin === false, '43C: 일반 사용자 isAdmin false');
+        const cAdm = httpClient(b43); cAdm.token = sessAdm;
+        const cA = httpClient(b43); cA.token = sessA;
+        const cB = httpClient(b43); cB.token = sessB;
+
+        /* 초기 — 데모/샘플 0건 */
+        const init43 = await anon43.req('GET', '/api/feedback', undefined, { noAuth: true });
+        ok(init43.status === 200 && init43.data.total === 0 && init43.data.posts.length === 0, '43C: 초기 피드백 0건(데모/샘플 없음)');
+        ok(init43.data.viewer && init43.data.viewer.loggedIn === false && init43.data.viewer.isAdmin === false, '43C: 비로그인 viewer loggedIn false · isAdmin false');
+
+        /* 관리자 API 단일 인증 (401/403) */
+        eq((await anon43.req('GET', '/api/admin/feedback')).status, 401, '43C: 관리자 피드백 목록 무인증 401');
+        eq((await anon43.req('PATCH', '/api/admin/feedback/any', { status: 'done' })).status, 401, '43C: 관리자 피드백 PATCH 무인증 401');
+        eq((await anon43.req('DELETE', '/api/admin/feedback/any')).status, 401, '43C: 관리자 피드백 DELETE 무인증 401');
+        eq((await anon43.req('PATCH', '/api/admin/feedback/comments/any', { isHidden: true })).status, 401, '43C: 관리자 댓글 PATCH 무인증 401');
+        eq((await anon43.req('DELETE', '/api/admin/feedback/comments/any')).status, 401, '43C: 관리자 댓글 DELETE 무인증 401');
+        eq((await anon43.req('GET', '/api/admin/feedback', undefined, { token: 's_bogus_fb' })).status, 401, '43C: 틀린 세션 토큰 401');
+        eq((await cA.req('GET', '/api/admin/feedback')).status, 403, '43C: 일반 로그인 사용자 관리자 피드백 목록 403');
+        eq((await cA.req('PATCH', '/api/admin/feedback/any', { status: 'done' })).status, 403, '43C: 일반 사용자 피드백 PATCH 403');
+        eq((await cA.req('DELETE', '/api/admin/feedback/any')).status, 403, '43C: 일반 사용자 피드백 DELETE 403');
+        eq((await cA.req('PATCH', '/api/admin/feedback/comments/any', { isHidden: true })).status, 403, '43C: 일반 사용자 댓글 PATCH 403');
+        eq((await cA.req('DELETE', '/api/admin/feedback/comments/any')).status, 403, '43C: 일반 사용자 댓글 DELETE 403');
+
+        /* 입력 검증 · 허니팟 */
+        const badFb = async (body, code) => {
+          const r = await anon43.req('POST', '/api/feedback', body, { noAuth: true });
+          ok(r.status === 400 && r.data.error === code, '43C: 잘못된 글 400 ' + code, { status: r.status, error: r.data.error });
+        };
+        await badFb({ category: 'bug', title: '제목', body: '내용' }, 'name_required');
+        await badFb({ authorName: '성환', category: 'etc', title: '제목', body: '내용' }, 'bad_category');
+        await badFb({ authorName: '성환', category: 'bug', title: '  ', body: '내용' }, 'title_required');
+        await badFb({ authorName: '성환', category: 'bug', title: '제목', body: '' }, 'body_required');
+        await badFb({ authorName: '가'.repeat(21), category: 'bug', title: '제목', body: '내용' }, 'name_too_long');
+        await badFb({ authorName: '성환', category: 'bug', title: '가'.repeat(101), body: '내용' }, 'title_too_long');
+        await badFb({ authorName: '성환', category: 'bug', title: '제목', body: '가'.repeat(2001) }, 'body_too_long');
+        await badFb({ authorName: '성환', category: 'bug', title: '제목', body: '내용', contactEmail: 'not-an-email' }, 'bad_email');
+        const spamPost = await anon43.req('POST', '/api/feedback', { authorName: '봇', category: 'bug', title: '스팸', body: '스팸 본문', website: 'http://spam.example' }, { noAuth: true });
+        ok(spamPost.status === 400 && spamPost.data.error === 'spam_detected', '43C: 허니팟 채운 글 400 spam_detected');
+        eq(s43.db.get('SELECT COUNT(*) AS n FROM feedback_posts').n, 0, '43C: 잘못된 글·스팸은 저장 안 됨(0건)');
+
+        /* 글 작성 — 공개 · 비로그인 비밀 · 로그인 A 비밀 · 로그인 B 공개 · 칭찬 공개 */
+        const p1r = await anon43.req('POST', '/api/feedback', { authorName: '방문자', category: 'bug', title: '모바일에서 채팅 입력창이 가려져요', body: '아이폰에서 키보드를 올리면 입력창이 화면 밖으로 나가요.', contactEmail: 'visitor@example.test', isSecret: false }, { noAuth: true });
+        ok(p1r.status === 201 && p1r.data.post.title === '모바일에서 채팅 입력창이 가려져요' && p1r.data.post.status === 'open' && p1r.data.post.comment_count === 0, '43C: 공개 글 작성 201 · open · comment_count 0');
+        const p1 = p1r.data.post.id;
+        ok(!('contact_email' in p1r.data.post) && !('contactEmail' in p1r.data.post) && !('ip_hash' in p1r.data.post) && !('ipHash' in p1r.data.post) && !('user_id' in p1r.data.post) && !('userId' in p1r.data.post), '43C: 공개 작성 응답에 이메일·IP해시·user_id 없음');
+
+        const p2r = await anon43.req('POST', '/api/feedback', { authorName: '익명제보', category: 'feature', title: '비밀 기능 제안 제목', body: '비밀 본문 내용입니다 숨겨야 해요', contactEmail: 'secretanon@example.test', isSecret: true }, { noAuth: true });
+        ok(p2r.status === 201 && p2r.data.post.isSecret === true && p2r.data.post.title === '비밀 기능 제안 제목', '43C: 비밀글(비로그인) 작성 201 · 작성 직후 본인 응답은 원문');
+        const p2 = p2r.data.post.id;
+
+        const p3r = await cA.req('POST', '/api/feedback', { category: 'question', title: '로그인 비밀 문의 제목', body: '로그인 본문 비밀 내용', contactEmail: 'usera@example.test', isSecret: true });
+        ok(p3r.status === 201 && p3r.data.post.authorName === '성환A' && p3r.data.post.isSecret === true, '43C: 비밀글(로그인 A) 201 · 닉네임 자동 채움');
+        const p3 = p3r.data.post.id;
+        eq(s43.db.get('SELECT user_id FROM feedback_posts WHERE id = ?', [p3]).user_id, meA43.data.user.id, '43C: 로그인 글 user_id 연결');
+
+        const p4r = await cB.req('POST', '/api/feedback', { authorName: '민수', category: 'feature', title: '회의록 요약 기능이 좋아요', body: '회의가 끝나면 결론이 남아서 편해요.', isSecret: false });
+        ok(p4r.status === 201, '43C: 공개 글(로그인 B) 201');
+        const p4 = p4r.data.post.id;
+        const p5r = await anon43.req('POST', '/api/feedback', { authorName: '감사', category: 'praise', title: '정말 편해요', body: '가입 없이 바로 써서 좋아요.', isSecret: false }, { noAuth: true });
+        ok(p5r.status === 201, '43C: 공개 글(칭찬) 201');
+        const p5 = p5r.data.post.id;
+        eq(new Set([p1, p2, p3, p4, p5]).size, 5, '43C: 글 id 5개 서로 다름');
+
+        const rowP1 = s43.db.get('SELECT * FROM feedback_posts WHERE id = ?', [p1]);
+        ok(rowP1.contact_email === 'visitor@example.test' && rowP1.user_id === null && rowP1.is_secret === 0, '43C: DB — 선택 이메일 저장 · 비로그인 user_id NULL · is_secret 0');
+        ok(/^[0-9a-f]{64}$/.test(rowP1.ip_hash) && !rowP1.ip_hash.includes('127.0.0.1') && !rowP1.ip_hash.includes('::'), '43C: ip_hash = SHA-256 64hex · 원문 IP 미저장');
+        eq(s43.db.get('SELECT is_secret FROM feedback_posts WHERE id = ?', [p2]).is_secret, 1, '43C: 비로그인 비밀글 is_secret 1');
+
+        /* 공개 목록 — 비밀글 마스킹 · 이메일/해시 비노출 */
+        const listAnon = await anon43.req('GET', '/api/feedback', undefined, { noAuth: true });
+        ok(listAnon.data.total === 5 && listAnon.data.posts.length === 5, '43C: 공개 목록 total 5 · 5건');
+        eq(JSON.stringify(listAnon.data.posts.map((p) => p.id)), JSON.stringify([p5, p4, p3, p2, p1]), '43C: 공개 목록 최신순 정렬');
+        const listText = JSON.stringify(listAnon.data);
+        ok(!listText.includes('비밀 기능 제안 제목') && !listText.includes('비밀 본문 내용입니다') && !listText.includes('로그인 비밀 문의 제목') && !listText.includes('로그인 본문 비밀 내용'), '43C: 비밀글 제목·본문이 공개 목록에 절대 노출되지 않음');
+        ok(!listText.includes('visitor@example.test') && !listText.includes('secretanon@example.test') && !listText.includes('usera@example.test') && !listText.includes('contact_email') && !listText.includes('contactEmail') && !listText.includes('ip_hash') && !listText.includes('ipHash') && !listText.includes('user_id') && !listText.includes('userId'), '43C: 공개 목록에 이메일·IP해시·user_id 미노출');
+        const seenP2 = listAnon.data.posts.find((p) => p.id === p2);
+        ok(seenP2.title === '🔒 비밀글입니다.' && seenP2.body === '' && seenP2.masked === true && seenP2.locked === true && seenP2.adminReply === '' && seenP2.canComment === false, '43C: 비밀글은 공개 목록에서 "🔒 비밀글입니다." 로 마스킹');
+        const seenP3 = listAnon.data.posts.find((p) => p.id === p3);
+        ok(seenP3.masked === true && seenP3.title === '🔒 비밀글입니다.' && seenP3.body === '', '43C: 로그인 비밀글도 다른 사람에게는 마스킹');
+        const seenP1 = listAnon.data.posts.find((p) => p.id === p1);
+        ok(seenP1.masked === false && seenP1.locked === false && seenP1.title === '모바일에서 채팅 입력창이 가려져요' && seenP1.canComment === true, '43C: 공개글은 원문 표시');
+
+        const listA43 = await cA.req('GET', '/api/feedback');
+        const aP3 = listA43.data.posts.find((p) => p.id === p3);
+        ok(aP3.masked === false && aP3.locked === false && aP3.title === '로그인 비밀 문의 제목' && aP3.body === '로그인 본문 비밀 내용' && aP3.mine === true, '43C: 작성자 본인(로그인 A)에게는 자기 비밀글 원문 열람');
+        ok(listA43.data.viewer.loggedIn === true && listA43.data.viewer.isAdmin === false, '43C: 로그인 A viewer loggedIn true · isAdmin false');
+        const aP2 = listA43.data.posts.find((p) => p.id === p2);
+        ok(aP2.masked === true && aP2.title === '🔒 비밀글입니다.', '43C: 로그인 A 라도 남의 비로그인 비밀글은 마스킹');
+        const listB43 = await cB.req('GET', '/api/feedback');
+        ok(listB43.data.posts.find((p) => p.id === p3).masked === true && listB43.data.posts.find((p) => p.id === p4).mine === true, '43C: 로그인 B 는 A 의 비밀글 마스킹 · 자기 글 mine true');
+
+        /* 필터 · 페이지네이션 */
+        const fBug43 = await anon43.req('GET', '/api/feedback?category=bug', undefined, { noAuth: true });
+        ok(fBug43.data.total === 1 && fBug43.data.posts[0].id === p1, '43C: category=bug 필터 1건');
+        const fFeat43 = await anon43.req('GET', '/api/feedback?category=feature', undefined, { noAuth: true });
+        ok(fFeat43.data.total === 2 && fFeat43.data.posts.every((p) => p.category === 'feature'), '43C: category=feature 필터 2건');
+        eq((await anon43.req('GET', '/api/feedback?status=open', undefined, { noAuth: true })).data.total, 5, '43C: status=open 필터 5건');
+        const pg1 = await anon43.req('GET', '/api/feedback?limit=2&page=1', undefined, { noAuth: true });
+        ok(pg1.data.posts.length === 2 && pg1.data.total === 5 && pg1.data.totalPages === 3 && pg1.data.page === 1, '43C: 페이지네이션 page1 limit2 → 2건 · totalPages 3');
+        const pg3 = await anon43.req('GET', '/api/feedback?limit=2&page=3', undefined, { noAuth: true });
+        ok(pg3.data.posts.length === 1 && pg3.data.posts[0].id === p1, '43C: 페이지네이션 page3 → 마지막 1건');
+
+        /* 단건 — 비밀글 403 / 작성자·관리자 200 */
+        eq((await anon43.req('GET', '/api/feedback/' + p1, undefined, { noAuth: true })).status, 200, '43C: 공개글 단건 200');
+        const sP2n = await anon43.req('GET', '/api/feedback/' + p2, undefined, { noAuth: true });
+        ok(sP2n.status === 403 && sP2n.data.error === 'secret_post' && !JSON.stringify(sP2n.data).includes('비밀 기능 제안 제목'), '43C: 비밀글 단건 비로그인 403 secret_post · 원문 없음');
+        eq((await cB.req('GET', '/api/feedback/' + p2)).status, 403, '43C: 비밀글 단건 다른 로그인 B 403');
+        eq((await cB.req('GET', '/api/feedback/' + p3)).status, 403, '43C: A 의 비밀글 단건 B 403');
+        eq((await cA.req('GET', '/api/feedback/' + p3)).status, 200, '43C: A 의 비밀글 단건 A 본인 200');
+        eq((await cA.req('GET', '/api/feedback/' + p2)).status, 403, '43C: 비로그인 비밀글은 로그인 A 도 403');
+        const sAdm = await cAdm.req('GET', '/api/feedback/' + p2);
+        ok(sAdm.status === 200 && sAdm.data.post.title === '비밀 기능 제안 제목' && sAdm.data.post.body.includes('비밀 본문'), '43C: 관리자는 비밀글 단건 원문 200');
+        eq((await anon43.req('GET', '/api/feedback/fb_nope', undefined, { noAuth: true })).status, 404, '43C: 없는 글 404');
+
+        /* 댓글 — 비밀글 접근 제어 · 관리자 배지(is_admin) · comment_count */
+        eq((await anon43.req('GET', '/api/feedback/' + p2 + '/comments', undefined, { noAuth: true })).status, 403, '43C: 비밀글 댓글 목록 비로그인 403');
+        eq((await cB.req('GET', '/api/feedback/' + p2 + '/comments')).status, 403, '43C: 비밀글 댓글 목록 B 403');
+        eq((await cA.req('GET', '/api/feedback/' + p3 + '/comments')).status, 200, '43C: A 본인 비밀글 댓글 목록 200');
+        eq((await cAdm.req('GET', '/api/feedback/' + p2 + '/comments')).status, 200, '43C: 관리자 비밀글 댓글 목록 200');
+        eq((await anon43.req('POST', '/api/feedback/' + p2 + '/comments', { authorName: '몰래', body: '비밀글에 댓글' }, { noAuth: true })).status, 403, '43C: 비밀글 댓글 작성 비로그인 403');
+        eq((await cB.req('POST', '/api/feedback/' + p2 + '/comments', { authorName: '민수', body: '비밀글에 댓글' })).status, 403, '43C: 비밀글 댓글 작성 B 403');
+        eq((await cB.req('POST', '/api/feedback/' + p3 + '/comments', { authorName: '민수', body: '비밀글에 댓글' })).status, 403, '43C: A 의 비밀글 댓글 작성 B 403');
+        const secCmAdm = await cAdm.req('POST', '/api/feedback/' + p2 + '/comments', { body: '비밀 제보 감사합니다. 확인해 볼게요.' });
+        ok(secCmAdm.status === 201 && secCmAdm.data.comment.isAdmin === true && secCmAdm.data.comment.authorName === '관리자', '43C: 관리자 비밀글 댓글 201 · isAdmin true · 기본 이름 관리자');
+        const secCmA = await cA.req('POST', '/api/feedback/' + p3 + '/comments', { body: '추가로 궁금한 점이 있어요.' });
+        ok(secCmA.status === 201 && secCmA.data.comment.isAdmin === false && secCmA.data.comment.authorName === '성환A', '43C: 작성자 본인 비밀글 댓글 201 · 로그인 이름 자동');
+
+        const c1 = await anon43.req('POST', '/api/feedback/' + p1 + '/comments', { authorName: '방문자', body: '저도 같은 증상이에요.' }, { noAuth: true });
+        ok(c1.status === 201 && c1.data.comment.isAdmin === false && c1.data.comment.postId === p1, '43C: 공개글 댓글 작성(비로그인) 201');
+        const c2 = await cB.req('POST', '/api/feedback/' + p1 + '/comments', { body: '저는 안드로이드인데 괜찮아요.' });
+        ok(c2.status === 201 && c2.data.comment.authorName === '민수B' && c2.data.comment.isAdmin === false, '43C: 공개글 댓글 작성(로그인 B) — 이름 자동');
+        const c3 = await cAdm.req('POST', '/api/feedback/' + p1 + '/comments', { body: '주말에 수정해서 올려드릴게요!' });
+        ok(c3.status === 201 && c3.data.comment.isAdmin === true && c3.data.comment.authorName === '관리자', '43C: 관리자 댓글 201 · isAdmin true · 관리자 배지용');
+        const rowC3 = s43.db.get('SELECT * FROM feedback_comments WHERE id = ?', [c3.data.comment.id]);
+        ok(rowC3.is_admin === 1 && rowC3.author_name === '관리자' && /^[0-9a-f]{64}$/.test(rowC3.ip_hash) && !rowC3.ip_hash.includes('127.0.0.1'), '43C: 관리자 댓글 DB is_admin=1 · ip_hash 해시만 저장');
+        const commentsP1 = await anon43.req('GET', '/api/feedback/' + p1 + '/comments', undefined, { noAuth: true });
+        ok(commentsP1.status === 200 && commentsP1.data.count === 3 && commentsP1.data.comments.length === 3, '43C: 공개글 댓글 목록 3건');
+        eq(JSON.stringify(commentsP1.data.comments.map((c) => c.isAdmin)), JSON.stringify([false, false, true]), '43C: 댓글 isAdmin — 관리자 댓글만 true');
+        eq(commentsP1.data.comments[2].authorName, '관리자', '43C: 관리자 댓글 작성자 이름');
+        ok(!JSON.stringify(commentsP1.data).includes('ip_hash') && !JSON.stringify(commentsP1.data).includes('user_id'), '43C: 댓글 공개 응답에 ip_hash·user_id 없음');
+        const listAfterC = await anon43.req('GET', '/api/feedback', undefined, { noAuth: true });
+        ok(listAfterC.data.posts.find((p) => p.id === p1).comment_count === 3 && listAfterC.data.posts.find((p) => p.id === p1).commentCount === 3, '43C: 공개 목록 comment_count 3');
+        ok(listAfterC.data.posts.find((p) => p.id === p2).comment_count === 0 && listAfterC.data.posts.find((p) => p.id === p2).commentCount === 0, '43C: 비밀글 공개 목록 comment_count 0(마스킹)');
+        const listA43b = await cA.req('GET', '/api/feedback');
+        ok(listA43b.data.posts.find((p) => p.id === p3).comment_count === 1, '43C: A 본인 비밀글 목록 comment_count 1');
+
+        const cb1 = await anon43.req('POST', '/api/feedback/' + p1 + '/comments', { body: '닉네임 없음' }, { noAuth: true });
+        ok(cb1.status === 400 && cb1.data.error === 'name_required', '43C: 댓글 닉네임 없음 400');
+        const cb2 = await anon43.req('POST', '/api/feedback/' + p1 + '/comments', { authorName: '방문자', body: '   ' }, { noAuth: true });
+        ok(cb2.status === 400 && cb2.data.error === 'body_required', '43C: 댓글 내용 없음 400');
+        const cb3 = await anon43.req('POST', '/api/feedback/' + p1 + '/comments', { authorName: '방문자', body: '가'.repeat(501) }, { noAuth: true });
+        ok(cb3.status === 400 && cb3.data.error === 'body_too_long', '43C: 댓글 501자 400');
+        const cb4 = await anon43.req('POST', '/api/feedback/' + p1 + '/comments', { authorName: '봇', body: '스팸 댓글', website: 'http://spam.example' }, { noAuth: true });
+        ok(cb4.status === 400 && cb4.data.error === 'spam_detected', '43C: 댓글 허니팟 400 spam_detected');
+        eq(s43.db.get('SELECT COUNT(*) AS n FROM feedback_comments WHERE post_id = ?', [p1]).n, 3, '43C: 잘못된·스팸 댓글은 저장 안 됨(3건 유지)');
+        eq((await anon43.req('POST', '/api/feedback/fb_nope/comments', { authorName: 'x', body: 'y' }, { noAuth: true })).status, 404, '43C: 없는 글 댓글 404');
+
+        /* 관리자 목록 — 원문·이메일·댓글·카운트 · 검색/필터 */
+        const admList = await cAdm.req('GET', '/api/admin/feedback');
+        ok(admList.status === 200 && admList.data.counts.total === 5 && admList.data.counts.open === 5 && admList.data.counts.pending === 5 && admList.data.counts.hidden === 0, '43C: 관리자 목록 counts (전체5·접수5·미처리5·숨김0)');
+        eq(admList.data.posts.length, 5, '43C: 관리자 목록 5건');
+        const admP2 = admList.data.posts.find((p) => p.id === p2);
+        ok(admP2.title === '비밀 기능 제안 제목' && admP2.body.includes('비밀 본문') && admP2.contactEmail === 'secretanon@example.test' && admP2.isSecret === true, '43C: 관리자 목록에 비밀글 원문·선택 이메일 포함');
+        const admP1 = admList.data.posts.find((p) => p.id === p1);
+        ok(admP1.contactEmail === 'visitor@example.test' && admP1.comments.length === 3 && admP1.comments[2].isAdmin === true, '43C: 관리자 목록에 이메일·댓글(3건) 포함');
+        ok(!JSON.stringify(admList.data).includes('ip_hash') && !JSON.stringify(admList.data).includes('ipHash'), '43C: 관리자 목록에도 ip_hash 미노출');
+        const admQ = await cAdm.req('GET', '/api/admin/feedback?q=' + encodeURIComponent('비밀'));
+        ok(admQ.data.total === 2 && admQ.data.posts.every((p) => p.isSecret), '43C: 관리자 검색(비밀) 2건');
+        const admF = await cAdm.req('GET', '/api/admin/feedback?category=feature');
+        ok(admF.data.total === 2 && admF.data.counts.total === 5, '43C: 관리자 유형 필터 feature 2건 · counts 는 전체 기준 5');
+
+        /* 관리자 PATCH — 상태 · 답변 · 숨김 */
+        ok((await cAdm.req('PATCH', '/api/admin/feedback/' + p4, {})).status === 400, '43C: 관리자 PATCH 빈 본문 400');
+        const badSt = await cAdm.req('PATCH', '/api/admin/feedback/' + p4, { status: 'nope' });
+        ok(badSt.status === 400 && badSt.data.error === 'bad_status', '43C: 잘못된 상태 400 bad_status');
+        const badHd = await cAdm.req('PATCH', '/api/admin/feedback/' + p4, { isHidden: 'yes' });
+        ok(badHd.status === 400 && badHd.data.error === 'bad_hidden', '43C: 잘못된 숨김 값 400 bad_hidden');
+        eq((await cAdm.req('PATCH', '/api/admin/feedback/fb_nope', { status: 'done' })).status, 404, '43C: 없는 글 PATCH 404');
+        const st1 = await cAdm.req('PATCH', '/api/admin/feedback/' + p4, { status: 'in_progress' });
+        ok(st1.status === 200 && st1.data.post.status === 'in_progress', '43C: 상태 변경 in_progress 200');
+        eq((await anon43.req('GET', '/api/feedback/' + p4, undefined, { noAuth: true })).data.post.status, 'in_progress', '43C: 공개 단건에도 상태 변경 반영');
+        const fProg = await anon43.req('GET', '/api/feedback?status=in_progress', undefined, { noAuth: true });
+        ok(fProg.data.total === 1 && fProg.data.posts[0].id === p4, '43C: status=in_progress 필터 1건');
+        const counts1 = (await cAdm.req('GET', '/api/admin/feedback')).data.counts;
+        ok(counts1.in_progress === 1 && counts1.open === 4 && counts1.pending === 5, '43C: counts in_progress 1 · open 4 · pending 5');
+
+        const reply1 = await cAdm.req('PATCH', '/api/admin/feedback/' + p4, { adminReply: '회의록 요약 기능 칭찬 감사합니다! 더 다듬어 볼게요.' });
+        ok(reply1.status === 200 && reply1.data.post.adminReply.includes('감사합니다') && reply1.data.post.adminRepliedAt > 0, '43C: 관리자 답변 저장 + admin_replied_at 기록');
+        const pubReply = await anon43.req('GET', '/api/feedback/' + p4, undefined, { noAuth: true });
+        ok(pubReply.data.post.adminReply === '회의록 요약 기능 칭찬 감사합니다! 더 다듬어 볼게요.' && pubReply.data.post.adminRepliedAt > 0, '43C: 공개 단건에 관리자 답변·시각 표시');
+        const listReply = await anon43.req('GET', '/api/feedback', undefined, { noAuth: true });
+        ok(listReply.data.posts.find((p) => p.id === p4).adminReply.includes('감사합니다'), '43C: 공개 목록 카드에 관리자 답변 포함');
+        const replyEmpty = await cAdm.req('PATCH', '/api/admin/feedback/' + p4, { adminReply: '' });
+        ok(replyEmpty.status === 200 && replyEmpty.data.post.adminReply === '' && replyEmpty.data.post.adminRepliedAt === null, '43C: 답변 비우면 admin_replied_at null');
+        await cAdm.req('PATCH', '/api/admin/feedback/' + p4, { adminReply: '회의록 요약 기능 칭찬 감사합니다! 더 다듬어 볼게요.', status: 'done' });
+        const fDone = await anon43.req('GET', '/api/feedback?status=done', undefined, { noAuth: true });
+        ok(fDone.data.total === 1 && fDone.data.posts[0].id === p4, '43C: status=done 필터 1건');
+        const counts2 = (await cAdm.req('GET', '/api/admin/feedback')).data.counts;
+        ok(counts2.done === 1 && counts2.pending === 4, '43C: counts done 1 · pending 4');
+        const badReply = await cAdm.req('PATCH', '/api/admin/feedback/' + p4, { adminReply: '가'.repeat(3001) });
+        ok(badReply.status === 400 && badReply.data.error === 'reply_too_long', '43C: 관리자 답변 3001자 400 reply_too_long');
+
+        const hide1 = await cAdm.req('PATCH', '/api/admin/feedback/' + p5, { isHidden: true });
+        ok(hide1.status === 200 && hide1.data.post.isHidden === true, '43C: 관리자 숨김 200');
+        const listHidden = await anon43.req('GET', '/api/feedback', undefined, { noAuth: true });
+        ok(listHidden.data.total === 4 && !listHidden.data.posts.some((p) => p.id === p5), '43C: 숨긴 글은 공개 목록에서 제외(4건)');
+        eq((await anon43.req('GET', '/api/feedback/' + p5, undefined, { noAuth: true })).status, 404, '43C: 숨긴 글 공개 단건 404');
+        eq((await cAdm.req('GET', '/api/feedback/' + p5)).status, 200, '43C: 숨긴 글도 관리자 단건 200');
+        const countsHidden = (await cAdm.req('GET', '/api/admin/feedback')).data.counts;
+        ok(countsHidden.hidden === 1 && countsHidden.total === 5, '43C: 관리자 counts hidden 1 · total 5');
+        ok((await cAdm.req('GET', '/api/admin/feedback')).data.posts.find((p) => p.id === p5).isHidden === true, '43C: 관리자 목록 isHidden true');
+        ok((await anon43.req('POST', '/api/feedback/' + p5 + '/comments', { authorName: '방문자', body: '숨긴 글 댓글' }, { noAuth: true })).status === 404, '43C: 숨긴 글 댓글 작성 404');
+        const unhide = await cAdm.req('PATCH', '/api/admin/feedback/' + p5, { isHidden: false });
+        ok(unhide.status === 200 && unhide.data.post.isHidden === false, '43C: 숨김 복구 200');
+        eq((await anon43.req('GET', '/api/feedback', undefined, { noAuth: true })).data.total, 5, '43C: 숨김 복구 후 공개 목록 5건');
+
+        /* 관리자 댓글 숨김/복구/삭제 */
+        const c1Id = c1.data.comment.id; const c2Id = c2.data.comment.id;
+        const ch1 = await cAdm.req('PATCH', '/api/admin/feedback/comments/' + c1Id, { isHidden: true });
+        ok(ch1.status === 200 && ch1.data.comment.isHidden === true, '43C: 댓글 숨김 200');
+        const pubCmHidden = await anon43.req('GET', '/api/feedback/' + p1 + '/comments', undefined, { noAuth: true });
+        ok(pubCmHidden.data.count === 2 && !pubCmHidden.data.comments.some((c) => c.id === c1Id), '43C: 숨긴 댓글은 공개 댓글 목록에서 제외');
+        eq((await anon43.req('GET', '/api/feedback/' + p1, undefined, { noAuth: true })).data.post.comment_count, 2, '43C: 숨긴 댓글은 comment_count 에서도 제외(2)');
+        const admC1 = (await cAdm.req('GET', '/api/admin/feedback')).data.posts.find((p) => p.id === p1).comments.find((c) => c.id === c1Id);
+        ok(admC1.isHidden === true, '43C: 관리자 목록에는 숨긴 댓글도 표시(isHidden true)');
+        const ch2 = await cAdm.req('PATCH', '/api/admin/feedback/comments/' + c1Id, { isHidden: false });
+        ok(ch2.status === 200 && ch2.data.comment.isHidden === false, '43C: 댓글 숨김 복구 200');
+        eq((await anon43.req('GET', '/api/feedback/' + p1 + '/comments', undefined, { noAuth: true })).data.count, 3, '43C: 댓글 복구 후 공개 3건');
+        eq((await cAdm.req('PATCH', '/api/admin/feedback/comments/' + c1Id, { isHidden: 'nope' })).status, 400, '43C: 댓글 숨김 잘못된 값 400');
+        eq((await cAdm.req('PATCH', '/api/admin/feedback/comments/fc_nope', { isHidden: true })).status, 404, '43C: 없는 댓글 PATCH 404');
+        const delC = await cAdm.req('DELETE', '/api/admin/feedback/comments/' + c2Id);
+        ok(delC.status === 200 && delC.data.deleted === true && delC.data.id === c2Id, '43C: 댓글 완전 삭제 200');
+        ok(!s43.db.get('SELECT id FROM feedback_comments WHERE id = ?', [c2Id]), '43C: 삭제한 댓글 DB 에 없음');
+        eq((await anon43.req('GET', '/api/feedback/' + p1 + '/comments', undefined, { noAuth: true })).data.count, 2, '43C: 댓글 삭제 후 공개 2건');
+        eq((await cAdm.req('DELETE', '/api/admin/feedback/comments/' + c2Id)).status, 404, '43C: 이미 삭제한 댓글 다시 삭제 404');
+
+        /* 관리자 글 완전 삭제 (댓글 동반 삭제) */
+        const p6r = await anon43.req('POST', '/api/feedback', { authorName: '임시', category: 'question', title: '임시 삭제용 글', body: '삭제 테스트' }, { noAuth: true });
+        const p6 = p6r.data.post.id;
+        eq((await anon43.req('POST', '/api/feedback/' + p6 + '/comments', { authorName: '임시', body: '임시 댓글' }, { noAuth: true })).status, 201, '43C: 삭제용 글 댓글 201');
+        eq((await cA.req('DELETE', '/api/admin/feedback/' + p6)).status, 403, '43C: 일반 사용자 글 삭제 403');
+        const delP = await cAdm.req('DELETE', '/api/admin/feedback/' + p6);
+        ok(delP.status === 200 && delP.data.deleted === true && delP.data.commentsDeleted === 1, '43C: 관리자 글 완전 삭제 200 · 댓글 1개 함께 삭제');
+        ok(!s43.db.get('SELECT id FROM feedback_posts WHERE id = ?', [p6]) && s43.db.get('SELECT COUNT(*) AS n FROM feedback_comments WHERE post_id = ?', [p6]).n === 0, '43C: 글·댓글 DB 에서 완전 삭제');
+        eq((await anon43.req('GET', '/api/feedback/' + p6, undefined, { noAuth: true })).status, 404, '43C: 삭제한 글 공개 404');
+        eq((await cAdm.req('DELETE', '/api/admin/feedback/' + p6)).status, 404, '43C: 이미 삭제한 글 다시 삭제 404');
+        eq((await cAdm.req('GET', '/api/admin/feedback')).data.counts.total, 5, '43C: 삭제 후 관리자 total 5');
+
+        /* XSS 문자열 — 원문은 JSON 데이터로만, 렌더링은 textContent (HTML 주입 0) */
+        const xssTitle = '<img src=x onerror=alert(1)>';
+        const xssBody = '<script>alert("x")</script> 악성 태그 테스트';
+        const xssR = await anon43.req('POST', '/api/feedback', { authorName: '<b>공격자</b>', category: 'bug', title: xssTitle, body: xssBody }, { noAuth: true });
+        ok(xssR.status === 201, '43C: XSS 문자열 글 저장 201');
+        const xssId = xssR.data.post.id;
+        const xssGet = await fetch(b43 + '/api/feedback/' + xssId);
+        ok((xssGet.headers.get('content-type') || '').includes('application/json') && xssGet.headers.get('x-content-type-options') === 'nosniff', '43C: API JSON Content-Type + nosniff');
+        const xssJson = await xssGet.json();
+        ok(xssJson.post.title === xssTitle && xssJson.post.body === xssBody, '43C: 원문 그대로 JSON 데이터로만 보관(클라이언트 textContent 렌더링)');
+        await cAdm.req('DELETE', '/api/admin/feedback/' + xssId);
+
+        /* HTTP 정적 서빙 · CSP · 관리자 페이지 */
+        const rFbHtml = await fetch(b43 + '/feedback.html');
+        const fbBody43 = await rFbHtml.text();
+        ok(rFbHtml.status === 200 && (rFbHtml.headers.get('content-security-policy') || '').includes("script-src 'self'") && fbBody43.includes('id="fb-form"'), '43C: GET /feedback.html 200 · CSP script-src self · 작성 폼 포함');
+        ok((rFbHtml.headers.get('cache-control') || '').includes('no-store'), '43C: /feedback.html Cache-Control no-store');
+        const rFbJs43 = await fetch(b43 + '/feedback.js?v=' + V43);
+        ok(rFbJs43.status === 200 && (rFbJs43.headers.get('content-type') || '').includes('javascript') && (await rFbJs43.text()).includes('textContent'), '43C: GET /feedback.js?v=' + V43 + ' → 200 javascript');
+        const rFbCss43 = await fetch(b43 + '/feedback.css?v=' + V43);
+        ok(rFbCss43.status === 200 && (rFbCss43.headers.get('content-type') || '').includes('text/css'), '43C: GET /feedback.css?v=' + V43 + ' → 200 text/css');
+        const rAdm43 = await fetch(b43 + '/admin.html');
+        const admBody43 = await rAdm43.text();
+        ok(rAdm43.status === 200 && admBody43.includes('id="feedback-panel"') && (rAdm43.headers.get('content-security-policy') || '').includes("script-src 'self'"), '43C: GET /admin.html — 피드백 관리 섹션·CSP');
+        const rAdmJs43 = await fetch(b43 + '/admin.js?v=' + V43);
+        ok(rAdmJs43.status === 200 && (await rAdmJs43.text()).includes('/api/admin/feedback'), '43C: GET /admin.js?v=' + V43 + ' → 200 — 관리자 피드백 API 포함');
+        const rSm43 = await fetch(b43 + '/sitemap.xml');
+        ok((await rSm43.text()).includes('<loc>https://biseotalk.com/feedback.html</loc>'), '43C: GET /sitemap.xml — feedback.html 포함');
+      } finally {
+        await s43.close();
+      }
+
+      /* ── 43-D. 레이트리밋 (IP 해시 기준 · 기본 글 10분 5건 / 댓글 10건 · 테스트는 작은 값) ── */
+      const s43b = await createBiseoServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir(), fetchImpl: mockFb.fetch, silent: true, env: {}, feedbackRateLimit: 2, feedbackCommentRateLimit: 2, feedbackRateWindowMs: 60000 });
+      const st43b = await s43b.start();
+      const b43b = 'http://127.0.0.1:' + st43b.port;
+      try {
+        const cl43b = httpClient(b43b);
+        const mkFb = (i) => ({ authorName: '성환', category: 'bug', title: '레이트리밋 글 ' + i, body: '내용 ' + i });
+        eq((await cl43b.req('POST', '/api/feedback', mkFb(1), { noAuth: true })).status, 201, '43D: 글 1건째 201');
+        eq((await cl43b.req('POST', '/api/feedback', mkFb(2), { noAuth: true })).status, 201, '43D: 글 2건째 201');
+        const rl3 = await fetch(b43b + '/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mkFb(3)) });
+        const rl3j = await rl3.json();
+        ok(rl3.status === 429 && rl3j.error === 'rate_limited' && Number(rl3j.retryAfterSec) > 0 && !!rl3.headers.get('retry-after'), '43D: 3건째 429 rate_limited · retryAfterSec · Retry-After 헤더');
+        eq(s43b.db.get('SELECT COUNT(*) AS n FROM feedback_posts').n, 2, '43D: 제한 걸린 글은 저장 안 됨(2건)');
+        const otherIp = await fetch(b43b + '/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' }, body: JSON.stringify(mkFb(4)) });
+        eq(otherIp.status, 201, '43D: 다른 IP(X-Forwarded-For) 해시는 별도 한도 → 201');
+        const hashes43 = s43b.db.all('SELECT ip_hash FROM feedback_posts ORDER BY rowid ASC').map((r) => r.ip_hash);
+        ok(hashes43.length === 3 && new Set(hashes43).size === 2 && hashes43.every((h) => /^[0-9a-f]{64}$/.test(h)) && !hashes43.some((h) => h.includes('203.0.113.9') || h.includes('127.0.0.1')), '43D: IP 해시 2종(64hex) · 원문 IP 미저장');
+        const postIdB = (await cl43b.req('GET', '/api/feedback', undefined, { noAuth: true })).data.posts[0].id;
+        const cmkFb = (i) => ({ authorName: '성환', body: '레이트리밋 댓글 ' + i });
+        eq((await cl43b.req('POST', '/api/feedback/' + postIdB + '/comments', cmkFb(1), { noAuth: true })).status, 201, '43D: 댓글 1건째 201');
+        eq((await cl43b.req('POST', '/api/feedback/' + postIdB + '/comments', cmkFb(2), { noAuth: true })).status, 201, '43D: 댓글 2건째 201');
+        const rlc3 = await cl43b.req('POST', '/api/feedback/' + postIdB + '/comments', cmkFb(3), { noAuth: true });
+        ok(rlc3.status === 429 && rlc3.data.error === 'rate_limited' && Number(rlc3.data.retryAfterSec) > 0, '43D: 댓글 3건째 429 rate_limited');
+        const otherIpCm = await fetch(b43b + '/api/feedback/' + postIdB + '/comments', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.9' }, body: JSON.stringify(cmkFb(4)) });
+        eq(otherIpCm.status, 201, '43D: 다른 IP 댓글은 별도 한도 → 201');
+        ok(s43b.feedbackPostLimiter && s43b.feedbackCommentLimiter && typeof s43b.feedbackPostLimiter.reset === 'function', '43D: 레이트리밋 도우미 노출');
+      } finally {
+        await s43b.close();
+      }
+    } catch (e) {
+      ok(false, '43 예외: ' + (e && e.stack ? String(e.stack).split('\n').slice(0, 4).join(' | ') : e));
     }
   })();
 

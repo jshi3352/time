@@ -21,6 +21,7 @@
     '가이드': 'Guides',
     '소개': 'About',
     'FAQ': 'FAQ',
+    '피드백': 'Feedback',
     'Google 로그인': 'Sign in',
     '다크 모드 토글': 'Toggle dark mode',
     '라이트 모드로 전환': 'Switch to light mode',

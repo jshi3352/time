@@ -203,6 +203,38 @@ CREATE TABLE IF NOT EXISTS delivery_logs (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_delivery_logs_room ON delivery_logs(room_id, created_at);
+/* 2027-01-03 — 💬 사용자 피드백 게시판 (비밀글 · 관리자 답변 · 댓글) — 데모/샘플 데이터는 넣지 않는다 */
+CREATE TABLE IF NOT EXISTS feedback_posts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  author_name TEXT NOT NULL,
+  contact_email TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'question',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  is_secret INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open',
+  admin_reply TEXT NOT NULL DEFAULT '',
+  admin_replied_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  ip_hash TEXT NOT NULL DEFAULT '',
+  is_hidden INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_posts_created ON feedback_posts(created_at);
+CREATE INDEX IF NOT EXISTS idx_feedback_posts_status ON feedback_posts(status);
+CREATE TABLE IF NOT EXISTS feedback_comments (
+  id TEXT PRIMARY KEY,
+  post_id TEXT NOT NULL REFERENCES feedback_posts(id) ON DELETE CASCADE,
+  user_id TEXT,
+  author_name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  ip_hash TEXT NOT NULL DEFAULT '',
+  is_hidden INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_comments_post ON feedback_comments(post_id, created_at);
 `;
 
 /** 구버전 DB 파일에 빠진 컬럼을 안전하게 추가한다 (데이터 손실 0) */

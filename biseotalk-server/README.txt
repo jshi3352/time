@@ -363,6 +363,41 @@
          자동 검증 4669건 통과 · Playwright E2E 50/50(데스크톱 1280×1000·모바일 390×844 — 링크 클릭 시 해시 #q10 · Q10 open=true · 뷰포트 안 이동 · 같은 해시 재클릭·직접 /faq.html#q10 진입 · 콘솔 오류 0 · 가로 넘침 0)
          · 스크린샷 downloads/biseotalk_faq_video_v2_desktop.png · downloads/biseotalk_faq_video_v2_mobile.png (+ Q10 펼침 증빙 downloads/biseotalk_faq_video_v2_q10_desktop.png · downloads/biseotalk_faq_video_v2_q10_mobile.png) · ?v=20270102-14
 
+
+  [44] 2027-01-03 💬 사용자 피드백 게시판(/feedback.html) — 비밀글 · 관리자 답변 · 댓글(관리자 배지)
+  [lib/db.js]
+   · feedback_posts — id·user_id·author_name·contact_email·category(bug/feature/question/praise)·title·body·is_secret·status(open/in_progress/done/closed)·admin_reply·admin_replied_at·created_at·updated_at·ip_hash(SHA-256 해시만 · 원문 IP 미저장)·is_hidden
+   · feedback_comments — id·post_id·user_id·author_name·body·is_admin(관리자 jshi516@gmail.com 댓글 = 1 → '관리자' 배지)·created_at·ip_hash·is_hidden
+   · 데모/샘플 글 0건 — 새 DB 도 항상 비어 있고, 글 0건이면 친절한 빈 상태 안내만 표시 (구DB 재오픈 시 자동 생성 · 기존 데이터 보존)
+  [server.js — 공개 API]
+   · GET /api/feedback — 페이지네이션(page·limit)·category/status 필터·숨김 제외 · 비밀글은 제목 '🔒 비밀글입니다.'·본문 '' 로 마스킹(작성자 본인 Google 로그인 또는 관리자만 원문) · comment_count 포함 · contact_email/ip_hash/user_id 절대 미반환
+   · GET /api/feedback/:id — 비밀글은 작성자 본인/관리자만 200, 그 외 403 secret_post · 숨김 글은 404
+   · POST /api/feedback — 비로그인 닉네임 가능 · 허니팟(website) · IP 해시 레이트리밋(10분 5건) · 이름20/제목100/내용2000/이메일120자 검증 · 로그인 시 이름 자동 채움 + user_id 연결
+   · GET/POST /api/feedback/:id/comments — 공개 글 누구나(숨김 제외) · 비밀글은 작성자 본인/관리자만(그 외 403) · 댓글 작성 허니팟 + IP 해시 레이트리밋(10분 10건) · 관리자 댓글 is_admin=1
+   · Google 로그인 next=feedback → /feedback.html?login= 로 복귀
+  [server.js — 관리자 API (requireAdmin · ADMIN_EMAIL 단일 잠금 · 무인증 401 · 타인 403)]
+   · GET /api/admin/feedback — 전체 목록(비밀글 원문·선택 이메일·숨김 댓글 포함 · status/category/q 필터) + counts(전체·상태별·미처리·숨김)
+   · PATCH /api/admin/feedback/:id — status 변경 · admin_reply 작성/수정(admin_replied_at 기록, 비우면 null) · is_hidden 숨김/복구
+   · DELETE /api/admin/feedback/:id — 글 완전 삭제(댓글 동반 삭제)
+   · PATCH /api/admin/feedback/comments/:commentId — 댓글 숨김/복구 · DELETE — 댓글 완전 삭제
+  [public/feedback.html · public/feedback.js · public/feedback.css (신규)]
+   · legal.css·guides.css 재사용 + feedback.css · 다크/라이트 대응 · 인라인 스크립트/핸들러/style 0 (CSP script-src 'self' 유지)
+   · 상단 소개 + 작성 폼(유형 칩 4종 · 닉네임 · 선택 이메일(비공개) · 제목 · 내용 + 글자 수 · 🔒 비밀글로 작성(로그인 없이 쓴 비밀글은 관리자만 확인 안내) · 허니팟 · 'API 키·웹훅 주소·비밀번호는 적지 마세요' 경고)
+   · 목록 — 유형/상태 필터 · 페이지네이션 · 상태 배지(접수됨/검토·작업 중/반영 완료/답변 완료) · 🛡️ 관리자 답변 박스 · 비밀글 마스킹 · 글마다 '💬 댓글 N' 토글 → 댓글 목록 + 작성 폼(닉네임·내용·허니팟·경고)
+   · 관리자 댓글은 노란 '관리자' 배지 + 다른 배경/테두리로 또렷하게 구분 · 모든 동적 문자열 textContent 만 사용(innerHTML 0)
+   · Google 로그인(next=feedback) → 내가 쓴 비밀글 다시 열람 · 로그아웃
+  [public/admin.html · public/admin.js · public/admin.css]
+   · '💬 피드백 관리' 섹션 — 미처리/전체 건수 배지 · 상태/유형 필터 · 검색 · 공개 게시판 링크
+   · 카드마다 비밀글 원문·선택 이메일(관리자만) · 상태 드롭다운 · 답변 입력/저장 · 숨김/복구 · 삭제(확인) · '💬 댓글 N' → 댓글 목록(숨김 표시 · 숨김/복구 · 삭제(확인)) + 관리자 댓글 작성
+  [내비 · i18n · sitemap]
+   · 첫 화면 상단 내비·푸터 + 공개 문서 14장(소개·FAQ·정책 3장·가이드 9장) 상/하단 내비에 '피드백' 링크 · i18n.js EN '피드백': 'Feedback'
+   · sitemap.xml 에 https://biseotalk.com/feedback.html 추가 (15 → 16 URL)
+   · SW_CACHE·정적 자산 버전 20270103-1 일괄 갱신
+  [검증] tests/biseotalk.test.js 섹션 43 추가(308건) — DB 스키마/구DB 마이그레이션 · 마크업/CSP · 공개/비밀글 마스킹 · 이메일·IP해시·user_id 비노출 · 허니팟·레이트리밋(429) ·
+         관리자 401/403 · 상태/답변/숨김/삭제 · 댓글 CRUD·is_admin·comment_count · XSS 문자열은 JSON 데이터로만 · sitemap 16 URL
+         자동 검증 4978건 통과 · Playwright E2E 61/61 (데스크톱 1280×1000 · 모바일 390×844 · 관리자 페이지 — 임시 DB만 사용, 라이브 DB 무변경)
+         · 스크린샷 downloads/biseotalk_feedback_desktop.png · downloads/biseotalk_feedback_mobile.png · downloads/biseotalk_admin_feedback_desktop.png · ?v=20270103-1
+
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
   · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store

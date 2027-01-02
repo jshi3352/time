@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>피드백 게시판 · 비서톡</title>
+  <meta name="description" content="비서톡을 쓰다가 불편했던 점, 오류 제보, 기능 제안, 칭찬을 자유롭게 남겨 주세요. 비밀글과 관리자 답변, 댓글로 함께 이야기할 수 있습니다.">
+  <link rel="canonical" href="https://biseotalk.com/feedback.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="비서톡">
+  <meta property="og:title" content="피드백 게시판 · 비서톡">
+  <meta property="og:description" content="비서톡을 쓰다가 불편했던 점, 오류 제보, 기능 제안, 칭찬을 자유롭게 남겨 주세요. 비밀글과 관리자 답변, 댓글로 함께 이야기할 수 있습니다.">
+  <meta property="og:url" content="https://biseotalk.com/feedback.html">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="피드백 게시판 · 비서톡">
+  <meta name="twitter:description" content="비서톡을 쓰다가 불편했던 점, 오류 제보, 기능 제안, 칭찬을 자유롭게 남겨 주세요. 비밀글과 관리자 답변, 댓글로 함께 이야기할 수 있습니다.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
+  <script src="/theme.js?v=20270103-1"></script>
+  <link rel="stylesheet" href="/legal.css?v=20270103-1">
+  <link rel="stylesheet" href="/cookie.css?v=20270103-1">
+  <link rel="stylesheet" href="/guides/guides.css?v=20270103-1">
+  <link rel="stylesheet" href="/feedback.css?v=20270103-1">
+</head>
+<body class="legal-body guide-body feedback-body">
+  <div class="legal-wrap">
+    <header class="legal-top">
+      <a class="legal-brand" href="/"><span class="legal-brand-mark" aria-hidden="true">💬</span><span>비서톡</span></a>
+      <nav class="legal-nav" aria-label="주요 메뉴">
+        <a href="/">홈</a>
+        <a href="/guides/">가이드</a>
+        <a href="/about.html">소개</a>
+        <a href="/faq.html">FAQ</a>
+        <a href="/feedback.html" aria-current="page">피드백</a>
+      </nav>
+    </header>
+
+    <main class="legal-card guide-article feedback-card">
+      <nav class="breadcrumb" aria-label="둘러보기">
+        <a href="/">홈</a><span aria-hidden="true">›</span>
+        <span aria-current="page">피드백 게시판</span>
+      </nav>
+      <span class="legal-badge">💬 피드백 게시판</span>
+      <h1 class="legal-title">피드백 게시판</h1>
+      <p class="legal-meta">최종 수정 2027-01-03 · 운영 비서톡 · 비밀글 · 관리자 답변 · 댓글</p>
+      <p class="legal-lead">비서톡을 쓰다가 <strong>불편했던 점·오류·갖고 싶은 기능·칭찬</strong>을 편하게 남겨 주세요. 남겨 주신 글은 운영자가 직접 읽고 답변드려요. <strong>🔒 비밀글</strong>로 남기면 작성자 본인과 관리자만 내용을 볼 수 있고, <strong>댓글</strong>로 함께 이야기를 이어 갈 수 있어요.</p>
+
+      <div class="fb-account" id="fb-account" aria-live="polite">
+        <span class="fb-account-text" id="fb-account-text">Google 로그인 없이도 닉네임만으로 글을 남길 수 있어요.</span>
+        <a class="fb-account-btn" id="fb-login-link" href="/api/auth/google/start?next=feedback" hidden>Google 로그인</a>
+      </div>
+
+      <!-- ── 피드백 작성 ─────────────────────────────────────────────── -->
+      <section class="fb-form-section" id="fb-write" aria-label="피드백 남기기">
+        <h2 class="fb-section-title">✍️ 피드백 남기기</h2>
+        <form id="fb-form" class="fb-form" novalidate>
+          <div class="fb-field">
+            <span class="fb-label" id="fb-category-label">유형</span>
+            <div class="fb-cats" role="radiogroup" aria-labelledby="fb-category-label">
+              <label class="fb-cat"><input type="radio" name="category" value="bug" checked><span class="fb-cat-chip">🐞 오류 제보</span></label>
+              <label class="fb-cat"><input type="radio" name="category" value="feature"><span class="fb-cat-chip">✨ 기능 제안</span></label>
+              <label class="fb-cat"><input type="radio" name="category" value="question"><span class="fb-cat-chip">❓ 이용 문의</span></label>
+              <label class="fb-cat"><input type="radio" name="category" value="praise"><span class="fb-cat-chip">💖 칭찬·후기</span></label>
+            </div>
+          </div>
+          <div class="fb-row">
+            <div class="fb-field">
+              <label class="fb-label" for="fb-name">닉네임 <span class="fb-req">필수</span></label>
+              <input id="fb-name" class="fb-input" type="text" maxlength="20" placeholder="예: 성환" autocomplete="nickname">
+            </div>
+            <div class="fb-field">
+              <label class="fb-label" for="fb-email">이메일 <span class="fb-opt">선택 · 답변 안내용 (비공개)</span></label>
+              <input id="fb-email" class="fb-input" type="email" maxlength="120" placeholder="답변 받을 이메일" autocomplete="email">
+            </div>
+          </div>
+          <div class="fb-field">
+            <label class="fb-label" for="fb-title">제목 <span class="fb-req">필수</span></label>
+            <input id="fb-title" class="fb-input" type="text" maxlength="100" placeholder="한 줄로 요약해 주세요">
+          </div>
+          <div class="fb-field">
+            <label class="fb-label" for="fb-body">내용 <span class="fb-req">필수</span></label>
+            <textarea id="fb-body" class="fb-input fb-textarea" rows="5" maxlength="2000" placeholder="어떤 상황에서 무엇이 불편했는지 적어 주세요. 재현 순서를 함께 적어 주시면 큰 도움이 돼요."></textarea>
+            <div class="fb-counter"><span id="fb-body-count">0</span> / 2000</div>
+          </div>
+          <label class="fb-secret" for="fb-secret">
+            <input id="fb-secret" type="checkbox">
+            <span>🔒 비밀글로 작성
+              <span class="fb-secret-hint">비밀글은 나(Google 로그인한 작성자)와 관리자만 볼 수 있어요. 로그인 없이 쓴 비밀글은 관리자만 확인할 수 있어요.</span>
+            </span>
+          </label>
+          <div class="fb-hp" aria-hidden="true">
+            <label for="fb-website">웹사이트 (비워 두세요)</label>
+            <input id="fb-website" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
+          <p class="fb-warn">⚠️ API 키·웹훅 주소·비밀번호는 적지 마세요. 이메일은 답변 안내에만 쓰이고 목록에 공개되지 않아요.</p>
+          <div class="fb-form-foot">
+            <span class="fb-msg" id="fb-form-msg" role="status" aria-live="polite"></span>
+            <button class="fb-submit" id="fb-submit" type="submit">피드백 남기기</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ── 피드백 목록 ─────────────────────────────────────────────── -->
+      <section class="fb-list-section" id="fb-list-section" aria-label="받은 피드백">
+        <div class="fb-list-head">
+          <h2 class="fb-section-title">📬 받은 피드백 <span class="fb-total" id="fb-total"></span></h2>
+          <div class="fb-filters">
+            <label class="fb-filter"><span>유형</span>
+              <select id="fb-filter-category" class="fb-select" aria-label="유형 필터">
+                <option value="">전체 유형</option>
+                <option value="bug">🐞 오류 제보</option>
+                <option value="feature">✨ 기능 제안</option>
+                <option value="question">❓ 이용 문의</option>
+                <option value="praise">💖 칭찬·후기</option>
+              </select>
+            </label>
+            <label class="fb-filter"><span>상태</span>
+              <select id="fb-filter-status" class="fb-select" aria-label="상태 필터">
+                <option value="">전체 상태</option>
+                <option value="open">접수됨</option>
+                <option value="in_progress">검토·작업 중</option>
+                <option value="done">반영 완료</option>
+                <option value="closed">답변 완료</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <p class="fb-list-msg" id="fb-list-msg" role="status" aria-live="polite"></p>
+        <div id="fb-list" class="fb-list"></div>
+        <p class="fb-empty" id="fb-empty" hidden>아직 남겨진 피드백이 없어요. 첫 번째 이야기를 들려주세요!</p>
+        <nav class="fb-pagination" id="fb-pagination" aria-label="페이지 이동" hidden></nav>
+      </section>
+    </main>
+
+    <footer class="legal-foot">
+      <nav class="legal-links" aria-label="사이트 안내 및 정책">
+        <a href="/guides/">가이드</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/about.html">소개</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/faq.html">FAQ</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/feedback.html">피드백</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/privacy.html">개인정보처리방침</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/terms.html">이용약관</a><span class="legal-sep" aria-hidden="true">·</span>
+        <a href="/cookies.html">쿠키 안내</a><span class="legal-sep" aria-hidden="true">·</span>
+        <button id="btn-cookie-settings" class="legal-footer-link-btn" type="button">쿠키 설정 변경</button>
+      </nav>
+      <p class="legal-foot-note">© 2027 비서톡 · 친구도 내 AI 비서들도 한 방에</p>
+    </footer>
+  </div>
+  <div id="fb-toast" class="fb-toast-root" aria-live="polite"></div>
+  <script src="/cookie.js?v=20270103-1"></script>
+  <script src="/feedback.js?v=20270103-1"></script>
+</body>
+</html>

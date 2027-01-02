@@ -7,7 +7,7 @@
   <title>비서톡 관리자</title>
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%9B%A1%EF%B8%8F%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/admin.css?v=20270102-14">
+  <link rel="stylesheet" href="/admin.css?v=20270103-1">
 </head>
 <body class="admin-body">
   <div id="admin-app">
@@ -259,6 +259,42 @@ ADMIN_EMAIL=관리자_구글_이메일@gmail.com</pre>
           </div>
         </section>
 
+        <!-- 💬 피드백 관리 (비밀글 원문·선택 이메일·댓글 숨김/삭제·관리자 댓글) -->
+        <section class="panel feedback-panel" id="feedback-panel" aria-label="피드백 관리">
+          <div class="sec-head feedback-head">
+            <div class="feedback-head-left">
+              <h2 class="sec-title">💬 피드백 관리</h2>
+              <span id="feedback-badge" class="fb-count-badge" hidden></span>
+              <a class="fb-admin-public-link" href="/feedback.html" target="_blank" rel="noopener">공개 게시판 열기 ↗</a>
+            </div>
+            <div class="feedback-tools">
+              <select id="fb-admin-filter-status" class="input fb-admin-select" aria-label="피드백 상태 필터">
+                <option value="">전체 상태</option>
+                <option value="open">접수됨</option>
+                <option value="in_progress">검토·작업 중</option>
+                <option value="done">반영 완료</option>
+                <option value="closed">답변 완료</option>
+              </select>
+              <select id="fb-admin-filter-category" class="input fb-admin-select" aria-label="피드백 유형 필터">
+                <option value="">전체 유형</option>
+                <option value="bug">🐞 오류 제보</option>
+                <option value="feature">✨ 기능 제안</option>
+                <option value="question">❓ 이용 문의</option>
+                <option value="praise">💖 칭찬·후기</option>
+              </select>
+              <div class="search-box">
+                <span class="search-ico" aria-hidden="true">🔍</span>
+                <input id="fb-admin-search" class="input search-input" type="search" maxlength="60" placeholder="제목 · 내용 · 작성자 · 이메일 검색" autocomplete="off" aria-label="피드백 검색">
+              </div>
+              <button id="btn-refresh-feedback" class="btn btn-ghost btn-sm" type="button">↻ 새로고침</button>
+            </div>
+          </div>
+          <p class="panel-desc">사용자가 남긴 피드백이에요. 상태 변경·관리자 답변·숨김/복구·삭제와 댓글 관리를 할 수 있어요. <strong>비밀글 원문과 선택 이메일은 이 관리자 화면에서만</strong> 보여요.</p>
+          <div id="feedback-list" class="fb-admin-list"></div>
+          <p id="feedback-empty" class="rooms-empty" hidden>표시할 피드백이 없어요.</p>
+          <p id="feedback-error" class="rooms-error" hidden></p>
+        </section>
+
         <!-- 방 목록 -->
         <section class="panel" aria-label="방 목록">
           <div class="sec-head rooms-head">
@@ -319,6 +355,6 @@ ADMIN_EMAIL=관리자_구글_이메일@gmail.com</pre>
   </div>
 
   <div id="admin-toast" class="toast-root" aria-live="polite"></div>
-  <script src="/admin.js?v=20270102-14"></script>
+  <script src="/admin.js?v=20270103-1"></script>
 </body>
 </html>

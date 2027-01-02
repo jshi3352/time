@@ -12,6 +12,13 @@
   const AD_SLOT_KEYS = ['homeFooter', 'roomTop', 'shareFooter'];
   const AD_PUBLISHER_RE = /^ca-pub-\d{10,20}$/;
   const AD_SLOT_RE = /^\d{6,20}$/;
+  const FB_CATS = {
+    bug: { label: '🐞 오류 제보', cls: 'bug' },
+    feature: { label: '✨ 기능 제안', cls: 'feature' },
+    question: { label: '❓ 이용 문의', cls: 'question' },
+    praise: { label: '💖 칭찬·후기', cls: 'praise' },
+  };
+  const FB_ST = { open: '접수됨', in_progress: '검토·작업 중', done: '반영 완료', closed: '답변 완료' };
 
   const S = {
     token: '',
@@ -21,8 +28,13 @@
     rooms: [],
     settings: { enabled: false, text: '' },
     ads: null,
+    feedback: [],
+    feedbackCounts: { total: 0, pending: 0, open: 0, in_progress: 0, done: 0, closed: 0, hidden: 0 },
+    feedbackFilter: { status: '', category: '', q: '' },
+    feedbackOpen: {},
+    feedbackBusy: false,
     search: '',
-    pendingDelete: null,
+    pendingDelete: null, 
     savingBanner: false,
     savingAds: false,
     extractingSnippet: false,
@@ -125,7 +137,7 @@
     S.token = t || '';
     try { if (t) localStorage.setItem(SESSION_KEY, t); else localStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
   }
-  function clearSession() { saveToken(''); S.user = null; S.overview = null; S.rooms = []; }
+  function clearSession() { saveToken(''); S.user = null; S.overview = null; S.rooms = []; S.feedback = []; S.feedbackOpen = {}; }
 
   /* ── 화면 전환 ───────────────────────────────────────────────────── */
   function showScreen(name) {
@@ -204,7 +216,7 @@
     if (chip) chip.textContent = '👤 ' + ((S.user && S.user.email) || '관리자');
     showScreen('admin-dashboard');
     renderOverview();
-    await Promise.all([loadSettings(), loadAds(), loadRooms()]);
+    await Promise.all([loadSettings(), loadAds(), loadRooms(), loadFeedback()]);
   }
 
   /* ── 운영 요약 카드 ──────────────────────────────────────────────── */
@@ -575,23 +587,211 @@
     }
   }
 
+  /* ── 💬 피드백 관리 ─────────────────────────────────────────────── */
+  async function loadFeedback() {
+    try {
+      const res = await api('/api/admin/feedback');
+      S.feedback = Array.isArray(res.posts) ? res.posts : [];
+      S.feedbackCounts = Object.assign({ total: 0, pending: 0, open: 0, in_progress: 0, done: 0, closed: 0, hidden: 0 }, res.counts || {});
+      const errBox = $('#feedback-error');
+      if (errBox) errBox.hidden = true;
+      renderFeedback();
+    } catch (e) {
+      const errBox = $('#feedback-error');
+      if (errBox) { errBox.textContent = e.message || '피드백을 불러오지 못했어요.'; errBox.hidden = false; }
+      handleAdminError(e);
+    }
+  }
+
+  function filteredFeedback() {
+    const f = S.feedbackFilter;
+    const q = String(f.q || '').trim().toLowerCase();
+    return S.feedback.filter((p) => {
+      if (f.status && p.status !== f.status) return false;
+      if (f.category && p.category !== f.category) return false;
+      if (q) {
+        const hay = [p.id, p.title, p.body, p.authorName, p.contactEmail, p.adminReply].map((x) => String(x || '').toLowerCase()).join('\n');
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderFeedback() {
+    const listEl = $('#feedback-list');
+    const empty = $('#feedback-empty');
+    const badge = $('#feedback-badge');
+    if (!listEl) return;
+    const c = S.feedbackCounts || {};
+    if (badge) {
+      badge.hidden = false;
+      badge.textContent = '미처리 ' + fmtCount(c.pending) + '건 · 전체 ' + fmtCount(c.total) + '건';
+      badge.className = 'fb-count-badge' + ((Number(c.pending) || 0) === 0 ? ' zero' : '');
+    }
+    const list = filteredFeedback();
+    clear(listEl);
+    if (empty) empty.hidden = list.length > 0;
+    for (const p of list) listEl.append(renderFeedbackPost(p));
+  }
+
+  function renderAdminComment(p, c) {
+    const actions = el('div', { class: 'fb-admin-comment-actions' },
+      el('button', {
+        class: 'fb-admin-btn warn', type: 'button', 'data-action': 'toggle-comment-hidden', 'data-comment-id': c.id,
+        onClick: () => toggleCommentHidden(c),
+      }, c.isHidden ? '댓글 복구' : '댓글 숨김'),
+      el('button', {
+        class: 'fb-admin-btn danger', type: 'button', 'data-action': 'delete-comment', 'data-comment-id': c.id,
+        onClick: () => deleteComment(c),
+      }, '댓글 삭제')
+    );
+    return el('div', { class: 'fb-admin-comment' + (c.isAdmin ? ' is-admin' : '') + (c.isHidden ? ' is-hidden' : ''), 'data-comment-id': c.id },
+      el('div', { class: 'fb-admin-comment-head' },
+        el('span', { class: 'fb-admin-comment-who' },
+          el('span', { class: 'fb-admin-comment-author', text: c.authorName || '익명' }),
+          c.isAdmin ? el('span', { class: 'fb-admin-admin-badge', text: '관리자' }) : null,
+          c.isHidden ? el('span', { class: 'fb-admin-tag hidden', text: '숨김' }) : null
+        ),
+        el('span', { class: 'fb-admin-comment-time', text: fmtDateTime(c.createdAt) })
+      ),
+      el('div', { class: 'fb-admin-comment-body', text: c.body }),
+      actions
+    );
+  }
+
+  function renderFeedbackPost(p) {
+    const cat = FB_CATS[p.category] || { label: p.category || '문의', cls: '' };
+    const commentsOpen = !!S.feedbackOpen[p.id];
+    const comments = Array.isArray(p.comments) ? p.comments : [];
+    const badges = el('div', { class: 'fb-admin-badges' },
+      el('span', { class: 'fb-admin-tag ' + cat.cls, text: cat.label }),
+      el('span', { class: 'fb-admin-tag status-' + (p.status || 'open'), text: FB_ST[p.status] || p.status }),
+      p.isSecret ? el('span', { class: 'fb-admin-tag secret', text: '🔒 비밀글' }) : null,
+      p.isHidden ? el('span', { class: 'fb-admin-tag hidden', text: '숨김됨' }) : null
+    );
+    const head = el('div', { class: 'fb-admin-post-head' }, badges,
+      el('span', { class: 'fb-admin-time' }, el('span', { class: 'fb-admin-id', text: p.id + ' · ' }), fmtDateTime(p.createdAt))
+    );
+    const meta = el('div', { class: 'fb-admin-meta' },
+      el('span', null, '작성자 ', el('strong', { text: p.authorName || '익명' })),
+      p.contactEmail ? el('span', { class: 'fb-admin-email', text: '✉️ ' + p.contactEmail }) : el('span', { text: '✉️ 이메일 없음' }),
+      el('span', { text: p.userId ? '👤 Google 로그인 작성' : '비로그인 작성' })
+    );
+    const bodyEl = el('div', { class: 'fb-admin-body', text: p.body || '' });
+    const replyInput = el('textarea', { class: 'input admin-textarea fb-admin-reply-input', rows: '2', maxlength: '3000', placeholder: '사용자에게 남길 관리자 답변을 적어 주세요.', 'aria-label': (p.title || p.id) + ' 관리자 답변' });
+    replyInput.value = p.adminReply || '';
+    const replyBox = el('div', { class: 'fb-admin-reply-box' },
+      el('span', { class: 'fb-admin-reply-label' }, '🛡️ 관리자 답변', p.adminRepliedAt ? el('span', { text: ' · ' + fmtDateTime(p.adminRepliedAt) + ' 저장됨' }) : null),
+      replyInput
+    );
+    const saveReplyBtn = el('button', { class: 'fb-admin-btn primary', type: 'button', 'data-action': 'save-reply', 'data-post-id': p.id, onClick: () => saveFeedbackReply(p.id, replyInput) }, '답변 저장');
+    const statusSel = el('select', { class: 'input fb-admin-select fb-admin-status', 'aria-label': (p.title || p.id) + ' 상태 변경' });
+    for (const key of Object.keys(FB_ST)) {
+      const opt = el('option', { value: key, text: FB_ST[key] });
+      if ((p.status || 'open') === key) opt.selected = true;
+      statusSel.append(opt);
+    }
+    statusSel.addEventListener('change', () => changeFeedbackStatus(p.id, statusSel.value));
+    const controls = el('div', { class: 'fb-admin-controls' },
+      el('div', { class: 'fb-admin-actions' },
+        statusSel,
+        saveReplyBtn,
+        el('button', { class: 'fb-admin-btn warn', type: 'button', 'data-action': 'toggle-hidden', 'data-post-id': p.id, onClick: () => toggleFeedbackHidden(p) }, p.isHidden ? '숨김 복구' : '숨김'),
+        el('button', { class: 'fb-admin-btn danger', type: 'button', 'data-action': 'delete-post', 'data-post-id': p.id, onClick: () => deleteFeedbackPost(p) }, '삭제')
+      ),
+      el('button', {
+        class: 'fb-admin-btn fb-admin-comments-toggle', type: 'button', 'data-action': 'toggle-comments', 'data-post-id': p.id,
+        'aria-expanded': commentsOpen ? 'true' : 'false', onClick: () => toggleFeedbackComments(p.id),
+      }, '💬 댓글 ' + comments.length)
+    );
+    const article = el('article', { class: 'fb-admin-post' + (p.isHidden ? ' is-hidden' : ''), 'data-post-id': p.id }, head,
+      el('h3', { class: 'fb-admin-post-title', text: p.title || '(제목 없음)' }), meta, bodyEl, replyBox, controls
+    );
+    if (commentsOpen) {
+      const panel = el('div', { class: 'fb-admin-comments', id: 'fb-admin-comments-' + p.id });
+      if (!comments.length) panel.append(el('p', { class: 'fb-admin-empty-comments', text: '아직 댓글이 없어요.' }));
+      for (const c of comments) panel.append(renderAdminComment(p, c));
+      const cInput = el('textarea', { class: 'input admin-textarea fb-admin-comment-input', rows: '2', maxlength: '500', placeholder: '관리자 댓글을 남겨 보세요. (관리자 배지로 표시돼요)', 'aria-label': (p.title || p.id) + ' 관리자 댓글' });
+      const cBtn = el('button', { class: 'fb-admin-btn primary', type: 'button', 'data-action': 'submit-admin-comment', 'data-post-id': p.id }, '관리자 댓글 등록');
+      cBtn.addEventListener('click', () => submitAdminComment(p.id, cInput, cBtn));
+      panel.append(el('div', { class: 'fb-admin-comment-form' },
+        cInput,
+        el('div', { class: 'fb-admin-comment-foot' },
+          el('span', { class: 'fb-admin-comment-warn', text: '⚠️ 댓글에 API 키·웹훅 주소·비밀번호를 적지 마세요.' }),
+          cBtn
+        )
+      ));
+      article.append(panel);
+    }
+    return article;
+  }
+
+  async function feedbackAction(fn, successMsg) {
+    if (S.feedbackBusy) return;
+    S.feedbackBusy = true;
+    try {
+      await fn();
+    } catch (e) {
+      if (e.status === 401 || e.status === 403 || e.status === 503) { handleAdminError(e); return; }
+      toast(e.message || '처리하지 못했어요.');
+      return;
+    } finally {
+      S.feedbackBusy = false;
+    }
+    await loadFeedback();
+    if (successMsg) toast(successMsg);
+  }
+  function saveFeedbackReply(postId, input) {
+    const text = input ? input.value : '';
+    feedbackAction(() => api('/api/admin/feedback/' + encodeURIComponent(postId), { method: 'PATCH', body: { adminReply: text } }), text.trim() ? '관리자 답변을 저장했어요.' : '관리자 답변을 비웠어요.');
+  }
+  function changeFeedbackStatus(postId, value) {
+    feedbackAction(() => api('/api/admin/feedback/' + encodeURIComponent(postId), { method: 'PATCH', body: { status: value } }), '피드백 상태를 변경했어요.');
+  }
+  function toggleFeedbackHidden(p) {
+    feedbackAction(() => api('/api/admin/feedback/' + encodeURIComponent(p.id), { method: 'PATCH', body: { isHidden: !p.isHidden } }), p.isHidden ? '피드백을 복구했어요.' : '피드백을 숨겼어요.');
+  }
+  function deleteFeedbackPost(p) {
+    if (!window.confirm('이 피드백 글과 댓글을 완전히 삭제할까요? 되돌릴 수 없어요.')) return;
+    feedbackAction(() => api('/api/admin/feedback/' + encodeURIComponent(p.id), { method: 'DELETE' }), '피드백을 삭제했어요.');
+  }
+  function toggleCommentHidden(c) {
+    feedbackAction(() => api('/api/admin/feedback/comments/' + encodeURIComponent(c.id), { method: 'PATCH', body: { isHidden: !c.isHidden } }), c.isHidden ? '댓글을 복구했어요.' : '댓글을 숨겼어요.');
+  }
+  function deleteComment(c) {
+    if (!window.confirm('이 댓글을 완전히 삭제할까요? 되돌릴 수 없어요.')) return;
+    feedbackAction(() => api('/api/admin/feedback/comments/' + encodeURIComponent(c.id), { method: 'DELETE' }), '댓글을 삭제했어요.');
+  }
+  function submitAdminComment(postId, input) {
+    const body = (input ? input.value : '').trim();
+    if (!body) { toast('관리자 댓글 내용을 적어 주세요.'); if (input) input.focus(); return; }
+    feedbackAction(() => api('/api/feedback/' + encodeURIComponent(postId) + '/comments', { method: 'POST', body: { body: body } }), '관리자 댓글을 등록했어요.');
+  }
+  function toggleFeedbackComments(postId) {
+    S.feedbackOpen[postId] = !S.feedbackOpen[postId];
+    renderFeedback();
+  }
+
   /* ── 새로고침 ────────────────────────────────────────────────────── */
   async function reloadAll(silent) {
     if (S.loading) return;
     S.loading = true;
-    const btns = [$('#btn-refresh'), $('#btn-refresh-rooms')].filter(Boolean);
+    const btns = [$('#btn-refresh'), $('#btn-refresh-rooms'), $('#btn-refresh-feedback')].filter(Boolean);
     for (const b of btns) b.disabled = true;
     try {
-      const [ov, st, rm, ad] = await Promise.all([api('/api/admin/overview'), api('/api/admin/settings'), api('/api/admin/rooms'), api('/api/admin/ads')]);
+      const [ov, st, rm, ad, fb] = await Promise.all([api('/api/admin/overview'), api('/api/admin/settings'), api('/api/admin/rooms'), api('/api/admin/ads'), api('/api/admin/feedback')]);
       S.overview = ov;
       S.user = ov.admin || S.user;
       S.settings = { enabled: !!(st.banner && st.banner.enabled), text: (st.banner && st.banner.text) || '' };
       S.rooms = Array.isArray(rm.rooms) ? rm.rooms : [];
       S.ads = ad.ads || defaultAds();
+      S.feedback = Array.isArray(fb.posts) ? fb.posts : [];
+      S.feedbackCounts = Object.assign({ total: 0, pending: 0, open: 0, in_progress: 0, done: 0, closed: 0, hidden: 0 }, fb.counts || {});
       renderOverview();
       applySettingsToForm();
       applyAdsForm();
       renderRooms();
+      renderFeedback();
       if (!silent) toast('최신 상태로 새로고침했어요.');
     } catch (e) {
       handleAdminError(e);
@@ -645,6 +845,16 @@
     if (adsExtractBtn) adsExtractBtn.addEventListener('click', extractSnippet);
     const adsSaveBtn = $('#btn-save-ads');
     if (adsSaveBtn) adsSaveBtn.addEventListener('click', saveAds);
+
+    /* 💬 피드백 필터·검색·새로고침 */
+    const fbStatus = $('#fb-admin-filter-status');
+    if (fbStatus) fbStatus.addEventListener('change', () => { S.feedbackFilter.status = fbStatus.value || ''; renderFeedback(); });
+    const fbCat = $('#fb-admin-filter-category');
+    if (fbCat) fbCat.addEventListener('change', () => { S.feedbackFilter.category = fbCat.value || ''; renderFeedback(); });
+    const fbSearch = $('#fb-admin-search');
+    if (fbSearch) fbSearch.addEventListener('input', () => { S.feedbackFilter.q = fbSearch.value || ''; renderFeedback(); });
+    const fbRefresh = $('#btn-refresh-feedback');
+    if (fbRefresh) fbRefresh.addEventListener('click', () => reloadAll(false));
 
     const searchEl = $('#room-search');
     if (searchEl) searchEl.addEventListener('input', () => { S.search = searchEl.value; renderRooms(); });

@@ -1568,8 +1568,9 @@ async function createBiseoServer(options) {
     if (!googleEnabled) return sendError(res, 503, 'google_not_configured', '구글 로그인은 아직 설정 대기 중이에요.');
     const redirectUri = publicBaseUrl(req) + '/api/auth/google/callback';
     const statePayload = { n: cryptoSvc.randomId('', 8), exp: now() + 10 * 60 * 1000 };
-    // 🛡️ 관리자 페이지에서 시작한 로그인은 콜백 후 /admin.html 로 돌려보낸다
+    // 🛡️ 관리자 페이지에서 시작한 로그인은 콜백 후 /admin.html 로, 피드백 게시판에서 시작한 로그인은 /feedback.html 로 돌려보낸다
     if (String(req.query.next || '') === 'admin') statePayload.next = 'admin';
+    else if (String(req.query.next || '') === 'feedback') statePayload.next = 'feedback';
     const state = signState(statePayload);
     const url = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=' + encodeURIComponent(googleClientId)
       + '&redirect_uri=' + encodeURIComponent(redirectUri) + '&response_type=code&scope=' + encodeURIComponent('openid email profile')
@@ -1609,7 +1610,7 @@ async function createBiseoServer(options) {
         user = db.get('SELECT * FROM users WHERE id = ?', [uid]);
       }
       const session = issueSession(user.id);
-      const loginPath = st.next === 'admin' ? '/admin.html?login=' : '/?login=';
+      const loginPath = st.next === 'admin' ? '/admin.html?login=' : (st.next === 'feedback' ? '/feedback.html?login=' : '/?login=');
       return res.redirect(302, loginPath + encodeURIComponent(session));
     } catch (e) {
       if (!silent) console.error('[biseotalk] google callback error:', e && e.message);
@@ -3079,6 +3080,367 @@ async function createBiseoServer(options) {
     });
   });
 
+  /* ══════════════════════════════════════════════════════════════════
+     2027-01-03 — 💬 사용자 피드백 게시판 (비밀글 · 관리자 답변 · 댓글)
+     · 공개 목록/단건/댓글: 비밀글은 작성자 본인(Google 로그인) 또는 관리자만 원문
+     · contact_email · ip_hash · user_id 는 공개 응답에 절대 포함하지 않는다
+     · 글/댓글 작성: 허니팟 + IP 해시(SHA-256) 레이트리밋 + 길이·필수값 검증
+     · 관리자(jshi516@gmail.com 단일 잠금 · requireAdmin): 상태·답변·숨김·삭제 + 댓글 관리
+     ══════════════════════════════════════════════════════════════════ */
+  const FB_CATEGORIES = ['bug', 'feature', 'question', 'praise'];
+  const FB_STATUSES = ['open', 'in_progress', 'done', 'closed'];
+  const FB_NAME_MAX = 20;
+  const FB_TITLE_MAX = 100;
+  const FB_BODY_MAX = 2000;
+  const FB_EMAIL_MAX = 120;
+  const FB_COMMENT_MAX = 500;
+  const FB_REPLY_MAX = 3000;
+  const FB_RATE_LIMIT = Math.max(1, Math.floor(Number(opts.feedbackRateLimit) || 5));
+  const FB_RATE_WINDOW_MS = Math.max(1000, Math.floor(Number(opts.feedbackRateWindowMs) || 10 * 60 * 1000));
+  const FB_COMMENT_RATE_LIMIT = Math.max(1, Math.floor(Number(opts.feedbackCommentRateLimit) || 10));
+  const feedbackPostLimiter = new personalWebhook.RateLimiter({ limit: FB_RATE_LIMIT, windowMs: FB_RATE_WINDOW_MS, now });
+  const feedbackCommentLimiter = new personalWebhook.RateLimiter({ limit: FB_COMMENT_RATE_LIMIT, windowMs: FB_RATE_WINDOW_MS, now });
+
+  function feedbackClientIp(req) {
+    const cf = req.headers['cf-connecting-ip'];
+    if (cf) return String(cf).split(',')[0].trim();
+    const xff = req.headers['x-forwarded-for'];
+    if (xff) return String(xff).split(',')[0].trim();
+    return String((req.socket && req.socket.remoteAddress) || req.ip || 'unknown');
+  }
+  /** 원문 IP 는 저장하지 않는다 — 레이트리밋 키로만 쓰는 단방향 SHA-256 해시 */
+  function feedbackIpHash(req) {
+    return cryptoSvc.sha256('feedback-ip:' + feedbackClientIp(req));
+  }
+  /** 요청의 Google 로그인 세션(선택)과 관리자 여부 — 세션이 없으면 익명으로 계속 진행 */
+  function feedbackViewer(req) {
+    const s = resolveSession(req);
+    if (!s) return { session: null, user: null, isAdmin: false, userId: null };
+    const isAdmin = Boolean(adminEnabled && s.user.email && String(s.user.email).trim().toLowerCase() === adminEmail);
+    return { session: s, user: s.user, isAdmin, userId: s.user.id };
+  }
+  function feedbackIsOwner(post, viewer) {
+    return !!(post && viewer && viewer.userId && post.user_id && post.user_id === viewer.userId);
+  }
+  function feedbackCommentCount(postId, includeHidden) {
+    const r = includeHidden
+      ? db.get('SELECT COUNT(*) AS n FROM feedback_comments WHERE post_id = ?', [postId])
+      : db.get('SELECT COUNT(*) AS n FROM feedback_comments WHERE post_id = ? AND is_hidden = 0', [postId]);
+    return r ? Number(r.n) || 0 : 0;
+  }
+  function feedbackBool(v) {
+    return v === true || v === 1 || v === '1' || v === 'true' || v === 'on';
+  }
+  /** 공개 응답용 — 비밀글은 작성자 본인·관리자가 아니면 제목·본문·관리자 답변을 절대 내리지 않는다 */
+  function serializeFeedbackPublic(row, viewer, echo) {
+    const owner = feedbackIsOwner(row, viewer);
+    const isAdmin = !!(viewer && viewer.isAdmin);
+    const unlocked = !row.is_secret || owner || isAdmin || !!echo;
+    const canComment = !row.is_secret || owner || isAdmin;
+    if (!unlocked) {
+      return {
+        id: row.id,
+        category: row.category,
+        status: row.status,
+        isSecret: true,
+        masked: true,
+        locked: true,
+        title: '🔒 비밀글입니다.',
+        body: '',
+        authorName: row.author_name,
+        adminReply: '',
+        adminRepliedAt: null,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        comment_count: 0,
+        commentCount: 0,
+        mine: false,
+        canComment: false,
+      };
+    }
+    const count = feedbackCommentCount(row.id, false);
+    return {
+      id: row.id,
+      category: row.category,
+      status: row.status,
+      isSecret: !!row.is_secret,
+      masked: false,
+      locked: false,
+      title: row.title,
+      body: row.body,
+      authorName: row.author_name,
+      adminReply: row.admin_reply || '',
+      adminRepliedAt: row.admin_replied_at || null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      comment_count: count,
+      commentCount: count,
+      mine: owner,
+      canComment: canComment,
+    };
+  }
+  function serializeFeedbackComment(row) {
+    return {
+      id: row.id,
+      postId: row.post_id,
+      authorName: row.author_name,
+      body: row.body,
+      isAdmin: !!row.is_admin,
+      createdAt: row.created_at,
+      isHidden: !!row.is_hidden,
+    };
+  }
+  /** 관리자 응답용 — 비밀글 원문 · 선택 이메일 · 숨김 댓글까지 포함 */
+  function serializeFeedbackAdmin(row) {
+    const comments = db.all('SELECT * FROM feedback_comments WHERE post_id = ? ORDER BY created_at ASC, rowid ASC', [row.id]).map(serializeFeedbackComment);
+    return {
+      id: row.id,
+      userId: row.user_id || null,
+      authorName: row.author_name,
+      contactEmail: row.contact_email || '',
+      category: row.category,
+      title: row.title,
+      body: row.body,
+      isSecret: !!row.is_secret,
+      status: row.status,
+      adminReply: row.admin_reply || '',
+      adminRepliedAt: row.admin_replied_at || null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      isHidden: !!row.is_hidden,
+      commentCount: comments.length,
+      comment_count: comments.length,
+      comments,
+    };
+  }
+
+  /* ── 공개: 피드백 목록 (숨김 제외 · 유형/상태 필터 · 페이지네이션) ── */
+  app.get('/api/feedback', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const viewer = feedbackViewer(req);
+    const rawPage = Math.floor(Number(req.query.page));
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const rawLimit = Math.floor(Number(req.query.limit));
+    const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(50, rawLimit) : 10;
+    const category = FB_CATEGORIES.includes(String(req.query.category || '')) ? String(req.query.category) : '';
+    const status = FB_STATUSES.includes(String(req.query.status || '')) ? String(req.query.status) : '';
+    const where = ['is_hidden = 0'];
+    const params = [];
+    if (category) { where.push('category = ?'); params.push(category); }
+    if (status) { where.push('status = ?'); params.push(status); }
+    const whereSql = where.join(' AND ');
+    const totalRow = db.get('SELECT COUNT(*) AS n FROM feedback_posts WHERE ' + whereSql, params);
+    const total = totalRow ? Number(totalRow.n) || 0 : 0;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const offset = (page - 1) * limit;
+    const rows = db.all('SELECT * FROM feedback_posts WHERE ' + whereSql + ' ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?', params.concat([limit, offset]));
+    res.json({ ok: true, posts: rows.map((r) => serializeFeedbackPublic(r, viewer)), total, page, limit, totalPages, viewer: { loggedIn: !!viewer.user, isAdmin: viewer.isAdmin } });
+  });
+
+  /* ── 공개: 글 댓글 목록 (숨김 제외 · 비밀글은 작성자 본인/관리자만 200, 그 외 403) ── */
+  app.get('/api/feedback/:id/comments', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const viewer = feedbackViewer(req);
+    const post = db.get('SELECT * FROM feedback_posts WHERE id = ?', [String(req.params.id || '')]);
+    if (!post || (post.is_hidden && !viewer.isAdmin)) return sendError(res, 404, 'post_not_found', '피드백 글을 찾을 수 없어요.');
+    const owner = feedbackIsOwner(post, viewer);
+    if (post.is_secret && !(viewer.isAdmin || owner)) {
+      return sendError(res, 403, 'secret_post', '비밀글은 작성자 본인과 관리자만 볼 수 있어요.');
+    }
+    const rows = db.all('SELECT * FROM feedback_comments WHERE post_id = ? AND is_hidden = 0 ORDER BY created_at ASC, rowid ASC', [post.id]);
+    res.json({ ok: true, postId: post.id, comments: rows.map(serializeFeedbackComment), count: rows.length, canComment: !post.is_secret || viewer.isAdmin || owner });
+  });
+
+  /* ── 공개: 글 단건 (비밀글은 작성자 본인 또는 관리자만 200, 그 외 403) ── */
+  app.get('/api/feedback/:id', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const viewer = feedbackViewer(req);
+    const post = db.get('SELECT * FROM feedback_posts WHERE id = ?', [String(req.params.id || '')]);
+    if (!post || (post.is_hidden && !viewer.isAdmin)) return sendError(res, 404, 'post_not_found', '피드백 글을 찾을 수 없어요.');
+    const owner = feedbackIsOwner(post, viewer);
+    if (post.is_secret && !(viewer.isAdmin || owner)) {
+      return sendError(res, 403, 'secret_post', '비밀글은 작성자 본인과 관리자만 볼 수 있어요.');
+    }
+    res.json({ ok: true, post: serializeFeedbackPublic(post, viewer) });
+  });
+
+  /* ── 공개: 글 작성 (비로그인 닉네임 가능 · 허니팟 · IP 해시 레이트리밋 · 검증) ── */
+  app.post('/api/feedback', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    if (cleanText(String(b.website || b.hp || ''), 200)) {
+      return sendError(res, 400, 'spam_detected', '자동 등록으로 보여 저장하지 않았어요.');
+    }
+    const viewer = feedbackViewer(req);
+    const rawName = typeof b.authorName === 'string' ? b.authorName : (typeof b.author_name === 'string' ? b.author_name : (typeof b.name === 'string' ? b.name : ''));
+    let authorName = cleanText(rawName, 0);
+    if (!authorName && viewer.user) authorName = cleanText(viewer.user.name || '', 0);
+    if (!authorName) return sendError(res, 400, 'name_required', '이름(닉네임)을 적어 주세요.');
+    if (authorName.length > FB_NAME_MAX) return sendError(res, 400, 'name_too_long', '이름은 ' + FB_NAME_MAX + '자 안으로 적어 주세요.');
+    const category = String(b.category || '').trim();
+    if (!FB_CATEGORIES.includes(category)) return sendError(res, 400, 'bad_category', '피드백 유형을 골라 주세요.');
+    const title = cleanText(typeof b.title === 'string' ? b.title : '', 0);
+    if (!title) return sendError(res, 400, 'title_required', '제목을 적어 주세요.');
+    if (title.length > FB_TITLE_MAX) return sendError(res, 400, 'title_too_long', '제목은 ' + FB_TITLE_MAX + '자 안으로 적어 주세요.');
+    const body = cleanText(typeof b.body === 'string' ? b.body : '', 0);
+    if (!body) return sendError(res, 400, 'body_required', '내용을 적어 주세요.');
+    if (body.length > FB_BODY_MAX) return sendError(res, 400, 'body_too_long', '내용은 ' + FB_BODY_MAX + '자 안으로 적어 주세요.');
+    const rawEmail = typeof b.contactEmail === 'string' ? b.contactEmail : (typeof b.contact_email === 'string' ? b.contact_email : '');
+    const contactEmail = cleanText(rawEmail, 0).toLowerCase();
+    if (contactEmail) {
+      if (contactEmail.length > FB_EMAIL_MAX || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+        return sendError(res, 400, 'bad_email', '이메일 주소 형식을 확인해 주세요.');
+      }
+    }
+    const isSecret = feedbackBool(b.isSecret !== undefined ? b.isSecret : b.is_secret) ? 1 : 0;
+    const ipHash = feedbackIpHash(req);
+    const rl = feedbackPostLimiter.hit(ipHash);
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      return sendError(res, 429, 'rate_limited', '글을 너무 자주 남겼어요. 잠시 뒤에 다시 시도해 주세요.', { retryAfterSec: rl.retryAfterSec });
+    }
+    const id = cryptoSvc.randomId('fb', 8);
+    const t = now();
+    db.run('INSERT INTO feedback_posts (id, user_id, author_name, contact_email, category, title, body, is_secret, status, admin_reply, admin_replied_at, created_at, updated_at, ip_hash, is_hidden) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, viewer.userId, authorName, contactEmail, category, title, body, isSecret, 'open', '', null, t, t, ipHash, 0]);
+    const row = db.get('SELECT * FROM feedback_posts WHERE id = ?', [id]);
+    res.status(201).json({ ok: true, post: serializeFeedbackPublic(row, viewer, true) });
+  });
+
+  /* ── 공개: 댓글 작성 (허니팟 · 레이트리밋 · 비밀글은 작성자 본인/관리자만 · 관리자는 is_admin=1) ── */
+  app.post('/api/feedback/:id/comments', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    if (cleanText(String(b.website || b.hp || ''), 200)) {
+      return sendError(res, 400, 'spam_detected', '자동 등록으로 보여 저장하지 않았어요.');
+    }
+    const viewer = feedbackViewer(req);
+    const post = db.get('SELECT * FROM feedback_posts WHERE id = ?', [String(req.params.id || '')]);
+    if (!post || (post.is_hidden && !viewer.isAdmin)) return sendError(res, 404, 'post_not_found', '피드백 글을 찾을 수 없어요.');
+    const owner = feedbackIsOwner(post, viewer);
+    if (post.is_secret && !(viewer.isAdmin || owner)) {
+      return sendError(res, 403, 'secret_post', '비밀글은 작성자 본인과 관리자만 댓글을 달 수 있어요.');
+    }
+    const rawName = typeof b.authorName === 'string' ? b.authorName : (typeof b.author_name === 'string' ? b.author_name : (typeof b.name === 'string' ? b.name : ''));
+    let authorName = cleanText(rawName, 0);
+    if (!authorName) authorName = viewer.isAdmin ? '관리자' : (viewer.user ? cleanText(viewer.user.name || '', 0) : '');
+    if (!authorName) return sendError(res, 400, 'name_required', '이름(닉네임)을 적어 주세요.');
+    if (authorName.length > FB_NAME_MAX) return sendError(res, 400, 'name_too_long', '이름은 ' + FB_NAME_MAX + '자 안으로 적어 주세요.');
+    const body = cleanText(typeof b.body === 'string' ? b.body : '', 0);
+    if (!body) return sendError(res, 400, 'body_required', '댓글 내용을 적어 주세요.');
+    if (body.length > FB_COMMENT_MAX) return sendError(res, 400, 'body_too_long', '댓글은 ' + FB_COMMENT_MAX + '자 안으로 적어 주세요.');
+    const ipHash = feedbackIpHash(req);
+    const rl = feedbackCommentLimiter.hit(ipHash);
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      return sendError(res, 429, 'rate_limited', '댓글을 너무 자주 남겼어요. 잠시 뒤에 다시 시도해 주세요.', { retryAfterSec: rl.retryAfterSec });
+    }
+    const id = cryptoSvc.randomId('fc', 8);
+    const t = now();
+    const isAdmin = viewer.isAdmin ? 1 : 0;
+    db.run('INSERT INTO feedback_comments (id, post_id, user_id, author_name, body, is_admin, created_at, ip_hash, is_hidden) VALUES (?,?,?,?,?,?,?,?,?)',
+      [id, post.id, viewer.userId, authorName, body, isAdmin, t, ipHash, 0]);
+    db.run('UPDATE feedback_posts SET updated_at = ? WHERE id = ?', [t, post.id]);
+    const row = db.get('SELECT * FROM feedback_comments WHERE id = ?', [id]);
+    res.status(201).json({ ok: true, comment: serializeFeedbackComment(row) });
+  });
+
+  /* ── 🛡️ 관리자: 피드백 관리 (requireAdmin · jshi516@gmail.com 단일 잠금) ── */
+  app.get('/api/admin/feedback', requireAdmin, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const allRows = db.all('SELECT * FROM feedback_posts ORDER BY created_at DESC, rowid DESC');
+    const counts = { total: allRows.length, open: 0, in_progress: 0, done: 0, closed: 0, hidden: 0, pending: 0 };
+    for (const r of allRows) {
+      if (FB_STATUSES.includes(r.status)) counts[r.status]++;
+      if (r.is_hidden) counts.hidden++;
+    }
+    counts.pending = counts.open + counts.in_progress;
+    const status = FB_STATUSES.includes(String(req.query.status || '')) ? String(req.query.status) : '';
+    const category = FB_CATEGORIES.includes(String(req.query.category || '')) ? String(req.query.category) : '';
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const rows = allRows.filter((r) => {
+      if (status && r.status !== status) return false;
+      if (category && r.category !== category) return false;
+      if (q) {
+        const hay = [r.id, r.title, r.body, r.author_name, r.contact_email, r.admin_reply].map((x) => String(x || '').toLowerCase()).join('\n');
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    res.json({ ok: true, total: rows.length, counts, posts: rows.map(serializeFeedbackAdmin) });
+  });
+
+  app.patch('/api/admin/feedback/:id', requireAdmin, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const row = db.get('SELECT * FROM feedback_posts WHERE id = ?', [String(req.params.id || '')]);
+    if (!row) return sendError(res, 404, 'post_not_found', '피드백 글을 찾을 수 없어요.');
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    if (b.status === undefined && b.adminReply === undefined && b.isHidden === undefined && b.admin_reply === undefined && b.is_hidden === undefined) {
+      return sendError(res, 400, 'nothing_to_update', '변경할 값을 보내 주세요.');
+    }
+    let status = row.status;
+    if (b.status !== undefined) {
+      if (!FB_STATUSES.includes(String(b.status))) return sendError(res, 400, 'bad_status', '상태 값이 올바르지 않아요.');
+      status = String(b.status);
+    }
+    let reply = row.admin_reply || '';
+    let repliedAt = row.admin_replied_at || null;
+    const rawReply = b.adminReply !== undefined ? b.adminReply : b.admin_reply;
+    if (rawReply !== undefined) {
+      if (typeof rawReply !== 'string') return sendError(res, 400, 'bad_reply', '관리자 답변은 글자로 적어 주세요.');
+      if (rawReply.length > FB_REPLY_MAX) return sendError(res, 400, 'reply_too_long', '관리자 답변은 ' + FB_REPLY_MAX + '자 안으로 적어 주세요.');
+      const nextReply = cleanText(rawReply, FB_REPLY_MAX);
+      if (nextReply !== reply) {
+        reply = nextReply;
+        repliedAt = nextReply ? now() : null;
+      } else if (nextReply && !repliedAt) {
+        repliedAt = now();
+      }
+    }
+    let hidden = row.is_hidden ? 1 : 0;
+    const rawHidden = b.isHidden !== undefined ? b.isHidden : b.is_hidden;
+    if (rawHidden !== undefined) {
+      if (!(typeof rawHidden === 'boolean' || rawHidden === 0 || rawHidden === 1)) return sendError(res, 400, 'bad_hidden', '숨김 값은 true 또는 false 로 보내 주세요.');
+      hidden = (rawHidden === true || rawHidden === 1) ? 1 : 0;
+    }
+    db.run('UPDATE feedback_posts SET status = ?, admin_reply = ?, admin_replied_at = ?, is_hidden = ?, updated_at = ? WHERE id = ?', [status, reply, repliedAt, hidden, now(), row.id]);
+    const updated = db.get('SELECT * FROM feedback_posts WHERE id = ?', [row.id]);
+    res.json({ ok: true, post: serializeFeedbackAdmin(updated) });
+  });
+
+  app.delete('/api/admin/feedback/:id', requireAdmin, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const row = db.get('SELECT * FROM feedback_posts WHERE id = ?', [String(req.params.id || '')]);
+    if (!row) return sendError(res, 404, 'post_not_found', '피드백 글을 찾을 수 없어요.');
+    const commentsDeleted = feedbackCommentCount(row.id, true);
+    db.run('DELETE FROM feedback_comments WHERE post_id = ?', [row.id]);
+    db.run('DELETE FROM feedback_posts WHERE id = ?', [row.id]);
+    res.json({ ok: true, deleted: true, id: row.id, commentsDeleted });
+  });
+
+  app.patch('/api/admin/feedback/comments/:commentId', requireAdmin, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const c = db.get('SELECT * FROM feedback_comments WHERE id = ?', [String(req.params.commentId || '')]);
+    if (!c) return sendError(res, 404, 'comment_not_found', '댓글을 찾을 수 없어요.');
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawHidden = b.isHidden !== undefined ? b.isHidden : b.is_hidden;
+    if (!(typeof rawHidden === 'boolean' || rawHidden === 0 || rawHidden === 1)) return sendError(res, 400, 'bad_hidden', '숨김 값은 true 또는 false 로 보내 주세요.');
+    const hidden = (rawHidden === true || rawHidden === 1) ? 1 : 0;
+    db.run('UPDATE feedback_comments SET is_hidden = ? WHERE id = ?', [hidden, c.id]);
+    db.run('UPDATE feedback_posts SET updated_at = ? WHERE id = ?', [now(), c.post_id]);
+    const updated = db.get('SELECT * FROM feedback_comments WHERE id = ?', [c.id]);
+    res.json({ ok: true, comment: serializeFeedbackComment(updated) });
+  });
+
+  app.delete('/api/admin/feedback/comments/:commentId', requireAdmin, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const c = db.get('SELECT * FROM feedback_comments WHERE id = ?', [String(req.params.commentId || '')]);
+    if (!c) return sendError(res, 404, 'comment_not_found', '댓글을 찾을 수 없어요.');
+    db.run('DELETE FROM feedback_comments WHERE id = ?', [c.id]);
+    db.run('UPDATE feedback_posts SET updated_at = ? WHERE id = ?', [now(), c.post_id]);
+    res.json({ ok: true, deleted: true, id: c.id, postId: c.post_id });
+  });
+
   app.use('/api', (req, res) => sendError(res, 404, 'not_found', '없는 주소예요.'));
 
   /* 정적 파일 · SPA 첫 화면 */
@@ -3272,7 +3634,7 @@ async function createBiseoServer(options) {
 
   return {
     app, server, wss, db, dataDir, masterKey, vapid, summarizingRooms, extStreams, extStreamHeartbeatMs,
-    personalWhLimiter, personalWhRateLimit,
+    personalWhLimiter, personalWhRateLimit, feedbackPostLimiter, feedbackCommentLimiter,
     start, close, purgeExpired, busyRooms,
     get port() { return actualPort; },
     version: VERSION,
