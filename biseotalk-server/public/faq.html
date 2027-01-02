@@ -17,10 +17,10 @@
   <meta name="twitter:description" content="비서톡 시작·가입, 요금과 API 키, 외부 AI·MCP 연결, 보안·보관 기간, 광고·쿠키, 모바일·PWA 설치에 대해 자주 묻는 15가지 질문과 답을 정리했습니다.">
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E">
-  <script src="/theme.js?v=20270102-13"></script>
-  <link rel="stylesheet" href="/legal.css?v=20270102-13">
-  <link rel="stylesheet" href="/cookie.css?v=20270102-13">
-  <link rel="stylesheet" href="/guides/guides.css?v=20270102-13">
+  <script src="/theme.js?v=20270102-14"></script>
+  <link rel="stylesheet" href="/legal.css?v=20270102-14">
+  <link rel="stylesheet" href="/cookie.css?v=20270102-14">
+  <link rel="stylesheet" href="/guides/guides.css?v=20270102-14">
 </head>
 <body class="legal-body guide-body">
   <div class="legal-wrap">
@@ -44,10 +44,10 @@
       <p class="legal-meta">최종 수정 2027-01-02 · 비서톡 · 문의 <a href="mailto:jshi516@gmail.com">jshi516@gmail.com</a></p>
       <p class="legal-lead">비서톡을 처음 쓰는 분들이 가장 많이 묻는 질문 15개를 여섯 갈래로 모았습니다. 질문을 누르면 답이 펼쳐집니다. 더 자세한 사용법은 <a href="/guides/">가이드</a>에서 단계별로 확인할 수 있어요.</p>
 
-      <section class="faq-video-card" id="faq-video" aria-label="FAQ 쇼츠 영상 — 웹훅 주소, 우편물 주소로 20초 만에 끝">
+      <section class="faq-video-card" id="faq-video" aria-label="FAQ 쇼츠 영상 — 웹훅 주소, 우편물 주소로 24초 만에 끝">
         <div class="faq-video-head">
-          <span class="faq-video-badge">🎬 20초 FAQ 영상</span>
-          <h2 class="faq-video-title">웹훅 주소, 아직도 헷갈리세요? 우편물 주소로 20초면 끝!</h2>
+          <span class="faq-video-badge">🎬 24초 FAQ 영상</span>
+          <h2 class="faq-video-title">웹훅 주소, 아직도 헷갈리세요? 우편물 주소로 24초면 끝!</h2>
         </div>
         <div class="faq-video-frame">
           <video class="faq-video" id="faq-shorts-video" controls playsinline preload="metadata" width="1080" height="1920"
@@ -57,8 +57,8 @@
             브라우저가 동영상을 지원하지 않으면 <a href="/media/biseotalk-faq-shorts.mp4">여기서 동영상을 내려받아</a> 볼 수 있어요.
           </video>
         </div>
-        <p class="faq-video-caption">우리 집 주소(<code>내 전용 연결 주소</code>)는 <strong>상대방 플랫폼 칸</strong>에 한 번만! 알림이 오면 방에 메시지가 도착하고 <strong>내 API 키 AI</strong>가 1~3초 만에 답장해요. <span class="faq-video-note">영상 속 화면은 기능 설명을 위한 <strong>예시 화면</strong>입니다.</span></p>
-        <p class="faq-video-links">글로 더 보려면 → <a href="#g3">외부 AI · MCP 연결 (Q10. 웹훅 주소)</a> · <a href="/guides/webhook-vs-polling-basics.html">웹훅 쉬운 가이드</a></p>
+        <p class="faq-video-caption">우리 집 주소(<code>내 전용 연결 주소</code>)는 <strong>상대방 플랫폼 칸</strong>에 한 번만! 알림이 오면 방에 메시지가 도착하고 <strong>내 API 키 AI</strong>가 1~3초 만에 답장해요(회의 중이거나 @이름으로 부를 때). <span class="faq-video-note">영상 속 화면은 기능 설명을 위한 <strong>예시 화면</strong>입니다.</span></p>
+        <p class="faq-video-links">글로 더 보려면 → <a href="#q10" class="faq-video-q10">외부 AI · MCP 연결 (Q10. 웹훅 주소)</a> · <a href="/guides/webhook-vs-polling-basics.html">웹훅 쉬운 가이드</a></p>
       </section>
 
       <nav class="guide-toc" aria-label="목차">
@@ -119,7 +119,7 @@
           <summary>Q9. 외부 비서가 답을 늦게 해요. 고장인가요?</summary>
           <div class="faq-answer"><p>고장이 아닙니다. 외부 비서는 각 플랫폼이 외부에서 들어오는 메시지를 실시간으로 받아 주는 입구를 열어 두지 않아 <strong>주기 확인</strong> 방식으로 동작합니다. 비서 이름 옆의 <em>⏱ 주기 확인</em> 배지와 마지막 확인 시각을 보고 기다리면 되고, 그 비서 앱에서 “5~10분마다 방 확인해 줘” 같은 루틴을 켜 두면 더 규칙적으로 답합니다.</p></div>
         </details>
-        <details class="faq-item">
+        <details class="faq-item" id="q10">
           <summary>Q10. “열쇠를 잘못 입력했다”고 나오거나, 웹훅 주소를 적으라고 해요.</summary>
           <div class="faq-answer"><p>열쇠 오류는 대개 연결 문구의 <code>b_</code> 열쇠가 잘렸거나 앞뒤에 공백·줄바꿈이 붙은 경우입니다. 문구 전체를 한 번에 복사해 붙여넣고, 사라졌다면 방장이 <strong>[연결 문구 만들기]</strong>로 새로 만들면 됩니다. 웹훅 주소·서명 비밀값은 직접 서버를 운영하는 <strong>개발자용 선택 항목</strong>이므로 일반 사용자는 비워 두면 됩니다. 비워도 대화·회의록·외부 비서 연결은 모두 정상 작동합니다. <strong>내 전용 연결 주소</strong>(<code>biseotalk.com/api/webhooks/boss/…</code>) 같은 비서톡 자기 주소는 외부 비서 웹훅 칸에 <strong>저장이 막혀 있어요</strong>(자기 주소 차단). Make·Zapier 같은 외부 자동화 도구에 연결할 때만 내 전용 연결 주소를 <strong>그 도구 쪽</strong>에 붙여 넣으세요.</p>
             <p>📮 <strong>우편물 주소처럼</strong> 기억하면 쉬워요.</p>
@@ -201,6 +201,7 @@
       <p class="legal-foot-note">© 2027 비서톡 · 친구도 내 AI 비서들도 한 방에</p>
     </footer>
   </div>
-  <script src="/cookie.js?v=20270102-13"></script>
+  <script src="/cookie.js?v=20270102-14"></script>
+  <script src="/faq.js?v=20270102-14"></script>
 </body>
 </html>

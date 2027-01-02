@@ -190,7 +190,7 @@ html[data-theme="light"] .faq-tv { background: #fff9ef; border-color: #f0c48a; }
 .faq-tv-note { margin: 0 !important; font-size: 12.5px !important; line-height: 1.65 !important; color: var(--lg-sub); word-break: keep-all; overflow-wrap: anywhere; }
 .faq-tv-note strong { color: var(--lg-ink); }
 
-/* 🎬 FAQ 쇼츠 영상 카드 — 웹훅 주소 20초 정리 (2027-01-02) */
+/* 🎬 FAQ 쇼츠 영상 카드 — 웹훅 주소 24초 정리 (2027-01-02) */
 .faq-video-card { margin: 14px 0 18px; padding: 14px 16px 12px; border-radius: 18px; border: 1.5px solid rgba(124, 92, 255, .45); background: linear-gradient(160deg, rgba(79, 70, 229, .16), rgba(16, 185, 129, .08)); }
 html[data-theme="light"] .faq-video-card { background: linear-gradient(160deg, #f4f5ff, #f0fbf6); border-color: #c5c9f3; }
 .faq-video-head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 10px; }
@@ -204,6 +204,11 @@ html[data-theme="light"] .faq-video-card { background: linear-gradient(160deg, #
 .faq-video-note { display: block; margin-top: 3px; font-size: 12px; color: var(--lg-sub); }
 .faq-video-links { margin: 8px 0 0 !important; font-size: 12.5px !important; line-height: 1.65 !important; color: var(--lg-sub); overflow-wrap: anywhere; }
 .faq-video-links a { font-weight: 800; }
+.faq-video-links a.faq-video-q10 { color: var(--lg-accent); text-decoration: underline; text-underline-offset: 2px; }
+/* #q10 앵커로 이동하면 해당 질문을 펼치고 테두리로 강조 (faq.js) */
+.faq-item { scroll-margin-top: 16px; }
+.faq-item.is-target { border-color: var(--lg-accent); box-shadow: 0 0 0 2px rgba(124, 92, 255, .28); }
+html[data-theme="light"] .faq-item.is-target { box-shadow: 0 0 0 2px rgba(79, 70, 229, .22); }
 
 /* 좋은 예 / 나쁜 예 박스 */
 .example-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }

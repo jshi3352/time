@@ -350,6 +350,19 @@
          자동 검증 4647건 통과 · Playwright E2E 28/28(데스크톱 1280×1000·모바일 390×844 — readyState 4 · 실제 재생 progress · 콘솔 오류 0 · 가로 넘침 0)
          · 스크린샷 downloads/biseotalk_faq_video_desktop.png · downloads/biseotalk_faq_video_mobile.png · ?v=20270102-13
 
+
+  [43] 2027-01-02 ✏️ 비서톡 FAQ 영상 카드 — 뮤즈님 검수 3건 반영 (24초 · 1~3초 조건 · Q10 앵커)
+  [public/faq.html + public/faq.js + public/guides/guides.css]
+   · ① 시간 표기 정확화: 실제 영상 24.38초에 맞춰 배지 🎬 24초 FAQ 영상 · 제목 "웹훅 주소, 아직도 헷갈리세요? 우편물 주소로 24초면 끝!" · aria-label 도 24초 (20초 잔여 표기 0)
+   · ② 1~3초 자동 답장 조건 명시: 캡션 "내 API 키 AI가 1~3초 만에 답장해요(회의 중이거나 @이름으로 부를 때)."
+   · ③ Q10 앵커 연결: "글로 더 보려면 → 외부 AI · MCP 연결 (Q10. 웹훅 주소)" 링크 href="#g3" → href="#q10" · Q10 <details class="faq-item" id="q10"> · 밑줄 링크 스타일(.faq-video-q10)
+   · public/faq.js 신규 — 해시가 #q10 등 질문 앵커면 해당 <details class="faq-item"> 를 open=true 로 펼치고 scrollIntoView · .is-target 테두리 강조 · hashchange/DOMContentLoaded/클릭(같은 해시 재클릭 포함) 처리 · 외부 스크립트(CSP script-src 'self' · 인라인 0)
+   · guides.css: .faq-item scroll-margin-top 16px · .faq-item.is-target 강조 테두리(다크/라이트)
+   · SW_CACHE·정적 자산 버전 20270102-14 일괄 갱신 (faq.html 에 /faq.js?v=20270102-14 추가)
+  [검증] tests/biseotalk.test.js 섹션 42 업데이트(24초 문구·20초 0 · 1~3초 조건 · href=#q10 · details#q10 · faq.js 마커 · CSS 마커 · GET /faq.js 200 · FAQ 15문 유지)
+         자동 검증 4669건 통과 · Playwright E2E 50/50(데스크톱 1280×1000·모바일 390×844 — 링크 클릭 시 해시 #q10 · Q10 open=true · 뷰포트 안 이동 · 같은 해시 재클릭·직접 /faq.html#q10 진입 · 콘솔 오류 0 · 가로 넘침 0)
+         · 스크린샷 downloads/biseotalk_faq_video_v2_desktop.png · downloads/biseotalk_faq_video_v2_mobile.png (+ Q10 펼침 증빙 downloads/biseotalk_faq_video_v2_q10_desktop.png · downloads/biseotalk_faq_video_v2_q10_mobile.png) · ?v=20270102-14
+
 ▶ 보안 메모
   · 방장 열쇠·멤버 토큰·초대 코드는 해시(sha256) 또는 timingSafeEqual 로만 비교하고 DB 에 원문 저장 안 함
   · URL 에 열쇠가 들어가므로 Referrer-Policy: no-referrer, CSP 적용, HTML/API 모두 no-store

@@ -141,7 +141,7 @@ function renderShareHtml(share) {
   const bodyHtml = markdownLib.render(body);
   const title = String(s.roomTitle || '회의록');
   const desc = excerptOf(highlights.conclusion[0] || body, 150) || '비서톡 회의록 공유 카드';
-  const v = '20270102-13';
+  const v = '20270102-14';
   // 공유 카드 주소(og:url·canonical) — 요청이 들어온 실제 도메인 기준(로컬 개발 http://localhost:포트 도 그대로 동작).
   // · baseUrl 검증: http/https 절대 주소만 허용하고 끝 슬래시는 제거. shareId 는 base64url 문자만 허용.
   const base = typeof s.baseUrl === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(s.baseUrl) ? s.baseUrl.replace(/\/+$/, '') : '';
@@ -205,7 +205,7 @@ function renderShareHtml(share) {
 function renderShareNotFoundHtml() {
   return '<!DOCTYPE html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<meta name="robots" content="noindex"><title>공유 카드를 찾을 수 없어요 · 비서톡</title>'
-    + '<script src="/theme.js?v=20270102-13"></script><link rel="stylesheet" href="/share.css?v=20270102-13"></head>'
+    + '<script src="/theme.js?v=20270102-14"></script><link rel="stylesheet" href="/share.css?v=20270102-14"></head>'
     + '<body><main class="share-wrap share-missing"><div class="share-card"><div class="share-missing-emoji" aria-hidden="true">🔒</div>'
     + '<h1 class="share-title">공유 카드를 찾을 수 없어요</h1>'
     + '<p class="share-meta">방장이 공유를 취소했거나 주소가 올바르지 않아요.</p>'
